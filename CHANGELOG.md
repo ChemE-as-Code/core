@@ -31,7 +31,8 @@
   naming the stream and the unit) where they do not (core#130). DWSIM's shortcut column holds
   its key specs without re-closing the other fractions (hda-1: sums from 0.99994 to 1.00017);
   `--fill` wrote them unchecked, and the gap first showed in `cheme validate` on the built
-  BFD/PFD. The values are still written and recorded as the simulator returned them.
+  BFD/PFD. The values are still written and recorded as the simulator returned them; an
+  outlet without flow is not checked.
 
 ## 1.13.0 (2026-11-19)
 

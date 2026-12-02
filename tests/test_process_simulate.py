@@ -313,6 +313,19 @@ def test_a_simulated_composition_that_does_not_close_is_reported(plant):
     record = json.loads((plant.root / "process/simulation-run.json").read_text())
     shown = next(s for s in record["cases"]["design"]["streams"] if s["id"] == "S4")
     assert sum(shown["values"]["composition"]["values"].values()) == pytest.approx(1.0001708)
+
+    # an outlet without flow (a drain with nothing in it) is not checked
+    def idle(model, save=None):
+        out = unclosed(model, save)
+        out["streams"]["S4"]["mass_flow_kg_s"] = 0.0
+        return out
+
+    process, _ = load_process(plant.root)
+    assert not [
+        f
+        for f in run(plant, process, "design", write=True, solver=idle).findings
+        if f.rule == "cheme.process-composition-sum"
+    ]
     # a closed composition (the other streams, within 1e-6) gives no finding
     process, _ = load_process(plant.root)
     assert not [
@@ -1031,7 +1044,12 @@ def test_dwsim_expander_by_pressure_drop_and_outlet_pressure(plant):
 def test_dwsim_solves_the_separation_example(separation):
     process, _ = load_process(separation.root)
     result = run(separation, process, "design", write=True)
-    assert not [f for f in result.findings if f.level in ("error", "warning")], result.findings
+    # core#130: DWSIM's shortcut column holds the key spec of the distillate without re-closing
+    # the other fractions, and simulate says so; nothing else warns
+    warned = [f for f in result.findings if f.level in ("error", "warning")]
+    assert [(f.rule, f.ids) for f in warned] == [("cheme.process-composition-sum", ["S6", "C1"])], (
+        result.findings
+    )
     s = {k: _state(separation, k) for k in ("S2", "S3", "S4", "S5", "S6", "S7", "H2")}
     flow = {k: v["flow"]["value"] for k, v in s.items()}
     # mass balances: flash, column; the exchanger keeps both flows

@@ -610,7 +610,9 @@ def _values(
         names = list(template.components) if template else []
         names += [n for n, x in fractions.items() if x > 1e-12 and n not in names]
         total = sum(fractions.values())
-        if fractions and abs(total - 1.0) > COMPOSITION_CLOSURE:
+        flow = solved.get("mass_flow_kg_s")
+        idle = flow is not None and abs(flow) <= 1e-12  # a drain with nothing in it
+        if fractions and not idle and abs(total - 1.0) > COMPOSITION_CLOSURE:
             i = next(i for i, s in enumerate(fs.streams) if s.id == sid)
             unit = producers.get(sid, "the simulator")
             add(
