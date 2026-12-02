@@ -192,6 +192,27 @@ def test_a_target_follows_its_operating_case(sep: Path):
     assert "differs from stream S1 flow in case design, 4000 kg/h" in found[0]["message"]
 
 
+def test_a_target_in_the_unit_of_its_case_value_is_compared_without_pint(sep: Path):
+    """core#153: FIC-101's setpoint in kg/h against S1's flow in kg/h needs no conversion, so
+    no Pint; without the units extra it was reported as not comparable (an info a gate counts)."""
+    code = (
+        "import sys; sys.modules['pint'] = None\n"
+        "from chemeascode.interfaces.cli import app\n"
+        "sys.argv = ['cheme', 'validate', '--json']\n"
+        "app()\n"
+    )
+    for flow, expected in (("3600", []), ("4000", ["warning", "warning"])):
+        edit(sep / "process/flowsheet.yaml", "flow: {value: 3600,", f"flow: {{value: {flow},")
+        result = subprocess.run(
+            [sys.executable, "-c", code], cwd=sep, check=False, capture_output=True, text=True
+        )
+        found = [
+            f for f in json.loads(result.stdout)["findings"] if f["rule"] == "cheme.control-case"
+        ]
+        assert [f["level"] for f in found] == expected, found
+        edit(sep / "process/flowsheet.yaml", f"flow: {{value: {flow},", "flow: {value: 3600,")
+
+
 def test_a_setpoint_outside_its_limits(sep: Path):
     edit(sep / LOOPS, "{kind: setpoint, value: 50,", "{kind: setpoint, value: 90,")
     found = findings("cheme.control-conflict")

@@ -19,6 +19,14 @@
   counts. A reaction in a still is not modelled; the ADR says why. Every BFD/PFD needs `cheme
   process build` once (only `generator_sha256` changes).
 
+### Fixed
+
+- A unit converted to itself (`kg/h` to `kg/h`, `m3/d` to `m3/day`) needs no Pint (core#153,
+  core#92). `foundation.units` sent every unit outside its K/°C/Pa/kPa/MPa/bar table to Pint,
+  even when the source and the target were the same, so without the `units` extra a loop target
+  in kg/h linked to a stream flow in kg/h left a `cheme.control-case` info ("this unit needs
+  Pint"), and a gate counting that rule failed or passed depending on the install.
+
 ## 1.13.0 (2026-11-19)
 
 Minor release for batch processes. Semi-batch reactors time a dose against the jacket's cooling
