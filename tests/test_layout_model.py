@@ -210,6 +210,27 @@ def test_an_item_on_no_pid_has_no_nozzles(layout_plant: Path):
     assert any("T-1 is drawn on no P&ID" in f.message for f in model.findings)
 
 
+def test_a_planned_sheet_without_a_file_is_skipped(layout_plant: Path, monkeypatch):
+    # core#133: a sheet declared status: planned has no file yet; the build read every declared
+    # sheet for its provenance record and stopped with a FileNotFoundError
+    plant_yaml = layout_plant / "plant.yaml"
+    plant_yaml.write_text(
+        plant_yaml.read_text().replace(
+            "sheets: []\n",
+            "sheets:\n  - {id: P-01, file: pid/P-01.xml, title: Main}\n"
+            "  - {id: P-02, file: pid/P-02.xml, title: Utilities, status: planned}\n",
+        )
+    )
+    assert not (layout_plant / "pid" / "P-02.xml").exists()
+    model = build_model(Workspace(layout_plant))
+    sources = model.document["provenance"]["sources"]
+    assert "pid/P-01.xml" in sources and "pid/P-02.xml" not in sources
+    assert not [f for f in model.findings if f.level == "error"]
+    monkeypatch.chdir(layout_plant)
+    result = runner.invoke(app, ["layout", "build"])
+    assert result.exit_code == 0, result.output
+
+
 def test_the_build_refuses_without_or_with_invalid_layout_files(plant: Path):
     with pytest.raises(BuildError, match="no layout files"):
         build_model(Workspace(plant))
