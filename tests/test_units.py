@@ -373,12 +373,16 @@ def test_the_process_domain_reexports_the_convention():
 
 
 def test_the_convention_needs_no_pint():
-    """K, °C and the (a)/(g) pressures convert without Pint; another unit names the extra."""
+    """K, °C and the (a)/(g) pressures convert without Pint, and so does any unit to itself;
+    another unit names the extra."""
     code = (
         "import sys; sys.modules['pint'] = None\n"
         "from chemeascode.foundation.units import UnitError, convert_units\n"
         "assert abs(convert_units(1, 'bar(a)', 'Pa') - 1e5) < 1e-6\n"
         "assert abs(convert_units(300, 'K', '°C') - 26.85) < 1e-9\n"
+        # identical units need no conversion, so no Pint (core#153, core#92)
+        "assert convert_units(3600, 'kg/h', 'kg/h') == 3600\n"
+        "assert convert_units(2.5, 'm3/d', 'm3/day') == 2.5\n"
         "try:\n"
         "    convert_units(1, 'psi', 'Pa')\n"
         "except UnitError as err:\n"

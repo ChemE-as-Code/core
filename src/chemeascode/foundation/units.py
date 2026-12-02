@@ -7,8 +7,9 @@ The convention of the plant files (standard library only):
 - a temperature is in ``K`` or ``°C`` (``TEMPERATURE_UNITS``).
 
 :func:`convert_units` converts a value between any two units. The units of the convention and
-``K``, ``°C``, ``Pa``, ``kPa``, ``MPa``, ``bar`` need nothing beyond the standard library; every
-other unit goes through Pint (extra ``units``). The spellings tools and agents produce are
+``K``, ``°C``, ``Pa``, ``kPa``, ``MPa``, ``bar`` need nothing beyond the standard library, and
+neither does a unit converted to itself (``kg/h`` to ``kg/h``); every other unit goes through Pint
+(extra ``units``). The spellings tools and agents produce are
 accepted: ``Celsius``, ``BAR``, ``degrees Fahrenheit``, ``1e5 Pa`` (a numeric factor in the source
 unit), ``m3/h``, ``kg/m3``, ``cm3`` (a power of a length written as a digit). ``Nm3`` (a normal
 cubic metre) is an amount of gas at the normal state the plant declares (the flowsheet's
@@ -212,6 +213,8 @@ def convert_units(
 
 
 def _convert(value: float, source: str, target: str) -> float:
+    if same_unit(source, target):  # nothing to convert, so no Pint either
+        return float(value)
     a, b = _LINEAR.get(source), _LINEAR.get(target)
     if a and b:
         if a[0] != b[0]:
