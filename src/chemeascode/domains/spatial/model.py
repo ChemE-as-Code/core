@@ -217,20 +217,26 @@ def _refs(**values: Any) -> dict[str, Any]:
 
 
 def _sheet_files(workspace: Workspace) -> tuple[dict[str, Path], list[Path]]:
-    """The P&ID files by sheet id (and by file path), and every P&ID file in order."""
+    """The P&ID files by sheet id (and by file path), and every P&ID file in order. A sheet
+    ``status: planned`` without its file is not drawn yet: it is left out, as validate does."""
     by_id: dict[str, Path] = {}
     try:
         config = workspace.config()
     except Exception:  # noqa: BLE001 - plant.yaml problems are validate's to report
         return {}, []
+    planned: set[Path] = set()
     for sheet in config.sheets:
         if sheet.kind != "pid":
             continue
         path = workspace.sheet_path(sheet.file)
-        if path is not None:
-            by_id[sheet.id] = path
-            by_id[sheet.file] = path
-    return by_id, workspace.pid_files()
+        if path is None:
+            continue
+        if sheet.status == "planned" and not path.is_file():
+            planned.add(path)
+            continue
+        by_id[sheet.id] = path
+        by_id[sheet.file] = path
+    return by_id, [path for path in workspace.pid_files() if path not in planned]
 
 
 class _Sheets:

@@ -33,6 +33,9 @@
   `--fill` wrote them unchecked, and the gap first showed in `cheme validate` on the built
   BFD/PFD. The values are still written and recorded as the simulator returned them; an
   outlet without flow is not checked.
+- `cheme layout build` leaves out a P&ID sheet declared `status: planned` that has no file yet,
+  as `cheme validate` does, instead of stopping with a `FileNotFoundError` when it recorded the
+  sheet's fingerprint in the model's provenance (core#133).
 
 ## 1.13.0 (2026-11-19)
 
