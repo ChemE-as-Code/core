@@ -43,6 +43,14 @@
   that no reaction converts), or validate raised a `TypeError` when a reaction in
   `reactions.yaml` carried a conversion. Every BFD/PFD needs `cheme process build` once (only
   `generator_sha256` changes).
+- The thermo property adapter refuses a component outside its package before it flashes, for
+  every flash (core#211). A bubble point (the vapour pressure behind `cheme datasheets fill`'s
+  NPSH available), the equilibrium ratios, the pressure-entropy and pressure-enthalpy flashes
+  and the saturation temperature flashed first and checked the range after, on the package's
+  components only, so an aqueous KOH/K2CO3 stream under `air-pr-chemsep` flashed an all-zero
+  mixture and reported thermo's internal error ("cannot access local variable 'ys'"). The finding
+  now names the component and the nearest package, as the other properties do. Every BFD/PFD
+  needs `cheme process build` once (only `generator_sha256` changes).
 
 ## 1.13.0 (2026-11-19)
 
