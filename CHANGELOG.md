@@ -36,6 +36,13 @@
 - `cheme layout build` leaves out a P&ID sheet declared `status: planned` that has no file yet,
   as `cheme validate` does, instead of stopping with a `FileNotFoundError` when it recorded the
   sheet's fingerprint in the model's provenance (core#133).
+- `cheme validate` checks every reactor after the first `selectivity:` block against its own
+  reactions again (core#336). The selectivity rule rebound the flowsheet's reactions by id to a
+  list of ids, so a later block or step was checked against no reactions (its conversion,
+  equilibrium, pfr and selectivity rules reported nothing, or a selectivity rule reported a key
+  that no reaction converts), or validate raised a `TypeError` when a reaction in
+  `reactions.yaml` carried a conversion. Every BFD/PFD needs `cheme process build` once (only
+  `generator_sha256` changes).
 
 ## 1.13.0 (2026-11-19)
 
