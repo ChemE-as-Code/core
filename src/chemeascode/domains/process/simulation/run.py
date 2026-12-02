@@ -66,6 +66,10 @@ from chemeascode.foundation.units import convert_units, pressure_kind, to_kelvin
 from chemeascode.foundation.yamlsource import _yaml_line
 
 FIELDS = ("temperature", "pressure", "flow", "composition")
+#: How far the mole fractions a simulator returns for a stream may sum from 1 before simulate
+#: says so (``cheme.process-composition-sum``, warning): the tolerance of the DEXPI export
+#: (pyDEXPI's ``pydexpi_composition_fractions``), which is where an unclosed outlet fails.
+COMPOSITION_CLOSURE = 1e-6
 
 
 def run(
@@ -577,6 +581,9 @@ def _values(
     templates = process.templates()
     values: dict[tuple[str, str], Any] = {}
     streams = {s.id: s for s in fs.streams}
+    producers = {
+        sid: u["id"] for u in (model.model or {}).get("units", []) for sid in u.get("outlets", [])
+    }
     for sid, solved in out.get("streams", {}).items():
         stream = streams.get(sid)
         if stream is None or sid not in model.outlets:
@@ -602,6 +609,23 @@ def _values(
         template = templates.get(stream.template or "")
         names = list(template.components) if template else []
         names += [n for n, x in fractions.items() if x > 1e-12 and n not in names]
+        total = sum(fractions.values())
+        flow = solved.get("mass_flow_kg_s")
+        idle = flow is not None and abs(flow) <= 1e-12  # a drain with nothing in it
+        if fractions and not idle and abs(total - 1.0) > COMPOSITION_CLOSURE:
+            i = next(i for i, s in enumerate(fs.streams) if s.id == sid)
+            unit = producers.get(sid, "the simulator")
+            add(
+                "warning",
+                "composition-sum",
+                f"stream {sid} ({case}): the mole fractions {unit} returned sum to {total:.8g}, "
+                f"not 1 within {COMPOSITION_CLOSURE:g} (kept as returned, not normalised)",
+                ["streams", i],
+                [sid, *([producers[sid]] if sid in producers else [])],
+                "the simulator did not close this outlet (a shortcut column holds its key "
+                "specs without re-closing the rest): review the unit's specs; the BFD/PFD "
+                "export checks fractions to 1e-6",
+            )
         if fractions and names:
             values[(sid, "composition")] = CompositionValue(
                 basis="mole_fraction",

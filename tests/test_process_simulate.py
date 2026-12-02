@@ -292,6 +292,49 @@ def test_fill_writes_what_streams_lack_and_check_is_then_clean(plant):
     assert not [f for f in check.findings if f.level != "info" or "not-filled" in f.rule]
 
 
+def test_a_simulated_composition_that_does_not_close_is_reported(plant):
+    """core#130: DWSIM's shortcut column returns product fractions that miss 1 (hda-1: S22 sums
+    to 1.0001708, the key held at its spec and the rest not re-closed). simulate passed them on
+    unchecked, so the gap first showed in the DEXPI writer (pydexpi_composition_fractions,
+    1e-6). Recorded as DWSIM returned them, with a warning naming the stream and the unit."""
+
+    def unclosed(model, save=None):
+        out = fake(model, save)
+        out["streams"]["S4"]["mole_fractions"] = {"N2": 0.7812, "O2": 0.2096, "AR": 0.0093708}
+        return out
+
+    process, _ = load_process(plant.root)
+    result = run(plant, process, "design", write=True, solver=unclosed)
+    found = [f for f in result.findings if f.rule == "cheme.process-composition-sum"]
+    assert [(f.level, f.ids) for f in found] == [("warning", ["S4", "X1"])], found
+    assert "S4 (design): the mole fractions X1 returned sum to 1.00017" in found[0].message
+    # the values are what the simulator returned, not normalised
+    assert _state(plant, "S4")["composition"]["values"]["AR"] == 0.0093708
+    record = json.loads((plant.root / "process/simulation-run.json").read_text())
+    shown = next(s for s in record["cases"]["design"]["streams"] if s["id"] == "S4")
+    assert sum(shown["values"]["composition"]["values"].values()) == pytest.approx(1.0001708)
+
+    # an outlet without flow (a drain with nothing in it) is not checked
+    def idle(model, save=None):
+        out = unclosed(model, save)
+        out["streams"]["S4"]["mass_flow_kg_s"] = 0.0
+        return out
+
+    process, _ = load_process(plant.root)
+    assert not [
+        f
+        for f in run(plant, process, "design", write=True, solver=idle).findings
+        if f.rule == "cheme.process-composition-sum"
+    ]
+    # a closed composition (the other streams, within 1e-6) gives no finding
+    process, _ = load_process(plant.root)
+    assert not [
+        f
+        for f in run(plant, process, "design", write=True, solver=fake).findings
+        if f.rule == "cheme.process-composition-sum"
+    ]
+
+
 @pytest.mark.parametrize("entering", [True, False])
 def test_duty_is_written_only_in_its_streams_direction(plant, entering):
     """E1 as a heater (either direction) with an energy stream W2: the stand-in solver gives it
@@ -1001,7 +1044,13 @@ def test_dwsim_expander_by_pressure_drop_and_outlet_pressure(plant):
 def test_dwsim_solves_the_separation_example(separation):
     process, _ = load_process(separation.root)
     result = run(separation, process, "design", write=True)
-    assert not [f for f in result.findings if f.level in ("error", "warning")], result.findings
+    # core#130: DWSIM's shortcut column holds the key specs of its distillate (S6) and bottoms
+    # (S7) without re-closing the other fractions, and simulate says so; nothing else warns
+    warned = [f for f in result.findings if f.level in ("error", "warning")]
+    assert sorted((f.rule, f.ids) for f in warned) == [
+        ("cheme.process-composition-sum", ["S6", "C1"]),
+        ("cheme.process-composition-sum", ["S7", "C1"]),
+    ], result.findings
     s = {k: _state(separation, k) for k in ("S2", "S3", "S4", "S5", "S6", "S7", "H2")}
     flow = {k: v["flow"]["value"] for k, v in s.items()}
     # mass balances: flash, column; the exchanger keeps both flows
