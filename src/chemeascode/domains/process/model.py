@@ -1095,13 +1095,13 @@ def _reactor_rules(out: _Out) -> None:
                 problems = []
                 if model not in (None, "conversion"):
                     problems.append(f"selectivity is for a conversion reactor, not {model}")
-                declared = [r.id for r in reactions if r.conversion is not None]
-                if item.conversion or declared:
+                with_conversion = [r.id for r in reactions if r.conversion is not None]
+                if item.conversion or with_conversion:
                     problems.append(
                         "give conversion per reaction or selectivity, not both"
                         + (
-                            f" (reactions.yaml gives one for {', '.join(declared)})"
-                            if declared
+                            f" (reactions.yaml gives one for {', '.join(with_conversion)})"
+                            if with_conversion
                             else ""
                         )
                     )

@@ -183,3 +183,37 @@ def test_dwsim_asks_for_conversions(tmp_path):
     sim, doc, _ = load_sim(ws.root)
     model = translate(process, sim, doc, "design")
     assert any("this step gives a selectivity" in f.message for f in model.findings)
+
+
+def test_reactors_after_a_selectivity_reactor_are_checked_against_their_reactions(tmp_path):
+    # core#336: the selectivity branch rebound the reactions by id, so every reactor after the
+    # first selectivity: block was checked against no reactions (or raised a TypeError)
+    flowsheet = (
+        FLOWSHEET.replace("    to: P.in\n", "    to: R9.in\n")
+        .replace(
+            "streams:\n",
+            "  - id: R9\n    class: ReactingChemicals\n    reactor: conversion\n"
+            "    reactions: [R1]\n"
+            "    ports: [{id: in, direction: in}, {id: out, direction: out}]\nstreams:\n",
+        )
+        .rstrip("\n")
+        + "\n  - {id: S3, from: R9.out, to: P.in, template: mix}\n"
+    )
+    ws = _plant(tmp_path, flowsheet)
+    process, found = load(ws.root)
+    assert not [f.format() for f in found if f.level == "error"]
+    messages = [f.message for f in rules(process) if f.rule == "cheme.process-reactor"]
+    assert any("block R9: conversion reactor without a conversion of R1" in m for m in messages)
+    # a reaction with a conversion in reactions.yaml next to the selectivity no longer turns the
+    # lookup of the later reactor into a TypeError
+    (ws.root / "process/reactions.yaml").write_text(
+        REACTIONS.replace(
+            "{id: R2, stoichiometry: {B: -1, C: 1}}",
+            "{id: R2, stoichiometry: {B: -1, C: 1}, conversion: {key: B, value: 0.3, "
+            "provenance: assumed}}",
+        )
+    )
+    process, _ = load(ws.root)
+    messages = [f.message for f in rules(process) if f.rule == "cheme.process-reactor"]
+    assert any("block R:" in m and "not both" in m for m in messages)
+    assert any("block R9: conversion reactor without a conversion of R1" in m for m in messages)
