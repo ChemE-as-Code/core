@@ -1044,12 +1044,13 @@ def test_dwsim_expander_by_pressure_drop_and_outlet_pressure(plant):
 def test_dwsim_solves_the_separation_example(separation):
     process, _ = load_process(separation.root)
     result = run(separation, process, "design", write=True)
-    # core#130: DWSIM's shortcut column holds the key spec of the distillate without re-closing
-    # the other fractions, and simulate says so; nothing else warns
+    # core#130: DWSIM's shortcut column holds the key specs of its distillate (S6) and bottoms
+    # (S7) without re-closing the other fractions, and simulate says so; nothing else warns
     warned = [f for f in result.findings if f.level in ("error", "warning")]
-    assert [(f.rule, f.ids) for f in warned] == [("cheme.process-composition-sum", ["S6", "C1"])], (
-        result.findings
-    )
+    assert sorted((f.rule, f.ids) for f in warned) == [
+        ("cheme.process-composition-sum", ["S6", "C1"]),
+        ("cheme.process-composition-sum", ["S7", "C1"]),
+    ], result.findings
     s = {k: _state(separation, k) for k in ("S2", "S3", "S4", "S5", "S6", "S7", "H2")}
     flow = {k: v["flow"]["value"] for k, v in s.items()}
     # mass balances: flash, column; the exchanger keeps both flows
