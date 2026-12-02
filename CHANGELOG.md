@@ -26,6 +26,12 @@
   even when the source and the target were the same, so without the `units` extra a loop target
   in kg/h linked to a stream flow in kg/h left a `cheme.control-case` info ("this unit needs
   Pint"), and a gate counting that rule failed or passed depending on the install.
+- `cheme process simulate` checks that the mole fractions the simulator returns for each outlet
+  sum to 1 within 1e-6, the DEXPI export's tolerance, and warns (`cheme.process-composition-sum`,
+  naming the stream and the unit) where they do not (core#130). DWSIM's shortcut column holds
+  its key specs without re-closing the other fractions (hda-1: sums from 0.99994 to 1.00017);
+  `--fill` wrote them unchecked, and the gap first showed in `cheme validate` on the built
+  BFD/PFD. The values are still written and recorded as the simulator returned them.
 
 ## 1.13.0 (2026-11-19)
 
