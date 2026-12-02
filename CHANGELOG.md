@@ -21,28 +21,14 @@
 
 ### Fixed
 
-- A unit converted to itself (`kg/h` to `kg/h`, `m3/d` to `m3/day`) needs no Pint (core#153,
-  core#92). `foundation.units` sent every unit outside its K/°C/Pa/kPa/MPa/bar table to Pint,
-  even when the source and the target were the same, so without the `units` extra a loop target
-  in kg/h linked to a stream flow in kg/h left a `cheme.control-case` info ("this unit needs
-  Pint"), and a gate counting that rule failed or passed depending on the install.
-- `cheme process simulate` checks that the mole fractions the simulator returns for each outlet
-  sum to 1 within 1e-6, the DEXPI export's tolerance, and warns (`cheme.process-composition-sum`,
-  naming the stream and the unit) where they do not (core#130). DWSIM's shortcut column holds
-  its key specs without re-closing the other fractions (hda-1: sums from 0.99994 to 1.00017);
-  `--fill` wrote them unchecked, and the gap first showed in `cheme validate` on the built
-  BFD/PFD. The values are still written and recorded as the simulator returned them; an
-  outlet without flow is not checked.
-- `cheme layout build` leaves out a P&ID sheet declared `status: planned` that has no file yet,
-  as `cheme validate` does, instead of stopping with a `FileNotFoundError` when it recorded the
-  sheet's fingerprint in the model's provenance (core#133).
-- `cheme validate` checks every reactor after the first `selectivity:` block against its own
-  reactions again (core#336). The selectivity rule rebound the flowsheet's reactions by id to a
-  list of ids, so a later block or step was checked against no reactions (its conversion,
-  equilibrium, pfr and selectivity rules reported nothing, or a selectivity rule reported a key
-  that no reaction converts), or validate raised a `TypeError` when a reaction in
-  `reactions.yaml` carried a conversion. Every BFD/PFD needs `cheme process build` once (only
-  `generator_sha256` changes).
+- The thermo property adapter refuses a component outside its package before it flashes, for
+  every flash (core#211). A bubble point (the vapour pressure behind `cheme datasheets fill`'s
+  NPSH available), the equilibrium ratios, the pressure-entropy and pressure-enthalpy flashes
+  and the saturation temperature flashed first and checked the range after, on the package's
+  components only, so an aqueous KOH/K2CO3 stream under `air-pr-chemsep` flashed an all-zero
+  mixture and reported thermo's internal error ("cannot access local variable 'ys'"). The finding
+  now names the component and the nearest package, as the other properties do. Every BFD/PFD
+  needs `cheme process build` once (only `generator_sha256` changes).
 
 ## 1.13.0 (2026-11-19)
 

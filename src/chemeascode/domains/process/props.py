@@ -285,14 +285,18 @@ def elsewhere(process: Process, cas: set[str], inputs: Inputs | None = None) -> 
     return f"no package covers it; the nearest, {best[1].id}, lacks " + "; ".join(best[2])
 
 
-def range_problems(process: Process, inputs: Inputs) -> list[tuple[str, str]]:
-    """Why *inputs* are outside the claimed range (rule, message); empty when inside."""
+def component_problems(
+    process: Process, fractions: dict[str, float], inputs: Inputs | None = None
+) -> list[tuple[str, str]]:
+    """Why the components of *fractions* are outside the claimed mixture (rule, message): a
+    component the package does not hold, or a mixture with a pair it does not claim; the first
+    names the package that would cover it (at *inputs*, where given). Empty when covered."""
     package = package_of(process)
     claim = claimed_range(process)
     comps = process.components()
     found: list[tuple[str, str]] = []
-    cas_set = {getattr(comps.get(n), "cas", "") or "" for n in inputs.fractions}
-    for name in inputs.fractions:
+    cas_set = {getattr(comps.get(n), "cas", "") or "" for n in fractions}
+    for name in fractions:
         comp = comps.get(name)
         cas = getattr(comp, "cas", "")
         if comp is None or cas not in claim.components:
@@ -316,6 +320,15 @@ def range_problems(process: Process, inputs: Inputs) -> list[tuple[str, str]]:
     if found:
         rule, message = found[0]
         found[0] = (rule, f"{message}; {elsewhere(process, cas_set, inputs)}")
+    return found
+
+
+def range_problems(process: Process, inputs: Inputs) -> list[tuple[str, str]]:
+    """Why *inputs* are outside the claimed range (rule, message); empty when inside."""
+    package = package_of(process)
+    claim = claimed_range(process)
+    cas_set = {getattr(process.components().get(n), "cas", "") or "" for n in inputs.fractions}
+    found = component_problems(process, inputs.fractions, inputs)
     lo, hi = claim.temperature or (0.0, float("inf"))
     if not lo <= inputs.temperature <= hi:
         found.append(
@@ -634,6 +647,7 @@ class Adapter:
     ) -> float:
         """Bubble (*vapor_fraction* 0) or dew (1) temperature in K at *pressure* kPa(a)."""
         self._vle_claimed("saturation temperature")
+        self._covered(fractions)
         cas, zs = self._zs(fractions)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
@@ -809,7 +823,16 @@ class Adapter:
                 return one
         raise Unsupported("property-unsupported", f"{what} asked of a state that is not vapour")
 
+    def _covered(self, fractions: dict[str, float]) -> None:
+        """:class:`Unsupported` when a component of *fractions* is outside the package's
+        mixture: :meth:`_zs` keeps the package's components only, so thermo would flash the rest
+        (or an all-zero mixture, and fail with an internal error) instead."""
+        problems = component_problems(self.process, fractions)
+        if problems:
+            raise Unsupported(*problems[0])
+
     def _raw(self, fractions: dict[str, float], **spec: float) -> Any:
+        self._covered(fractions)
         cas, zs = self._zs(fractions)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")

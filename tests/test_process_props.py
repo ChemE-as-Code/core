@@ -631,3 +631,26 @@ def test_fill_writes_exergy_with_its_source(plant):
     calc = _state(plant, "S1")["calculated"]
     assert calc["exergy"]["unit"] == "kJ/kmol" and "Szargut" in calc["exergy"]["source"]
     assert 0 < calc["exergy"]["value"] < 1000  # ambient air: next to nothing
+
+
+def test_a_component_outside_the_package_is_refused_before_the_flash(adapter):
+    # core#211: a bubble point (the NPSH vapour pressure of datasheets fill), k_values and the
+    # P-S/P-H flashes ran thermo before the range check, on the package's components only, so a
+    # stream of components the package does not hold flashed an all-zero mixture and passed on
+    # thermo's internal error ("cannot access local variable 'ys'") as the reason
+    outside = {"CO2": 1.0}
+    calls = (
+        lambda: adapter.bubble_pressure(90.0, outside),
+        lambda: adapter.k_values(101.325, outside, 0.0),
+        lambda: adapter.saturation_temperature(101.325, outside, 0.0),
+        lambda: adapter.flash_ph(101.325, 0.0, outside),
+    )
+    for call in calls:
+        with pytest.raises(Unsupported) as refused:
+            call()
+        assert refused.value.rule == "property-unsupported"
+        assert "component CO2 (124-38-9) is outside the supported mixture" in str(refused.value)
+        assert "flash failed" not in str(refused.value)
+    # a covered component next to it is not flashed without it either
+    with pytest.raises(Unsupported, match="component CO2"):
+        adapter.bubble_pressure(90.0, {"N2": 0.5, "CO2": 0.5})
