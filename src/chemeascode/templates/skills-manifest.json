@@ -447,12 +447,22 @@
   },
   "pid-design-compressors": {
    "SKILL.md": [
+    "4ef5c54a8890f6f778be56133c31c65cbcffda06560eb1abedb905fbd9f7ecd8",
+    "78a2377a5323ba3459c509ed7c038f6e901e617939c986bf83a7839efbc83785",
     "e27a90846dd0d5c30bc52200aa710c5e569842ddd64cb9a7605483c9e1fbe53d"
+   ],
+   "SOURCE.md": [
+    "2480c2a6f2526bc5c8ea3bf45ecef756b04c1230dbc4f416c4c71c7a85205ea1"
    ]
   },
   "pid-design-control-valve-selection": {
    "SKILL.md": [
+    "a57f95f028a2af1377fda4591588dea155a44cc3ce57bc59ac5fed0c2b083857",
+    "0aac82dc34347309eab9896fbdc84ee5c4665bbf815e3abfa190532569667b62",
     "402370f9a26efeac10688430b6b384d8b56b901a8b8031484f33a16c350f5e9c"
+   ],
+   "SOURCE.md": [
+    "78472c484f33cfa2af9e5a38a829d2cbf6bfb9f8a5e513da9a5079c1dedffdba"
    ]
   },
   "pid-design-control-valve-station": {
@@ -651,12 +661,21 @@
   },
   "process-safety": {
    "SKILL.md": [
+    "771684b58e778357e31557c225ef37dd287d2ae93915546003b2ed14a53b474f",
     "bf967000e0faf6bb6a07be3ecb7ec1bb902bf67703a6fe4eea0478b0057723e2",
     "53c51f4c1d7a1a1107b2c3f04df14979fda3d31a70d039e5d1c78eb1dde55132"
    ]
   },
+  "process-safety-lopa-and-sil": {
+   "SKILL.md": [
+    "ed36603db6734e32930ef55c9ba1a2e25ceab1faf1e3fdf34a7d1dd8617f4384",
+    "b083f59b57c094e0b7edb74d0c3d76d7abb6ae09eae430804c559195eb6e9dc1"
+   ]
+  },
   "process-simulation": {
    "SKILL.md": [
+    "3ffa6e9ff230144b58147e9955002aa90826fe26dcadbce409616cd3e116e381",
+    "1c7c37a48977ffbe81792d692d25394ae89cf35af0b3f10804075d09d45897c6",
     "4b738f4ee6bffb27452ce7c76eb51a07e262a0e1393f457fa617aeccdfa4256b",
     "98a2c227ea15a158c0983346ca37c66a561852329385d867f20af1b97583e5d1",
     "ad0a7d0d11bdce62739d44e47a7959fbd54b104ba24267be7a7886ed7ffff3d8",
@@ -697,6 +716,9 @@
     "49da622cd3ee37781c35959f8424fde92df8881f6fa8b3d38a7ee24b78fc2786",
     "8b678fb47a76c23965f9c524e258417bec299e3084096729c90ead6311168d67",
     "05cff39f6b257d0755b8d9eccbdc5022a143e61e4fca97763f0a13ea3bf05085"
+   ],
+   "SOURCE.md": [
+    "84d5c490233fdf8d3994b8a9165f51893a98333a51235866612df29b3f231e0f"
    ]
   },
   "property-retrieval": {
@@ -884,6 +906,12 @@
     "7bc29f9a9355cad750592a39b6ff2cad94b572b8081f473a66defc840086291c"
    ]
   },
+  "tech-bioprocessing": {
+   "SKILL.md": [
+    "7b70d8294e1704dd34310f6a93d1a77ea5a8b8d1242df7bc22c3fe1f690059c9",
+    "8f13cb4130cab716026339559049c9612bde87885ee989fe8b2be4f843b3ffbf"
+   ]
+  },
   "tech-gas-acid-gas-removal": {
    "SKILL.md": [
     "3abcb35e87f810a284b8bc9867a4402536edbf0fb02396ce40bbcaae88f75915"
@@ -961,7 +989,15 @@
   },
   "tech-heavy-chemicals": {
    "SKILL.md": [
+    "fdddb066031590c53fee31447b93019e05c55c19ccfd3c6833c7be4d1d42dbec",
     "30c01a3119db4dfda245be22d1de55fe8f67ac585a8bda4e3c325b832e3936df"
+   ]
+  },
+  "tech-metallurgy-and-electrothermal": {
+   "SKILL.md": [
+    "e33c13d8f5b29c5fb2959feb5ecd58e216c71bbee86ba4db8e1a7432bbea23a9",
+    "f3ec63712eb09618d9f85765cf3972c207c18bb11443d3e184fb573bc064a59a",
+    "df85403cbe33b57b9506e5e5fcd655e8d88a3eb41cd27444c25f4991f0807192"
    ]
   },
   "tech-petchem-ammonia-and-urea": {
@@ -1059,6 +1095,11 @@
   },
   "unit-operations": {
    "SKILL.md": [
+    "243e4c4d95648334024a95832098b499cfa5a7f690adcf771a111932a74635a6",
+    "01b7b14716c64860e4b2a97ea86c3293e3f78334fe9c1e7de3234b547d0bfd44",
+    "c665dc287bb5fde37befdce4bca91cea111d0817f9fff8b13602e5d0fbffb6d0",
+    "3c31dc5b74627d9c3239296a9df6b63a9698e6c09af3aaaeb3b49599f76eba04",
+    "2a65a8fcd263c447de15de373cbfd0ad2a22bcec6486b4145eb8b4c82edfba48",
     "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046"
    ]
   },
@@ -1072,6 +1113,12 @@
     "b885872f38133a679df7562fc3c4875a4016e076236bfe934010d5d4e3f727ff",
     "db611618fc47dd31eb9cbb8b6b3b2d4feb60b699429bd4fafd8d5320cd2d33df",
     "17ec8c559790060cf158172543c5f2af35c930c902d74b37acbb62824258806d"
+   ]
+  },
+  "unit-ops-crystallisation-and-solids": {
+   "SKILL.md": [
+    "4af4b581f5a44b6d94d61dc73b0c3f5f9add5a6df98588f5e8ce61340f4ea933",
+    "c055b6cf6fa2f5620e66b14fe7aa715e169cb1ab581c1975531f97ce6f54483c"
    ]
   },
   "unit-ops-distillation": {
@@ -1091,6 +1138,12 @@
     "dfda8df6de6797527d02b1a0d71a8556f32db4a5779483e9276e84dde5229414"
    ]
   },
+  "unit-ops-fluid-flow-and-mixing": {
+   "SKILL.md": [
+    "b9d04c60f920f335f02ca9c362653e5ec4581a3f7ccd46bd0f7ca95477ff2909",
+    "65145ba239995426aada5d1247268c5eb60f2bf73697338cc8abdd28e449eb78"
+   ]
+  },
   "unit-ops-heat-transfer": {
    "SKILL.md": [
     "a2fb2860bf57c0de3d49703cbcbbdbaadcefe7be2647c2ef779e11116f627e75"
@@ -1099,6 +1152,12 @@
   "unit-ops-liquid-liquid-extraction": {
    "SKILL.md": [
     "6a922bf619e275379c1b1dc6423d20b6e3c52a3c1dbfae2c41b82ce3526ace0a"
+   ]
+  },
+  "unit-ops-membranes": {
+   "SKILL.md": [
+    "71e564d24e6e98b385ffc4684f2341ca445efe344edbf9277f023dd4c651cd6a",
+    "d21a511421534c117f4dde1c29280dd906fb0aec2f1e09dab2a45831a0501841"
    ]
   },
   "unit-ops-phase-separation": {
@@ -1140,12 +1199,21 @@
   },
   "utility-steam-and-condensate": {
    "SKILL.md": [
+    "0029b937c2a6ac390126c8c749d6dd4ee0349f12ff8c9aaeaca9811e1657dc46",
+    "e0f3260678d5acfb36c5e518ab4c08852e985e181b04181834e3cb0638c931b9",
     "ea79cf3dad88406956e027af5a63a2a69e15284733bd4ec1431ea051b971a5ea"
    ]
   },
   "utility-systems": {
    "SKILL.md": [
+    "04e3ceccfa9cbfe3119417f3eb107561743b7cad236c1365342b573625ed52bd",
     "e31e49b8f7388064614b36f647d5843745b92c349f30722d5e616b6931fb6e25"
+   ]
+  },
+  "utility-water-and-wastewater-treatment": {
+   "SKILL.md": [
+    "9577fa6d6648e2e36f223794ac80140995e35164375295da02849d62c2712eee",
+    "15d0f1c4b585101b6538a73257b1d36a2f8c30f944aaa41ee7364beb05501c9a"
    ]
   }
  }

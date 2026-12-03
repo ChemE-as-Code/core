@@ -1,0 +1,148 @@
+---
+name: tech-bioprocessing
+description: Process knowledge for fermentation and cell-culture plants - batch, fed-batch, continuous and perfusion operation, yields, titres and productivities, oxygen transfer and the heat of fermentation, sterilisation, downstream processing for biologics and bulk bio-chemicals, WFI, clean steam, CIP/SIP, single-use versus stainless - and how to model them at concept stage in ChemE-as-Code with yield-based reactions and biomass as a component. Use when drafting or reviewing a bioprocess flowsheet.
+---
+
+# Bioprocessing (fermentation, cell culture, downstream)
+
+## Purpose and when to use
+
+Use when the plant makes its product with living cells: a bulk bio-chemical (lactic acid, ethanol,
+succinic acid, amino acids) from sugars with bacteria or yeast, or a biologic (antibody, enzyme,
+vaccine) from mammalian or microbial cells. Three things set these plants apart from a chemical plant:
+
+- The reactor is slow, dilute and aseptic. Product concentration (titre) is grams per litre, not
+  tens of percent, so water handling and the downstream train dominate equipment and energy.
+- The catalyst grows. Cell mass is a product of the reaction, consumes substrate and must be
+  removed, inactivated and disposed of.
+- For biologics, purity and sterility are the specification; for bulk products, cost per kg is.
+  The same unit (chromatography, say) can be standard in one and unaffordable in the other.
+
+Related skills: `unit-ops-reactors` (vessel and agitation basics), `separation-method-selection`
+(choosing the downstream steps), `reactions` (writing the reaction set), `process-design` (blocks,
+streams, recipe), `utility-systems` and `utility-steam-and-condensate` (plant steam and cooling),
+`unit-ops-evaporation` and `unit-ops-distillation` (bulk product recovery), `tea` and `lca`.
+
+## Required inputs and missing inputs
+
+Organism or cell line, operating mode, substrate and medium, product and its grade, capacity,
+titre, yield and productivity, cycle time and turnaround, temperature and pH, aeration need. A
+literature or vendor source rarely gives all of them for one strain; ask, and record each value
+with its source or as `assumed`. Never carry a titre from one organism or product class to another.
+
+## Workflow and tools
+
+Engineering guidance only; core has no growth or product-formation kinetics. Steps:
+
+1. **Mode.** Batch: simple, low productivity, long turnaround share. Fed-batch: the default for
+   both microbial high cell density and mammalian culture, because feeding limits substrate
+   inhibition and overflow metabolism. Continuous (chemostat): highest volumetric productivity for
+   stable, growth-associated products (fuel ethanol, biogas), but contamination and strain drift
+   make it rare for anything else. Perfusion: cells retained (ATF/TFF or settler) and medium
+   exchanged at about 1 to 2 vessel volumes per day (general practice, ASSUMED); used for unstable
+   proteins and intensified biologics.
+2. **Performance numbers.** Fix three: yield (g product / g substrate, against the theoretical
+   from stoichiometry), titre (g/L at harvest), and productivity (g/(L h), counted over the whole
+   cycle including turnaround, not just the production phase). Typical ranges (general practice,
+   ASSUMED unless the project source gives them): bulk organic acids and ethanol 50 to 150 g/L at
+   1 to 3 g/(L h) and yields near 0.4 to 0.9 g/g; CHO fed-batch antibodies about 1 to 10 g/L over
+   10 to 16 days (Kelley 2009 describes industrial titres of several g/L; check the
+   project's own source).
+3. **Oxygen transfer** for aerobic cultures. Required OTR = OUR; available OTR = kLa (C* - C).
+   Oxygen solubility in broth is low (order 0.2 mmol/L against air at 37 degC; Doran, Ch 10), so
+   high-density aerobic microbial cultures are often oxygen-transfer limited and set the agitator
+   power, air rate, back pressure or oxygen enrichment. Mammalian cultures need one to two orders
+   of magnitude less oxygen; there the limits are shear, foam and CO2 stripping.
+4. **Heat of fermentation.** Aerobic metabolic heat is close to 460 kJ per mol of O2 consumed
+   (Cooney et al. 1969; Doran, Ch 5), so the cooling duty follows from the OUR. Add agitator
+   power, which ends up as heat. Anaerobic fermentations release far less; take the heat of
+   reaction from formation enthalpies where they exist.
+5. **Sterilisation.** Medium by batch heating in the vessel (around 121 degC, tens of
+   minutes) or continuous heat-and-hold (around 140 degC, seconds to minutes; general practice,
+   ASSUMED); heat-labile media and
+   all air by 0.2 um filtration. The vessel by SIP. Count heat-up and cool-down in the cycle.
+6. **Downstream.**
+   - Cell removal: centrifuge (bulk, microbial), depth filtration or microfiltration; for
+     biologics the cells are disposed of, for intracellular products they are disrupted first.
+   - Biologics: capture chromatography (Protein A for antibodies), low-pH viral inactivation,
+     polishing (ion exchange, mixed mode), virus-retentive filtration, UF/DF to the formulation
+     buffer, sterile filtration. Viral clearance is expected from two or more effective steps that work by
+     different mechanisms (ICH Q5A(R2)); the log reduction claimed per step is a validation
+     result, not a design input.
+   - Bulk bio-chemicals: precipitation or reactive extraction, evaporation, crystallisation,
+     distillation or esterification-and-hydrolysis; chromatography only as a polishing step with
+     long resin life. Here the water removed sets the energy, so look at evaporator effects and
+     MVR (`unit-ops-evaporation`).
+7. **Media and utilities.** WFI (by distillation or, under current pharmacopoeias, membrane
+   systems), purified water, clean steam for SIP and humidification, CIP skids (caustic, acid,
+   rinse), process gases through sterile filters, chilled glycol. WFI is not sterile: it is
+   usually stored hot and recirculated to keep microbial growth down, or held ambient with
+   periodic sanitisation (ISPE Baseline Guide Vol. 4). Buffer and medium preparation is
+   often the largest volume of the plant; size it.
+8. **Single-use versus stainless.** Single-use (bioreactors commonly up to about 2000 L, a
+   few larger; bags, tubing, filters, membrane chromatography) removes CIP/SIP, cleaning validation and much WFI and steam,
+   and suits multi-product and clinical plants; it adds consumable cost and plastic waste and caps
+   vessel size. Stainless suits large, dedicated, single-product trains and all bulk fermentation.
+   State the choice; it changes the utility list, the water balance and the LCA.
+
+### Concept-stage model in ChemE-as-Code
+
+How the library's `lactic-acid-1` and `monoclonal-antibody-1` plants do it, and the pattern to follow:
+
+- **Reactions as conversions, not kinetics.** Write the fermentation as parallel net reactions
+  in `reactions.yaml`, each with a `conversion` of the substrate (product, by-products, cell mass),
+  the source's yields split across them, the rest of the substrate left in the broth. Neutralising
+  agents (lime, ammonia, NaOH) enter the net reaction when the pH is held during the run.
+- **Biomass is a component.** A lump in `materials.yaml` with an element formula so the growth
+  reaction balances: a glucose equivalent CH2O, the conventional C5H7NO2, or a measured one such
+  as CH1.8O0.5N0.2 (Doran, Ch 4). Say which elements are not carried (N, P, ash) as a limit.
+  Medium solids, host-cell protein and DNA are further lumps with an assumed molar mass.
+- **Titre as a calibration.** Calibrate a product conversion to the source's titre per batch and
+  record the calibration; an implied yield that is high is an open input, not a result.
+- **Batch cycle as a recipe.** The fermenters' cycle (fill, sterilise, run, harvest, CIP/SIP,
+  turnaround) goes in the recipe (`cheme process recipe`); the flowsheet carries the year average.
+- **Downstream as component separators** on stated, mostly assumed, recoveries until a vendor
+  or a source gives them. Broth heat capacity at water's per kg is a usual, stated assumption.
+- **Property method.** No benchmarked package covers a culture broth; mark the method a
+  placeholder rather than claiming VLE for a protein solution.
+
+## Validation and failure handling
+
+- Does the carbon balance close: substrate in = product + by-products + cell mass + CO2 + left?
+  An unaccounted 10 % of carbon is often missing CO2.
+- Is productivity counted over the full cycle including turnaround and sterilisation?
+- Does the cooling duty match OUR x 460 kJ/mol O2 plus agitation for an aerobic culture?
+- Is the off-gas (CO2, water, entrained aerosol) a stream with a destination and an exhaust filter?
+- Biologics: are there two orthogonal viral clearance steps, a cell inactivation and disposal
+  route, and a closed, sterile boundary from medium to drug substance?
+- Bulk: is the water evaporated per kg product stated, and does the waste (gypsum, cell mass,
+  spent medium) have a fate?
+- Single-use: are bags and filters counted as consumables in `tea` and as waste in `lca`?
+
+## Outputs and provenance
+
+Record mode, organism, yields, titre, productivity, cycle, oxygen and heat basis, the downstream
+sequence and recoveries, the single-use/stainless decision and each source in `DESIGN.md`; reactions
+in `reactions.yaml`, lumps in `materials.yaml`, the batch cycle in `recipe.yaml`.
+
+## Required human judgment
+
+Strain or cell-line performance, scale-up of oxygen transfer and mixing, GMP classification and
+cleanroom grades, viral safety and validation, containment class of the organism, regulatory
+filing. This skill certifies none of them.
+
+## References
+
+- Doran, P. M., *Bioprocess Engineering Principles*, 2nd ed. (Academic Press 2013): Ch 4 (biomass
+  formula, stoichiometry), Ch 5 (heat of fermentation), Ch 10 (oxygen transfer).
+- Cooney, C. L.; Wang, D. I. C.; Mateles, R. I. (1969) Measurement of heat evolution and correlation
+  with oxygen consumption during microbial growth. Biotechnol. Bioeng. 11, 269-281.
+- Kelley, B. (2009) Industrialization of mAb production technology. mAbs 1(5), 443-452.
+  https://doi.org/10.4161/mabs.1.5.9448
+- ICH Q5A(R2), Viral safety evaluation of biotechnology products derived from cell lines of human
+  or animal origin (2023). https://www.ich.org/page/quality-guidelines
+- ISPE Baseline Guide Vol. 4, Water and Steam Systems, 3rd ed. (ISPE 2019).
+- Library examples (ChemE-as-Code/process-library): `processes/lactic-acid-1`,
+  `processes/monoclonal-antibody-1` (reactions.yaml, materials.yaml, recipe.yaml).
+- General practice, ASSUMED: perfusion rates, sterilisation temperatures, typical titre and
+  productivity ranges for bulk products, single-use vessel size limit. Verify before use.

@@ -4,6 +4,43 @@
 
 ### Added
 
+- Skill `tech-bioprocessing` (domains/process): fermentation and cell culture (batch,
+  fed-batch, continuous, perfusion; yields, titres, productivities; oxygen transfer, heat of
+  fermentation, sterilisation), downstream processing for biologics and bulk bio-chemicals,
+  WFI, clean steam, CIP/SIP, single-use versus stainless, and the concept-stage model with
+  yield-based reactions and biomass as a component.
+- Skill `unit-ops-fluid-flow-and-mixing`: line sizing by velocity and pressure drop (liquids,
+  gases, steam, slurries), Darcy-Weisbach and the friction factor, two-phase caution, fan and
+  compressor power at screening level, agitators (impeller type, power number, power per
+  volume, scale-up) and static mixers, and what to record in the line list; listed in
+  `unit-operations`.
+- Skill `pid-design-compressors`: the operating questions behind the installation - surge and
+  stonewall margins on one speed line, where the surge control margin comes from, anti-surge
+  valve sizing for choked flow, the power cost of recycle, fixed-speed and common-shaft limits,
+  polytropic vs isentropic efficiency, staging with intercoolers and their drums. Partly
+  adapted from equinor/neqsim-community-skills (Apache-2.0), with attribution in the skill.
+- Skill `tech-metallurgy-and-electrothermal`: routes, energy basis, slags, off-gases and CO2 of
+  ironmaking and steelmaking (BF-BOF, DRI-EAF), aluminium (Bayer, Hall-Heroult, anode effects
+  and PFCs), silicon metal and ferroalloys in submerged-arc furnaces, with sourced typical ranges
+  and how to model them in core until electric smelting has a model (core#424).
+- Skill `process-safety-lopa-and-sil` (domains/safety): a HAZOP scenario taken through a layer
+  of protection analysis (initiating-event frequency, modifiers, independent protection layers,
+  mitigated frequency against the project's own tolerable frequency) to the SIL a trip needs,
+  what SIL verification asks, and where it is recorded in the study. Listed in the
+  `process-safety` hub.
+- Skill `unit-ops-crystallisation-and-solids` (domains/process): crystallisation modes,
+  supersaturation, metastable zone, CSD and seeding; filters, centrifuges and cake washing;
+  solids dryers, moisture bases and energy per kg evaporated; size reduction (Bond's law) and
+  classification; dust explosions; and how the train is written with `crystallizer:`,
+  `solid_separation:`, `dryer:` and specified splits at concept stage.
+- Skill `utility-water-and-wastewater-treatment` (member of `utility-systems`): intake and
+  demineralised water (ion exchange, RO, EDI), the industrial effluent train from equalisation to
+  sludge and ZLD, COD/BOD/N/P loads, sludge yield, oxygen and aeration energy, discharge limits by
+  the governing regulation, and concept-stage modelling.
+- Skill `unit-ops-membranes` (domains/process): RO, NF, UF and MF, gas separation membranes
+  (hydrogen recovery, CO2/CH4, nitrogen generation), pervaporation and vapour permeation; flux,
+  recovery, rejection, selectivity, stage cut and pressure ratio, specific energy, fouling and
+  pretreatment, and the membrane step as a stated `recovery:` split (or `component_separator`).
 - Batch still (ADR 0078, core#182): a jacket's boil-up, `boilup: {value: UA, unit: kW/K,
   medium_temperature: K}`, whose heat input `UA (T_m - T)` falls as the pot heats (with
   `heat_up_time`, the charge's heat-up takes the jacket's own time); and a non-ideal liquid,
@@ -18,6 +55,9 @@
   not at its input over the charge's heat-up; the jacket's assumption names the terms the duty
   counts. A reaction in a still is not modelled; the ADR says why. Every BFD/PFD needs `cheme
   process build` once (only `generator_sha256` changes).
+- Skill `utility-steam-and-condensate`: trap failure rates and a pressure-graded test interval,
+  flash-steam recovery and the energy left in returned condensate, from the US DOE AMO steam
+  tip sheets #1, #8 and #12 (2012), restated in our own words with the source cited.
 
 ### Fixed
 

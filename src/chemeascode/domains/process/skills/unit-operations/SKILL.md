@@ -1,6 +1,6 @@
 ---
 name: unit-operations
-description: Index of the unit-operation knowledge skills (distillation, absorption and stripping, adsorption and drying, liquid-liquid extraction, reactors, heat exchangers, evaporation, phase separation, refrigeration) and the five questions that apply to every unit. Use when a question is about a column, absorber, adsorber, extractor, reactor, evaporator, separator, exchanger or refrigeration loop itself, to pick the member skill.
+description: Index of the unit-operation knowledge skills (distillation, absorption and stripping, adsorption and drying, liquid-liquid extraction, reactors, heat exchangers, evaporation, fluid flow and mixing, phase separation, refrigeration) and the five questions that apply to every unit. Use when a question is about a column, absorber, adsorber, extractor, reactor, evaporator, line or agitator, separator, exchanger or refrigeration loop itself, to pick the member skill.
 ---
 
 # Unit operations
@@ -18,9 +18,12 @@ thumb with their source, not calculations.
 | `unit-ops-absorption-and-stripping` | Absorbers and strippers with a solvent circulation loop |
 | `unit-ops-adsorption-and-drying` | Fixed adsorbent beds, driers, regeneration and switching |
 | `unit-ops-liquid-liquid-extraction` | Extractors, mixer-settlers and solvent recovery |
+| `unit-ops-membranes` | RO, NF, UF, MF, gas separation membranes, pervaporation; flux, recovery, stage cut, pretreatment |
 | `unit-ops-reactors` | Stirred tank, tubular, packed and fluidised bed reactors, in their separation and recycle context |
 | `unit-ops-heat-transfer` | One exchanger as a unit: duty, fluid allocation, temperature cross, air coolers, fouling, control |
 | `unit-ops-evaporation` | Evaporators, multiple effect, vapour recompression |
+| `unit-ops-fluid-flow-and-mixing` | Line sizing and pressure drop, gas-mover power estimates, agitators and static mixers |
+| `unit-ops-crystallisation-and-solids` | Crystallisers, filters and centrifuges, solids dryers, mills and classifiers |
 | `unit-ops-phase-separation` | Separators, knockout drums, slug catchers, coalescers |
 | `unit-ops-refrigeration` | Mechanical, cascade, absorption and steam-jet refrigeration |
 
