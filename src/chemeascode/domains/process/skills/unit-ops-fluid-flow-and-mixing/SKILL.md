@@ -47,12 +47,12 @@ Design*, 2nd ed., Elsevier 2013, pipe sizing; ASSUMED where a project has its ow
   every kPa comes off NPSH available); gravity lines 0.3 to 1 m/s, sized so they do not run full
   where vapour must vent back.
 - Gases: roughly 10 to 30 m/s at moderate pressure, lower for vacuum where drop dominates; budget
-  the drop as a fraction of pressure (a few % of absolute pressure per 100 m) rather than in bar.
+  the drop as a fraction of absolute pressure (project criterion) rather than in bar.
 - Steam: saturated about 20 to 40 m/s, superheated about 30 to 60 m/s; condensate return lines
   carry flash steam and are sized as two-phase (`utility-steam-and-condensate`).
 - Slurries: above the deposition velocity with margin, typically 1.5 to 3 m/s; Durand's limit
   `V = F_L sqrt(2 g D (s - 1))` with `F_L` about 0.4 to 1.5 from particle size and concentration
-  (Durand 1952). Too fast erodes. Avoid dead legs, use long-radius bends, give flush connections,
+  (Durand 1953). Too fast erodes. Avoid dead legs, use long-radius bends, give flush connections,
   and slope lines to drain.
 - Upper limits: erosion and noise. API RP 14E's erosional velocity `V_e = C / sqrt(rho_m)` is
   about `122 / sqrt(rho)` in m/s with rho in kg/m3 for C = 100 in its US units; it is a
@@ -148,8 +148,8 @@ vendor-sized item (static mixer, compressor, agitator drive).
   compressors).
 - API RP 14E, *Design and Installation of Offshore Production Platform Piping Systems*
   (erosional velocity).
-- Durand, R., hydraulic transport of solids, Proc. Minnesota Int. Hydraulics Conf. (1953 [1952
-  meeting]).
+- Durand, R., basic relationships of the transportation of solids in pipes, Proc. Minnesota
+  Int. Hydraulics Convention (1953).
 - Baker, O., *Oil Gas J.* 53 (1954); Mandhane, Gregory and Aziz, *Int. J. Multiphase Flow* 1
   (1974); Taitel and Dukler, *AIChE J.* 22 (1976); Lockhart and Martinelli, *Chem. Eng. Prog.* 45
   (1949).
@@ -162,6 +162,10 @@ vendor-sized item (static mixer, compressor, agitator drive).
   `process-safety`.
 - Retained as general method: Darcy-Weisbach, compressibility thresholds, regime-map approach,
   impeller classes, power-number relation, scale-up criteria.
-- Needs review before operational use: every velocity and drop window, the slurry and erosional
-  limits, Np values, P/V ranges, efficiencies and stage ratios above; all stated from general
-  knowledge in our own words and to be checked against the cited sources and the project basis.
+- Checked in review against the standard relations: Darcy versus Fanning, the 10 % / 40 % gas
+  compressibility rule, the SI form of the API RP 14E limit (C = 100 gives about 122/sqrt(rho)),
+  the form of Durand's limit, the adiabatic work expression, the fan/blower/compressor ratio
+  boundaries and the scale-up exponents.
+- Needs review before operational use: every velocity and drop window, the Durand factor range,
+  Np values, P/V ranges, efficiencies and stage ratios above; stated from general knowledge in
+  our own words and to be checked against the cited sources and the project basis.
