@@ -394,6 +394,8 @@ def _bounded_extents(a: list[list[float]], b: list[float], reversible: list[bool
             passive &= x > 1e-12 * max(1.0, float(np.abs(x).max()))
             x[~passive] = 0.0
         x = s
+    # rounding in the active set must not leave a negative (or NaN) extent
+    x = np.maximum(np.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0), 0.0)
     extents = [0.0] * m
     for (j, sign), v in zip(columns, x, strict=True):
         extents[j] += sign * float(v)

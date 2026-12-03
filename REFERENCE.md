@@ -1011,8 +1011,8 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   reactions (least squares; where that runs an irreversible reaction backwards, the extents are
   fitted again with the irreversible ones kept at 0 or above, so with linearly dependent
   reactions a block's extents can differ from its steps' own; `process streams` prints the
-  extents). A block holding a reactor
-  step is reactive too. `reactor: equilibrium` takes the named reactions to equilibrium at the
+  extents). A block holding a reactor step is reactive too.
+  `reactor: equilibrium` takes the named reactions to equilibrium at the
   outlet's temperature (plus `approach`) and pressure, `reactor: gibbs` minimises the Gibbs
   energy over every component of the streams (both ideal gas, in `process propagate`), with
   ln K from each component's `ideal_gas` data (formation enthalpy, entropy, Cp/R polynomial) or
