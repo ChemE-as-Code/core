@@ -51,15 +51,16 @@ Engineering guidance only; core has no calculation for this. From the machine ou
 1. The window on one speed line runs from surge (lowest stable flow) to stonewall or choke
    (highest flow). Read both limits at the same speed and inlet conditions as the operating
    point, in actual inlet volume flow; margins taken from different speed lines mean nothing.
-   Surge margin = (Q - Q_surge) / Q_surge, stonewall margin = (Q_stonewall - Q) / Q_stonewall.
+   Surge margin = (Q - Q_surge) / Q_surge, stonewall margin = (Q_stonewall - Q) / Q_stonewall
+   (neqsim; other definitions exist, so state the one used and the maker's).
 2. The surge control line and its margin come from the maker's anti-surge write-up, not habit.
    Controllers usually hold the line in suction flow-element terms (Q^2 against pressure rise
    over suction pressure); a margin of about 20 % in Q^2 is about 10 % in flow (neqsim).
 3. A compressor map generated from one design point is a modelling estimate, not the maker's map.
    Record which one a study used.
-4. Size the anti-surge valve for choked flow at the full pressure ratio with the maker's xT and
-   FL (IEC 60534); a generic low xT without choking under-rates it, by about 2 at ratio 4
-   (neqsim). Valve type and stroke time: `pid-design-control-valve-selection`, and ask.
+4. Size the anti-surge valve for choked flow at the full pressure ratio with the maker's xT
+   (IEC 60534 gas sizing); a low default xT with choking ignored under-rates it at high
+   pressure ratio (neqsim). Valve type and stroke time: `pid-design-control-valve-selection`, and ask.
 5. Recycle costs power without moving gas forward: at recycle fraction a of the suction flow,
    shaft power is P0 / (1 - a), so the penalty is P0 a / (1 - a) (neqsim). A machine that
    recycles in normal operation is oversized or on the wrong speed; say so.
@@ -84,7 +85,7 @@ Engineering guidance only; core has no calculation for this. From the machine ou
 4. An intercooler can condense liquid: every stage suction after a cooler needs its own drum
    with the protection in Suction item 2, and the condensate a destination.
 5. Discharge temperature measured well above the prediction means low efficiency (off-design,
-   fouling), a heavier gas than assumed, or hot recycle; check gas molar mass and the recycle
+   fouling), a different gas than assumed, or hot recycle; check gas molar mass and the recycle
    valve first (neqsim).
 
 **Monitoring**: vibration, discharge temperature and pressure, suction pressure, lube-oil
@@ -109,12 +110,12 @@ margin, stage count and discharge temperature limit, trips.
 
 ## References
 
-CCPS §4.4.8, §4.4.11.2, §9.2.5, §9.3; Sotoodeh Ch 8 to 10; API 617 (centrifugal and axial
-compressors) and API 692 (surge control) for the machine itself. Needs review before
+CCPS §4.4.8, §4.4.11.2, §9.2.5, §9.3; Sotoodeh Ch 8 to 10; API 617 (axial and centrifugal
+compressors) for the machine itself. Needs review before
 operational use: section numbers (inherited) and all safety statements.
 
 Items marked (neqsim) are adapted, reworded and shortened, from the skills
 neqsim-compressor-antisurge-recycle, neqsim-compressor-operating-window-check and
 neqsim-compressor-power-screening in equinor/neqsim-community-skills
 (https://github.com/equinor/neqsim-community-skills), licensed Apache-2.0; modified for this
-skill (no NeqSim API, core's voice).
+skill (no NeqSim API, core's voice). Source and licence: `SOURCE.md` in this folder.

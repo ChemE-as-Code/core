@@ -58,7 +58,8 @@ a1d78705578a62202b7aeefcb1da09059bdb145c8823d186b12b468a9dbea5fd  .claude/skills
 3994103321585e09c41e73b7dc2550db4894ca30b241529428d2bd5eb133bbc8  .claude/skills/mto-estimate/SKILL.md
 a2c652c6e12a24951884b38d3a9148d0fcb740c2cedd5a4569669442da020343  .claude/skills/pfd-drawing/SKILL.md
 3acd7b0be55a1fef09926e9802f6d11ea037e7ae7d21a0a7fc3068c87c9b3c67  .claude/skills/phase-calculation/SKILL.md
-78a2377a5323ba3459c509ed7c038f6e901e617939c986bf83a7839efbc83785  .claude/skills/pid-design-compressors/SKILL.md
+4ef5c54a8890f6f778be56133c31c65cbcffda06560eb1abedb905fbd9f7ecd8  .claude/skills/pid-design-compressors/SKILL.md
+2480c2a6f2526bc5c8ea3bf45ecef756b04c1230dbc4f416c4c71c7a85205ea1  .claude/skills/pid-design-compressors/SOURCE.md
 402370f9a26efeac10688430b6b384d8b56b901a8b8031484f33a16c350f5e9c  .claude/skills/pid-design-control-valve-selection/SKILL.md
 1918ab22f4f0e2e7edf3977acca2585f7955077f77125a5033334f877d1d2b97  .claude/skills/pid-design-control-valve-station/SKILL.md
 484818d9d96c41738e8eb4b58f71f0df0e987d382dd92bced13c268a1a350933  .claude/skills/pid-design-heat-exchangers/SKILL.md

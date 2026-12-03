@@ -447,8 +447,13 @@
   },
   "pid-design-compressors": {
    "SKILL.md": [
+    "4ef5c54a8890f6f778be56133c31c65cbcffda06560eb1abedb905fbd9f7ecd8",
     "78a2377a5323ba3459c509ed7c038f6e901e617939c986bf83a7839efbc83785",
     "e27a90846dd0d5c30bc52200aa710c5e569842ddd64cb9a7605483c9e1fbe53d"
+   ],
+   "SOURCE.md": [
+    "2480c2a6f2526bc5c8ea3bf45ecef756b04c1230dbc4f416c4c71c7a85205ea1",
+    "52f31fcc34c6bb1777b9e8dea3b245fb2ae9ed908adc368781d65aa298588bb7"
    ]
   },
   "pid-design-control-valve-selection": {
