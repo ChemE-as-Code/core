@@ -161,6 +161,7 @@ def test_init_installs_skills_under_dot_claude(tmp_path):
         "pid-review-commissioning-readiness",
         "pid-review-design-review",
         "process-safety",
+        "process-safety-lopa-and-sil",
         "relief-scenarios",
         "safeguard-crediting",
     }
@@ -287,6 +288,7 @@ def test_bundled_skills_live_with_their_owners():
         "pid-review-commissioning-readiness": "piping",
         "pid-review-design-review": "piping",
         "process-safety": "safety",
+        "process-safety-lopa-and-sil": "safety",
         "relief-scenarios": "safety",
         "safeguard-crediting": "safety",
     }

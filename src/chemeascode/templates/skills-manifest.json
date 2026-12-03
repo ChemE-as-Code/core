@@ -651,8 +651,14 @@
   },
   "process-safety": {
    "SKILL.md": [
+    "771684b58e778357e31557c225ef37dd287d2ae93915546003b2ed14a53b474f",
     "bf967000e0faf6bb6a07be3ecb7ec1bb902bf67703a6fe4eea0478b0057723e2",
     "53c51f4c1d7a1a1107b2c3f04df14979fda3d31a70d039e5d1c78eb1dde55132"
+   ]
+  },
+  "process-safety-lopa-and-sil": {
+   "SKILL.md": [
+    "b083f59b57c094e0b7edb74d0c3d76d7abb6ae09eae430804c559195eb6e9dc1"
    ]
   },
   "process-simulation": {
