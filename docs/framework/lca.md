@@ -352,7 +352,7 @@ European Commission), then `{list: biosphere3, uuid, name, categories, unit, per
 ecoinvent elementary exchange list Brightway uses). They come from a small curated crosswalk,
 `domains/assessment/lca/data/elementary-flows.yaml`, of the flows the packaged methods, examples
 and tests use (CO2, CH4 and CO fossil, biogenic and from land-use change, CO2 in air, N2O, SF6,
-N2, O2, Ar, water to air and water, water resources by source, NOx, SO2, NH3, PM2.5, NMVOC,
+CF4, C2F6, HFC-134a, HF, N2, O2, Ar, water to air and water, water resources by source, NOx, SO2, NH3, PM2.5, NMVOC,
 industrial land), with its sources and licence notes. CAS stays an attribute. The biosphere3
 identifiers were read from the ecoinvent 3.9 elementary exchange list as distributed with bw2io.
 **No EF 3.1 UUID is recorded yet**: none could be verified offline against the reference
@@ -369,8 +369,9 @@ Characterisation:
   (`elementary: ipcc2021-gwp100`). The emission is characterised in that category by the
   method's factor, next to the supply chain's factors.
   - Packaged now: IPCC 2021 (AR6) GWP100 and GWP20 for CO2 (fossil and land-use change 1,
-    biogenic 0), CH4 (fossil 29.8, non-fossil 27.0), N2O and SF6
-    (`domains/assessment/lca/data/methods.yaml`, with its source). A row holds for every
+    biogenic 0), CH4 (fossil 29.8, non-fossil 27.0), N2O, SF6, CF4 (PFC-14), C2F6 (PFC-116)
+    and HFC-134a (`domains/assessment/lca/data/methods.yaml`, with its source). HF has no GWP:
+    it is identified, but outside the method. A row holds for every
     sub-compartment; resources are outside the method.
   - An emission without a factor in the method is a gap (see below), with a warning. A
     substance the method characterises, but not for the emission's origin (methane from

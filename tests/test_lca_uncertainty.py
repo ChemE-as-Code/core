@@ -254,6 +254,82 @@ def test_elementary_emissions_by_cas(blocks: Path, origin: str, factor: float) -
     assert impact.value == pytest.approx(600 * 0.0333333 * 2.5 * factor, rel=1e-5)
 
 
+#: IPCC AR6 WG1 Table 7.SM.7 (GWP-100, GWP-20) and the ecoinvent 3.9 elementary flow (air,
+#: unspecified; bw2io 0.9.17) of the fluorinated gases a smelter's anode effects and a
+#: chiller's refrigerant losses release (core#421).
+FLUORINATED = [
+    (
+        "75-73-0",
+        7380.0,
+        5300.0,
+        "Methane, tetrafluoro-, R-14",
+        "33681770-a0e1-4ce8-93c3-941fd607fa5f",
+    ),
+    (
+        "76-16-4",
+        12400.0,
+        8940.0,
+        "Ethane, hexafluoro-, HFC-116",
+        "acc39720-dda7-4b3a-80c7-c6394cad4191",
+    ),
+    (
+        "811-97-2",
+        1530.0,
+        4140.0,
+        "Ethane, 1,1,1,2-tetrafluoro-, HFC-134a",
+        "e87f039d-d9ce-4242-ac18-c9284cc80f3d",
+    ),
+]
+
+
+@pytest.mark.parametrize(("cas", "gwp100", "gwp20", "name", "uuid"), FLUORINATED)
+def test_perfluorocarbons_and_hfcs_are_characterised(
+    blocks: Path, cas: str, gwp100: float, gwp20: float, name: str, uuid: str
+) -> None:
+    """core#421: CF4, C2F6 and HFC-134a emitted to air count in the climate total at their
+    AR6 GWP and carry their biosphere3 identity; they were a gap outside the method."""
+    from chemeascode.domains.assessment.lca.methods import factor
+
+    _emitting(blocks, cas=cas)
+    report = lca_report(blocks)
+    assert report.loaded, [f.format() for f in report.findings]
+    impact = next(i for i in report.impacts if i.key == "emission:ETOH")
+    assert impact.factor == gwp100 and impact.status == "PUBLISHED"
+    assert impact.basis == f"ipcc2021-gwp100 ({cas}, air, fossil)"
+    emitted = 600 * 0.0333333 * 2.5  # kg per t of product
+    assert impact.value == pytest.approx(emitted * gwp100, rel=1e-5)
+    # feed 1250 + steam 220.5 + the emission, nothing left out
+    assert report.totals()["gwp"] == pytest.approx(1470.5 + emitted * gwp100, rel=1e-5)
+    assert not [g for g in report.gaps if g.key == "emission:ETOH"]
+    assert factor("ipcc2021-gwp20", cas, "air", "fossil") == gwp20
+    flow = next(e for e in report.inventory.dataset.exchanges if e.key == "emission:ETOH").flow
+    assert (flow[1].list, flow[1].name, flow[1].uuid) == ("biosphere3", name, uuid)
+    rules = {f.rule: f for f in report.findings}
+    for rule in ("cheme.lca-elementary-uncharacterised", "cheme.lca-flow-identity"):
+        assert "emission:ETOH" not in (rules[rule].ids if rule in rules else [])
+
+
+def test_hydrogen_fluoride_is_identified_but_outside_the_climate_method(blocks: Path) -> None:
+    """core#421: HF has no GWP; the crosswalk identifies it (biosphere3 Hydrogen fluoride),
+    and in ipcc2021 it is outside the method, not a gap."""
+    from chemeascode.domains.assessment.lca.impacts import real_gaps
+
+    _emitting(blocks, cas="7664-39-3")
+    report = lca_report(blocks)
+    assert report.loaded, [f.format() for f in report.findings]
+    flow = next(e for e in report.inventory.dataset.exchanges if e.key == "emission:ETOH").flow
+    assert (flow[1].name, flow[1].uuid) == (
+        "Hydrogen fluoride",
+        "24541c8c-9f11-49ae-9de5-456f238a3f5e",
+    )
+    identity = [f for f in report.findings if f.rule == "cheme.lca-flow-identity"]
+    assert not any("emission:ETOH" in f.ids for f in identity)
+    assert [g.reason for g in report.gaps if g.key == "emission:ETOH"] == [
+        "elementary-uncharacterised"
+    ]
+    assert real_gaps(report.gaps) == [] and report.totals()["gwp"] == pytest.approx(1470.5)
+
+
 def test_elementary_problems(blocks: Path) -> None:
     _emitting(blocks, cas="64-17-5")  # ethanol: no factor in the method
     report = lca_report(blocks)

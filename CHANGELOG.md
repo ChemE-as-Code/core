@@ -32,6 +32,16 @@
   set explains the change; the block then reports those extents. A balance that passed before
   is unchanged. Every BFD/PFD needs `cheme process build` once (only `generator_sha256`
   changes).
+- `cheme assess lca` characterises CF4 (PFC-14), C2F6 (PFC-116) and HFC-134a in the packaged
+  `ipcc2021` method, and the elementary-flow crosswalk identifies them and hydrogen fluoride
+  (core#421). The method had rows for CO2, CH4, N2O and SF6 only, so an aluminium smelter's
+  anode-effect PFCs or a chiller's refrigerant loss were `cheme.lca-elementary-uncharacterised`
+  and left out of the climate total, although `cutoff.py` never cuts them for their high
+  factors. GWP-100/GWP-20 from IPCC AR6 WG1 Table 7.SM.7: CF4 7380/5300, C2F6 12400/8940,
+  HFC-134a 1530/4140; biosphere3 UUIDs from the ecoinvent 3.9 elementary exchanges (bw2io
+  0.9.17). HF has no GWP: it now has a flow identity (no `cheme.lca-flow-identity`) and stays
+  outside the climate method, not a gap. A study emitting these gases gets a higher climate
+  total and fewer findings.
 - A unit converted to itself (`kg/h` to `kg/h`, `m3/d` to `m3/day`) needs no Pint (core#153,
   core#92). `foundation.units` sent every unit outside its K/°C/Pa/kPa/MPa/bar table to Pint,
   even when the source and the target were the same, so without the `units` extra a loop target

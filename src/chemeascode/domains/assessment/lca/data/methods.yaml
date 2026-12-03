@@ -26,3 +26,13 @@ ipcc2021:
     - {cas: "74-82-8", name: methane, origin: biogenic, compartment: air, gwp100: 27.0, gwp20: 79.7}
     - {cas: "10024-97-2", name: dinitrogen monoxide, compartment: air, gwp100: 273.0, gwp20: 273.0}
     - {cas: "2551-62-4", name: sulfur hexafluoride, compartment: air, gwp100: 25200.0, gwp20: 18300.0}
+    # Fluorinated gases (core#421), GWP-100 and GWP-20 as Table 7.SM.7 prints them (columns
+    # GWP-20, GWP-100), read from IPCC_AR6_WGI_Chapter07_SM.pdf (ipcc.ch, July 2022 file):
+    #   PFC-14 CF4 ...... lifetime 50000 yr, RE 0.099, GWP-20 5300, GWP-100 7380  (p. 7SM-21)
+    #   PFC-116 C2F6 .... lifetime 10000 yr, RE 0.261, GWP-20 8940, GWP-100 12400 (p. 7SM-21)
+    #   HFC-134a CH2FCF3  lifetime 14 yr, RE 0.167, GWP-20 4140, GWP-100 1530     (p. 7SM-17)
+    # Hydrogen fluoride has no GWP: outside this method (characterised, if at all, by other
+    # categories, e.g. acidification or toxicity, in a Brightway method).
+    - {cas: "75-73-0", name: tetrafluoromethane (PFC-14), compartment: air, gwp100: 7380.0, gwp20: 5300.0}
+    - {cas: "76-16-4", name: hexafluoroethane (PFC-116), compartment: air, gwp100: 12400.0, gwp20: 8940.0}
+    - {cas: "811-97-2", name: "1,1,1,2-tetrafluoroethane (HFC-134a)", compartment: air, gwp100: 1530.0, gwp20: 4140.0}
