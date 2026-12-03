@@ -447,14 +447,20 @@
   },
   "pid-design-compressors": {
    "SKILL.md": [
-    "e27a90846dd0d5c30bc52200aa710c5e569842ddd64cb9a7605483c9e1fbe53d"
+    "4ef5c54a8890f6f778be56133c31c65cbcffda06560eb1abedb905fbd9f7ecd8",
+    "e27a90846dd0d5c30bc52200aa710c5e569842ddd64cb9a7605483c9e1fbe53d",
+    "78a2377a5323ba3459c509ed7c038f6e901e617939c986bf83a7839efbc83785"
+   ],
+   "SOURCE.md": [
+    "2480c2a6f2526bc5c8ea3bf45ecef756b04c1230dbc4f416c4c71c7a85205ea1",
+    "52f31fcc34c6bb1777b9e8dea3b245fb2ae9ed908adc368781d65aa298588bb7"
    ]
   },
   "pid-design-control-valve-selection": {
    "SKILL.md": [
     "a57f95f028a2af1377fda4591588dea155a44cc3ce57bc59ac5fed0c2b083857",
-    "402370f9a26efeac10688430b6b384d8b56b901a8b8031484f33a16c350f5e9c",
-    "0aac82dc34347309eab9896fbdc84ee5c4665bbf815e3abfa190532569667b62"
+    "0aac82dc34347309eab9896fbdc84ee5c4665bbf815e3abfa190532569667b62",
+    "402370f9a26efeac10688430b6b384d8b56b901a8b8031484f33a16c350f5e9c"
    ],
    "SOURCE.md": [
     "78472c484f33cfa2af9e5a38a829d2cbf6bfb9f8a5e513da9a5079c1dedffdba"
