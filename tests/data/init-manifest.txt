@@ -136,7 +136,7 @@ ac4f4da29313a45915b57518246ab01a67fafa5e429cf04b41086132aff39bf1  .claude/skills
 f2221d2722a6b5d21c5ff77428209d1df94f9da650c1ce2d36b5c430b257ed4f  .claude/skills/utility-boiler-feed-water/SKILL.md
 74a1792df19b0c7896e249aee1488c01a4463a5933c32313724cc2dccdc6c753  .claude/skills/utility-cooling-water/SKILL.md
 828e88a74b0d81b27a2a478578202c7c99378d51b9fddf6d8259ce3265fb8032  .claude/skills/utility-fuel-systems/SKILL.md
-ea79cf3dad88406956e027af5a63a2a69e15284733bd4ec1431ea051b971a5ea  .claude/skills/utility-steam-and-condensate/SKILL.md
+0029b937c2a6ac390126c8c749d6dd4ee0349f12ff8c9aaeaca9811e1657dc46  .claude/skills/utility-steam-and-condensate/SKILL.md
 e31e49b8f7388064614b36f647d5843745b92c349f30722d5e616b6931fb6e25  .claude/skills/utility-systems/SKILL.md
 254c9f8a4edbb6a0a536e729febdf97bd3ee1ad8180696d7afcde62bc535963d  .gitattributes
 7eeb575ccbd4b5cfb581baed622f3d016e7f47be07425b71899d8d2a3d396520  .github/workflows/validate.yml
