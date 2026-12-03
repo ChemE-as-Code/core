@@ -961,7 +961,13 @@
   },
   "tech-heavy-chemicals": {
    "SKILL.md": [
+    "fdddb066031590c53fee31447b93019e05c55c19ccfd3c6833c7be4d1d42dbec",
     "30c01a3119db4dfda245be22d1de55fe8f67ac585a8bda4e3c325b832e3936df"
+   ]
+  },
+  "tech-metallurgy-and-electrothermal": {
+   "SKILL.md": [
+    "df85403cbe33b57b9506e5e5fcd655e8d88a3eb41cd27444c25f4991f0807192"
    ]
   },
   "tech-petchem-ammonia-and-urea": {

@@ -4,6 +4,10 @@
 
 ### Added
 
+- Skill `tech-metallurgy-and-electrothermal`: routes, energy basis, slags, off-gases and CO2 of
+  ironmaking and steelmaking (BF-BOF, DRI-EAF), aluminium (Bayer, Hall-Heroult, anode effects
+  and PFCs), silicon metal and ferroalloys in submerged-arc furnaces, with sourced typical ranges
+  and how to model them in core until electric smelting has a model (core#424).
 - Batch still (ADR 0078, core#182): a jacket's boil-up, `boilup: {value: UA, unit: kW/K,
   medium_temperature: K}`, whose heat input `UA (T_m - T)` falls as the pot heats (with
   `heat_up_time`, the charge's heat-up takes the jacket's own time); and a non-ideal liquid,
