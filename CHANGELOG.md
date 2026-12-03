@@ -69,8 +69,15 @@
   moves a composition's sum by 1e-6, the fractions with the largest remainders are now rounded
   the other way until the sum is within 5e-7 of the unrounded one; each stays six digits and
   within one unit in its sixth digit of its unrounded value. Every other composition is written
-  as before, and a simulator's own closure (core#130) is kept. Values already written change
-  on the next `propagate --fill` or `simulate --fill`; nothing is shown stale.
+  as before, and a simulator's own closure (core#130) is kept. On this core, `propagate
+  --check` reports a composition written by an earlier core that now rounds differently, and
+  the streams downstream of it (whose fingerprints cover its values) report
+  `cheme.process-calculated-stale`, until `cheme process propagate --fill` (or `simulate
+  --fill`) and `cheme process build` are run: on process-library main (21ade47a) 155 warnings
+  in 13 of the 15 entries with such a composition (2-ethylhexanol-1 35, e-fuels-1 34, mdi-1
+  25, 1-4-butanediol-1 and acrylic-acid-1 11 each, plastic-pyrolysis-1 9, hydrogen-fluoride-1
+  7, cement-clinker-1 and vcm-1 5 each, fcc-1 and tert-butanol-1 4 each, bio-ethylene-1 3,
+  hydrocracking-1 2; dmf-1 and urea-1 none).
 
 ## 1.13.0 (2026-11-19)
 
