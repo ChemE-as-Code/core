@@ -18,6 +18,9 @@
   not at its input over the charge's heat-up; the jacket's assumption names the terms the duty
   counts. A reaction in a still is not modelled; the ADR says why. Every BFD/PFD needs `cheme
   process build` once (only `generator_sha256` changes).
+- Skill `utility-steam-and-condensate`: trap failure rates and a pressure-graded test interval,
+  flash-steam recovery and the energy left in returned condensate, from the US DOE AMO steam
+  tip sheets #1, #8 and #12 (2012), restated in our own words with the source cited.
 
 ### Fixed
 
