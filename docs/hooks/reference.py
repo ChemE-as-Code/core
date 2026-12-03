@@ -15,9 +15,11 @@ They change whenever the code does, so they cannot drift from it.
 
 from __future__ import annotations
 
+import enum
 import json
 import re
 import tempfile
+import typing
 from pathlib import Path
 
 from mkdocs.structure.files import File
@@ -63,6 +65,42 @@ def _summary(doc: str | None) -> str:
 # --- CLI ----------------------------------------------------------------------------------
 
 
+def _choices(annotation) -> list:
+    """The allowed values of a ``Literal`` or ``Enum`` annotation (also inside ``list[...]`` or
+    ``X | None``), else an empty list."""
+    if isinstance(annotation, type) and issubclass(annotation, enum.Enum):
+        return [m.value for m in annotation]
+    if typing.get_origin(annotation) is typing.Literal:
+        return list(typing.get_args(annotation))
+    for arg in typing.get_args(annotation):
+        if arg is not type(None) and (found := _choices(arg)):
+            return found
+    return []
+
+
+def _type_cell(p, ctx) -> str:
+    """The type column of a parameter row: ``flag``, the choices, or the type's name.
+
+    Typer before 0.29 exposes a click ``ParamType`` as ``p.type``; from 0.29 on, Typer validates
+    through Pydantic and the type is the annotation (``p.type_descriptor``), shown by
+    ``p.display_type(ctx)`` as ``<name>``.
+    """
+    if getattr(p, "is_flag", False):
+        return "flag"
+    ptype = getattr(p, "type", None)
+    if ptype is not None:
+        if choices := getattr(ptype, "choices", None):
+            return " \\| ".join(f"`{c}`" for c in choices)
+        return _esc(getattr(ptype, "name", ""))
+    descriptor = getattr(p, "type_descriptor", None)
+    if choices := _choices(getattr(descriptor, "annotation", None)):
+        return " \\| ".join(f"`{c}`" for c in choices)
+    display_type = getattr(p, "display_type", None)
+    if callable(display_type):
+        return _esc(display_type(ctx).strip("<>"))
+    return ""
+
+
 def _param_rows(cmd, ctx) -> list[str]:
     rows = []
     for p in cmd.get_params(ctx):
@@ -70,7 +108,9 @@ def _param_rows(cmd, ctx) -> list[str]:
             continue
         if p.param_type_name == "argument":
             kind = "argument"
-            names = f"`{p.human_readable_name}`"
+            # Typer 0.29 dropped click's human_readable_name; display_name_raw replaces it.
+            name = getattr(p, "human_readable_name", None) or p.display_name_raw
+            names = f"`{name}`"
         else:
             kind = "option"
             decls = list(p.opts) + list(p.secondary_opts)
@@ -87,12 +127,7 @@ def _param_rows(cmd, ctx) -> list[str]:
         else:
             default_s = f"`{_esc(default)}`" if not isinstance(default, bool) else f"`{default}`"
         required = "yes" if p.required else ""
-        try:
-            type_s = _esc(p.type.name) if not getattr(p, "is_flag", False) else "flag"
-        except AttributeError:
-            type_s = ""
-        if getattr(p.type, "choices", None):
-            type_s = " \\| ".join(f"`{c}`" for c in p.type.choices)
+        type_s = _type_cell(p, ctx)
         rows.append(
             f"| {names} | {kind} | {type_s} | {required} | {default_s} | {_esc(help_text)} |"
         )
