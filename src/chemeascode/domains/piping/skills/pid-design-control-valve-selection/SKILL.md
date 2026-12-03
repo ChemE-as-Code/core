@@ -85,11 +85,11 @@ does not reproduce them). `fluids.control_valve` (MIT) implements the full equat
    at inlet conditions: density, viscosity, vapour pressure and critical pressure for a liquid;
    molar mass, heat-capacity ratio and compressibility for a gas.
 2. Coefficient definitions: Kv is water flow in m3/h at 1 bar drop, Cv water flow in US gpm at
-   1 psi drop; Cv is about 1.156 Kv. Say which one a datasheet states.
-3. Liquid, turbulent, not choked: Kv = Q x sqrt((rho/rho_water) / dp), with Q in m3/h and dp in
-   bar. Repeat at each of the three flows.
-4. Liquid choking: if outlet pressure is at or below vapour pressure the service flashes and the
-   choked form governs. Otherwise compute sigma = (P1 - Psat) / (P1 - P2) and compare it with the
+   1 psi drop; Cv is about 1.156 Kv (a unit conversion). Say which one a datasheet states.
+3. Liquid, turbulent, not choked: Kv = Q x sqrt((rho/rho_water) / dp), with Q in m3/h, dp in
+   bar and rho_water at 15 degC. Repeat at each of the three flows.
+4. Liquid choking: if outlet pressure is at or below vapour pressure the service flashes and is
+   normally choked; the choked form governs. Otherwise compute sigma = (P1 - Psat) / (P1 - P2) and compare it with the
    trim's incipient and damage limits; the recovery factor FL is trim-specific (a globe FL is not a
    butterfly FL), so take it from the vendor.
 5. Gas: compute the drop ratio x = (P1 - P2) / P1. Flow chokes when x reaches Fk x xT, with
@@ -105,7 +105,8 @@ correction used outside its range; a valve specified by line size instead of coe
 Two-phase service is outside the standard's equations: vendor or specialist method.
 Adapted from the `control-valve-sizing-isa75` skill of Engineering Skills
 (https://github.com/jskherman/engg-skills, Copyright 2026 Jesh, Apache-2.0). Modified: reworded,
-condensed and reordered for core, liquid basic equation added, script interface removed.
+condensed and reordered for core, liquid basic equation added, script interface removed; see
+`SOURCE.md`.
 
 ## Validation and failure handling
 
@@ -124,6 +125,9 @@ Characteristic, trim, shutoff class and service severity: the vendor and the con
 ## References
 
 Zappe §2, §3; Toghraei §7.4.2, §18; Sotoodeh Ch 2, Ch 14; Poe and Mokhatab App. A; Basu and
-Debnath §6.1; Ray and Das §19.6; Bolton Ch 7; ISA 75.01.01-2012 and IEC 60534-2-1 (flow capacity; cited, not reproduced); `fluids.control_valve`, https://fluids.readthedocs.io/fluids.control_valve.html; jskherman/engg-skills, `control-valve-sizing-isa75` (Apache-2.0). Needs review before operational use: all numeric
-bands (15 to 70 degrees, 30 to 70 percent, a third open, 0.7, 85 dBA, 20 to 80 percent open, 1.156),
+Debnath §6.1; Ray and Das §19.6; Bolton Ch 7; ISA 75.01.01-2012 and IEC 60534-2-1 (flow
+capacity; cited, not reproduced); `fluids.control_valve`,
+https://fluids.readthedocs.io/fluids.control_valve.html; jskherman/engg-skills,
+`control-valve-sizing-isa75` (Apache-2.0). Needs review before operational use: all numeric
+bands (15 to 70 degrees, 30 to 70 percent, a third open, 0.7, 85 dBA, 20 to 80 percent open),
 section numbers (inherited). Anti-surge valve selection is absent from the sources.

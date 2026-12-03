@@ -452,8 +452,12 @@
   },
   "pid-design-control-valve-selection": {
    "SKILL.md": [
+    "a57f95f028a2af1377fda4591588dea155a44cc3ce57bc59ac5fed0c2b083857",
     "0aac82dc34347309eab9896fbdc84ee5c4665bbf815e3abfa190532569667b62",
     "402370f9a26efeac10688430b6b384d8b56b901a8b8031484f33a16c350f5e9c"
+   ],
+   "SOURCE.md": [
+    "78472c484f33cfa2af9e5a38a829d2cbf6bfb9f8a5e513da9a5079c1dedffdba"
    ]
   },
   "pid-design-control-valve-station": {
