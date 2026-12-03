@@ -995,6 +995,7 @@
   },
   "tech-metallurgy-and-electrothermal": {
    "SKILL.md": [
+    "e33c13d8f5b29c5fb2959feb5ecd58e216c71bbee86ba4db8e1a7432bbea23a9",
     "f3ec63712eb09618d9f85765cf3972c207c18bb11443d3e184fb573bc064a59a",
     "df85403cbe33b57b9506e5e5fcd655e8d88a3eb41cd27444c25f4991f0807192"
    ]
@@ -1096,10 +1097,10 @@
    "SKILL.md": [
     "243e4c4d95648334024a95832098b499cfa5a7f690adcf771a111932a74635a6",
     "01b7b14716c64860e4b2a97ea86c3293e3f78334fe9c1e7de3234b547d0bfd44",
+    "c665dc287bb5fde37befdce4bca91cea111d0817f9fff8b13602e5d0fbffb6d0",
     "3c31dc5b74627d9c3239296a9df6b63a9698e6c09af3aaaeb3b49599f76eba04",
     "2a65a8fcd263c447de15de373cbfd0ad2a22bcec6486b4145eb8b4c82edfba48",
-    "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046",
-    "c665dc287bb5fde37befdce4bca91cea111d0817f9fff8b13602e5d0fbffb6d0"
+    "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046"
    ]
   },
   "unit-ops-absorption-and-stripping": {

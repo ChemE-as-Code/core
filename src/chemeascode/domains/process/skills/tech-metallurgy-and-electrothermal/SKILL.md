@@ -65,7 +65,7 @@ EAF steel. Never pick a grid mix by default.
 | Silicon metal, furnace electricity | 10 800 to 12 000 kWh per t liquid metal tapped; ideal about 10 100 | NFM BREF 2017, Table 8.7 and its note 2 |
 | Silicon metal, theoretical at full yield | about 8.4 MWh per t | Voldsund et al. 2026 |
 | Silicon metal, silica fume | 300 to 400 kg per t | NFM BREF 2017, Table 8.26 |
-| Silicon metal, CO2 (fossil and biogenic) | 7500 kg per t (one plant survey, not representative); IPCC default factor 5.0 t per t | NFM BREF Table 8.18; IPCC 2006 via Nostvold et al. 2025 |
+| Silicon metal, CO2 (fossil and biogenic) | 7500 kg per t, a single value the BREF (p. 830) says is not representative of the industry; IPCC default factor 5.0 t per t | NFM BREF Table 8.18 and p. 830; IPCC 2006 via Nostvold et al. 2025 |
 | Primary aluminium, smelter electricity | 13 to 20 kWh per kg | US DOE 2007, as cited in process-library aluminium-1 |
 | Prebake anode CO2 | IPCC Tier 1 1.6 t per t Al | IPCC 2006 Vol. 3 ch. 4 |
 | Anode effects, modern plants | 0.1 to 0.5 per pot-day, 0.5 to 2 min; PFC 0.01 to 0.1 kg per t | NFM BREF 2017, ch. 4 |

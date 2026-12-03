@@ -110,7 +110,7 @@ f76f22a2fff9b041946b11a32d95ee46a5095d1644d999f466ce8d341948fc5b  .claude/skills
 53699c80072ec433532b9fd459689038b86f775296668c43109d698f961a387e  .claude/skills/tech-heavy-chem-reaction-families/SKILL.md
 ee76e1bda13c101f7362092d2f8a09a41906ce8244f750003d0bb2230f33f284  .claude/skills/tech-heavy-chem-sulfuric-acid/SKILL.md
 fdddb066031590c53fee31447b93019e05c55c19ccfd3c6833c7be4d1d42dbec  .claude/skills/tech-heavy-chemicals/SKILL.md
-f3ec63712eb09618d9f85765cf3972c207c18bb11443d3e184fb573bc064a59a  .claude/skills/tech-metallurgy-and-electrothermal/SKILL.md
+e33c13d8f5b29c5fb2959feb5ecd58e216c71bbee86ba4db8e1a7432bbea23a9  .claude/skills/tech-metallurgy-and-electrothermal/SKILL.md
 53389a11ea81fa5467cc2f6937554d6e58ddd17f507e85464e258a9d2479abc9  .claude/skills/tech-petchem-ammonia-and-urea/SKILL.md
 9ebe9a79d0cd811e87a9d4615ad8cff4a6dba24228568c15189e9806b2592155  .claude/skills/tech-petchem-aromatics/SKILL.md
 567ecc8f09ffee0fae4784129a896fec36d02e8122aa707a3c2c8742fd9cf59c  .claude/skills/tech-petchem-methanol-and-syngas/SKILL.md
