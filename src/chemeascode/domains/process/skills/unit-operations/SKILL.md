@@ -21,6 +21,7 @@ thumb with their source, not calculations.
 | `unit-ops-reactors` | Stirred tank, tubular, packed and fluidised bed reactors, in their separation and recycle context |
 | `unit-ops-heat-transfer` | One exchanger as a unit: duty, fluid allocation, temperature cross, air coolers, fouling, control |
 | `unit-ops-evaporation` | Evaporators, multiple effect, vapour recompression |
+| `unit-ops-crystallisation-and-solids` | Crystallisers, filters and centrifuges, solids dryers, mills and classifiers |
 | `unit-ops-phase-separation` | Separators, knockout drums, slug catchers, coalescers |
 | `unit-ops-refrigeration` | Mechanical, cascade, absorption and steam-jet refrigeration |
 

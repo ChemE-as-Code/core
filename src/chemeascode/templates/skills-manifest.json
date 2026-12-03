@@ -1059,6 +1059,7 @@
   },
   "unit-operations": {
    "SKILL.md": [
+    "3c31dc5b74627d9c3239296a9df6b63a9698e6c09af3aaaeb3b49599f76eba04",
     "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046"
    ]
   },
@@ -1072,6 +1073,11 @@
     "b885872f38133a679df7562fc3c4875a4016e076236bfe934010d5d4e3f727ff",
     "db611618fc47dd31eb9cbb8b6b3b2d4feb60b699429bd4fafd8d5320cd2d33df",
     "17ec8c559790060cf158172543c5f2af35c930c902d74b37acbb62824258806d"
+   ]
+  },
+  "unit-ops-crystallisation-and-solids": {
+   "SKILL.md": [
+    "c055b6cf6fa2f5620e66b14fe7aa715e169cb1ab581c1975531f97ce6f54483c"
    ]
   },
   "unit-ops-distillation": {
