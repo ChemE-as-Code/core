@@ -23,6 +23,11 @@
   ironmaking and steelmaking (BF-BOF, DRI-EAF), aluminium (Bayer, Hall-Heroult, anode effects
   and PFCs), silicon metal and ferroalloys in submerged-arc furnaces, with sourced typical ranges
   and how to model them in core until electric smelting has a model (core#424).
+- Skill `process-safety-lopa-and-sil` (domains/safety): a HAZOP scenario taken through a layer
+  of protection analysis (initiating-event frequency, modifiers, independent protection layers,
+  mitigated frequency against the project's own tolerable frequency) to the SIL a trip needs,
+  what SIL verification asks, and where it is recorded in the study. Listed in the
+  `process-safety` hub.
 - Batch still (ADR 0078, core#182): a jacket's boil-up, `boilup: {value: UA, unit: kW/K,
   medium_temperature: K}`, whose heat input `UA (T_m - T)` falls as the pot heats (with
   `heat_up_time`, the charge's heat-up takes the jacket's own time); and a non-ideal liquid,
