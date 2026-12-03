@@ -316,15 +316,24 @@ def element_flows(
 
 
 def fit_extents(
-    reactions: list[Reaction], change: Mapping[str, float]
+    reactions: list[Reaction], change: Mapping[str, float], bounded: bool = False
 ) -> tuple[dict[str, float], dict[str, float]]:
     """The extents (kmol/h, by reaction id) that best explain *change* (component id -> kmol/h
     out minus in) in the least-squares sense, and what they leave unexplained per component.
-    Reactions that depend on the others linearly get extent 0."""
+    Reactions that depend on the others linearly get extent 0.
+
+    *bounded*: the extents of the irreversible reactions are kept at 0 or above (non-negative
+    least squares). Where the reactions are linearly dependent, the unbounded fit picks one of
+    many solutions and may run a reaction backwards although a set of forward extents explains
+    the change as well; the bounded fit finds such a set where one exists."""
     names = sorted({*change, *(n for r in reactions for n in r.stoichiometry)})
     a = [[r.stoichiometry.get(n, 0.0) for r in reactions] for n in names]
     b = [change.get(n, 0.0) for n in names]
     m = len(reactions)
+    if bounded:
+        x = _bounded_extents(a, b, [bool(getattr(r, "reversible", False)) for r in reactions])
+        residual = {n: b[k] - sum(a[k][j] * x[j] for j in range(m)) for k, n in enumerate(names)}
+        return {r.id: x[j] for j, r in enumerate(reactions)}, residual
     # normal equations (A^T A) x = A^T b, Gauss-Jordan with partial pivoting
     rows = [
         [sum(a[k][i] * a[k][j] for k in range(len(names))) for j in range(m)]
@@ -349,6 +358,48 @@ def fit_extents(
     x = [rows[pivots[j]][m] if pivots[j] is not None else 0.0 for j in range(m)]  # type: ignore[index]
     residual = {n: b[k] - sum(a[k][j] * x[j] for j in range(m)) for k, n in enumerate(names)}
     return {r.id: x[j] for j, r in enumerate(reactions)}, residual
+
+
+def _bounded_extents(a: list[list[float]], b: list[float], reversible: list[bool]) -> list[float]:
+    """Least squares of ``a x = b`` with ``x >= 0`` where not *reversible* (Lawson and Hanson's
+    active-set NNLS; a reversible reaction is a forward and a backward column)."""
+    import numpy as np
+
+    m = len(reversible)
+    columns = [(j, 1.0) for j in range(m)] + [(j, -1.0) for j in range(m) if reversible[j]]
+    if not columns or not b:
+        return [0.0] * m
+    mat = np.array([[sign * row[j] for j, sign in columns] for row in a], dtype=float)
+    rhs = np.array(b, dtype=float)
+    n = len(columns)
+    x = np.zeros(n)
+    passive = np.zeros(n, dtype=bool)
+    tol = 1e-10 * max(1.0, float(np.abs(mat).max()) * float(np.abs(rhs).max()) * len(b))
+    for _ in range(3 * n + 10):
+        w = mat.T @ (rhs - mat @ x)
+        w[passive] = -np.inf
+        k = int(np.argmax(w))
+        if w[k] <= tol:
+            break
+        passive[k] = True
+        for _ in range(3 * n + 10):
+            s = np.zeros(n)
+            if passive.any():
+                s[passive] = np.linalg.lstsq(mat[:, passive], rhs, rcond=None)[0]
+            if (s[passive] > 0).all():
+                break
+            blocked = passive & (s <= 0)
+            step = float(np.min(x[blocked] / (x[blocked] - s[blocked])))
+            x = x + step * (s - x)
+            passive &= x > 1e-12 * max(1.0, float(np.abs(x).max()))
+            x[~passive] = 0.0
+        x = s
+    # rounding in the active set must not leave a negative (or NaN) extent
+    x = np.maximum(np.nan_to_num(x, nan=0.0, posinf=0.0, neginf=0.0), 0.0)
+    extents = [0.0] * m
+    for (j, sign), v in zip(columns, x, strict=True):
+        extents[j] += sign * float(v)
+    return extents
 
 
 #: The bases only a liquid is measured on.
