@@ -57,27 +57,30 @@ Engineering guidance only; core has no growth or product-formation kinetics. Ste
    (Cooney et al. 1969; Doran, Ch 5), so the cooling duty follows from the OUR. Add agitator
    power, which ends up as heat. Anaerobic fermentations release far less; take the heat of
    reaction from formation enthalpies where they exist.
-5. **Sterilisation.** Medium by batch heating in the vessel or continuous heat-and-hold
-   (around 121 to 140 degC, seconds to minutes; general practice, ASSUMED); heat-labile media and
+5. **Sterilisation.** Medium by batch heating in the vessel (around 121 degC, tens of
+   minutes) or continuous heat-and-hold (around 140 degC, seconds to minutes; general practice,
+   ASSUMED); heat-labile media and
    all air by 0.2 um filtration. The vessel by SIP. Count heat-up and cool-down in the cycle.
 6. **Downstream.**
    - Cell removal: centrifuge (bulk, microbial), depth filtration or microfiltration; for
      biologics the cells are disposed of, for intracellular products they are disrupted first.
    - Biologics: capture chromatography (Protein A for antibodies), low-pH viral inactivation,
      polishing (ion exchange, mixed mode), virus-retentive filtration, UF/DF to the formulation
-     buffer, sterile filtration. Viral clearance needs at least two orthogonal, validated steps
-     (ICH Q5A(R2)); the log reduction claimed per step is a validation result, not a design input.
+     buffer, sterile filtration. Viral clearance is expected from two or more effective steps that work by
+     different mechanisms (ICH Q5A(R2)); the log reduction claimed per step is a validation
+     result, not a design input.
    - Bulk bio-chemicals: precipitation or reactive extraction, evaporation, crystallisation,
      distillation or esterification-and-hydrolysis; chromatography only as a polishing step with
      long resin life. Here the water removed sets the energy, so look at evaporator effects and
      MVR (`unit-ops-evaporation`).
 7. **Media and utilities.** WFI (by distillation or, under current pharmacopoeias, membrane
    systems), purified water, clean steam for SIP and humidification, CIP skids (caustic, acid,
-   rinse), process gases through sterile filters, chilled glycol. WFI is held hot and
-   recirculating to stay sterile (ISPE Baseline Guide Vol. 4). Buffer and medium preparation is
+   rinse), process gases through sterile filters, chilled glycol. WFI is not sterile: it is
+   usually stored hot and recirculated to keep microbial growth down, or held ambient with
+   periodic sanitisation (ISPE Baseline Guide Vol. 4). Buffer and medium preparation is
    often the largest volume of the plant; size it.
-8. **Single-use versus stainless.** Single-use (up to about 2000 L bioreactors, bags, tubing,
-   filters, membrane chromatography) removes CIP/SIP, cleaning validation and much WFI and steam,
+8. **Single-use versus stainless.** Single-use (bioreactors commonly up to about 2000 L, a
+   few larger; bags, tubing, filters, membrane chromatography) removes CIP/SIP, cleaning validation and much WFI and steam,
    and suits multi-product and clinical plants; it adds consumable cost and plastic waste and caps
    vessel size. Stainless suits large, dedicated, single-product trains and all bulk fermentation.
    State the choice; it changes the utility list, the water balance and the LCA.
@@ -106,7 +109,7 @@ How the library's `lactic-acid-1` and `monoclonal-antibody-1` plants do it, and 
 ## Validation and failure handling
 
 - Does the carbon balance close: substrate in = product + by-products + cell mass + CO2 + left?
-  An unaccounted 10 % of carbon is usually missing CO2.
+  An unaccounted 10 % of carbon is often missing CO2.
 - Is productivity counted over the full cycle including turnaround and sterilisation?
 - Does the cooling duty match OUR x 460 kJ/mol O2 plus agitation for an aerobic culture?
 - Is the off-gas (CO2, water, entrained aerosol) a stream with a destination and an exhaust filter?
