@@ -22,6 +22,7 @@ thumb with their source, not calculations.
 | `unit-ops-heat-transfer` | One exchanger as a unit: duty, fluid allocation, temperature cross, air coolers, fouling, control |
 | `unit-ops-evaporation` | Evaporators, multiple effect, vapour recompression |
 | `unit-ops-fluid-flow-and-mixing` | Line sizing and pressure drop, gas-mover power estimates, agitators and static mixers |
+| `unit-ops-crystallisation-and-solids` | Crystallisers, filters and centrifuges, solids dryers, mills and classifiers |
 | `unit-ops-phase-separation` | Separators, knockout drums, slug catchers, coalescers |
 | `unit-ops-refrigeration` | Mechanical, cascade, absorption and steam-jet refrigeration |
 

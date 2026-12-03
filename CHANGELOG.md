@@ -28,6 +28,11 @@
   mitigated frequency against the project's own tolerable frequency) to the SIL a trip needs,
   what SIL verification asks, and where it is recorded in the study. Listed in the
   `process-safety` hub.
+- Skill `unit-ops-crystallisation-and-solids` (domains/process): crystallisation modes,
+  supersaturation, metastable zone, CSD and seeding; filters, centrifuges and cake washing;
+  solids dryers, moisture bases and energy per kg evaporated; size reduction (Bond's law) and
+  classification; dust explosions; and how the train is written with `crystallizer:`,
+  `solid_separation:`, `dryer:` and specified splits at concept stage.
 - Batch still (ADR 0078, core#182): a jacket's boil-up, `boilup: {value: UA, unit: kW/K,
   medium_temperature: K}`, whose heat input `UA (T_m - T)` falls as the pot heats (with
   `heat_up_time`, the charge's heat-up takes the jacket's own time); and a non-ideal liquid,

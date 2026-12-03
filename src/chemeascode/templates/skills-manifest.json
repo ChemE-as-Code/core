@@ -452,8 +452,7 @@
     "e27a90846dd0d5c30bc52200aa710c5e569842ddd64cb9a7605483c9e1fbe53d"
    ],
    "SOURCE.md": [
-    "2480c2a6f2526bc5c8ea3bf45ecef756b04c1230dbc4f416c4c71c7a85205ea1",
-    "52f31fcc34c6bb1777b9e8dea3b245fb2ae9ed908adc368781d65aa298588bb7"
+    "2480c2a6f2526bc5c8ea3bf45ecef756b04c1230dbc4f416c4c71c7a85205ea1"
    ]
   },
   "pid-design-control-valve-selection": {
@@ -1095,8 +1094,10 @@
   },
   "unit-operations": {
    "SKILL.md": [
+    "01b7b14716c64860e4b2a97ea86c3293e3f78334fe9c1e7de3234b547d0bfd44",
     "2a65a8fcd263c447de15de373cbfd0ad2a22bcec6486b4145eb8b4c82edfba48",
-    "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046"
+    "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046",
+    "3c31dc5b74627d9c3239296a9df6b63a9698e6c09af3aaaeb3b49599f76eba04"
    ]
   },
   "unit-ops-absorption-and-stripping": {
@@ -1109,6 +1110,12 @@
     "b885872f38133a679df7562fc3c4875a4016e076236bfe934010d5d4e3f727ff",
     "db611618fc47dd31eb9cbb8b6b3b2d4feb60b699429bd4fafd8d5320cd2d33df",
     "17ec8c559790060cf158172543c5f2af35c930c902d74b37acbb62824258806d"
+   ]
+  },
+  "unit-ops-crystallisation-and-solids": {
+   "SKILL.md": [
+    "4af4b581f5a44b6d94d61dc73b0c3f5f9add5a6df98588f5e8ce61340f4ea933",
+    "c055b6cf6fa2f5620e66b14fe7aa715e169cb1ab581c1975531f97ce6f54483c"
    ]
   },
   "unit-ops-distillation": {
@@ -1185,8 +1192,7 @@
    "SKILL.md": [
     "0029b937c2a6ac390126c8c749d6dd4ee0349f12ff8c9aaeaca9811e1657dc46",
     "e0f3260678d5acfb36c5e518ab4c08852e985e181b04181834e3cb0638c931b9",
-    "ea79cf3dad88406956e027af5a63a2a69e15284733bd4ec1431ea051b971a5ea",
-    "2fa6d808838f7a7bf091faa209a485c2c1de7b2dd5bb45b8cd4a33de8ab397fd"
+    "ea79cf3dad88406956e027af5a63a2a69e15284733bd4ec1431ea051b971a5ea"
    ]
   },
   "utility-systems": {
