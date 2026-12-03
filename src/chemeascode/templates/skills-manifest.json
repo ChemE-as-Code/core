@@ -1059,6 +1059,7 @@
   },
   "unit-operations": {
    "SKILL.md": [
+    "2a65a8fcd263c447de15de373cbfd0ad2a22bcec6486b4145eb8b4c82edfba48",
     "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046"
    ]
   },
@@ -1089,6 +1090,11 @@
    "SKILL.md": [
     "5deabf9abf1a78013c8a2fda66bd948851af8c1b8090bd83d2935d34a6c56137",
     "dfda8df6de6797527d02b1a0d71a8556f32db4a5779483e9276e84dde5229414"
+   ]
+  },
+  "unit-ops-fluid-flow-and-mixing": {
+   "SKILL.md": [
+    "65145ba239995426aada5d1247268c5eb60f2bf73697338cc8abdd28e449eb78"
    ]
   },
   "unit-ops-heat-transfer": {
