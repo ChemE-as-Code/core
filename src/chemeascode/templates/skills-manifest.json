@@ -448,8 +448,8 @@
   "pid-design-compressors": {
    "SKILL.md": [
     "4ef5c54a8890f6f778be56133c31c65cbcffda06560eb1abedb905fbd9f7ecd8",
-    "e27a90846dd0d5c30bc52200aa710c5e569842ddd64cb9a7605483c9e1fbe53d",
-    "78a2377a5323ba3459c509ed7c038f6e901e617939c986bf83a7839efbc83785"
+    "78a2377a5323ba3459c509ed7c038f6e901e617939c986bf83a7839efbc83785",
+    "e27a90846dd0d5c30bc52200aa710c5e569842ddd64cb9a7605483c9e1fbe53d"
    ],
    "SOURCE.md": [
     "2480c2a6f2526bc5c8ea3bf45ecef756b04c1230dbc4f416c4c71c7a85205ea1",
@@ -983,7 +983,14 @@
   },
   "tech-heavy-chemicals": {
    "SKILL.md": [
+    "fdddb066031590c53fee31447b93019e05c55c19ccfd3c6833c7be4d1d42dbec",
     "30c01a3119db4dfda245be22d1de55fe8f67ac585a8bda4e3c325b832e3936df"
+   ]
+  },
+  "tech-metallurgy-and-electrothermal": {
+   "SKILL.md": [
+    "f3ec63712eb09618d9f85765cf3972c207c18bb11443d3e184fb573bc064a59a",
+    "df85403cbe33b57b9506e5e5fcd655e8d88a3eb41cd27444c25f4991f0807192"
    ]
   },
   "tech-petchem-ammonia-and-urea": {

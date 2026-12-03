@@ -28,6 +28,7 @@ contains. Use this hub to recognise the family and open the member that matches 
 | `tech-heavy-chem-air-separation` | Cryogenic separation of air and the non-cryogenic alternatives |
 | `tech-heavy-chem-pigments-and-minerals` | Titanium dioxide, alumina, soda ash and carbon black |
 | `tech-heavy-chem-kraft-pulping` | Kraft pulping and its chemical recovery loop |
+| `tech-metallurgy-and-electrothermal` | Iron and steel, aluminium, silicon and ferroalloys: routes, electric smelting energy, slags, off-gases and CO2 |
 
 Related core skills: `process-design` (the flowsheet itself), `reactions` and `route-selection`
 (reaction data and route choice, including the reaction library), `separation-method-selection`,
