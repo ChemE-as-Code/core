@@ -66,11 +66,11 @@ the interval is layout and heat loss, and the sources differ widely (Ray and Das
 §11.3). Take branches from the top of the header (a note only, Karre §8.2). Trap and relief
 discharges go to a safe location, since both can scald (Karre §8.2). One reference puts the trap
 in a higher piping class with a spec break downstream (Karre §11.3); the other does not mention it.
-Traps fail, mostly open, passing live steam into the return: in a system left without
+Traps fail open, passing live steam into the return, or plug cold: in a system left without
 maintenance for three to five years DOE puts the failed share at 15 to 30 %, and under a
 regular programme below 5 % leaking (DOE Steam Tip Sheet #1, 2012). Its suggested test interval
-falls with pressure: weekly to monthly at 150 psig and above, monthly to quarterly from 30 to
-150 psig, yearly below 30 psig, by temperature, sound, sight or electronic monitoring, with
+falls with pressure: weekly to monthly at 150 psig (about 10 barg) and above, monthly to
+quarterly from 30 to 150 psig (about 2 to 10 barg), yearly below 30 psig, by temperature, sound, sight or electronic monitoring, with
 online monitoring for the traps that matter most (Tip Sheet #1). Not a drawing check: where the
 project states an operating basis, ask whether it names a test regime, and whether trap
 stations are reachable for it.
@@ -78,12 +78,14 @@ stations are reachable for it.
 **Condensate return.** Cascaded: high-pressure condensate flashes in a medium-pressure drum whose
 flash steam joins that header, again at low pressure, then an atmospheric flash drum, then pumped
 to the deaerator (Karre §6.2.1). Flash steam is worth recovering: flashing condensate from
-150 to 30 psig gives about a tenth of its mass as steam, from 200 to 5 psig about a sixth, and it
+150 to 30 psig (about 10 to 2 barg) gives about a tenth of its mass as steam, from 200 to 5 psig
+(about 14 to 0.3 barg) about a sixth, and it
 pays best where the condensate source is close to the lower header and flows continuously, not
 for seasonal space heating; it is the alternative where returning high-pressure condensate does
 not pay (DOE Steam Tip Sheet #12, 2012). Why return at all: condensate typically comes back at
-130 to 225 °F against make-up water at 50 to 60 °F, and can hold more than a tenth of the steam's
-energy (about 11 % for 180 °F condensate from 100 psig steam with 55 °F make-up), besides saving
+130 to 225 °F (55 to 107 °C) against make-up water at 50 to 60 °F (10 to 16 °C), and can hold
+more than a tenth of the steam's energy (about 11 % for 180 °F (82 °C) condensate from 100 psig
+(about 7 barg) steam with 55 °F make-up), besides saving
 make-up water, treatment chemicals, blowdown and sewer load; the return lines are insulated, for
 heat and against burns (DOE Steam Tip Sheet #8, 2012). A plant that sends clean condensate to
 drain is a question, not a defect: the reason may be contamination risk or distance. Returned
@@ -129,8 +131,9 @@ monitoring and release destinations.
 - US Department of Energy, Advanced Manufacturing Office, Energy Tips: Steam, January 2012:
   Tip Sheet #1 *Inspect and Repair Steam Traps* (DOE/GO-102012-3401), #8 *Return Condensate to
   the Boiler* (DOE/GO-102012-3410), #12 *Flash High-Pressure Condensate to Regenerate
-  Low-Pressure Steam* (DOE/GO-102012-3400), listed at
-  https://www.energy.gov/eere/amo/steam. Facts
+  Low-Pressure Steam* (DOE/GO-102012-3400), e.g.
+  https://www.energy.gov/sites/prod/files/2014/05/f16/steam1_traps.pdf and `steam8_boiler.pdf`
+  there. Facts
   restated in our own words; no text or table copied (the sheets credit Georgia Tech's
   Industrial Energy Extension Service as the original publisher and the Boiler Efficiency
   Institute for the trap-loss table). They are energy-efficiency advice, not design rules.
