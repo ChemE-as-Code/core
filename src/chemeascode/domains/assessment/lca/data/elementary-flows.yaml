@@ -160,6 +160,52 @@ flows:
         urban-close-to-ground: 856c9aa2-c20c-49a8-9417-c71bdb5f17b0
         non-urban-high-stack: c7c769bb-89b9-4459-afed-e3acecd39339
         lower-stratosphere: 44e4d1ce-fa79-4ed5-93f9-445c4ff8df2e
+  # Fluorinated gases and hydrogen fluoride (core#421): aluminium smelting's anode effects and
+  # fluoride emissions, refrigerant losses. HF has no factor in ipcc2021 (no GWP).
+  - id: tetrafluoromethane
+    cas: "75-73-0"
+    compartment: air
+    biosphere3:
+      name: Methane, tetrafluoro-, R-14
+      unit: kg
+      uuid:
+        unspecified: 33681770-a0e1-4ce8-93c3-941fd607fa5f
+        urban-close-to-ground: dfe1da1e-7756-4f7e-a393-6d5e2342a962
+        non-urban-high-stack: b353e7d2-5b94-4b6e-a3e5-de0a10bef851
+        lower-stratosphere: 6d023c39-c04e-4305-b2e4-adc89b53e708
+  - id: hexafluoroethane
+    cas: "76-16-4"
+    compartment: air
+    biosphere3:
+      name: Ethane, hexafluoro-, HFC-116
+      unit: kg
+      uuid:
+        unspecified: acc39720-dda7-4b3a-80c7-c6394cad4191
+        urban-close-to-ground: df5dd437-2e12-4af6-8f7a-9c8224857dc5
+        non-urban-high-stack: 8f3e0579-d07d-48c9-b41a-fb559728f9c0
+        lower-stratosphere: 7f62f535-e81a-476c-9c39-4d59f289db1a
+  - id: hfc-134a
+    cas: "811-97-2"
+    compartment: air
+    biosphere3:
+      name: Ethane, 1,1,1,2-tetrafluoro-, HFC-134a
+      unit: kg
+      uuid:
+        unspecified: e87f039d-d9ce-4242-ac18-c9284cc80f3d
+        urban-close-to-ground: fa0c2bee-8dd9-4f8a-8489-b1f3b43de958
+        non-urban-high-stack: 16fcd4f9-0bb8-4b84-8334-3ffb1a17aa74
+        lower-stratosphere: 75fe1a2c-49fa-49e4-90f1-8f102508a96d
+  - id: hydrogen-fluoride
+    cas: "7664-39-3"
+    compartment: air
+    biosphere3:
+      name: Hydrogen fluoride
+      unit: kg
+      uuid:
+        unspecified: 24541c8c-9f11-49ae-9de5-456f238a3f5e
+        urban-close-to-ground: 257eacb9-96fe-4a3d-961a-f5e6c7823ff0
+        non-urban-high-stack: 8b7dc667-f04e-492c-a161-80b1482126b0
+        lower-stratosphere: b1689d22-7f6d-432c-8948-13d8f6df8a27
   - id: nitrogen-oxides
     cas: "10102-44-0"
     compartment: air
