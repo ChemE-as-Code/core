@@ -127,8 +127,8 @@ The minimum energy is the latent heat of the liquid evaporated (water: about 2.2
 about 2.4 MJ/kg at 40 C; IAPWS-IF97 steam tables) plus heating the solid and the vessel. Real
 convective dryers lose heat with the exhaust air and typically need well above the minimum, about
 3 to 6 MJ per kg of water evaporated; contact (conduction) dryers come closer to the minimum
-(Kemp, "Energy efficiency in industrial drying", *Drying Technology* 32 (2014); Mujumdar, *Handbook
-of Industrial Drying*, 4th ed., 2014). Treat these as screening values, ASSUMED until a vendor or
+(Kemp, in Tsotsas and Mujumdar, *Modern Drying Technology* Vol. 4, 2012; Mujumdar, *Handbook of
+Industrial Drying*, 4th ed., 2014). Treat these as screening values, ASSUMED until a vendor or
 test gives the dryer's own.
 
 Dryer types (Mujumdar 2014): convective (direct) - tray, belt, rotary, flash, spray, fluid bed; and
@@ -203,8 +203,8 @@ explosion measures need a person; the metastable zone width and cake properties 
   Design*, Elsevier 2007; Wakeman and Tarleton, *Solid/Liquid Separation: Principles of Industrial
   Filtration*, Elsevier 2005.
 - Mujumdar, A. S. (ed.), *Handbook of Industrial Drying*, 4th ed., CRC Press 2014; Kemp, I. C.,
-  "Fundamentals of energy analysis of dryers" and "Energy efficiency in industrial drying",
-  *Drying Technology* (2012, 2014).
+  "Fundamentals of energy analysis of dryers", in Tsotsas, E. and Mujumdar, A. S. (eds), *Modern
+  Drying Technology*, Vol. 4 (Energy Savings), Wiley-VCH 2012.
 - Bond, F. C., "The third theory of comminution", *Trans. AIME* 193 (1952) 484-494.
 - IAPWS-IF97, latent heat of water (https://www.iapws.org/relguide/IF97-Rev.html).
 - NFPA 652, *Standard on the Fundamentals of Combustible Dust*; Directive 2014/34/EU (ATEX
