@@ -42,8 +42,8 @@ stream (filter backwash, RO concentrate, regenerant waste) is an effluent: carry
 **2. Characterise the effluent.** Make a stream table of every source with flow, COD, BOD5, TSS,
 N, P, pH and temperature, and sum the loads (kg/d = mg/L x m3/d / 1000). Ratios guide the route:
 BOD5/COD above roughly 0.5 suggests readily biodegradable organics, below roughly 0.3 suggests
-pretreatment or a test (general practice, ASSUMED). A COD:N:P around 100:5:1 (on BOD) is the
-usual nutrient need of aerobic growth; a carbon-rich, nutrient-poor effluent needs N and P dosed
+pretreatment or a test (general practice, ASSUMED). A BOD5:N:P of about 100:5:1 is the usual
+nutrient need of aerobic growth; a carbon-rich, nutrient-poor effluent needs N and P dosed
 (Metcalf & Eddy/AECOM, *Wastewater Engineering: Treatment and Resource Recovery*, 5th ed.,
 McGraw-Hill 2014, Ch 7). Segregate first: a concentrated or toxic stream is cheaper to treat or
 recover at its source than after dilution.
@@ -59,6 +59,8 @@ recover at its source than after dilution.
 - *Activated sludge* for biodegradable COD: aeration tank and clarifier, or a membrane bioreactor
   where space or effluent solids demand it. Design on sludge age (SRT), not hydraulic time:
   nitrification needs a longer SRT, the more so the colder the water (Metcalf & Eddy Ch 7, 8).
+  Checking HRT, SRT and clarifier loading of a drawn train: skill
+  `activated-sludge-retention-and-clarifier-loading`.
 - *Nutrient removal*: nitrification plus an anoxic zone for denitrification (recycle of nitrate
   to the influent carbon); phosphorus biologically or by chemical precipitation with iron or
   aluminium salts. Stoichiometry is one mole of metal per mole of P (1.8 kg Fe or 0.87 kg Al per kg
@@ -141,5 +143,7 @@ disposal routes, and whether ZLD is required.
 - Directive 2010/75/EU; Commission Implementing Decision (EU) 2016/902 (CWW BAT conclusions);
   Directive (EU) 2024/3019; Abwasserverordnung (DE); 40 CFR Part 414 (US).
 - Library examples: process-library `processes/demineralised-water-1` and `processes/utility-wwtp`.
+- Skills `utility-systems`, `utility-boiler-feed-water`, `utility-cooling-water`,
+  `activated-sludge-retention-and-clarifier-loading`, `unit-ops-evaporation`, `lca`.
 - Needs review before operational use: the ASSUMED ranges for aeration efficiency, RO energy,
   biodegradability ratios, anaerobic threshold and precipitant excess.
