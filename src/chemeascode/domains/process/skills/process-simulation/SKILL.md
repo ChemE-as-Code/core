@@ -203,7 +203,12 @@ producer conflicts; do not bypass validation or remove given/assumed values to m
 - `sim-recycle` (info): where a loop was torn; give `tear_streams:` to tear elsewhere, and
   `guesses: {stream: {temperature, pressure, flow, composition}}` in `simulation.yaml` if it
   converges slowly. A guess is no stream value: never put one into the flowsheet as `assumed`,
-  where it would stay and contradict the result.
+  where it would stay and contradict the result. A good tear carries few components, sits
+  away from phase splits (not the vapour of a flash, not a column product, which swing while
+  the column solves) and has a known estimate; two interacting loops converge better when the
+  inner one is torn and solved inside the outer one. (Tear-choice advice adapted, reworded and
+  modified, from defnalk/aspen-copilot `knowledge/convergence/recycle_loops.md`, MIT licence;
+  see `SOURCE.md`.)
 - `sim-deviation`: a given, assumed or propagate-calculated value (a recovery outlet, a feed
   flow solved for `specs:`, a tear, a model duty) that the simulation contradicts. simulate
   never overwrites any of them. Never overwrite one to silence the deviation. Either the
