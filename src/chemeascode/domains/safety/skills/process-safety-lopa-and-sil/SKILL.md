@@ -44,7 +44,9 @@ schema. `cheme safety hazop check` checks references, not frequencies.
    a generic value named as such. Typical generic values used in practice are around 0.1 per
    year for a BPCS loop failure and about 1 per year or more for frequent operator tasks with
    no checks (general practice, ASSUMED; replace with the project rule set). For an event tied
-   to a task, IEF is the task frequency times the probability of the error. A cause that is
+   to a task, IEF is the task frequency times the probability of the error (the BSTG worked
+   example takes 52 transfers a year, an error of 0.01 per transfer and 0.1 that cross-checks
+   miss it: 0.05 per year). A cause that is
    itself the failure of a credited layer is not admissible twice.
 3. **Enabling conditions and conditional modifiers** (fraction of time at risk, probability of
    ignition, of a person present, of a fatal outcome) only if the rule set allows them and each
@@ -60,8 +62,10 @@ schema. `cheme safety hazop check` checks references, not frequencies.
    - *Auditable*: its design, inspection and proof testing are documented so its performance
      can be checked. A layer nobody tests is not a layer.
    Orders of magnitude used in practice (general practice, ASSUMED; the project rule set
-   governs): a BPCS control loop or an alarm with a trained operator response about 0.1 each;
-   a spring relief valve sized for this case or a dike about 0.01; a SIF according to its SIL.
+   governs): a BPCS control loop or an alarm with a trained operator response about 0.1 each
+   (IEC 61511 lets a BPCS function claim at most a factor of 10; the BSTG worked example credits
+   a tank gauge alarm with operator response at 0.1); a spring relief valve sized for this case
+   or a dike about 0.01; a SIF according to its SIL.
    Procedures, training, inspection and PPE are not IPLs; they support the layers.
 5. **Mitigated frequency** = IEF x modifiers x the product of the IPL PFDs. Keep one significant
    figure and the exponent; more digits suggest a precision LOPA does not have.
@@ -128,6 +132,9 @@ what is open; it never sets a risk target, certifies an IPL or confirms a SIL.
 - CCPS, *Layer of Protection Analysis: Simplified Process Risk Assessment* (AIChE, 2001) and
   *Guidelines for Initiating Events and Independent Protection Layers in LOPA* (2015): the method
   and the independent, effective, auditable criteria. Not open; named as references only.
+- Buncefield Standards Task Group, *Safety and environmental standards for fuel storage
+  sites*, final report, HSE, 2007, Appendix 1 (example LOPA for tank overfill): an open worked
+  example of IEF from task frequency and of operator and alarm credits (facts restated).
 - UK HSE, *Reducing risks, protecting people* (R2P2), 2001,
   https://www.hse.gov.uk/managing/theory/r2p2.pdf: an example of a published tolerability framework.
 - UK HSE Research Report RR716, *A review of Layers of Protection Analysis (LOPA) analyses of
