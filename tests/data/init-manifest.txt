@@ -129,7 +129,7 @@ d7cb1160bd3bf55f2dabc3b3f97b106205167ef5ca1b97f55856a2231191521f  .claude/skills
 5deabf9abf1a78013c8a2fda66bd948851af8c1b8090bd83d2935d34a6c56137  .claude/skills/unit-ops-evaporation/SKILL.md
 a2fb2860bf57c0de3d49703cbcbbdbaadcefe7be2647c2ef779e11116f627e75  .claude/skills/unit-ops-heat-transfer/SKILL.md
 6a922bf619e275379c1b1dc6423d20b6e3c52a3c1dbfae2c41b82ce3526ace0a  .claude/skills/unit-ops-liquid-liquid-extraction/SKILL.md
-d21a511421534c117f4dde1c29280dd906fb0aec2f1e09dab2a45831a0501841  .claude/skills/unit-ops-membranes/SKILL.md
+71e564d24e6e98b385ffc4684f2341ca445efe344edbf9277f023dd4c651cd6a  .claude/skills/unit-ops-membranes/SKILL.md
 7c4b5943fc6c10154b386acefd79bb51bfa14564c95192a36181739e2c012531  .claude/skills/unit-ops-phase-separation/SKILL.md
 ac4f4da29313a45915b57518246ab01a67fafa5e429cf04b41086132aff39bf1  .claude/skills/unit-ops-reactors/SKILL.md
 589860b8ffd085b32bd435736855f25039cd9ab76648b4268eec16648332dcb1  .claude/skills/unit-ops-refrigeration/SKILL.md

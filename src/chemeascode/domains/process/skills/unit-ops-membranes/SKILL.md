@@ -15,7 +15,7 @@ difference across it. No phase change is needed except in pervaporation. Use thi
   0.1 to 10 um), ultrafiltration (UF, macromolecules and colloids, rated by molecular weight
   cut-off), nanofiltration (NF, divalent ions and small organics, partial monovalent passage) and
   reverse osmosis (RO, near-complete salt rejection) (Baker, *Membrane Technology and
-  Applications*, 3rd ed., Wiley 2012, Ch 1, 5, 6);
+  Applications*, 3rd ed., Wiley 2012, Ch 1, 5 to 7);
 - gas separation: hydrogen recovery from purge and off-gas, bulk CO2 removal from natural gas or
   biogas, nitrogen generation from air (Baker 2012, Ch 8);
 - pervaporation and vapour permeation: dehydration of solvents past an azeotrope (Baker 2012,
@@ -64,7 +64,7 @@ with a recycle (and its compressor) are the usual answer, and a sweep gas is a t
   85 % in two or three stages, limited by the least soluble salt (CaCO3, CaSO4, silica, BaSO4)
   in the concentrate (general practice, ASSUMED). Antiscalant and acid dosing push the limit.
 - Design flux depends on the feed: the FilmTec manual's guideline runs from about 12 to 17 LMH
-  (7 to 10 gfd) for open-intake seawater to about 20 to 29 LMH (13 to 17 gfd) for well-pretreated
+  (7 to 10 gfd) for open-intake seawater to about 22 to 29 LMH (13 to 17 gfd) for well-pretreated
   surface water and higher for RO permeate feed (DuPont, *FilmTec Reverse Osmosis Membranes
   Technical Manual*, Form 45-D01504-en, as the source reads; needs review before operational use).
   Area = permeate flow / flux; elements of about 37 to 41 m2 (8 inch) by catalogue.
@@ -181,7 +181,7 @@ basis for anything beyond concept.
 
 ## References
 
-- Baker, R. W., *Membrane Technology and Applications*, 3rd ed., Wiley 2012 (Ch 1, 5, 6, 8, 9).
+- Baker, R. W., *Membrane Technology and Applications*, 3rd ed., Wiley 2012 (Ch 1, 5 to 9).
 - DuPont, *FilmTec Reverse Osmosis Membranes Technical Manual*, Form 45-D01504-en
   (https://www.dupont.com/water/resources/design-software-and-technical-manuals.html).
 - Elimelech, M. and Phillip, W. A., *Science* 333 (2011) 712-717, doi:10.1126/science.1200488.
