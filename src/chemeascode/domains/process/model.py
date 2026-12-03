@@ -667,29 +667,47 @@ def _reactive_balance(
         result.missing += [f"molar_mass of {n}" for n in lacking]
         return
     change = {n: moles_out.get(n, 0.0) - moles_in.get(n, 0.0) for n in names}
+    ids = ", ".join(r.id for r in reactions)
+
+    def backwards(extents: dict[str, float]) -> list[str]:
+        found = []
+        for reaction in declared:
+            xi = extents[reaction.id]
+            turnover = -xi * sum(
+                -v * (mw[n] or 0.0) for n, v in reaction.stoichiometry.items() if v < 0
+            )
+            if not reaction.reversible and turnover > tol.abs + tol.rel * max(
+                result.inlet, result.outlet
+            ):
+                found.append(
+                    f"reaction {reaction.id} runs backwards ({xi:.6g} kmol/h) but is not reversible"
+                )
+        return found
+
+    def unexplained(residual: dict[str, float]) -> list[str]:
+        found = []
+        for name, r in residual.items():
+            cin, cout = result.components.get(name, (0.0, 0.0))
+            if abs(r * (mw.get(name) or 0.0)) > tol.abs + tol.rel * max(abs(cin), abs(cout)):
+                found.append(
+                    f"{name} {cin:.6g} kg/h in, {cout:.6g} kg/h out: "
+                    f"{r * (mw.get(name) or 0.0):+.6g} kg/h not explained by reactions {ids}"
+                )
+        return found
+
     extents, residual = fit_extents(reactions, change)
+    failing = backwards(extents) + unexplained(residual)
+    if backwards(extents):
+        # linearly dependent reactions (e.g. across a block's steps, #422) leave the extents
+        # open: the fit above may run one backwards although forward extents explain the
+        # change as well. Only fail when no such set exists.
+        bounded, rest = fit_extents(reactions, change, bounded=True)
+        if not unexplained(rest):
+            extents, failing = bounded, []
     # the crystallizers' phase changes explain solute becoming crystal; they are no reactions
     # (not reported as extents)
     result.extents = {r.id: extents[r.id] for r in declared}
-    ids = ", ".join(r.id for r in reactions)
-    for reaction in declared:
-        xi = result.extents[reaction.id]
-        turnover = -xi * sum(
-            -v * (mw[n] or 0.0) for n, v in reaction.stoichiometry.items() if v < 0
-        )
-        if not reaction.reversible and turnover > tol.abs + tol.rel * max(
-            result.inlet, result.outlet
-        ):
-            result.failing.append(
-                f"reaction {reaction.id} runs backwards ({xi:.6g} kmol/h) but is not reversible"
-            )
-    for name, r in residual.items():
-        cin, cout = result.components.get(name, (0.0, 0.0))
-        if abs(r * (mw.get(name) or 0.0)) > tol.abs + tol.rel * max(abs(cin), abs(cout)):
-            result.failing.append(
-                f"{name} {cin:.6g} kg/h in, {cout:.6g} kg/h out: "
-                f"{r * (mw.get(name) or 0.0):+.6g} kg/h not explained by reactions {ids}"
-            )
+    result.failing += failing
 
 
 def _solid_phase_changes(item: Any) -> list[tuple[str, str, str]]:

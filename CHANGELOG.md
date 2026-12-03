@@ -21,6 +21,17 @@
 
 ### Fixed
 
+- A block whose steps each balance with forward extents no longer fails `cheme validate` with
+  `reaction X runs backwards ... but is not reversible` when the reactions of its steps are
+  linearly dependent together (core#422; process-library iron-steel-1: raceway, H2 and CO
+  reduction and the stoves' CO and H2 combustion in one blast-furnace block). The reactive
+  balance fits the extents by least squares, which gives a dependent reaction extent 0 and lets
+  the others absorb its turnover, so one could come out negative. Where it does, the balance
+  now fits again with the irreversible reactions' extents kept at 0 or above
+  (`fit_extents(..., bounded=True)`, non-negative least squares) and fails only when no such
+  set explains the change; the block then reports those extents. A balance that passed before
+  is unchanged. Every BFD/PFD needs `cheme process build` once (only `generator_sha256`
+  changes).
 - A unit converted to itself (`kg/h` to `kg/h`, `m3/d` to `m3/day`) needs no Pint (core#153,
   core#92). `foundation.units` sent every unit outside its K/°C/Pa/kPa/MPa/bar table to Pint,
   even when the source and the target were the same, so without the `units` extra a loop target

@@ -447,3 +447,154 @@ def test_changed_molar_mass_makes_the_reactor_outlet_stale(tmp_path):
     path.write_text(path.read_text().replace("molar_mass: 17.031", "molar_mass: 17.5"))
     stale = [f for f in _rules(ws) if f.rule == "cheme.process-calculated-stale"]
     assert stale and stale[0].ids == ["S2"]
+
+
+# -- #422: linearly dependent reactions across a block's steps ----------------------------------
+
+# A blast furnace block: raceway, shaft (H2 and CO reduction) and hot stoves (CO and H2
+# combustion). H2RED - CORED is the reverse water-gas shift times 3, which the two combustions
+# span too (2 H2RED - 2 CORED + 3 COX - 3 H2OX = 0): one reaction of the block is dependent.
+BF_MATERIALS = """\
+schema: cheme/process/v1
+kind: materials
+components:
+  - {id: C, name: Carbon, formula: C, molar_mass: 12.011}
+  - {id: O2, name: Oxygen, formula: O2, molar_mass: 31.998}
+  - {id: CO, name: Carbon monoxide, formula: CO, molar_mass: 28.010}
+  - {id: CO2, name: Carbon dioxide, formula: CO2, molar_mass: 44.009}
+  - {id: H2, name: Hydrogen, formula: H2, molar_mass: 2.016}
+  - {id: H2O, name: Water, formula: H2O, molar_mass: 18.015}
+  - {id: Fe2O3, name: Haematite, formula: Fe2O3, molar_mass: 159.687}
+  - {id: Fe, name: Iron, formula: Fe, molar_mass: 55.845}
+templates:
+  - {id: all, components: [C, O2, CO, CO2, H2, H2O, Fe2O3, Fe]}
+"""
+
+BF_REACTIONS = """\
+schema: cheme/reactions/v1
+kind: reactions
+reactions:
+  - id: RW
+    stoichiometry: {C: -2, O2: -1, CO: 2}
+  - id: H2RED
+    stoichiometry: {Fe2O3: -1, H2: -3, Fe: 2, H2O: 3}
+  - id: CORED
+    stoichiometry: {Fe2O3: -1, CO: -3, Fe: 2, CO2: 3}
+  - id: COX
+    stoichiometry: {CO: -2, O2: -1, CO2: 2}
+  - id: H2OX
+    stoichiometry: {H2: -2, O2: -1, H2O: 2}
+"""
+
+
+def _blast_furnace(tmp_path):
+    """Every step balances with the positive extents RW 10, H2RED 4, CORED 6, COX 1, H2OX 30
+    (kmol/h)."""
+    flows = {  # stream: (from, to, kmol/h by component)
+        "COKE": ("F1.out", "RW.coke", {"C": 20}),
+        "BLAST": ("F2.out", "RW.blast", {"O2": 10}),
+        "ORE": ("F3.out", "SH.ore", {"Fe2O3": 10}),
+        "HYD": ("F4.out", "SH.h2", {"H2": 72}),
+        "AIR": ("F5.out", "ST.air", {"O2": 31}),
+        "BOSH": ("RW.gas", "SH.gas", {"CO": 20}),
+        "TOP": ("SH.top", "ST.gas", {"CO": 2, "CO2": 18, "H2": 60, "H2O": 12}),
+        "IRON": ("SH.iron", "P1.in", {"Fe": 20}),
+        "FLUE": ("ST.flue", "P2.in", {"CO2": 20, "H2O": 72}),
+    }
+    ports = {
+        "RW": {"coke": "in", "blast": "in", "gas": "out"},
+        "SH": {"ore": "in", "h2": "in", "gas": "in", "top": "out", "iron": "out"},
+        "ST": {"gas": "in", "air": "in", "flue": "out"},
+    }
+    boundary = {"RW": ["coke", "blast"], "SH": ["ore", "h2", "iron"], "ST": ["air", "flue"]}
+    reactions = {"RW": ["RW"], "SH": ["H2RED", "CORED"], "ST": ["COX", "H2OX"]}
+    steps = [
+        {
+            "id": step,
+            "block": "BF",
+            "class": "ReactingChemicals",
+            "reactions": reactions[step],
+            "ports": [
+                {"id": p, "direction": d}
+                | ({"delegates": f"{step}_{p}"} if p in boundary[step] else {})
+                for p, d in ports[step].items()
+            ],
+        }
+        for step in ports
+    ]
+    block_ports = [
+        {"id": f"{s}_{p}", "direction": ports[s][p]} for s in boundary for p in boundary[s]
+    ]
+    streams = []
+    for sid, (a, b, moles) in flows.items():
+        total = sum(moles.values())
+        streams.append(
+            {
+                "id": sid,
+                "from": a,
+                "to": b,
+                "template": "all",
+                "state": {
+                    "design": {
+                        "flow": {"value": total, "provenance": "given"},
+                        "composition": {
+                            "basis": "mole_fraction",
+                            "values": {n: v / total for n, v in moles.items()},
+                            "provenance": "given",
+                        },
+                    }
+                },
+            }
+        )
+    flowsheet = {
+        "schema": "cheme/process/v1",
+        "kind": "flowsheet",
+        "units": {"flow": "kmol/h"},
+        "feeds": [
+            {"id": f"F{i}", "ports": [{"id": "out", "direction": "out"}]} for i in range(1, 6)
+        ],
+        "products": [{"id": f"P{i}", "ports": [{"id": "in", "direction": "in"}]} for i in (1, 2)],
+        "blocks": [{"id": "BF", "class": "ReactingChemicals", "ports": block_ports}],
+        "steps": steps,
+        "streams": streams,
+    }
+    ws = _plant(tmp_path, yaml.safe_dump(flowsheet, sort_keys=False), BF_REACTIONS)
+    (ws.root / "process/materials.yaml").write_text(BF_MATERIALS)
+    return ws
+
+
+def test_block_with_linearly_dependent_reactions_across_its_steps_balances(tmp_path):
+    ws = _blast_furnace(tmp_path)
+    process, _ = load(ws.root)
+    for step in ("RW", "SH", "ST"):
+        assert balance_of(process, step, "design").status == "ok", step
+    block = balance_of(process, "BF", "design")
+    assert block.status == "ok", block.failing
+    # the extents are not unique, but none runs an irreversible reaction backwards
+    assert min(block.extents.values()) >= -1e-9
+    assert not [f.format() for f in _errors(ws)]
+
+
+def test_fit_extents_bounded_keeps_irreversible_extents_non_negative():
+    rw = _reaction(id="RW", stoichiometry={"C": -2, "O2": -1, "CO": 2})
+    h2red = _reaction(id="H2RED", stoichiometry={"Fe2O3": -1, "H2": -3, "Fe": 2, "H2O": 3})
+    cored = _reaction(id="CORED", stoichiometry={"Fe2O3": -1, "CO": -3, "Fe": 2, "CO2": 3})
+    cox = _reaction(id="COX", stoichiometry={"CO": -2, "O2": -1, "CO2": 2})
+    h2ox = _reaction(id="H2OX", stoichiometry={"H2": -2, "O2": -1, "H2O": 2})
+    reactions = [rw, h2red, cored, cox, h2ox]
+    # RW 10, H2RED 4, CORED 6, COX 1, H2OX 30
+    change = {"C": -20, "O2": -41, "Fe2O3": -10, "H2": -72, "Fe": 20, "CO2": 20, "H2O": 72}
+    free, _ = fit_extents(reactions, change)
+    assert min(free.values()) < -1  # the dependent set: an unbounded fit runs one backwards
+    extents, residual = fit_extents(reactions, change, bounded=True)
+    assert min(extents.values()) >= 0
+    assert max(abs(v) for v in residual.values()) < 1e-9
+    # a change only a backward reaction explains stays unexplained
+    extents, residual = fit_extents(reactions, {"CO": -2, "C": 2, "O2": 1}, bounded=True)
+    assert min(extents.values()) >= 0
+    assert max(abs(v) for v in residual.values()) > 0.1
+    # a reversible reaction may still run either way
+    back = _reaction(id="RW", stoichiometry={"C": -2, "O2": -1, "CO": 2}, reversible=True)
+    extents, residual = fit_extents([back], {"CO": -2, "C": 2, "O2": 1}, bounded=True)
+    assert extents["RW"] == pytest.approx(-1)
+    assert max(abs(v) for v in residual.values()) < 1e-9
