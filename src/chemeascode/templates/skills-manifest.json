@@ -1059,6 +1059,7 @@
   },
   "unit-operations": {
    "SKILL.md": [
+    "c665dc287bb5fde37befdce4bca91cea111d0817f9fff8b13602e5d0fbffb6d0",
     "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046"
    ]
   },
@@ -1099,6 +1100,11 @@
   "unit-ops-liquid-liquid-extraction": {
    "SKILL.md": [
     "6a922bf619e275379c1b1dc6423d20b6e3c52a3c1dbfae2c41b82ce3526ace0a"
+   ]
+  },
+  "unit-ops-membranes": {
+   "SKILL.md": [
+    "d21a511421534c117f4dde1c29280dd906fb0aec2f1e09dab2a45831a0501841"
    ]
   },
   "unit-ops-phase-separation": {

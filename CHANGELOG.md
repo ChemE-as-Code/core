@@ -4,6 +4,10 @@
 
 ### Added
 
+- Skill `unit-ops-membranes` (domains/process): RO, NF, UF and MF, gas separation membranes
+  (hydrogen recovery, CO2/CH4, nitrogen generation), pervaporation and vapour permeation; flux,
+  recovery, rejection, selectivity, stage cut and pressure ratio, specific energy, fouling and
+  pretreatment, and the membrane step as a stated `recovery:` split (or `component_separator`).
 - Batch still (ADR 0078, core#182): a jacket's boil-up, `boilup: {value: UA, unit: kW/K,
   medium_temperature: K}`, whose heat input `UA (T_m - T)` falls as the pot heats (with
   `heat_up_time`, the charge's heat-up takes the jacket's own time); and a non-ideal liquid,
