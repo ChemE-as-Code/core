@@ -4,6 +4,11 @@
 
 ### Added
 
+- Skill `pid-design-compressors`: the operating questions behind the installation - surge and
+  stonewall margins on one speed line, where the surge control margin comes from, anti-surge
+  valve sizing for choked flow, the power cost of recycle, fixed-speed and common-shaft limits,
+  polytropic vs isentropic efficiency, staging with intercoolers and their drums. Partly
+  adapted from equinor/neqsim-community-skills (Apache-2.0), with attribution in the skill.
 - Batch still (ADR 0078, core#182): a jacket's boil-up, `boilup: {value: UA, unit: kW/K,
   medium_temperature: K}`, whose heat input `UA (T_m - T)` falls as the pot heats (with
   `heat_up_time`, the charge's heat-up takes the jacket's own time); and a non-ideal liquid,
