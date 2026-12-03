@@ -1145,7 +1145,13 @@
   },
   "utility-systems": {
    "SKILL.md": [
+    "04e3ceccfa9cbfe3119417f3eb107561743b7cad236c1365342b573625ed52bd",
     "e31e49b8f7388064614b36f647d5843745b92c349f30722d5e616b6931fb6e25"
+   ]
+  },
+  "utility-water-and-wastewater-treatment": {
+   "SKILL.md": [
+    "15d0f1c4b585101b6538a73257b1d36a2f8c30f944aaa41ee7364beb05501c9a"
    ]
   }
  }

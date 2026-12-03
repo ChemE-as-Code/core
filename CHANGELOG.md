@@ -4,6 +4,10 @@
 
 ### Added
 
+- Skill `utility-water-and-wastewater-treatment` (member of `utility-systems`): intake and
+  demineralised water (ion exchange, RO, EDI), the industrial effluent train from equalisation to
+  sludge and ZLD, COD/BOD/N/P loads, sludge yield, oxygen and aeration energy, discharge limits by
+  the governing regulation, and concept-stage modelling.
 - Batch still (ADR 0078, core#182): a jacket's boil-up, `boilup: {value: UA, unit: kW/K,
   medium_temperature: K}`, whose heat input `UA (T_m - T)` falls as the pot heats (with
   `heat_up_time`, the charge's heat-up takes the jacket's own time); and a non-ideal liquid,
