@@ -1,6 +1,6 @@
 ---
 name: pid-design-control-valve-selection
-description: What a control valve is, as a question set - which bodies may throttle, flow characteristic, rangeability, why the valve is smaller than its line, cavitation and flashing, noise, seat leakage. Use when asked which control valve suits a duty or why a valve is smaller than its line.
+description: What a control valve is, as a question set - which bodies may throttle, flow characteristic, rangeability, why the valve is smaller than its line, cavitation and flashing, noise, seat leakage, and a screening recipe for the flow coefficient (Kv/Cv). Use when asked which control valve suits a duty or why a valve is smaller than its line.
 ---
 
 # Choosing a control valve
@@ -78,6 +78,35 @@ characteristic. Classes are a new-valve property and degrade in service (Basu §
 process needs isolation as well as control, use a separate valve. Isolation-valve leakage
 standards are a different system (Sotoodeh Ch 14).
 
+**Sizing recipe (flow coefficient).** A screening recipe for checking a stated coefficient, not a
+substitute for the vendor's sizing to ISA 75.01.01 / IEC 60534-2-1 (procure the standards; core
+does not reproduce them). `fluids.control_valve` (MIT) implements the full equations if available.
+1. Ask for minimum, normal and maximum flow with inlet and outlet pressure at each, and the fluid
+   at inlet conditions: density, viscosity, vapour pressure and critical pressure for a liquid;
+   molar mass, heat-capacity ratio and compressibility for a gas.
+2. Coefficient definitions: Kv is water flow in m3/h at 1 bar drop, Cv water flow in US gpm at
+   1 psi drop; Cv is about 1.156 Kv. Say which one a datasheet states.
+3. Liquid, turbulent, not choked: Kv = Q x sqrt((rho/rho_water) / dp), with Q in m3/h and dp in
+   bar. Repeat at each of the three flows.
+4. Liquid choking: if outlet pressure is at or below vapour pressure the service flashes and the
+   choked form governs. Otherwise compute sigma = (P1 - Psat) / (P1 - P2) and compare it with the
+   trim's incipient and damage limits; the recovery factor FL is trim-specific (a globe FL is not a
+   butterfly FL), so take it from the vendor.
+5. Gas: compute the drop ratio x = (P1 - P2) / P1. Flow chokes when x reaches Fk x xT, with
+   Fk = gamma / 1.4 and xT the trim's pressure-drop ratio factor from vendor data. A coefficient
+   from the unchoked form above that limit is wrong; say so.
+6. Check the result against the travel: the normal flow should sit in roughly the 20 to 80
+   percent open band (general practice, ASSUMED; adapted source below) and the minimum flow must
+   not fall into the seating zone (see Rangeability above). Size for maximum flow with margin.
+Common mistakes: sizing at maximum flow only (the valve hunts near closed at minimum); upstream
+density used across a flashing drop; cavitation onset taken for choked flow (onset depends on FL
+and vapour pressure, choking on drop ratio and gamma); Kv and Cv confused; the viscosity
+correction used outside its range; a valve specified by line size instead of coefficient.
+Two-phase service is outside the standard's equations: vendor or specialist method.
+Adapted from the `control-valve-sizing-isa75` skill of Engineering Skills
+(https://github.com/jskherman/engg-skills, Copyright 2026 Jesh, Apache-2.0). Modified: reworded,
+condensed and reordered for core, liquid basic equation added, script interface removed.
+
 ## Validation and failure handling
 
 A plain full-bore ball or gate valve on a modulating duty is worth a query (seat erosion and loss
@@ -95,6 +124,6 @@ Characteristic, trim, shutoff class and service severity: the vendor and the con
 ## References
 
 Zappe §2, §3; Toghraei §7.4.2, §18; Sotoodeh Ch 2, Ch 14; Poe and Mokhatab App. A; Basu and
-Debnath §6.1; Ray and Das §19.6; Bolton Ch 7. Needs review before operational use: all numeric
-bands (15 to 70 degrees, 30 to 70 percent, a third open, 0.7, 85 dBA),
+Debnath §6.1; Ray and Das §19.6; Bolton Ch 7; ISA 75.01.01-2012 and IEC 60534-2-1 (flow capacity; cited, not reproduced); `fluids.control_valve`, https://fluids.readthedocs.io/fluids.control_valve.html; jskherman/engg-skills, `control-valve-sizing-isa75` (Apache-2.0). Needs review before operational use: all numeric
+bands (15 to 70 degrees, 30 to 70 percent, a third open, 0.7, 85 dBA, 20 to 80 percent open, 1.156),
 section numbers (inherited). Anti-surge valve selection is absent from the sources.
