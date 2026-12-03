@@ -23,6 +23,7 @@ Members, by flat name:
 | `utility-cooling-water` | Once-through, recirculating and indirect seawater circuits, exchanger water side, closed loops |
 | `utility-air-and-inert-gas` | Instrument and plant air, nitrogen, purging, tank blanketing |
 | `utility-fuel-systems` | Fuel gas conditioning, the fuel train to each burner, fuel oil |
+| `utility-water-and-wastewater-treatment` | Intake and demineralised water (IX, RO, EDI), effluent train, loads, sludge, ZLD, discharge limits |
 
 ## Required inputs and missing inputs
 

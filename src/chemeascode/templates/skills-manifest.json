@@ -1095,9 +1095,9 @@
   "unit-operations": {
    "SKILL.md": [
     "01b7b14716c64860e4b2a97ea86c3293e3f78334fe9c1e7de3234b547d0bfd44",
+    "3c31dc5b74627d9c3239296a9df6b63a9698e6c09af3aaaeb3b49599f76eba04",
     "2a65a8fcd263c447de15de373cbfd0ad2a22bcec6486b4145eb8b4c82edfba48",
-    "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046",
-    "3c31dc5b74627d9c3239296a9df6b63a9698e6c09af3aaaeb3b49599f76eba04"
+    "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046"
    ]
   },
   "unit-ops-absorption-and-stripping": {
@@ -1197,7 +1197,14 @@
   },
   "utility-systems": {
    "SKILL.md": [
+    "04e3ceccfa9cbfe3119417f3eb107561743b7cad236c1365342b573625ed52bd",
     "e31e49b8f7388064614b36f647d5843745b92c349f30722d5e616b6931fb6e25"
+   ]
+  },
+  "utility-water-and-wastewater-treatment": {
+   "SKILL.md": [
+    "9577fa6d6648e2e36f223794ac80140995e35164375295da02849d62c2712eee",
+    "15d0f1c4b585101b6538a73257b1d36a2f8c30f944aaa41ee7364beb05501c9a"
    ]
   }
  }
