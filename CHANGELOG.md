@@ -51,6 +51,16 @@
   mixture and reported thermo's internal error ("cannot access local variable 'ys'"). The finding
   now names the component and the nearest package, as the other properties do. Every BFD/PFD
   needs `cheme process build` once (only `generator_sha256` changes).
+- The fractions `cheme process propagate` and `cheme process simulate` write for a composition
+  sum to 1 within the BFD/PFD export's tolerance (core#418). Each was rounded to six significant
+  digits on its own, so a gas of ten components of similar size could sum to 1 +- 1.3e-6, and
+  `cheme validate` warned `pydexpi_composition_fractions` on the built BFD and PFD for a value
+  nobody may edit (plastic-pyrolysis-1, fcc-1, e-fuels-1, vcm-1, hydrocracking-1). Where rounding
+  moves a composition's sum by 1e-6, the fractions with the largest remainders are now rounded
+  the other way until the sum is within 5e-7 of the unrounded one; each stays six digits and
+  within one unit in its sixth digit of its unrounded value. Every other composition is written
+  as before, and a simulator's own closure (core#130) is kept. Values already written change
+  on the next `propagate --fill` or `simulate --fill`; nothing is shown stale.
 
 ## 1.13.0 (2026-11-19)
 

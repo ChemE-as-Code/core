@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from chemeascode.domains.process import FLOWSHEET_FILE
-from chemeascode.domains.process.fill import PropsResult, _sig
+from chemeascode.domains.process.fill import PropsResult, _fractions, _sig
 from chemeascode.domains.process.model import Process, stream_flows
 from chemeascode.domains.process.propagate import _write
 from chemeascode.domains.process.schema import (
@@ -629,7 +629,7 @@ def _values(
         if fractions and names:
             values[(sid, "composition")] = CompositionValue(
                 basis="mole_fraction",
-                values={n: _sig(fractions.get(n, 0.0)) for n in names},
+                values=_fractions({n: fractions.get(n, 0.0) for n in names}),
                 **stamp,
             )
     kinds = {u["id"]: u["type"] for u in (model.model or {}).get("units", [])}
