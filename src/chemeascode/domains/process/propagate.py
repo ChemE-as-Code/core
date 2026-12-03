@@ -74,7 +74,14 @@ from chemeascode.domains.chemistry.reactions import convert
 from chemeascode.domains.chemistry.thermochemistry import independent_reactions, missing, outside
 from chemeascode.domains.chemistry.thermochemistry import ln_k as ln_k_of_stoichiometry
 from chemeascode.domains.process import FLOWSHEET_FILE
-from chemeascode.domains.process.fill import PropsResult, _child, _dump, _flow, _last_line
+from chemeascode.domains.process.fill import (
+    PropsResult,
+    _child,
+    _dump,
+    _flow,
+    _fractions,
+    _last_line,
+)
 from chemeascode.domains.process.fill import _sig as _six
 from chemeascode.domains.process.model import Process, stream_flows
 from chemeascode.domains.process.reactors import equilibrium_conditions
@@ -101,6 +108,12 @@ _EXACT: ContextVar[bool] = ContextVar("exact", default=False)
 def _sig(value: float) -> float:
     """*value* to the six significant digits propagate writes (unrounded in an exact sweep)."""
     return value if _EXACT.get() else _six(value)
+
+
+def _closed(values: dict[str, float]) -> dict[str, float]:
+    """One composition's fractions to the six significant digits propagate writes, still summing
+    to 1 (:func:`.fill._fractions`; unrounded in an exact sweep)."""
+    return values if _EXACT.get() else _fractions(values)
 
 
 SOURCE = "cheme process propagate"
@@ -1273,10 +1286,10 @@ def _mix(process: Process, mass: dict[str, float]) -> CompositionValue:
     if all(mw.values()):
         moles = {n: v / (mw[n] or 1.0) for n, v in mass.items()}
         total = sum(moles.values()) or 1.0
-        values = {n: _sig(v / total) for n, v in moles.items()}
+        values = _closed({n: v / total for n, v in moles.items()})
         return CompositionValue(basis="mole_fraction", values=values, provenance="calculated")
     total = sum(mass.values()) or 1.0
-    values = {n: _sig(v / total) for n, v in mass.items()}
+    values = _closed({n: v / total for n, v in mass.items()})
     return CompositionValue(basis="mass_fraction", values=values, provenance="calculated")
 
 

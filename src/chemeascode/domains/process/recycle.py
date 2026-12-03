@@ -553,7 +553,7 @@ def _written(
     rounded to the six digits propagate writes, and one rounded sweep from them (so that the
     flowsheet as written is one evaluation of the loop), the tears calculated and
     fingerprinted on the loop's inputs."""
-    from chemeascode.domains.process.fill import _sig
+    from chemeascode.domains.process.fill import _fractions, _sig
     from chemeascode.domains.process.propagate import SOURCE, _sweep
 
     fs = process.flowsheet
@@ -564,7 +564,7 @@ def _written(
         if guess.flow is not None:
             state.flow = guess.flow.model_copy(update={"value": _sig(guess.flow.value)})
         if guess.composition is not None:
-            values = {n: _sig(v) for n, v in guess.composition.values.items()}
+            values = _fractions(guess.composition.values)
             state.composition = guess.composition.model_copy(update={"values": values})
         rounded[sid] = state
     found = final(rounded) if final is not None else _sweep(process, case, rounded)

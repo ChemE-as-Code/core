@@ -72,6 +72,23 @@
   mixture and reported thermo's internal error ("cannot access local variable 'ys'"). The finding
   now names the component and the nearest package, as the other properties do. Every BFD/PFD
   needs `cheme process build` once (only `generator_sha256` changes).
+- The fractions `cheme process propagate` and `cheme process simulate` write for a composition
+  sum to 1 within the BFD/PFD export's tolerance (core#418). Each was rounded to six significant
+  digits on its own, so a gas of ten components of similar size could sum to 1 +- 1.3e-6, and
+  `cheme validate` warned `pydexpi_composition_fractions` on the built BFD and PFD for a value
+  nobody may edit (plastic-pyrolysis-1, fcc-1, e-fuels-1, vcm-1, hydrocracking-1). Where rounding
+  moves a composition's sum by 1e-6, the fractions with the largest remainders are now rounded
+  the other way until the sum is within 5e-7 of the unrounded one; each stays six digits and
+  within one unit in its sixth digit of its unrounded value. Every other composition is written
+  as before, and a simulator's own closure (core#130) is kept. On this core, `propagate
+  --check` reports a composition written by an earlier core that now rounds differently, and
+  the streams downstream of it (whose fingerprints cover its values) report
+  `cheme.process-calculated-stale`, until `cheme process propagate --fill` (or `simulate
+  --fill`) and `cheme process build` are run: on process-library main (21ade47a) 155 warnings
+  in 13 of the 15 entries with such a composition (2-ethylhexanol-1 35, e-fuels-1 34, mdi-1
+  25, 1-4-butanediol-1 and acrylic-acid-1 11 each, plastic-pyrolysis-1 9, hydrogen-fluoride-1
+  7, cement-clinker-1 and vcm-1 5 each, fcc-1 and tert-butanol-1 4 each, bio-ethylene-1 3,
+  hydrocracking-1 2; dmf-1 and urea-1 none).
 
 ## 1.13.0 (2026-11-19)
 

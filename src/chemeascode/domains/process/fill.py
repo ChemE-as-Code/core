@@ -31,6 +31,7 @@ The YAML is edited in place (only the ``phase:`` and ``calculated:`` entries of 
 from __future__ import annotations
 
 import contextlib
+import math
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -90,6 +91,56 @@ class PropsResult:
 
 def _sig(value: float) -> float:
     return float(f"{value:.6g}")
+
+
+#: The BFD/PFD export's tolerance on the sum of a composition's fractions (pyDEXPI's
+#: ``pydexpi_composition_fractions``: 1e-6 of the full scale, checked in binary floating point,
+#: where fractions summing to 0.999999 are already off by more than 1e-6).
+EXPORT_TOLERANCE = 1e-6
+#: Where rounding moves a composition's sum that far, how close to its unrounded sum it is
+#: brought back: half a unit in the sixth digit of a fraction above 0.1, which six digits always
+#: reach, and half the export's tolerance.
+FRACTION_CLOSURE = 5e-7
+
+
+def _fractions(values: dict[str, float]) -> dict[str, float]:
+    """*values* (one composition's fractions) to six significant digits each, without the
+    rounding moving their sum by the export's tolerance (core#418).
+
+    Rounded each on its own, ten fractions of similar size can sum to 1 +- 2e-6, and the BFD/PFD
+    export then warns (``pydexpi_composition_fractions``). Where the rounded sum is that far from
+    the unrounded one (within 0.1 % of :data:`EXPORT_TOLERANCE` counts), the fractions whose
+    rounding left the largest remainder are rounded the other way, one at a time and each once,
+    while that brings the sum closer, until it is within :data:`FRACTION_CLOSURE`. Each goes to
+    its other six-digit neighbour, one unit in its sixth digit from the nearest, so no fraction
+    is more than that unit from its unrounded value. Every other composition is written as each
+    fraction rounds, as before."""
+    rounded = {n: _sig(x) for n, x in values.items()}
+    gap = math.fsum(x - rounded[n] for n, x in values.items())  # unrounded sum - rounded sum
+    if abs(gap) < 0.999 * EXPORT_TOLERANCE:
+        return rounded
+    flipped: set[str] = set()
+    while abs(gap) > FRACTION_CLOSURE:
+        best = None
+        for n, x in values.items():
+            remainder = x - rounded[n]
+            if n in flipped or not x > 0 or remainder * gap <= 0:
+                continue
+            exponent = math.floor(math.log10(x))
+            exponent += (x >= 10.0 ** (exponent + 1)) - (x < 10.0**exponent)
+            unit = 10.0 ** (exponent - 5)  # one unit in x's sixth significant digit
+            if unit >= 2 * abs(gap):  # rounding x the other way would not bring the sum closer
+                continue
+            key = (abs(remainder) / unit, unit)
+            if best is None or key > best[0]:
+                best = (key, n, unit)
+        if best is None:  # not reached for fractions below 1 (each unit at most 1e-6)
+            break
+        _, n, unit = best
+        rounded[n] = _sig(rounded[n] + math.copysign(unit, gap))
+        gap = math.fsum(x - rounded[m] for m, x in values.items())
+        flipped.add(n)
+    return rounded
 
 
 def configured_method(process: Process) -> PropertyMethod:
