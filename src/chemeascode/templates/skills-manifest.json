@@ -1094,10 +1094,12 @@
   },
   "unit-operations": {
    "SKILL.md": [
+    "243e4c4d95648334024a95832098b499cfa5a7f690adcf771a111932a74635a6",
     "01b7b14716c64860e4b2a97ea86c3293e3f78334fe9c1e7de3234b547d0bfd44",
     "3c31dc5b74627d9c3239296a9df6b63a9698e6c09af3aaaeb3b49599f76eba04",
     "2a65a8fcd263c447de15de373cbfd0ad2a22bcec6486b4145eb8b4c82edfba48",
-    "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046"
+    "bcf0c0f9a32551c2483a47cf99676dd2a677ca6adea01e049476e4d37ee25046",
+    "c665dc287bb5fde37befdce4bca91cea111d0817f9fff8b13602e5d0fbffb6d0"
    ]
   },
   "unit-ops-absorption-and-stripping": {
@@ -1149,6 +1151,12 @@
   "unit-ops-liquid-liquid-extraction": {
    "SKILL.md": [
     "6a922bf619e275379c1b1dc6423d20b6e3c52a3c1dbfae2c41b82ce3526ace0a"
+   ]
+  },
+  "unit-ops-membranes": {
+   "SKILL.md": [
+    "71e564d24e6e98b385ffc4684f2341ca445efe344edbf9277f023dd4c651cd6a",
+    "d21a511421534c117f4dde1c29280dd906fb0aec2f1e09dab2a45831a0501841"
    ]
   },
   "unit-ops-phase-separation": {

@@ -18,6 +18,7 @@ thumb with their source, not calculations.
 | `unit-ops-absorption-and-stripping` | Absorbers and strippers with a solvent circulation loop |
 | `unit-ops-adsorption-and-drying` | Fixed adsorbent beds, driers, regeneration and switching |
 | `unit-ops-liquid-liquid-extraction` | Extractors, mixer-settlers and solvent recovery |
+| `unit-ops-membranes` | RO, NF, UF, MF, gas separation membranes, pervaporation; flux, recovery, stage cut, pretreatment |
 | `unit-ops-reactors` | Stirred tank, tubular, packed and fluidised bed reactors, in their separation and recycle context |
 | `unit-ops-heat-transfer` | One exchanger as a unit: duty, fluid allocation, temperature cross, air coolers, fouling, control |
 | `unit-ops-evaporation` | Evaporators, multiple effect, vapour recompression |

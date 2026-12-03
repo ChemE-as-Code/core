@@ -128,7 +128,7 @@ b5d39e6ac8d2ff27e69fbfa1bd30f3530baaac9d22c7b52474f707779764f74a  .claude/skills
 d2c4a794a7e76275ad7d1cc184fdab9016165595b6ba4cb09d11671aab5786b3  .claude/skills/tech-refining-treating-and-blending/SKILL.md
 7346d8f328093f3a4e907a51d759796a814a8a5caf804db7796358feaa01e854  .claude/skills/tech-refining/SKILL.md
 047f5c3837c29ff78ff931062dd71c6ca09d7b74b27460a93b6ad45dc3be9208  .claude/skills/thermodynamic-model-selection/SKILL.md
-01b7b14716c64860e4b2a97ea86c3293e3f78334fe9c1e7de3234b547d0bfd44  .claude/skills/unit-operations/SKILL.md
+243e4c4d95648334024a95832098b499cfa5a7f690adcf771a111932a74635a6  .claude/skills/unit-operations/SKILL.md
 cde3dce36b5b1d1a913486b978ddbf609e2953f741f1577f7e9c79ec4d6707c5  .claude/skills/unit-ops-absorption-and-stripping/SKILL.md
 b885872f38133a679df7562fc3c4875a4016e076236bfe934010d5d4e3f727ff  .claude/skills/unit-ops-adsorption-and-drying/SKILL.md
 4af4b581f5a44b6d94d61dc73b0c3f5f9add5a6df98588f5e8ce61340f4ea933  .claude/skills/unit-ops-crystallisation-and-solids/SKILL.md
@@ -137,6 +137,7 @@ d7cb1160bd3bf55f2dabc3b3f97b106205167ef5ca1b97f55856a2231191521f  .claude/skills
 b9d04c60f920f335f02ca9c362653e5ec4581a3f7ccd46bd0f7ca95477ff2909  .claude/skills/unit-ops-fluid-flow-and-mixing/SKILL.md
 a2fb2860bf57c0de3d49703cbcbbdbaadcefe7be2647c2ef779e11116f627e75  .claude/skills/unit-ops-heat-transfer/SKILL.md
 6a922bf619e275379c1b1dc6423d20b6e3c52a3c1dbfae2c41b82ce3526ace0a  .claude/skills/unit-ops-liquid-liquid-extraction/SKILL.md
+71e564d24e6e98b385ffc4684f2341ca445efe344edbf9277f023dd4c651cd6a  .claude/skills/unit-ops-membranes/SKILL.md
 7c4b5943fc6c10154b386acefd79bb51bfa14564c95192a36181739e2c012531  .claude/skills/unit-ops-phase-separation/SKILL.md
 ac4f4da29313a45915b57518246ab01a67fafa5e429cf04b41086132aff39bf1  .claude/skills/unit-ops-reactors/SKILL.md
 589860b8ffd085b32bd435736855f25039cd9ab76648b4268eec16648332dcb1  .claude/skills/unit-ops-refrigeration/SKILL.md
