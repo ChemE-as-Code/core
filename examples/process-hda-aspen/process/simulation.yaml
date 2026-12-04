@@ -1,0 +1,33 @@
+# What the Aspen backend needs beyond the flowsheet (`cheme process simulate`; schema
+# `cheme schema process-simulation`). Units as in process/flowsheet.yaml unless given.
+# simulator: aspen runs the flowsheet in Aspen Plus (ADR 0080); it needs CHEME_ASPEN_PYTHON, a
+# Windows Python with pywin32, on a machine with Aspen Plus V14 installed and licensed.
+schema: cheme/simulation/v1
+kind: simulation
+simulator: aspen
+# Aspen Plus Peng-Robinson. Not benchmarked by cheme-as-code (ADR 0014): not predictive.
+property_package: PENG-ROB
+# The components as Aspen Plus's databank resolves them (the map simulation.yaml's
+# components: exists for; Aspen's databank cannot be looked up by CAS over COM). Give the
+# formula or the chemical name as Aspen resolves it — Aspen stores "C7H8" and shows the
+# isomer suffix only in its own table, and an id it cannot resolve is accepted with a blank
+# ANAME and then refuses the whole run (live install, 2026-11-16: "C7H8-1" does not resolve,
+# "C7H8" does).
+components:
+  TOL: C7H8
+  H2: H2
+  BZ: C6H6
+  CH4: CH4
+specs:
+  H1:
+    outlet_temperature: {value: 600, provenance: assumed, source: ASSUMED reactor inlet temperature}
+    pressure_drop: {value: 0, unit: kPa, provenance: assumed, source: ASSUMED no pressure drop}
+  R1:
+    mode: adiabatic
+    pressure_drop: {value: 0, unit: kPa, provenance: assumed, source: ASSUMED no pressure drop}
+  E1:
+    outlet_temperature: {value: 325, provenance: assumed, source: ASSUMED flash temperature}
+    pressure_drop: {value: 0, unit: kPa, provenance: assumed, source: ASSUMED no pressure drop}
+  F1:
+    temperature: {value: 325, provenance: assumed, source: ASSUMED flash temperature}
+  # X1 splits by its `split:` on the step in the flowsheet.
