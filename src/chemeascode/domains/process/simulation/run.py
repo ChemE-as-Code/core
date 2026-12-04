@@ -54,7 +54,7 @@ from chemeascode.domains.process.simulation import (
     record,
 )
 from chemeascode.domains.process.simulation import energy as energy_checks
-from chemeascode.domains.process.simulation.backends import BACKENDS, IDAES, TITLES
+from chemeascode.domains.process.simulation.backends import ASPEN, BACKENDS, IDAES, TITLES
 from chemeascode.domains.process.simulation.translate import (
     _mole_fractions,
     load,
@@ -82,8 +82,9 @@ def run(
     solver: Any = None,
 ) -> PropsResult:
     """Fill (*write*) or check the simulated stream values of *case*. *solver* stands in for
-    the simulator's ``solve`` (``chemeascode.integrations.dwsim`` or ``.idaes``; tests)."""
-    from chemeascode.integrations import dwsim, idaes
+    the simulator's ``solve`` (``chemeascode.integrations.dwsim``, ``.idaes`` or ``.aspen``;
+    tests)."""
+    from chemeascode.integrations import aspen, dwsim, idaes
 
     result = PropsResult()
     fs = process.flowsheet
@@ -131,26 +132,30 @@ def run(
         result.findings += _record_check(workspace.root, case, found_model.fingerprint)
 
     kinetic = [u["id"] for u in coupling.kinetic_units(model)]
-    backend = idaes if sim.simulator == IDAES else dwsim
+    backend = {IDAES: idaes, ASPEN: aspen}.get(sim.simulator, dwsim)
     try:
         if kinetic:
-            # fixed beds: solved by cheme-as-code, coupled to DWSIM by an outer loop (the IDAES
-            # backend refuses them at translation, backends.model_findings)
-            out = coupling.solve(process, model, case, solver or dwsim.solve, save)
+            # fixed beds: solved by cheme-as-code, coupled to the simulator by an outer loop
+            # (the IDAES backend refuses them at translation, backends.model_findings)
+            out = coupling.solve(process, model, case, solver or backend.solve, save)
         else:
             out = (solver or backend.solve)(model, save)
-    except (dwsim.DwsimUnavailable, idaes.IdaesUnavailable) as failure:
+    except (
+        dwsim.DwsimUnavailable,
+        idaes.IdaesUnavailable,
+        aspen.AspenPlusUnavailable,
+    ) as failure:
         add("error", "sim-unavailable", str(failure), [], [], backend.HINT)
         return result
-    except (dwsim.DwsimFailed, idaes.IdaesFailed) as failure:
+    except (dwsim.DwsimFailed, idaes.IdaesFailed, aspen.AspenPlusFailed) as failure:
         add(
             "error",
             "sim-failed",
             str(failure),
             [],
             [],
-            "check the specs and feeds; --save writes the flowsheet to open in DWSIM"
-            if backend is dwsim
+            "check the specs and feeds; --save writes the flowsheet to open in the simulator"
+            if backend in (dwsim, aspen)
             else "check the specs and feeds, and the first guesses of the tear streams "
             "(guesses: in process/simulation.yaml)",
         )

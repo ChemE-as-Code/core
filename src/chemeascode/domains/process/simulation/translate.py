@@ -32,7 +32,15 @@ from chemeascode.domains.process import FLOWSHEET_FILE
 from chemeascode.domains.process.model import End, Process, stream_flows
 from chemeascode.domains.process.schema import DUTY_UNITS, FLOW_UNITS, Quantity, StreamDef
 from chemeascode.domains.process.simulation import SIMULATION_FILE, SOURCE
-from chemeascode.domains.process.simulation.backends import BACKENDS, IDAES, IDAES_PACKAGES
+from chemeascode.domains.process.simulation.backends import (
+    ASPEN,
+    ASPEN_PACKAGES,
+    BACKENDS,
+    DWSIM,
+    IDAES,
+    IDAES_PACKAGES,
+    aspen_package_for,
+)
 from chemeascode.domains.process.simulation.backends import model_findings as backend_findings
 from chemeascode.domains.process.simulation.schema import (
     KineticCoupling,
@@ -487,6 +495,9 @@ def property_package_findings(
     if sim.simulator == IDAES:
         _idaes_package_findings(sim, add, require_selection)
         return found
+    if sim.simulator == ASPEN:
+        _aspen_package_findings(sim, add, require_selection)
+        return found
     supported = simulation_packages()
     if method_for_package(package) is None:
         add(
@@ -653,6 +664,122 @@ def _idaes_package_findings(sim: Simulation, add: Any, require_selection: bool) 
     return
 
 
+def _aspen_package_findings(sim: Simulation, add: Any, require_selection: bool) -> None:
+    """:func:`property_package_findings` for the Aspen backend: a property method the worker
+    does not set is ``sim-property-package``; the recorded selection is compared by method
+    (methods.yml id), as the Aspen methods are no DWSIM packages; no method of it is benchmarked
+    by cheme-as-code (ADR 0014: ``sim-method-unbenchmarked``, info)."""
+    from chemeascode.domains.process.thermodynamics.model_selection import select_thermo_model
+    from chemeascode.domains.process.thermodynamics.rules import InsufficientFactsError
+
+    package = sim.property_package
+    aspen_name = aspen_package_for(package)
+    entry = ASPEN_PACKAGES.get(aspen_name) if aspen_name else None
+    if entry is None:
+        add(
+            "error",
+            "sim-property-package",
+            f"property package {package!r} is not one the Aspen backend runs",
+            ["property_package"],
+            "use one of " + ", ".join(ASPEN_PACKAGES) + " (simulation/backends.py), or "
+            "simulator: dwsim",
+        )
+        return
+    add(
+        "info",
+        "sim-method-unbenchmarked",
+        f"property package {package!r} (Aspen backend {aspen_name}; {entry['note']}) is not "
+        "benchmarked by "
+        "cheme-as-code: its results are not predictive",
+        ["property_package"],
+        "compare a run with a reference (a benchmarked package, measured data) before relying "
+        "on it",
+    )
+    selection = sim.method_selection
+    if selection is None:
+        if require_selection:
+            add(
+                "info",
+                "sim-method-unrecorded",
+                f"no method_selection recorded for property package {package!r}",
+                ["property_package"],
+                "record method_selection.facts (thermodynamic-model-selection) so the package "
+                "is checked against the recommendation",
+            )
+        return
+    try:
+        result = select_thermo_model(selection.facts)
+    except (InsufficientFactsError, ValueError) as err:
+        add(
+            "warning",
+            "sim-method-selection",
+            f"method_selection.facts do not give a recommendation: {err}",
+            ["method_selection", "facts"],
+            "add or correct the facts (thermodynamic-model-selection asks for each)",
+        )
+        return
+    recommended = [m.method for m in result.methods]
+    if entry["method"] in recommended:
+        return
+    why = (
+        f"method {entry['method']}, which the recorded selection ({result.selected_outcome}) "
+        f"does not recommend (it recommends {', '.join(result.models)})"
+    )
+    if selection.substitution:
+        add(
+            "info",
+            "sim-method-substituted",
+            f"property package {package!r} is {why}; accepted: {selection.substitution}",
+            ["method_selection", "substitution"],
+            "the substitution stays visible; review it with the property method",
+        )
+    else:
+        add(
+            "warning",
+            "sim-method-not-recommended",
+            f"property package {package!r} is {why}",
+            ["property_package"],
+            "use a recommended method, or record method_selection.substitution with the reason "
+            "the package is accepted",
+        )
+    return
+
+
+def simulator_decision_findings(sim: Simulation, sim_doc: Any = None) -> list[Finding]:
+    """The simulator decision gate: which backend solves the flowsheet is the user's decision,
+    and it stays recorded (``simulator_selection``).
+
+    - ``cheme.process-sim-simulator-unconfirmed`` (info): no recorded confirmation. ``dwsim``
+      is the schema's default, so a file without the record reads as "not chosen by the user":
+      the message is the reminder to ask and record
+      ``simulator_selection: {confirmed_by: <who, when>, reason: <why>}``. Info, not a warning:
+      the default is a runnable, benchmarked backend -- the run is not wrong, only unconfirmed
+      (and ``--check`` should not fail a repository on it).
+    """
+    record_ = sim.simulator_selection
+    if record_ is not None and record_.confirmed_by:
+        return []
+    what = (
+        f"simulator {sim.simulator} is the default, not a choice the user confirmed"
+        if sim.simulator == DWSIM
+        else f"simulator {sim.simulator} (not the default) has no recorded confirmation"
+    )
+    return [
+        Finding(
+            SIMULATION_FILE,
+            "info",
+            "cheme.process-sim-simulator-unconfirmed",
+            f"{what}; the choice is an input of every simulated value",
+            line=_yaml_line(sim_doc, ["simulator"]) if sim_doc is not None else None,
+            ids=[sim.simulator],
+            hint="ask the user which backend solves the flowsheet -- dwsim (the default: "
+            "benchmarked packages, Docker or CHEME_DWSIM_PATH, no licence) or aspen (Aspen "
+            "Plus V14 on a licensed Windows machine through CHEME_ASPEN_PYTHON, ADR 0080) -- "
+            "then record simulator_selection: {confirmed_by: <who, when>, reason: <why>}",
+        )
+    ]
+
+
 def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Translation:
     """The simulator model of *case*, or the findings why it cannot be made."""
     fs = process.flowsheet
@@ -660,6 +787,7 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
     if not BACKENDS[sim.simulator].molecular:
         return BACKENDS[sim.simulator].prepare(process, sim, case)
     out.findings += property_package_findings(sim, sim_doc)
+    out.findings += simulator_decision_findings(sim, sim_doc)
     refused = any(f.level == "error" for f in out.findings)
 
     def add(level: str, rule: str, message: str, where: tuple[str, list[Any]], ids, hint=""):
@@ -960,7 +1088,13 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
             "info",
             "sim-recycle",
             f"recycle loop torn at stream {sid}: solved iteratively "
-            + ("(IDAES tear stream)" if sim.simulator == IDAES else "(DWSIM Recycle)")
+            + (
+                "(IDAES tear stream)"
+                if sim.simulator == IDAES
+                else "(Aspen Plus convergence)"
+                if sim.simulator == ASPEN
+                else "(DWSIM Recycle)"
+            )
             + ("" if sim.tear_streams else ", chosen by cheme-as-code"),
             (FLOWSHEET_FILE, ["streams", index[sid]]),
             [sid],
@@ -1093,6 +1227,24 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
         for c in comps.values()
         if c.id in used
     ]
+    if sim.simulator == ASPEN:
+        # the worker writes the feeds in kmol/h from these (Aspen takes molar flows; the
+        # compounds' molar masses are the ones process/materials.yaml records). Only the
+        # Aspen model carries them, so a DWSIM model's fingerprint is unchanged.
+        for compound in compounds:
+            compound["mw"] = comps[compound["id"]].molar_mass
+        # the component id Aspen takes: simulation.yaml's components map, else the CAS
+        # number, which Aspen resolves in its component table. The table's label is shorter
+        # than 9 characters: a mapped name longer than that ("1-tetradecene", a DWSIM
+        # surrogate) falls back to the CAS, and water's 9-character CAS to the route's id
+        # ("H2O"), which Aspen resolves too. An id Aspen cannot resolve is left blank and
+        # reported by the worker (probe, 2026-11-16).
+        for compound in compounds:
+            name = compound.get("name") or ""
+            if name and len(name) <= 8:
+                continue
+            cas = compound.get("cas") or ""
+            compound["name"] = cas if 0 < len(cas) <= 8 else compound["id"]
     # no property package of the route models ions: a salt, acid or base in water would be
     # computed as a neutral molecule (electrolytes.yml: apparent_electrolytes, and by formula
     # ionic_elements)
@@ -1141,9 +1293,80 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
         )
     if refused:
         return out
+    if sim.simulator == ASPEN:
+        # RStoic has a single product stream: a second one on that port leaves the block in
+        # mass imbalance ("BLOCK IS IN MASS IMBALANCE", live install, 2026-11-16). A
+        # conversion step's vapour outlet is empty by design in the library's liquid-phase
+        # reactors, so the "vapor" role is left out of the Aspen model and out of whatever
+        # takes it (a mixer, whose inlet simply goes).
+        # a heat exchanger's sides: the flowsheet's inlet ports name them (hot_in/cold_in) —
+        # the model does not, and the worker's feed-temperature guess fails whenever one side
+        # is an intermediate stream (the library's feed/effluent exchangers are exactly that)
+        sides = {}
+        for stream in process.flowsheet.streams:
+            end = str(getattr(stream, "to", "") or "")
+            sides[stream.id] = end.split(".", 1)[1] if "." in end else ""
+        froms = {}
+        for stream in process.flowsheet.streams:
+            start = str(getattr(stream, "from_", "") or "")
+            froms[stream.id] = start.split(".", 1)[1] if "." in start else ""
+        for u in units:
+            if u["type"] != "heat_exchanger":
+                continue
+            def roles_of(stream_ids: list[str], ports: dict[str, str]) -> list[str]:
+                roles = []
+                for sid in stream_ids:
+                    port = ports.get(sid, "").lower()
+                    if "hot" in port:
+                        roles.append("hot")
+                    elif "cold" in port:
+                        roles.append("cold")
+                    else:
+                        return []
+                return roles
+            inlet_roles = roles_of(u["inlets"], sides)
+            if inlet_roles:
+                u["inlet_roles"] = inlet_roles
+            outlet_roles = roles_of(u["outlets"], froms)
+            if outlet_roles:
+                u["outlet_roles"] = outlet_roles
+        vents: list[str] = []
+        for u in units:
+            if u["type"] not in REACTORS.values() or len(u["outlets"]) < 2:
+                continue
+            roles = list(u.get("roles") or [])
+            drop = [
+                sid
+                for sid, role in zip(u["outlets"], roles, strict=False)
+                if role == "vapor"
+            ]
+            if not drop:
+                continue
+            vents += drop
+            u["outlets"] = [sid for sid in u["outlets"] if sid not in drop]
+        if vents:
+            gone = set(vents)
+            streams = [s for s in streams if s["id"] not in gone]
+            consumers = {u["id"] for u in units if gone & set(u["inlets"])}
+            for u in units:
+                u["inlets"] = [sid for sid in u["inlets"] if sid not in gone]
+            add(
+                "info",
+                "sim-backend-model",
+                f"{', '.join(vents)}: a conversion step's vapour outlet is not built (the "
+                "Aspen block has one product stream; the step's vapour outlet is empty by "
+                f"design) — it is removed from {', '.join(sorted(consumers)) or 'no unit'}",
+                (FLOWSHEET_FILE, ["steps"]),
+                vents,
+                "remove the port from the step if the reactor never makes vapour",
+            )
     out.model = {
         "case": case,
-        "property_package": sim.property_package,
+        "property_package": (
+            aspen_package_for(sim.property_package) or sim.property_package
+            if sim.simulator == ASPEN
+            else sim.property_package
+        ),
         "compounds": compounds,
         "streams": streams,
         "units": units,
@@ -1152,13 +1375,16 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
     if pairs:  # a model without them keeps the fingerprint it had before
         # in a fixed order: reordering the list or a pair changes nothing
         out.model["interaction_parameters"] = sorted(pairs, key=lambda q: q["components"])
-    if sim.simulator == IDAES:  # a DWSIM model keeps the fingerprint it had before
-        out.model["simulator"] = IDAES
+    if sim.simulator in (IDAES, ASPEN):  # a DWSIM model keeps the fingerprint it had before
+        out.model["simulator"] = sim.simulator
         found = backend_findings(out.model, sim, sim_doc)
         if found:
             out.findings += found
-            out.model = None
-            return out
+            # only an error refuses the case: a warning (an interaction parameter the
+            # backend cannot write yet, say) travels with the model, which still runs
+            if any(f.level == "error" for f in found):
+                out.model = None
+                return out
     out.fingerprint = fingerprint(out.model)
     return out
 

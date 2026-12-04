@@ -58,6 +58,26 @@
 - Skill `utility-steam-and-condensate`: trap failure rates and a pressure-graded test interval,
   flash-steam recovery and the energy left in returned condensate, from the US DOE AMO steam
   tip sheets #1, #8 and #12 (2012), restated in our own words with the source cited.
+- Aspen Plus V14 as an optional simulation backend (`simulator: aspen` in
+  `process/simulation.yaml`): the worker runs out of process in the Windows Python
+  `CHEME_ASPEN_PYTHON` names (pywin32; cheme-as-code never imports win32com, no Docker
+  image). Live-verified scope: heater, cooler (a condensate outlet through a drain flash),
+  valve, pump, compressor (intercooled trains with their condensate drums), expander, mixer,
+  splitter, flash, multi-stream exchangers, heat exchangers, shortcut and rigorous columns,
+  component separators, the tear loops (Aspen's own convergence) and the conversion reactor
+  (its stoichiometry written into the RStoic cells). Property methods PENG-ROB, RK-SOAVE,
+  NRTL, UNIQUAC and IDEAL, none benchmarked (`-sim-method-unbenchmarked`, info); an explicit
+  equilibrium constant (`ln_k`) on a REQUIL reactor is refused, because Aspen would use its
+  own Gibbs data. `--save x.bkp`. Example `examples/process-hda-aspen`; tests
+  `tests/test_process_simulate_aspen.py` (live with `CHEME_ASPEN_TESTS=1` and
+  `CHEME_ASPEN_PYTHON`).
+- The simulator decision gate: `simulator_selection: {confirmed_by, reason}` in
+  `process/simulation.yaml` records who confirmed the backend and why; without a
+  `confirmed_by`, `cheme process simulate` reports `cheme.process-sim-simulator-unconfirmed`
+  (info — the default backend runs and is benchmarked; it reminds, it does not block
+  `--check`). The skill (`process-simulation`, core and project-template copies) asks for the
+  backend before writing the file and never picks one silently. Tests
+  `tests/test_process_simulate_simulator_selection.py`.
 
 ### Fixed
 
@@ -129,6 +149,16 @@
   25, 1-4-butanediol-1 and acrylic-acid-1 11 each, plastic-pyrolysis-1 9, hydrogen-fluoride-1
   7, cement-clinker-1 and vcm-1 5 each, fcc-1 and tert-butanol-1 4 each, bio-ethylene-1 3,
   hydrocracking-1 2; dmf-1 and urea-1 none).
+- The Aspen worker's intercooled-compressor trains with a condensate outlet: the drain
+  flash's vapour line (the stream onward to the next stage) was never created, so both its
+  connections failed with "requested an unavailable operation" (asu-1's K1103/K1106,
+  process-library sweep 2026-11-20).
+- The Aspen worker's multi-stream exchangers: each side becomes a HEATER, but the per-side
+  outlet temperature and pressure drop were never written (the blocks were created with an
+  empty spec), so every side was INPUT INCOMPLETE (2105410) and the whole flowsheet was
+  refused before the free stream's balance could run (asu-1's E3101/E3102, process-library
+  sweep 2026-11-23). The sides now carry their own temperature/drop; the free side starts at
+  a zero duty that the balance pass overwrites.
 
 ## 1.13.0 (2026-11-19)
 

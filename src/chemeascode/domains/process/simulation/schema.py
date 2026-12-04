@@ -287,6 +287,24 @@ class MethodSelection(Strict):
     )
 
 
+class SimulatorSelection(Strict):
+    """The recorded decision of which simulator solves the flowsheet (the decision gate):
+    dwsim is the default when the user does not name one, so a file without this record reads
+    as "not chosen by the user" and every simulate run reports
+    ``cheme.process-sim-simulator-unconfirmed`` until the confirmation is recorded."""
+
+    confirmed_by: str | None = Field(
+        default=None,
+        description="Who confirmed the simulator and when (e.g. 'the user, 2026-11-20, in "
+        "conversation'); empty while the choice waits for the user.",
+    )
+    reason: str | None = Field(
+        default=None,
+        description="Why this simulator: platform and licence, the scope the case needs, a "
+        "cross-check against the other backend.",
+    )
+
+
 class WorkerConfiguration(Strict):
     """Portable inputs; interpreter paths and deployment credentials are not plant data."""
 
@@ -348,11 +366,14 @@ class Simulation(Strict):
     kind: Literal["simulation"]
     simulator: str = Field(
         default="dwsim",
-        description="The simulator that solves the flowsheet: dwsim (the default), "
-        "qsdsan (a project-defined dynamic process model), or "
+        description="The simulator that solves the flowsheet (ADR 0039): dwsim (the default "
+        "when the user does not name one -- confirm the choice and record it as "
+        "simulator_selection), qsdsan (a project-defined dynamic process model), "
         "idaes, an optional backend run in the Python CHEME_IDAES_PYTHON names (heater, cooler, "
         "valve, pump, compressor, expander, mixer, splitter, flash, conversion reactor and "
-        "recycles; property packages 'IDAES ideal VLE' and 'IDAES Peng-Robinson').",
+        "recycles; property packages 'IDAES ideal VLE' and 'IDAES Peng-Robinson'), or aspen "
+        "(Aspen Plus on Windows, run out of process in the Python CHEME_ASPEN_PYTHON names; "
+        "property methods PENG-ROB, RK-SOAVE, NRTL, UNIQUAC and IDEAL; ADR 0080).",
     )
     qsdsan: QSDsanConfiguration | None = None
     worker: WorkerConfiguration | None = None
@@ -366,6 +387,12 @@ class Simulation(Strict):
         default=None,
         description="The recorded model selection: a property_package it does not recommend is "
         "flagged unless a substitution reason is recorded.",
+    )
+    simulator_selection: SimulatorSelection | None = Field(
+        default=None,
+        description="The recorded simulator decision: without a confirmed_by, simulate reports "
+        "cheme.process-sim-simulator-unconfirmed (dwsim is the default, not a choice the user "
+        "made) -- ask which backend solves the flowsheet and record the answer.",
     )
     components: dict[str, str] = Field(
         default_factory=dict,
@@ -414,7 +441,13 @@ class Simulation(Strict):
             name = backend.adapter.configuration_name
             if getattr(self, name) is None:
                 raise ValueError(f"simulator: {self.simulator} requires the {name} configuration")
-            other = self.model_fields_set - {"schema_", "kind", "simulator", name}
+            other = self.model_fields_set - {
+                "schema_",
+                "kind",
+                "simulator",
+                name,
+                "simulator_selection",
+            }
             if other:
                 raise ValueError(
                     f"Unsupported fields for {self.simulator}: {', '.join(sorted(other))}"

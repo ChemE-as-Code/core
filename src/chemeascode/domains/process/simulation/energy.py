@@ -110,7 +110,12 @@ from chemeascode.domains.process.heat_integration.streams import (
 )
 from chemeascode.domains.process.heat_integration.streams import side as _side
 from chemeascode.domains.process.simulation import SIMULATION_FILE
-from chemeascode.domains.process.simulation.backends import DWSIM, IDAES, IDAES_PACKAGES
+from chemeascode.domains.process.simulation.backends import (
+    ASPEN,
+    DWSIM,
+    IDAES,
+    IDAES_PACKAGES,
+)
 from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.units import to_kelvin
 from chemeascode.foundation.yamlsource import _yaml_line
@@ -150,6 +155,21 @@ REFERENCES = {
             "not evaluated"
         ),
     },
+    ASPEN: {
+        "source": (
+            "simulator (Aspen's phase enthalpy VAP_ENTH/LIQ_ENTH weighted by the vapour "
+            "fraction, J/kmol over the stream's mean molar mass, kJ/kg; formation enthalpies "
+            "at 298.15 K included)"
+        ),
+        "formation_enthalpy_included": True,
+        "comparable_with": "values of the same run only",
+        "formation_basis": (
+            "none added: Aspen's stream enthalpy already includes the components' formation "
+            "enthalpies (verified live on V14: water's VAP_ENTH at 400 K is -238.4 kJ/mol = "
+            "its ideal-gas DHFORM plus the sensible heat), so a reacting unit closes on the "
+            "stream enthalpies alone"
+        ),
+    },
 }
 #: DWSIM's (the default simulator's).
 REFERENCE = REFERENCES[DWSIM]
@@ -171,6 +191,18 @@ FORMATION_REFERENCES = {
         "closure_basis": (
             "none: a reacting unit's closure is not evaluated (simulator_dHf_298_kJ_kmol not "
             "reported)"
+        ),
+    },
+    ASPEN: {
+        "reference": (
+            "Aspen's enthalpy includes each component's formation enthalpy (verified live on "
+            "V14: water VAP_ENTH at 400 K = DHFORM ideal gas + sensible); the tree reports no "
+            "per-compound DHFORM, so the project's formation data are not compared with a "
+            "simulator value"
+        ),
+        "closure_basis": (
+            "none: the formation enthalpies are already inside the stream enthalpy, so no "
+            "formation term is added (simulator_dHf_298_kJ_kmol not reported)"
         ),
     },
 }
@@ -617,7 +649,15 @@ def _formation_data(
         row["molar_mass"] = row["molar_mass"] or theirs.get("molar_mass")
     return {
         "property_package": package,
-        "reference_verified": simulator == DWSIM and package in FORMATION_PACKAGES,
+        # Aspen's enthalpy is verified formation-inclusive (so no formation term is needed);
+        # DWSIM's is verified for the listed packages (its enthalpy excludes formation, and
+        # the closure adds it)
+        "reference_verified": (
+            simulator == ASPEN or (simulator == DWSIM and package in FORMATION_PACKAGES)
+        ),
+        # whether the simulator's stream enthalpy already includes formation (Aspen's does):
+        # the closure then adds no formation term
+        "formation_enthalpy_included": REFERENCES[simulator]["formation_enthalpy_included"],
         **FORMATION_REFERENCES[simulator],
         "components": components,
     }
@@ -983,7 +1023,9 @@ def _closure(model, out, units, line, formation: dict[str, Any] | None = None):
     unknown: list[str] = []  # specified splits whose imbalance is not evaluable
     reacting: set[str] | None = set()
     any_reactor = False
-    idaes = formation is not None and formation["property_package"] in IDAES_PACKAGES
+    # the simulator's enthalpy already includes formation: no formation term is added (Aspen
+    # verified; IDAES's data are not, so its reactors are still refused by _reactor_problem)
+    included = formation is not None and bool(formation.get("formation_enthalpy_included"))
 
     def refuse(row: dict[str, Any], uid: str, kind: str, why: str) -> None:
         row.update(status="unsupported", reason=why)
@@ -1064,7 +1106,7 @@ def _closure(model, out, units, line, formation: dict[str, Any] | None = None):
         f = 0.0
         term: dict[str, Any] = {}
         row["basis"] = "simulator"
-        if kind in REACTORS:
+        if kind in REACTORS and not included:
             term = _formation_term(out, u["inlets"], u["outlets"], formation, _reacting(u))  # type: ignore[arg-type]
             if term["lacking"]:
                 row.update(status="not-evaluable", missing=term["lacking"])
@@ -1090,7 +1132,7 @@ def _closure(model, out, units, line, formation: dict[str, Any] | None = None):
             residual_kW=residual,
             tolerance_kW=tol,
         )
-        if kind in REACTORS:
+        if kind in REACTORS and not included:
             row["formation_data"], found = _compare(uid, term, formation, line)  # type: ignore[arg-type]
             findings += found
         if not ok:
@@ -1117,7 +1159,7 @@ def _closure(model, out, units, line, formation: dict[str, Any] | None = None):
         "heat_in_kW": total_q,
         "work_in_kW": total_w,
         # "formation": the DWSIM closure adding sum n_i dHf_i; IDAES's enthalpies include them
-        "basis": "formation" if any_reactor and not idaes else "simulator",
+        "basis": "formation" if any_reactor and not included else "simulator",
         "reasons": [],
     }
     if stated or unknown:
@@ -1144,7 +1186,7 @@ def _closure(model, out, units, line, formation: dict[str, Any] | None = None):
         f_out = [_enthalpy_flow(out, s) for s in products]
         lacking = [s for s, v in zip(feeds + products, f_in + f_out, strict=True) if v is None]
         term = {"formation_kW": 0.0}
-        if not lacking and any_reactor:
+        if not lacking and any_reactor and not included:
             term = _formation_term(out, feeds, products, formation, reacting)  # type: ignore[arg-type]
             lacking = term["lacking"]
         if lacking:

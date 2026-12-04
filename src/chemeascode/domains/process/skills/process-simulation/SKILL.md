@@ -1,6 +1,6 @@
 ---
 name: process-simulation
-description: Run process simulations through DWSIM, bounded IDAES or a registered project-worker adapter such as QSDsan; prepare declared inputs, execution environment and mappings, inspect convergence and dynamic completion separately, and publish protected stream results with evidence. Use when stream states or measured-basis process results need calculation or verification.
+description: Run process simulations through DWSIM, bounded IDAES, Aspen Plus V14 (simulator: aspen) or a registered project-worker adapter such as QSDsan; write process/simulation.yaml (simulator, property package, step specs), check the deviations from the given and assumed values, fill the missing stream values, prepare declared inputs, execution environment and mappings, and publish protected stream results with evidence. Use when stream states or measured-basis process results need calculation or verification.
 ---
 
 # Process simulation
@@ -8,10 +8,10 @@ description: Run process simulations through DWSIM, bounded IDAES or a registere
 ## Purpose and when to use
 
 For a registered project-worker adapter, the same command stages its native inputs and publishes
-validated results. QSDsan is the first implementation; Aspen Plus, HYSYS and Dymola are not yet
-supported. Report execution completion, numerical convergence, dynamic interval completion,
+validated results. QSDsan is the first implementation; HYSYS and Dymola are not yet supported.
+Report execution completion, numerical convergence, dynamic interval completion,
 steady-state evidence and plant validation separately. The molecular workflow below remains
-the existing DWSIM/IDAES route.
+the existing DWSIM/IDAES/Aspen route.
 
 `cheme process simulate` builds a DWSIM flowsheet from `process/flowsheet.yaml` and
 `process/simulation.yaml`, solves it headless and writes the results back as `calculated` values.
@@ -40,6 +40,17 @@ The QSDsan block names the worker module, primary input and declared files. Its 
 defaults to 300 seconds and may be set up to 3600 seconds. See `examples/process-qsdsan` for
 a minimal project and use `cheme process streams --json` to inspect published quantities.
 
+- **The simulator — a decision gate, not a silent default.** Before writing
+  `process/simulation.yaml`, ask the user which backend solves the flowsheet: **dwsim** (the
+  default: benchmarked packages, Docker or `CHEME_DWSIM_PATH`, no licence) or **aspen**
+  (Aspen Plus V14 through `CHEME_ASPEN_PYTHON` on a licensed Windows machine, ADR 0080; a
+  different scope, and some models need backend-specific forms — hda-1's C201 becomes a
+  reboiled column plus a condenser flash). When the user does not name one, write
+  `simulator: dwsim` and **remind them to confirm**: every run reports
+  `sim-simulator-unconfirmed` until the decision is recorded as
+  `simulator_selection: {confirmed_by: <who, when>, reason: <why>}`. Never pick a backend
+  because it is installed or cheaper — the user confirms; switching later makes every filled
+  value `sim-stale`.
 - Every feed stream with temperature, absolute pressure, flow and composition (given or
   assumed). A missing one is `sim-feed-incomplete`: ask for it or mark an assumption.
 - Components in `process/materials.yaml` with CAS numbers; a component DWSIM does not find by
@@ -94,6 +105,63 @@ info): say that their values are not predictive. Switching `simulator` makes fil
 `sim-stale`. A run of the small HDA recycle loop took about four minutes locally. Example:
 `examples/process-hda-idaes`; details in the cheme-as-code docs (`docs/framework/idaes.md`).
 
+## The optional Aspen Plus backend
+
+`simulator: aspen` in `process/simulation.yaml` solves the flowsheet in **Aspen Plus V14**
+(ADR 0080): the worker runs out of process in the Windows Python `CHEME_ASPEN_PYTHON` names
+(with pywin32) on a machine with Aspen Plus V14 installed and licensed (else
+`sim-unavailable`) — there is no Docker image. `property_package` is an Aspen method:
+`PENG-ROB`, `RK-SOAVE`, `NRTL`, `UNIQUAC` or `IDEAL` — none benchmarked
+(`sim-method-unbenchmarked`, info). Every compound needs its Aspen databank id under
+`components:` (the databank cannot be looked up by CAS over COM); the worker derives block
+and stream names itself (upper case, at most 8 characters). Aspen Plus is licensed
+closed-source software: its results depend on the machine's binary and databanks, so name the
+version when the values are relied on.
+
+Live-verified scope (V14, the HDA example and hda-1): mixers, splitters, valves,
+heaters/coolers (a condensate outlet through a drain flash), flash drums, two-stream and
+multi-stream exchangers, pumps, compressors (intercooled trains), expanders, component
+separators, shortcut (DSTWU) and rigorous (RadFrac) columns, conversion (RSTOIC),
+equilibrium (REQUIL) and Gibbs (RGIBBS) reactors, and recycle loops (Aspen's own tear
+convergence). Not written: kinetic beds (`kinetic_pfr` is refused), `interaction_parameters`
+(kij) and the global reaction objects — a step that needs them is refused or carries a
+message, never silently approximated. Example: `examples/process-hda-aspen`; details in
+`docs/framework/aspen.md` and the GUI walkthrough there.
+
+What the worker sets, and why (live, 2026-11-18):
+
+- a single-outlet equilibrium reactor becomes a **REQUIL with a companion empty `L(OUT)`
+  stream** (`<id>L`), keeping the declared reaction set. It is not an RGIBBS: unrestricted
+  Gibbs minimises over every species (hda-1's R101B made +1232 kg/h biphenyl), and RGIBBS'
+  Restrict-Eq page only offsets the equilibrium (approach temperature / molar extent) —
+  `PROD_SPEC` accepts `SYSTEM` alone.
+- an isothermal reactor's setpoint is its solved inlet temperature (`SPEC_OPT=TP` for
+  REQUIL, `TEMP` for RGIBBS), corrected again after the column and splitter corrections that
+  move the inlet.
+- the tear loops run at `TOL` 1e-6 with `WEG_MAXIT`/`DIR_MAXIT` 1000: hda-1's five tears
+  need 565-700 Wegstein passes, and below that Aspen's `$OLVER01` reports "EXCEEDED
+  MAXIMUM NUMBER OF ITERATIONS" while every unit block still solved — the run fails on that
+  row as on a failed block.
+- a column product given as a mass flow is written in two passes (Aspen's rate slot is
+  always kmol/s), then the shortcut/product-fraction corrections; a tear guess that carries
+  only a pressure gets a cold-start temperature (Aspen needs two of TEMP, PRES and VFRAC).
+
+Reading a run: `--save <path>.bkp` writes the flowsheet for the GUI or a COM tool. Aspen's
+Control Panel is not reachable over COM, so the worker reads the blocks' status bits
+(`AttributeValue(12)`: 8321 solved, 8324 solved with warnings, 2105410 input incomplete,
+2105474 flowsheet refused) and the convergence block's `ROWSTAT`;
+`process/simulation-run.json` records them per unit with the messages — generated, never
+edited. An interactive Aspen client can read the same record with the aspen toolchain's
+`cheme_run_digest` tool (the case directory or the JSON file): it returns the failed
+units, the status-code hints and the next step.
+
+Division of labour with an interactive Aspen workflow (the ai2aspen toolchain's skills
+`aspen-spec`, `aspen-plan`, `aspen-flowsheet`): cheme owns the YAML case and the batch
+solve; the interactive skill opens the `.bkp` for diagnosis or one-off exploration, and
+whatever it finds goes back into `process/simulation.yaml` / `process/flowsheet.yaml` — the
+next `cheme process simulate` rebuilds from the YAML and discards GUI-only edits. Do not
+drive the same Aspen session from both at once.
+
 ## Workflow and tools
 
 For project workers, first inspect the case, declared inputs, mappings and supported capabilities.
@@ -109,6 +177,11 @@ A2/O biological model belongs to process-library.
    ```yaml
    schema: cheme/simulation/v1
    kind: simulation
+   simulator: dwsim          # the decision gate's default when the user names none; the run
+                             # reminds (sim-simulator-unconfirmed) until they confirm --
+   simulator_selection:      # record once they do (omit while waiting)
+     confirmed_by: the user, 2026-11-20, in conversation
+     reason: no Aspen licence on this machine
    property_package: Peng-Robinson (PR)
    # always record the selection the package rests on (thermodynamic-model-selection),
    # with the reason for each fact; `cheme maturity` counts a package without one as missing

@@ -1,14 +1,20 @@
 """The simulators ``cheme process simulate`` runs, and what each one takes (ADR 0039).
 
 ``process/simulation.yaml`` names its simulator (``simulator:``): ``dwsim`` (the default,
-:mod:`chemeascode.integrations.dwsim`) or ``idaes`` (:mod:`chemeascode.integrations.idaes`, an
-optional backend). Both take the same simulator model (:mod:`.translate`) and return results in
-the same shape, so the fill, the check, the run record and the provenance are one path.
+:mod:`chemeascode.integrations.dwsim`), ``idaes`` (:mod:`chemeascode.integrations.idaes`) or
+``aspen`` (:mod:`chemeascode.integrations.aspen`, Aspen Plus on Windows). All take the same
+simulator model (:mod:`.translate`) and return results in the same shape, so the fill, the
+check, the run record and the provenance are one path.
 The QSDsan A2/O worker (ADR 0065) returns a dynamic wastewater result in its own units.
 
 The IDAES backend is bounded: the units, property packages and compounds below, which its worker
 (``integrations/idaes_worker.py``, ``UNITS`` and ``PACKAGES``) builds; a test keeps the two in
 step. Everything else is refused at translation, with a finding, before any solver runs.
+
+The Aspen backend is bounded to the property methods and units its worker
+(``integrations/aspen_worker.py``, ``PACKAGES`` and ``BLOCKS``) builds. None of it is benchmarked
+by cheme-as-code (ADR 0014): ``methods.yml`` claims nothing for the Aspen route, and translation
+says so with ``cheme.process-sim-method-unbenchmarked`` (info).
 """
 
 from __future__ import annotations
@@ -24,8 +30,98 @@ from .qsdsan import QSDsanAdapter
 DWSIM = "dwsim"
 IDAES = "idaes"
 QSDSAN = "qsdsan"
+ASPEN = "aspen"
 #: The name a simulator has in the source of every value it simulates.
-TITLES = {DWSIM: "DWSIM", IDAES: "IDAES", QSDSAN: "QSDsan"}
+TITLES = {DWSIM: "DWSIM", IDAES: "IDAES", QSDSAN: "QSDsan", ASPEN: "Aspen Plus"}
+
+#: Aspen Plus property method (simulation.yaml ``property_package``) -> the equation of state of
+#: the phases, and a note on what cheme-as-code knows of it. None of it is benchmarked (ADR
+#: 0014); the methods are the ones Aspen Plus V14 sets through ``\Data\Properties\Specifications\
+#: \Input\GBASEOPSET`` (verified on Aspen Plus V14 by ai2aspen, 2026-10-30/11-11).
+ASPEN_PACKAGES: dict[str, dict[str, Any]] = {
+    "PENG-ROB": {
+        "method": "PR",
+        "eos": "PR",
+        "note": "Aspen Plus Peng-Robinson; its binary interaction parameters are Aspen's "
+        "database (simulation.yaml interaction_parameters are not written yet: a warning "
+        "says so)",
+    },
+    "RK-SOAVE": {
+        "method": "RKS",  # the methods.yml id ("RKS"); "SRK" is the equation's short name
+        "eos": "SRK",
+        "note": "Aspen Plus Redlich-Kwong-Soave; its binary interaction parameters are Aspen's "
+        "database (simulation.yaml interaction_parameters are not written yet: a warning "
+        "says so)",
+    },
+    "NRTL": {
+        "method": "NRTL",
+        "eos": "activity",
+        "note": "Aspen Plus NRTL; the binary parameters are Aspen's database "
+        "(simulation.yaml interaction_parameters are not written yet: a warning says so)",
+    },
+    "UNIQUAC": {
+        "method": "UNIQUAC",
+        "eos": "activity",
+        "note": "Aspen Plus UNIQUAC; the binary parameters are Aspen's database",
+    },
+    "IDEAL": {
+        "method": "IDEAL",
+        "eos": "ideal",
+        "note": "Aspen Plus ideal gas and Raoult's law",
+    },
+}
+#: Unit kinds the Aspen worker builds (:mod:`chemeascode.integrations.aspen_worker`, ``BLOCKS``
+#: and the expansions it makes from them). The machines run on the live install (the outlet
+#: spec kind OPT_SPEC='PRES' and the machine model TYPE were the missing form fields, and the
+#: power is BRAKE_POWER in hp). The conversion reactor runs too: its stoichiometry is written
+#: into the RStoic cells (``COEF\\<reaction>\\<component>\\MIXED``, the reactants' table, and
+#: ``COEF1`` for the products), with the reaction row inserted once because the two tables
+#: share that dimension. The equilibrium and Gibbs reactors still need Aspen reaction forms.
+ASPEN_UNITS = (
+    "heater",
+    "cooler",
+    "valve",
+    "pump",
+    "compressor",
+    "expander",
+    "mixer",
+    "splitter",
+    "flash",
+    "heat_exchanger",
+    "multi_stream_exchanger",
+    "shortcut_column",
+    "distillation_column",
+    "component_separator",
+    "conversion_reactor",
+    "equilibrium_reactor",
+    "gibbs_reactor",
+)
+
+
+def aspen_package_for(package: str) -> str | None:
+    """The Aspen package (:data:`ASPEN_PACKAGES` key) that runs *package*, or None.
+
+    A simulation.yaml names its property package by the route's name ("Peng-Robinson (PR)",
+    methods.yml); Aspen names the method PENG-ROB. The match is by method, so a package the
+    route knows resolves without an alias table. An Aspen name is returned as it is.
+    """
+    if package in ASPEN_PACKAGES:
+        return package
+    from chemeascode.domains.process.thermodynamics.methods import method_for_package
+
+    definition = method_for_package(package)
+    if definition is None:
+        return None
+    for name, entry in ASPEN_PACKAGES.items():
+        if entry["method"] == definition.id:
+            return name
+    return None
+
+
+#: The unit kinds the Aspen backend refuses until their form writes are settled.
+ASPEN_REFUSED = (
+    "kinetic_pfr",
+)
 
 #: IDAES property package (simulation.yaml ``property_package``) -> the methods.yml method it
 #: implements, its phases' equation of state, and the compounds it holds (CAS -> name). The
@@ -89,10 +185,77 @@ IDAES_REACTION_PHASES = ("vapor", "liquid")
 
 
 def model_findings(model: dict[str, Any], sim: Any, sim_doc: Any) -> list[Finding]:
-    """What the IDAES backend cannot run in the translated *model* (errors: the case is then
-    refused): a unit kind it does not build, a reactor with two outlets, a reaction that is not a
-    one-phase conversion, a compound the package does not hold, a saturation feed, interaction
-    parameters."""
+    """What the backend named by *sim* cannot run in the translated *model* (errors: the case is
+    then refused). IDAES: a unit kind it does not build, a reactor with two outlets, a reaction
+    that is not a one-phase conversion, a compound the package does not hold, a saturation feed,
+    interaction parameters. Aspen: a reaction with an explicit equilibrium constant is refused
+    (REQUIL would use its own Gibbs data); everything in :data:`ASPEN_UNITS` is built."""
+    if getattr(sim, "simulator", None) == ASPEN:
+        found: list[Finding] = []
+
+        def refuse(message: str, loc: list[Any], ids: list[str], hint: str) -> None:
+            found.append(
+                Finding(
+                    SIMULATION_FILE,
+                    "error",
+                    "cheme.process-sim-backend-unsupported",
+                    message,
+                    line=_yaml_line(sim_doc, loc) if sim_doc is not None else None,
+                    ids=ids,
+                    hint=hint,
+                )
+            )
+
+        if model.get("interaction_parameters"):
+            pairs = model["interaction_parameters"]
+            found.append(
+                Finding(
+                    SIMULATION_FILE,
+                    "warning",
+                    "cheme.process-sim-interaction-parameters",
+                    f"{len(pairs)} interaction-parameter pair(s) given, but the Aspen backend "
+                    "does not write them yet: Aspen's own database is used",
+                    line=_yaml_line(sim_doc, ["interaction_parameters"])
+                    if sim_doc is not None else None,
+                    ids=sorted({c for p in pairs for c in p["components"]}),
+                    hint="leave them out, or compare a run against the DWSIM one before relying "
+                    "on the numbers",
+                )
+            )
+
+        for u in model.get("units", []):
+            if u["type"] != "equilibrium_reactor":
+                continue
+            explicit = [
+                r for r in (u.get("spec") or {}).get("reactions") or []
+                if str(r.get("ln_k") or "").strip()
+            ]
+            if explicit:
+                # Aspen computes Keq from its own Gibbs data; replacing the model's ln K
+                # silently with that is a wrong answer, so the case is refused
+                refuse(
+                    f"{u['id']}: reaction {', '.join(str(r.get('id')) for r in explicit)} "
+                    "gives an explicit equilibrium constant (ln_k), which the Aspen backend "
+                    "cannot set on a REQUIL reaction: it would use its own Gibbs data and "
+                    "simulate another equilibrium",
+                    ["specs", u["id"]],
+                    [u["id"]],
+                    "simulate this flowsheet with simulator: dwsim, or remove the explicit "
+                    "ln_k and let the property method compute the constant on both sides",
+                )
+        for u in model.get("units", []):
+            if u["type"] in ASPEN_REFUSED:
+                where = ["specs", u["id"]] if u["id"] in sim.specs else ["simulator"]
+                refuse(
+                    f"{u['id']} ({u['type']}): the Aspen backend does not build it yet "
+                    "(the block's required form fields are not settled on the live install)",
+                    where,
+                    [u["id"]],
+                    "simulate this flowsheet with simulator: dwsim, or leave the step out "
+                    "(exclude: in process/simulation.yaml)",
+                )
+        return found
+
     found: list[Finding] = []
     package = IDAES_PACKAGES.get(sim.property_package)
     if package is None:
@@ -267,7 +430,12 @@ class ProjectWorkerBackend(Backend):
         return Translation(fingerprint=key or "", findings=findings)
 
 
-BACKENDS = {DWSIM: Backend(), IDAES: Backend(), QSDSAN: ProjectWorkerBackend(QSDsanAdapter())}
+BACKENDS = {
+    DWSIM: Backend(),
+    IDAES: Backend(),
+    QSDSAN: ProjectWorkerBackend(QSDsanAdapter()),
+    ASPEN: Backend(),
+}
 
 
 def declared_inputs(sim_bytes, *, workers_only=False):
