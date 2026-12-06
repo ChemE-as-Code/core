@@ -11,8 +11,14 @@ classifiers = [
     "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
 ]
 dependencies = [
-    # pyDEXPI is pinned exactly; bump deliberately (ADR 0004).
-    "pydexpi==2.1.0",
+    # pyDEXPI is pinned exactly; bump deliberately (ADR 0004). TEMPORARY (ADR 0080): pinned to a
+    # commit of the private pyDEXPI-dev branch feature/compact-yaml (PR #73) for its YAML notation
+    # (`pydexpi.loaders.yaml_notation`); go back to a PyPI release once one ships the notation.
+    "pydexpi[yaml] @ git+https://github.com/process-intelligence-research/pyDEXPI-dev@3fbe9786eee175beed39f29d18d4049dd8493604",
+    # The shared plant formats (pac/<name>/<x.y>) that `cheme validate` checks first and
+    # `cheme migrate --to plant-formats` writes. TEMPORARY (ADR 0080): pinned to the v0.2.0 tag
+    # of the git repository until plant-formats is released on PyPI.
+    "plant-formats @ git+https://github.com/ChemE-as-Code/plant-formats@v0.2.0",
     "typer>=0.26.7",
     "pyyaml>=6.0.2",
     "pydantic>=2.13.4",
@@ -77,6 +83,10 @@ docs = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+# The temporary git pins of pyDEXPI and plant-formats above (ADR 0080) are direct references.
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/chemeascode"]
