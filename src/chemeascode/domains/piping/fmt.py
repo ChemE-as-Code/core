@@ -252,7 +252,14 @@ def is_process_sheet(content: bytes) -> bool:
 
 def format_file(path: Path, *, check: bool = False) -> FormatResult:
     """Format *path* in place, or with *check* only report whether it would change. A generated
-    process sheet (:func:`is_process_sheet`) is left untouched: ``generated``, not changed."""
+    process sheet (:func:`is_process_sheet`) is left untouched: ``generated``, not changed. A sheet
+    in pyDEXPI's YAML notation is refused: pyDEXPI writes it in its one form (ADR 0080)."""
+    from chemeascode.domains.piping.dexpi_io import is_yaml
+
+    if is_yaml(path):
+        raise FormatRefused(
+            "a DEXPI YAML sheet: cheme fmt is XML-only; pyDEXPI writes the notation in one form"
+        )
     content = path.read_bytes()
     if is_process_sheet(content):
         return FormatResult(path, False, 0, generated=True)

@@ -194,10 +194,11 @@ def fmt(
 ) -> None:
     """Write P&IDs in canonical form: readable ids on every object, DEXPI 2.0.1, stable order.
     Generated BFD/PFD sheets are left as cheme process build wrote them."""
+    # A planned sheet has no file yet: nothing to format. A YAML sheet has no XML form to keep.
+    from chemeascode.domains.piping.dexpi_io import is_yaml
     from chemeascode.domains.piping.fmt import FormatRefused, format_file
 
-    # A planned sheet has no file yet: nothing to format.
-    targets = paths or [p for p in _workspace().pid_files() if p.is_file()]
+    targets = paths or [p for p in _workspace().pid_files() if p.is_file() and not is_yaml(p)]
     failed = False
     for path in targets:
         try:
@@ -1141,22 +1142,50 @@ def schema(
 
 @app.command()
 def migrate(
+    plant: Annotated[
+        Path | None,
+        typer.Argument(help="The plant repository (default: the one around the working dir)."),
+    ] = None,
     check: Annotated[
         bool, typer.Option("--check", help="Only list the files that would change (default).")
     ] = False,
     write: Annotated[bool, typer.Option("--write", help="Rewrite the files.")] = False,
+    to: Annotated[
+        Literal["cheme", "plant-formats"],
+        typer.Option(
+            "--to",
+            help="cheme: the schema versions this cheme-as-code reads (default); "
+            "plant-formats: the shared plant formats (ADR 0080).",
+        ),
+    ] = "cheme",
 ) -> None:
     """Bring the YAML inputs to the schema versions this cheme-as-code reads: a file without
     `schema:` gets `schema: cheme/<kind>/v1` as its first key, its comments kept, and a v1 LCI
     dataset in lca/datasets/ (`schema: cheme/lca/v1`) gets `schema: cheme/lci_dataset/v2`.
-    Exits 1 when --check finds a file to change or a file cannot be migrated."""
-    from chemeascode.domains.equipment.datasheets import datasheet_paths
-    from chemeascode.foundation.migrate import migrate as run_migrations
+    Exits 1 when --check finds a file to change or a file cannot be migrated.
 
+    With --to plant-formats, move the plant towards the shared formats: the design basis in
+    place (units out of key names, UCUM, provenance from its ASSUMED markers), shared documents
+    derived from the materials, simulation and lists into pac/, and the shared manifest
+    plant.pac.yaml. Without --write it prints the plan, the findings and a diff. What it cannot
+    convert safely it leaves and reports."""
     if check and write:
         typer.echo("--check and --write do not go together.", err=True)
         raise typer.Exit(2)
-    workspace = _workspace()
+    if plant is not None:
+        try:
+            workspace = Workspace.find(plant)
+        except NotAPlantRepository as failure:
+            typer.echo(str(failure), err=True)
+            raise typer.Exit(2) from failure
+    else:
+        workspace = _workspace()
+    if to == "plant-formats":
+        _migrate_to_plant_formats(workspace, write)
+        return
+    from chemeascode.domains.equipment.datasheets import datasheet_paths
+    from chemeascode.foundation.migrate import migrate as run_migrations
+
     migrations = run_migrations(workspace, datasheet_paths(workspace), write=write)
     changed = [m for m in migrations if m.text is not None]
     for migration in migrations:
@@ -1171,6 +1200,35 @@ def migrate(
     elif changed:
         typer.echo(f"{len(changed)} file(s) {'migrated' if write else 'would change'}.")
     if len(changed) < len(migrations) or (changed and not write):
+        raise typer.Exit(1)
+
+
+def _migrate_to_plant_formats(workspace: Workspace, write: bool) -> None:
+    """``cheme migrate --to plant-formats``: the plan, its findings, and a diff or the writes."""
+    from chemeascode.project.pac_migration.plan import plan_migration
+
+    migration = plan_migration(workspace.root)
+    for change in migration.changes:
+        verb = (
+            ("rewrote" if write else "would rewrite")
+            if change.before is not None
+            else ("wrote" if write else "would write")
+        )
+        typer.echo(f"{change.name}: {verb} ({change.what})")
+    for found in migration.findings:
+        typer.echo(found.format())
+    if not migration.changes:
+        typer.echo(
+            "Nothing to migrate: the plant is in the shared formats as far as "
+            "cheme migrate takes it."
+        )
+    elif write:
+        migration.write()
+        typer.echo(f"{len(migration.changes)} file(s) written; `cheme validate` checks them.")
+    else:
+        typer.echo(migration.diff(), nl=False)
+        typer.echo(f"{len(migration.changes)} file(s) would change; --write writes them.")
+    if migration.refused or (migration.changes and not write):
         raise typer.Exit(1)
 
 
@@ -1643,3 +1701,7 @@ app.add_typer(data_app, name="data")
 from chemeascode.interfaces.cli.runs import runs_app  # noqa: E402
 
 app.add_typer(runs_app, name="runs")
+# cheme pid yaml export / import: pyDEXPI's YAML notation (ADR 0080)
+from chemeascode.interfaces.cli.pid import pid_app  # noqa: E402
+
+app.add_typer(pid_app, name="pid")

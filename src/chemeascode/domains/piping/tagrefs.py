@@ -78,6 +78,9 @@ class _Sheet:
     by_id: dict[str, etree._Element]
     #: LineNumber -> PipingNetworkSystem elements.
     lines: dict[str, list[etree._Element]] = field(default_factory=dict)
+    #: A YAML sheet's object lines by id (its ``root`` is the DEXPI XML pyDEXPI writes of it,
+    #: whose lines are not the file's); None for an XML sheet.
+    yaml_lines: dict[str, int] | None = None
 
 
 @dataclass
@@ -132,13 +135,22 @@ def _kind(element: etree._Element) -> str:
 
 
 def _load(path: Path, name: str, sheet_id: str) -> _Sheet | None:
+    from chemeascode.domains.piping import dexpi_io
+
+    yaml_lines = None
     try:
-        root = etree.parse(
-            str(path), etree.XMLParser(resolve_entities=False, no_network=True)
-        ).getroot()
-    except (OSError, etree.XMLSyntaxError):
-        return None
-    sheet = _Sheet(name, sheet_id, root, {})
+        if dexpi_io.is_yaml(path):
+            from chemeascode.domains.piping.render import xml_root
+
+            root = xml_root(path)
+            yaml_lines = dexpi_io.yaml_id_lines(path.read_text(encoding="utf-8"))
+        else:
+            root = etree.parse(
+                str(path), etree.XMLParser(resolve_entities=False, no_network=True)
+            ).getroot()
+    except (OSError, UnicodeDecodeError, ValueError, etree.XMLSyntaxError):
+        return None  # a sheet that does not load: validate reports it
+    sheet = _Sheet(name, sheet_id, root, {}, yaml_lines=yaml_lines)
     from chemeascode.domains.piping.show import data_value
 
     for element in root.iter("Object"):
@@ -255,6 +267,8 @@ def cross_check_tags(
             element = lines.get((x, y, content))
             line_no = element.sourceline if element is not None else None
             owner = _drawn_for(element) if element is not None else None
+            if sheet.yaml_lines is not None:
+                line_no = sheet.yaml_lines.get(owner or "")
             resolved: list[str] = []
             for token in dict.fromkeys(tokens):
                 kind = known.resolve(token)

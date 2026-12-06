@@ -1,0 +1,307 @@
+"""What every step of ``cheme migrate --to plant-formats`` shares: the plan it builds, the text
+edits it makes, the units it reads from key names, and how it writes YAML text.
+
+The rules are deliberately few and literal, so that a reader can predict every conversion:
+
+- **Units in key names.** A number under a key that ends in a unit suffix of :data:`SUFFIXES`
+  (``pressure_barg: 30``) becomes a quantity under the key without it
+  (``pressure: {value: 30, unit: "bar{g}"}``). The number is copied as written, never
+  reformatted or converted.
+- **Legacy spellings.** A unit plant-formats lists as a legacy spelling (``bar(a)``, ``barg``,
+  ``°C``, ``degC``, ``Nm3/h`` ...) becomes the UCUM code it names (``bar{a}``, ``bar{g}``,
+  ``Cel``, ``m3{normal}/h``).
+- **Provenance.** Read from the source's own markers: the earliest of ``ASSUMED`` and
+  ``DESIGN SPECIFICATION`` in the comment on the value's line, ``ASSUMED`` in an enclosing key,
+  or ``ASSUMED`` in a text of the same entry (then for the whole entry, which understates rather
+  than overstates; reported). Without a marker the document's default applies, which each step
+  states.
+- Anything else (a number without a unit, two values that would get the same key, a field the
+  shared format has no place for) is left as it is and reported as a finding.
+"""
+
+from __future__ import annotations
+
+import difflib
+import re
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from chemeascode.foundation.findings import Finding
+
+#: Rule ids of the findings ``cheme migrate --to plant-formats`` reports.
+UNCONVERTED = "cheme.migrate-unconverted"
+DROPPED = "cheme.migrate-dropped"
+PROVENANCE = "cheme.migrate-provenance"
+INVALID = "cheme.migrate-invalid"
+NOTE = "cheme.migrate-note"
+
+#: Unit suffixes of key names, longest first: ``(suffix, UCUM unit, what replaces the suffix)``.
+#: Matched case-insensitively at the end of the key, after a non-empty name.
+SUFFIXES: tuple[tuple[str, str, str], ...] = (
+    ("_hours_per_year", "h/a", "_time"),
+    ("_nm3_per_h", "m3{normal}/h", ""),
+    ("_kmol_per_h", "kmol/h", ""),
+    ("_kg_per_h", "kg/h", ""),
+    ("_kg_per_s", "kg/s", ""),
+    ("_m3_per_h", "m3/h", ""),
+    ("_t_per_d", "t/d", ""),
+    ("_t_per_h", "t/h", ""),
+    ("_t_per_y", "t/a", ""),
+    ("_mbarg", "mbar{g}", ""),
+    ("_mbara", "mbar{a}", ""),
+    ("_barg", "bar{g}", ""),
+    ("_bara", "bar{a}", ""),
+    ("_kpag", "kPa{g}", ""),
+    ("_kpaa", "kPa{a}", ""),
+    ("_degc", "Cel", ""),
+    ("_percent", "%", ""),
+    ("_ppm", "[ppm]", ""),
+    ("_ppb", "[ppb]", ""),
+    ("_hours", "h", ""),
+    ("_days", "d", ""),
+    ("_years", "a", ""),
+    ("_kv", "kV", ""),
+    ("_kw", "kW", ""),
+    ("_mw", "MW", ""),
+    ("_mm", "mm", ""),
+    ("_m2", "m2", ""),
+    ("_m3", "m3", ""),
+    ("_kg", "kg", ""),
+    ("_m", "m", ""),
+    ("_t", "t", ""),
+)
+
+#: Suffixes of a mapping of fractions keyed by component: ``(suffix, basis, unit)``.
+COMPOSITION_SUFFIXES = (
+    ("_mol_percent", "mole", "%"),
+    ("_mass_percent", "mass", "%"),
+    ("_mol_fraction", "mole", "1"),
+    ("_mass_fraction", "mass", "1"),
+)
+
+ASSUMED = "ASSUMED"
+SPECIFIED_MARK = "DESIGN SPECIFICATION"
+
+
+def unit_suffix(key: str) -> tuple[str, str] | None:
+    """``(new key, unit)`` for a key with a unit suffix, or None."""
+    lower = key.lower()
+    for suffix, unit, replacement in SUFFIXES:
+        if lower.endswith(suffix) and len(key) > len(suffix):
+            return key[: -len(suffix)] + replacement, unit
+    return None
+
+
+def composition_suffix(key: str) -> tuple[str, str, str] | None:
+    """``(new key, basis, unit)`` for a key naming a composition, or None."""
+    lower = key.lower()
+    for suffix, basis, unit in COMPOSITION_SUFFIXES:
+        if lower.endswith(suffix) and len(key) > len(suffix):
+            return key[: -len(suffix)], basis, unit
+    return None
+
+
+def legacy_unit(unit: str) -> str | None:
+    """The UCUM code that replaces *unit*, from plant-formats' legacy table."""
+    from chemeascode.integrations.plant_formats import legacy_unit as replacement
+
+    return replacement(unit)
+
+
+def ucum(unit: str) -> str:
+    """*unit* in UCUM: its replacement when it is a legacy spelling, else itself."""
+    return legacy_unit(unit) or unit
+
+
+# ---- YAML text --------------------------------------------------------------------------------
+
+
+def scalar(value: Any) -> str:
+    """*value* as one YAML scalar that is safe in a flow mapping too (quoted where needed)."""
+    text = yaml.safe_dump([value], default_flow_style=True, width=10**9, allow_unicode=True)
+    return text.strip().removeprefix("[").removesuffix("]")
+
+
+def unit_text(unit: str) -> str:
+    """A unit as a YAML scalar: plain where safe (``kg/h``), else double-quoted (``"bar{g}"``,
+    ``"%"``, ``"1"``)."""
+    plain = re.fullmatch(r"[A-Za-z][A-Za-z0-9/._]*", unit)
+    return unit if plain else '"' + unit.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def quantity_text(value: str, unit: str, extra: dict[str, str] | None = None) -> str:
+    """``{value: <value as written>, unit: <unit>, ...}`` (*extra* values already YAML text)."""
+    parts = [f"value: {value}", f"unit: {unit_text(unit)}"]
+    parts += [f"{key}: {text}" for key, text in (extra or {}).items()]
+    return "{" + ", ".join(parts) + "}"
+
+
+def raw(text: str, node: yaml.Node) -> str:
+    """The source text of a scalar *node* as written."""
+    return text[node.start_mark.index : node.end_mark.index]
+
+
+def is_number(node: yaml.Node) -> bool:
+    """A plain scalar YAML reads as an int or a float (not a bool, not quoted)."""
+    if not isinstance(node, yaml.ScalarNode) or node.style is not None:
+        return False
+    return node.tag in ("tag:yaml.org,2002:int", "tag:yaml.org,2002:float")
+
+
+def line_comment(text: str, node: yaml.Node) -> str:
+    """The comment on the line where *node* ends, after it (``''`` when none)."""
+    end = node.end_mark.index
+    stop = text.find("\n", end)
+    rest = text[end : len(text) if stop < 0 else stop]
+    at = rest.find("#")
+    return rest[at + 1 :].strip() if at >= 0 else ""
+
+
+def marker(comment: str) -> str | None:
+    """``assumed`` or ``specified`` from the earliest marker in *comment*, or None."""
+    upper = comment.upper()
+    found = [
+        (upper.find(word), name)
+        for word, name in ((ASSUMED, "assumed"), (SPECIFIED_MARK, "specified"))
+        if word in upper
+    ]
+    return min(found)[1] if found else None
+
+
+def compose(text: str) -> yaml.Node | None:
+    return yaml.compose(text, Loader=yaml.SafeLoader)
+
+
+def numbers(data: Any) -> list[float]:
+    """Every number in loaded YAML *data*, sorted: a rewrite must keep them all."""
+    found: list[float] = []
+
+    def walk(node: Any) -> None:
+        if isinstance(node, bool):
+            return
+        if isinstance(node, (int, float)):
+            found.append(float(node))
+        elif isinstance(node, dict):
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(data)
+    return sorted(found)
+
+
+@dataclass(frozen=True)
+class Edit:
+    """Replace ``text[start:end]`` by ``new``."""
+
+    start: int
+    end: int
+    new: str
+
+
+def apply(text: str, edits: Iterable[Edit]) -> str:
+    """*text* with non-overlapping *edits* applied."""
+    ordered = sorted(edits, key=lambda e: e.start)
+    for before, after in zip(ordered, ordered[1:], strict=False):
+        if after.start < before.end:
+            raise ValueError("overlapping edits")
+    out, at = [], 0
+    for edit in ordered:
+        out.append(text[at : edit.start])
+        out.append(edit.new)
+        at = edit.end
+    out.append(text[at:])
+    return "".join(out)
+
+
+def leading_comments(text: str) -> list[str]:
+    """The comment lines a file starts with (before its first key)."""
+    lines = []
+    for line in text.splitlines():
+        if line.startswith("#"):
+            lines.append(line)
+        elif line.strip():
+            break
+    return lines
+
+
+def comments_between(text: str, start: int, end: int) -> list[str]:
+    """The comment-only lines of ``text[start:end]``, stripped of their indentation."""
+    return [ln.strip() for ln in text[start:end].splitlines() if ln.strip().startswith("#")]
+
+
+def mapping_items(node: yaml.Node) -> Iterator[tuple[str, yaml.Node, yaml.Node]]:
+    """``(key, key node, value node)`` of a mapping node with scalar keys."""
+    if isinstance(node, yaml.MappingNode):
+        for key, value in node.value:
+            if isinstance(key, yaml.ScalarNode):
+                yield key.value, key, value
+
+
+def item_line(node: yaml.Node) -> int:
+    return node.start_mark.line + 1
+
+
+# ---- the plan ---------------------------------------------------------------------------------
+
+
+@dataclass
+class Change:
+    """One file the migration writes: rewritten in place (``before`` set) or created."""
+
+    path: Path
+    name: str
+    after: str
+    before: str | None
+    what: str
+
+    def diff(self) -> str:
+        before = (self.before or "").splitlines(keepends=True)
+        after = self.after.splitlines(keepends=True)
+        old = f"a/{self.name}" if self.before is not None else "/dev/null"
+        return "".join(difflib.unified_diff(before, after, old, f"b/{self.name}"))
+
+
+@dataclass
+class Migration:
+    """The changes ``cheme migrate --to plant-formats`` makes, and what it could not do."""
+
+    root: Path
+    changes: list[Change] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+
+    @property
+    def refused(self) -> bool:
+        return any(f.level == "error" for f in self.findings)
+
+    def diff(self) -> str:
+        return "".join(change.diff() for change in self.changes)
+
+    def write(self) -> list[Path]:
+        """Write every change; returns the files written."""
+        written = []
+        for change in self.changes:
+            change.path.parent.mkdir(parents=True, exist_ok=True)
+            change.path.write_bytes(change.after.encode("utf-8"))
+            written.append(change.path)
+        return written
+
+
+def finding(
+    file: str,
+    level: str,
+    rule: str,
+    message: str,
+    *,
+    line: int | None = None,
+    ids: list[str] | None = None,
+    hint: str = "",
+    key: str = "",
+) -> Finding:
+    return Finding(file, level, rule, message, line=line, ids=ids or [], hint=hint, key=key)  # type: ignore[arg-type]

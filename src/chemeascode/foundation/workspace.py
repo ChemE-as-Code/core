@@ -195,8 +195,9 @@ class Workspace:
 
     def pid_files(self) -> list[Path]:
         """Every P&ID sheet: those ``plant.yaml`` lists (``kind: pid``), else every
-        ``pid/*.xml``. Process sheets (``kind: bfd | pfd``) are not P&IDs: see
-        :meth:`process_files`.
+        ``pid/*.xml`` and every ``pid/*.dexpi.yaml`` (pyDEXPI's YAML notation; its
+        ``*.drawing.dexpi.yaml`` files belong to them, ADR 0080). Process sheets
+        (``kind: bfd | pfd``) are not P&IDs: see :meth:`process_files`.
 
         A listed file outside the repository (absolute, ``..``, a symlink out) is left out; see
         :meth:`outside_sheets`.
@@ -205,7 +206,10 @@ class Workspace:
         if any(sheet.kind == "pid" for sheet in sheets):
             paths = (self.sheet_path(sheet.file) for sheet in sheets if sheet.kind == "pid")
             return [path for path in paths if path is not None]
-        return sorted(p for p in (self.root / "pid").glob("*.xml") if self.contains(p))
+        found = [*(self.root / "pid").glob("*.xml"), *(self.root / "pid").glob("*.dexpi.yaml")]
+        return sorted(
+            p for p in found if self.contains(p) and not p.name.endswith(".drawing.dexpi.yaml")
+        )
 
     def process_files(self) -> list[Path]:
         """The generated process sheets ``plant.yaml`` lists (``kind: bfd | pfd``)."""

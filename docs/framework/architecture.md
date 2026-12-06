@@ -264,6 +264,15 @@ implemented now.
 
 ## Possible DEXPI YAML serialization
 
+> **Status (ADR 0080).** pyDEXPI's YAML notation exists (`pydexpi.loaders.yaml_notation`), and
+> steps 2 and part of 3 below are done: the seam is still `domains/piping/dexpi_io.py`, the
+> notation is chosen by the file name (`*.dexpi.yaml`) rather than a `format` key, validate,
+> render and the viewer read YAML sheets, the text tools refuse them, and
+> `cheme pid yaml export|import` converts with a round-trip check. The shared plant formats
+> (plant-formats) are checked by `cheme validate` first (`integrations/plant_formats.py`,
+> `project/shared_formats.py`); `cheme migrate --to plant-formats` is in `project/pac_migration/`.
+> The rest of this section is the analysis that led there.
+
 The owner is considering a git-oriented YAML serialization of DEXPI models with import and
 export in pyDEXPI, for P&IDs and likewise for DEXPI process models. Core's own
 `process/*.yaml` flowsheet format could later converge with such a process YAML. Whether, when

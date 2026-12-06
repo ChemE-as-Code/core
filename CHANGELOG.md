@@ -4,6 +4,22 @@
 
 ### Added
 
+- The shared plant formats (ChemE-as-Code/plant-formats, ADR 0080): `cheme validate` runs
+  plant-formats' checks first on a plant's shared manifest (`plant.pac.yaml`) and on every
+  `schema: pac/...` document, with their rule ids (`pac.unit-legacy`, ...); plants without
+  shared-format files behave as before. `cheme migrate --to plant-formats [PLANT] [--write]`
+  rewrites the design basis in the shared notation in place (units out of key names, UCUM,
+  provenance from its ASSUMED markers, comments kept), derives `pac/components`,
+  `pac/simulation-basis` and the shared equipment, line and instrument lists into `pac/`
+  (`cheme.pac-derived-outdated` once a source changes), writes the manifest, and reports what it
+  leaves (`cheme.migrate-*`). The design basis takes an optional top-level `provenance:`.
+- P&IDs in pyDEXPI's YAML notation (`<stem>.dexpi.yaml` + `<stem>.drawing.dexpi.yaml`):
+  `cheme pid yaml export|import` with a round-trip check; `validate`, `render`, the viewer, the
+  layout model and the datasheet nozzles read YAML sheets; `fmt`, `show` and the authoring
+  commands stay XML-only and say so.
+- Temporary: pyDEXPI is installed from pyDEXPI-dev (commit 3fbe978, its YAML notation) and
+  plant-formats from its git tag v0.2.0, until both are released.
+
 - Skill `tech-bioprocessing` (domains/process): fermentation and cell culture (batch,
   fed-batch, continuous, perfusion; yields, titres, productivities; oxygen transfer, heat of
   fermentation, sterilisation), downstream processing for biologics and bulk bio-chemicals,
