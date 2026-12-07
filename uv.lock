@@ -520,7 +520,7 @@ requires-dist = [
     { name = "pint", marker = "extra == 'units'", specifier = ">=0.24.4" },
     { name = "plant-formats", git = "https://github.com/ChemE-as-Code/plant-formats?rev=v0.2.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
-    { name = "pydexpi", extras = ["yaml"], git = "https://github.com/process-intelligence-research/pyDEXPI-dev?rev=3fbe9786eee175beed39f29d18d4049dd8493604" },
+    { name = "pydexpi", extras = ["yaml"], git = "https://github.com/process-intelligence-research/pyDEXPI-dev?rev=5f5788f41a601d775f773499b37f3155819163bb" },
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "rdkit", marker = "extra == 'chemistry'", specifier = ">=2024.3.5" },
     { name = "resvg-py", marker = "extra == 'png'", specifier = ">=0.5.0" },
@@ -1676,7 +1676,7 @@ wheels = [
 [[package]]
 name = "pydexpi"
 version = "2.1.0"
-source = { git = "https://github.com/process-intelligence-research/pyDEXPI-dev?rev=3fbe9786eee175beed39f29d18d4049dd8493604#3fbe9786eee175beed39f29d18d4049dd8493604" }
+source = { git = "https://github.com/process-intelligence-research/pyDEXPI-dev?rev=5f5788f41a601d775f773499b37f3155819163bb#5f5788f41a601d775f773499b37f3155819163bb" }
 dependencies = [
     { name = "lxml" },
     { name = "networkx" },

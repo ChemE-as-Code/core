@@ -12,9 +12,9 @@ classifiers = [
 ]
 dependencies = [
     # pyDEXPI is pinned exactly; bump deliberately (ADR 0004). TEMPORARY (ADR 0080): pinned to a
-    # commit of the private pyDEXPI-dev branch feature/compact-yaml (PR #73) for its YAML notation
+    # commit of the private pyDEXPI-dev main (PRs #73 and #74 merged) for its YAML notation
     # (`pydexpi.loaders.yaml_notation`); go back to a PyPI release once one ships the notation.
-    "pydexpi[yaml] @ git+https://github.com/process-intelligence-research/pyDEXPI-dev@3fbe9786eee175beed39f29d18d4049dd8493604",
+    "pydexpi[yaml] @ git+https://github.com/process-intelligence-research/pyDEXPI-dev@5f5788f41a601d775f773499b37f3155819163bb",
     # The shared plant formats (pac/<name>/<x.y>) that `cheme validate` checks first and
     # `cheme migrate --to plant-formats` writes. TEMPORARY (ADR 0080): pinned to the v0.2.0 tag
     # of the git repository until plant-formats is released on PyPI.
