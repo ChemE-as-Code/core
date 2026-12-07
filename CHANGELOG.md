@@ -17,7 +17,7 @@
   `cheme pid yaml export|import` with a round-trip check; `validate`, `render`, the viewer, the
   layout model and the datasheet nozzles read YAML sheets; `fmt`, `show` and the authoring
   commands stay XML-only and say so.
-- Temporary: pyDEXPI is installed from pyDEXPI-dev (commit 3fbe978, its YAML notation) and
+- Temporary: pyDEXPI is installed from pyDEXPI-dev (commit 5f5788f of its main, its YAML notation) and
   plant-formats from its git tag v0.2.0, until both are released.
 
 - Skill `tech-bioprocessing` (domains/process): fermentation and cell culture (batch,

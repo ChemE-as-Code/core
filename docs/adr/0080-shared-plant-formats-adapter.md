@@ -30,8 +30,8 @@ P&IDs accept the YAML notation. (c) is decided.
 ## Decision
 
 1. **Dependencies.** `plant-formats` and `pydexpi[yaml]` are base dependencies, installed from
-   their git repositories (plant-formats at tag `v0.2.0`, pyDEXPI at commit `3fbe978` of the
-   private pyDEXPI-dev branch `feature/compact-yaml`). Both pins are temporary until the
+   their git repositories (plant-formats at tag `v0.2.0`, pyDEXPI at commit `5f5788f` of the
+   private pyDEXPI-dev main, with PRs #73 and #74 merged). Both pins are temporary until the
    releases. `plant_formats` is imported only in `integrations/plant_formats.py`, inside
    functions (`tests/test_boundaries.py`: `LIBRARIES`, `LAZY_ONLY`, `OPTIONAL`); a plant without
    shared-format files never loads it.
