@@ -127,3 +127,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0077](0077-batch-still-flashes-a-charge-above-its-bubble-point.md) | Batch still: a charge above its bubble point flashes to the still's pressure first, its vapour to the first cut, the boil-up credited | Proposed | 2026-11-19 |
 | [0078](0078-batch-still-jacket-boilup-and-activity-coefficients.md) | Batch still: a jacket's boil-up and UNIFAC activity coefficients; no reaction in a still | Proposed | 2026-11-19 |
 | [0079](0079-activated-sludge-snapshot-review.md) | Read-only activated-sludge snapshot review with partial inputs | Proposed | 2026-11-19 |
+| [0093](0093-gmp-facility-utilities.md) | GMP facility utilities: cleanroom grades in the layout, their energy in assessment | Accepted | 2026-12-09 |

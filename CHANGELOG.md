@@ -137,6 +137,16 @@
   25, 1-4-butanediol-1 and acrylic-acid-1 11 each, plastic-pyrolysis-1 9, hydrogen-fluoride-1
   7, cement-clinker-1 and vcm-1 5 each, fcc-1 and tert-butanol-1 4 each, bio-ethylene-1 3,
   hydrocracking-1 2; dmf-1 and urea-1 none).
+- GMP facility utilities (core#460, ADR 0093): `layout/hvac.yaml` rooms take an optional EU GMP
+  Annex 1 `grade` or ISO 14644-1 `iso_class` (default air changes from the ASSUMED table
+  `data/cleanroom-air.yaml`; grade A gives `flow_m3h`), units an optional
+  `outdoor_air_fraction`, `sfp_w_per_m3s` or EN 16798-3 `sfp_category` and `heat_recovery`; new
+  model rule `layout-hvac-grade-air-changes`. New `cheme assess facility-utilities` (input
+  `lca/facility-utilities.yaml`): fan energy, heating, cooling and humidification of the outdoor
+  air from a climate file or degree-hours, WFI (distillation, vapour compression, membranes) and
+  clean steam energy, per year and per batch, refused outside the validity ranges
+  (`cheme.facility-out-of-range`); `--lca` prints `consumables:` entries for `lca/lca.yaml`. New
+  skill `gmp-facility-utilities`.
 
 ## 1.13.0 (2026-11-19)
 
