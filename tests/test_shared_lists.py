@@ -5,6 +5,7 @@ commands that meet a list in the shared format."""
 # The fixtures copy one-line list entries as the process library writes them.
 # ruff: noqa: E501
 
+import collections
 import json
 import textwrap
 from pathlib import Path
@@ -848,3 +849,89 @@ def test_a_gap_in_the_mapping_refuses_the_migration(lists: Path, monkeypatch):
     errors = [f for f in findings if f.level == "error"]
     assert errors and errors[0].file == "equipment/equipment-list.yaml"
     assert errors[0].line == 5 and "service would read back" in errors[0].message
+
+
+STRESS_EQUIPMENT = """# head 1
+schema: cheme/equipment/v1
+# below schema
+equipment:
+  # above first entry
+  - tag: V-1  # tag comment
+    # above type
+    type: PressureVessel
+    service: "quoted # not a comment"  # service comment
+    dimensions:
+      # above first dim
+      diameter: 1.2  # dim comment
+      # above height
+      height: 3
+    notes: |
+      block text # not a comment
+    # after block scalar
+    sheet: P-01
+  - {tag: V-2, type: Tank, notes: "a # b"}  # flow entry comment
+# trailing comment
+"""
+STRESS_LINES = """lines:
+  - number: L-1
+    from: BL
+    to: V-1
+    segments:
+      # above first segment
+      - number: S1  # seg number comment
+        # inside block segment
+        nominal_diameter: DN25  # seg dn comment
+      - {number: S2, nominal_diameter: DN15}  # flow seg comment
+    # after segments
+    notes: n  # notes comment
+"""
+
+
+def _all_comments(text: str) -> collections.Counter:
+    """The comment texts of *text*: outside quotes and outside block scalars."""
+    from chemeascode.project.pac_migration.common import comment_start
+
+    inside: set[int] = set()
+    stack = [yaml.compose(text)]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, yaml.MappingNode):
+            stack += [n for pair in node.value for n in pair]
+        elif isinstance(node, yaml.SequenceNode):
+            stack += node.value
+        elif isinstance(node, yaml.ScalarNode) and node.style in ("|", ">"):
+            inside.update(range(node.start_mark.line + 1, node.end_mark.line))
+    found = collections.Counter()
+    for number, line in enumerate(text.splitlines()):
+        at = comment_start(line) if number not in inside else -1
+        if at >= 0:
+            found[line[at + 1 :].strip()] += 1
+    return found
+
+
+def test_every_comment_of_every_nesting_lands_once(tmp_path: Path):
+    write(tmp_path, "equipment/equipment-list.yaml", STRESS_EQUIPMENT)
+    write(tmp_path, "piping/line-list.yaml", STRESS_LINES)
+    changes, findings, _ = migrate_lists(tmp_path)
+    assert not findings
+    for change in changes:
+        before, after = _all_comments(change.before), _all_comments(change.after)
+        # a comment no shared field takes keeps its key before it: "<key>: <comment>"
+        moved = collections.Counter(
+            text.partition(": ")[2]
+            if text.partition(": ")[2] in before and text not in before
+            else text
+            for text in after.elements()
+        )
+        assert moved == before, change.name
+        assert "not a comment" not in " ".join(after)
+
+
+def test_a_refused_list_still_names_its_ids(lists: Path):
+    _migrate(lists)
+    data = _shared_data(lists, "equipment/equipment-list.yaml")
+    data["equipment"][0]["Manufacturer"] = "ACME"  # plant-formats refuses the list
+    models, findings = _read_edited(lists, "equipment/equipment-list.yaml", data)
+    assert "equipment" not in models
+    assert models["lines"]["lines"][0]["to"] == "V-101"  # not eq_v101
+    assert not [f for f in findings if "no id" in f.message]

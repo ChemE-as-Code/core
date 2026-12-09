@@ -89,10 +89,12 @@ class _Entry:
         self.trailing: dict[str, str] = {}  # source key -> the comment on its line
         self._read(node, "")
 
-    def _read(self, node: yaml.Node, prefix: str) -> None:
+    def _read(self, node: yaml.Node, prefix: str, start: int | None = None) -> None:
+        """The comments of *node*'s keys, from *start* on (a nested mapping: from the end of
+        its key's line, so a comment above its first key is its)."""
         if not isinstance(node, yaml.MappingNode):
             return
-        at = node.start_mark.index
+        at = node.start_mark.index if start is None else start
         seen_lines: set[int] = set()
         for key, key_node, value in mapping_items(node):
             name = f"{prefix}{key}"
@@ -112,7 +114,7 @@ class _Entry:
                         self.trailing[name] = comment
                         seen_lines.add(line)
             elif isinstance(value, yaml.MappingNode) and prefix == "":
-                self._read(value, f"{key}.")
+                self._read(value, f"{key}.", line_end(self.text, key_node.end_mark.index))
             elif isinstance(value, yaml.SequenceNode) and prefix == "":
                 self._items(value, name, key_node)
             at = line_end(self.text, content_end(value))
@@ -124,13 +126,20 @@ class _Entry:
         for i, item in enumerate(node.value):
             end = content_end(item)
             found = comments_between(self.text, at, item.start_mark.index)
-            if isinstance(item, yaml.CollectionNode) and not item.flow_style:
+            if isinstance(item, yaml.MappingNode) and not item.flow_style:
+                # a block item: its own-line comments, then each value's line comment as
+                # ``# <key>: <comment>`` (the item is written on one line)
                 found += comments_between(self.text, item.start_mark.index, end)
+                for inner, _, value in mapping_items(item):
+                    comment = line_comment(self.text, value)
+                    if comment and isinstance(value, yaml.ScalarNode):
+                        found.append(f"# {inner}: {comment}")
+            elif not node.flow_style:
+                comment = line_comment(self.text, item)
+                if comment:
+                    self.trailing[f"{name}.{i}"] = comment
             if found:
                 self.comments[f"{name}.{i}"] = found
-            comment = line_comment(self.text, item) if not node.flow_style else ""
-            if comment:
-                self.trailing[f"{name}.{i}"] = comment
             at = line_end(self.text, end)
 
 
