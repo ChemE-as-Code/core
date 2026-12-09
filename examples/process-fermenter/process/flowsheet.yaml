@@ -1,0 +1,70 @@
+# One fermenter of a B12-like plant: a 120 m3 vessel run fed-batch from 70 to 100 m3 of broth
+# over 190 h, DO held at 10 % of air saturation. `cheme process fermenter` gives per batch the
+# substrate, ammonia, O2 and CO2 by element balance, the peak OUR and the required kLa against
+# the declared one, the air and the vent water, the gassed P/V, the heat against the coil and
+# the electricity. Every figure of `fermenter:` is a FIXTURE (see process/materials.yaml).
+schema: cheme/process/v1
+kind: flowsheet
+title: B12-like aerobic fed-batch fermenter (fixture)
+units: {pressure: kPa(a), temperature: K, flow: kg/h, duty: kW, enthalpy: kJ/kmol}
+cases:
+  - {id: design, description: Design case, default: true}
+
+feeds:
+  - {id: FEED, title: Glucose and ammonia feed, ports: [{id: out, direction: out}]}
+  - {id: AIR, title: Compressed air, ports: [{id: out, direction: out}]}
+products:
+  - {id: HARVEST, title: Harvested broth, ports: [{id: in, direction: in}]}
+  - {id: VENT, title: Off-gas, ports: [{id: in, direction: in}]}
+
+blocks:
+  - id: FERMENTATION
+    title: Fermentation
+    class: ReactingChemicals
+    ports:
+      - {id: feed, direction: in}
+      - {id: air, direction: in}
+      - {id: broth, direction: out}
+      - {id: vent, direction: out}
+
+steps:
+  - id: F1
+    block: FERMENTATION
+    title: Production fermenter
+    class: ReactingChemicals
+    ports:
+      - {id: feed, direction: in, delegates: feed}
+      - {id: air, direction: in, delegates: air}
+      - {id: broth, direction: out, delegates: broth}
+      - {id: vent, direction: out, delegates: vent}
+    fermenter:
+      organism: "B12 producer (fixture strain)"
+      mode: fed-batch
+      duration: 190
+      volume: {initial: 70, final: 100}
+      temperature: 303.15
+      pressure: 150
+      components: {substrate: GLC, nitrogen: NH3, biomass: X, product: B12}
+      biomass: {initial: 1.0, final: 40.0}
+      titre: 0.2
+      yields:
+        biomass: 0.5
+        product: 0.01
+        maintenance: 0.02
+        provenance: assumed
+        source: "FIXTURE: true yield, product yield and maintenance for the worked example"
+      profile: [[30, 0.15], [60, 0.45], [100, 0.40]]
+      trace_elements: [Co, P]
+      oxygen: {saturation: 0.10, provenance: assumed, source: "FIXTURE: DO held at 10 % of air saturation"}
+      kla: {value: 150, provenance: assumed, source: "FIXTURE: the vessel's kLa at the stated power and air"}
+      air: {vvm: 0.5, discharge_pressure: 250, efficiency: 0.75, provenance: assumed, source: "FIXTURE"}
+      agitation: {power_per_volume: 2.0, drive_efficiency: 0.9, provenance: assumed, source: "FIXTURE: gassed shaft power"}
+      cooling: {ua: 150, delta_t: 15, provenance: assumed, source: "FIXTURE: coil and jacket"}
+      provenance: assumed
+      source: "FIXTURE: worked example of ADR 0082, not a sourced fermentation"
+
+streams:
+  - {id: S1, title: Feed, from: FEED.out, to: F1.feed, template: broth}
+  - {id: S2, title: Air, from: AIR.out, to: F1.air, template: gas}
+  - {id: S3, title: Harvest, from: F1.broth, to: HARVEST.in, template: broth}
+  - {id: S4, title: Off-gas, from: F1.vent, to: VENT.in, template: gas}
