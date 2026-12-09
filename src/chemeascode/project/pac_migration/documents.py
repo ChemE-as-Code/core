@@ -27,10 +27,12 @@ from chemeascode.project.pac_migration.common import (
     UNCONVERTED,
     comments_between,
     compose,
+    content_end,
     finding,
     is_number,
     leading_comments,
     line_comment,
+    line_end,
     mapping_items,
     marker,
     node_data,
@@ -134,7 +136,7 @@ class _Source:
         found, at = [], key_node.end_mark.index  # a comment before the first entry counts
         for item in sequence.value:
             found.append((item, comments_between(self.text, at, item.start_mark.index)))
-            at = item.end_mark.index
+            at = line_end(self.text, content_end(item))
         return found
 
 
@@ -714,33 +716,59 @@ class _Simulation:
     def flow(self, value: yaml.Node, where: str) -> str | None:
         return self.quantity(value, "flow", where)
 
-    def spec(self, step: str, node: yaml.Node) -> list[str]:
-        """The lines of one step's spec, indented under ``specs:``."""
+    def spec(self, step: str, node: yaml.Node, start: int) -> list[str]:
+        """The lines of one step's spec, indented under ``specs:``; *start* is where the comments
+        above its first field may begin (the end of the step's own line)."""
         text = self.source.text
         out: list[str] = []
-        at = node.start_mark.index
+        at = start
         for key, key_node, value in mapping_items(node):
             # the comment lines above a field go with it
             out += [f"    {c}" for c in comments_between(text, at, key_node.start_mark.index)]
-            at = value.end_mark.index
+            at = line_end(text, content_end(value))
             where = f"specs.{step}.{key}"
             one_line = value.start_mark.line == value.end_mark.line
-            comment = line_comment(text, value) if one_line else ""
-            tail = f"  # {comment}" if comment and key in _SPEC_PLAIN else ""
+            # in a spec on one line ({efficiency: 0.8}  # note) the comment is the step's
+            comment = line_comment(text, value) if one_line and not node.flow_style else ""
+            emitted: list[str] = []
             if key in _SPEC_PLAIN:
-                out.append(f"    {key}: {self.plain(node_data(value))}{tail}")
+                emitted.append(f"    {key}: {self.plain(node_data(value))}")
             elif key in _SPEC_QUANTITIES:
                 if (q := self.quantity(value, _SPEC_QUANTITIES[key], where)) is not None:
-                    out.append(f"    {key}: {q}")
+                    emitted.append(f"    {key}: {q}")
             elif key in _SPEC_MAPS:
                 parts = []
-                for sub, _, item in mapping_items(value):
-                    name = self.ids.get(sub, sub) if key == "recoveries" else sub
+                for sub, sub_key, item in mapping_items(value):
+                    name = sub
+                    if key == "recoveries":
+                        found = self.ids.get(sub)
+                        if found is None:
+                            self.findings.append(
+                                finding(
+                                    SIMULATION_FILE,
+                                    "warning",
+                                    UNCONVERTED,
+                                    f"{where}.{sub}: left out: it names "
+                                    + (
+                                        "more than one component"
+                                        if self.ids.ambiguous(sub)
+                                        else "no component"
+                                    )
+                                    + f" of {MATERIALS_FILE}",
+                                    line=sub_key.start_mark.line + 1,
+                                    key=f"{where}.{sub}",
+                                    hint=f"key it by a component id of {MATERIALS_FILE}",
+                                )
+                            )
+                            continue
+                        name = found
                     if (q := self.quantity(item, _SPEC_MAPS[key], f"{where}.{sub}")) is not None:
-                        parts.append(f"      {name}: {q}")
-                out += [f"    {key}:", *parts] if parts else [f"    {key}: {{}}"]
+                        own = line_comment(text, item) if not value.flow_style else ""
+                        parts.append(f"      {name}: {q}" + (f"  # {own}" if own else ""))
+                emitted += [f"    {key}:", *parts] if parts else [f"    {key}: {{}}"]
             elif key in ("condenser_spec", "reboiler_spec"):
                 out += self.end_spec(step, key, node, value, comment)
+                continue  # it carries its comment itself
             elif key == "side_draws":
                 draws: list[str] = []
                 for port, _, draw in mapping_items(value):
@@ -753,8 +781,11 @@ class _Simulation:
                         and (q := self.flow(fields["flow"], f"{where}.{port}.flow")) is not None
                     ):
                         parts.append(f"flow: {q}")
-                    draws.append(f"      {port}: {{{', '.join(parts)}}}")
-                out += [f"    {key}:", *draws] if draws else [f"    {key}: {{}}"]
+                    own = line_comment(text, draw) if not value.flow_style else ""
+                    draws.append(
+                        f"      {port}: {{{', '.join(parts)}}}" + (f"  # {own}" if own else "")
+                    )
+                emitted += [f"    {key}:", *draws] if draws else [f"    {key}: {{}}"]
             else:
                 self.findings.append(
                     finding(
@@ -767,6 +798,14 @@ class _Simulation:
                         hint="cheme-as-code keeps reading it from its own file",
                     )
                 )
+            if comment:
+                # every comment lands once: on the field's first line, or said to be on a field
+                # that is not carried
+                if emitted:
+                    emitted[0] += f"  # {comment}"
+                else:
+                    emitted.append(f"    # {key} (not carried): {comment}")
+            out += emitted
         return out
 
     def end_spec(
@@ -807,6 +846,8 @@ class _Simulation:
                         "column's spec as a flow where the shared basis needs it",
                     )
                 )
+        if tail:  # nothing of it carried: its comment is not lost all the same
+            out.append(f"    # {key} (not carried): {comment}")
         return out
 
     def plain(self, data: Any) -> str:
@@ -948,17 +989,23 @@ def simulation_document(root: Path, ids: ComponentIds) -> tuple[str | None, list
                 continue
             kept.append((step, step_key, spec))
         lines += ["", "specs:" if kept else "specs: {}"]
-        at = specs.start_mark.index
+        specs_key = next(k for name, k, _ in mapping_items(sim.source.node) if name == "specs")
+        at = line_end(sim.source.text, specs_key.end_mark.index)
         for step, step_key, spec in kept:
             lines += [
                 f"  {c}" for c in comments_between(sim.source.text, at, step_key.start_mark.index)
             ]
-            at = spec.end_mark.index
+            at = line_end(sim.source.text, content_end(spec))
             comment = line_comment(sim.source.text, step_key)
-            body = sim.spec(step, spec) if isinstance(spec, yaml.MappingNode) else []
-            lines.append(
-                f"  {step}:" + (f"  # {comment}" if comment else "") if body else f"  {step}: {{}}"
+            tail = f"  # {comment}" if comment else ""
+            body = (
+                sim.spec(step, spec, line_end(sim.source.text, step_key.end_mark.index))
+                if isinstance(spec, yaml.MappingNode)
+                else []
             )
+            # a body of comments alone (its only field not carried) is no mapping: {} it is
+            fields = [line for line in body if not line.lstrip().startswith("#")]
+            lines.append(f"  {step}:{tail}" if fields else f"  {step}: {{}}{tail}")
             lines += body
     if sim.flowsheet.get("tolerance"):
         findings.append(

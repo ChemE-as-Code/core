@@ -14,8 +14,9 @@
   (`cheme.pac-derived-outdated` once a source changes), writes the manifest, and reports what it
   leaves (`cheme.migrate-*`). The design basis takes an optional top-level `provenance:`.
   Before writing it checks the plant as it would leave it with plant-formats (across documents
-  too) and refuses what would fail; `--write` writes every file or none and then names the
-  recorded fingerprints that went stale (HAZOP studies, reviews) for a human to reassess.
+  too) and refuses what would newly fail; `--write` writes every file or none, keeps each file's
+  mode, writes through a symlink in the repository, and then names the recorded fingerprints of
+  what it changed that went stale (HAZOP studies, reviews) for a human to reassess.
 - P&IDs in pyDEXPI's YAML notation (`<stem>.dexpi.yaml` + `<stem>.drawing.dexpi.yaml`):
   `cheme pid yaml export|import` with a round-trip check; `validate`, `render`, the viewer, the
   layout model and the datasheet nozzles read YAML sheets; `fmt`, `show` and the authoring

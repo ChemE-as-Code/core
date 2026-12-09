@@ -81,6 +81,7 @@ UNIT_WORDS: dict[str, str] = {
     "a": "a",
     "year": "a",
     "years": "a",
+    "w": "W",
     "kw": "kW",
     "mw": "MW",
     "kv": "kV",
@@ -162,6 +163,14 @@ def _tail_unit(words: list[str]) -> str | None:
     """The UCUM unit *words* spell (``kg per m3``: ``kg/m3``, ``kPa a``: ``kPa{a}``), or None."""
     if len(words) == 2 and words[0].lower() in _PRESSURES and words[1].lower() in ("a", "g"):
         return f"{_PRESSURES[words[0].lower()]}{{{words[1].lower()}}}"
+    per = [i for i, w in enumerate(words) if w.lower() == "per"]
+    if len(per) == 1 and per[0] >= 1 and len(words) - per[0] > 2:
+        # one unit over a product of two or more (W per m2 K: W/(m2.K)), each a unit word
+        top = [_unit_word(w, False) for w in words[: per[0]]]
+        bottom = [_unit_word(w, False) for w in words[per[0] + 1 :]]
+        if len(top) != 1 or None in top or None in bottom:
+            return None
+        return f"{top[0]}/({'.'.join(u for u in bottom if u is not None)})"
     if len(words) % 2 == 0 or any(w.lower() != "per" for w in words[1::2]):
         return None
     alone = len(words) == 1
@@ -187,11 +196,19 @@ def unit_suffix(key: str) -> tuple[str, str] | None:
         if unit is None:
             continue
         stem = words[:start]
-        if not "".join(stem) or stem[-1].lower() == "per" or _unit_problem(unit):
+        if (
+            not "".join(stem)
+            or any(w.lower() == "per" for w in stem)  # part of a longer unit it does not read
+            # x_m2_K: a unit before it that it does not read, so no temperature; a name of one
+            # word is a symbol (T_K)
+            or (len(stem) > 1 and _unit_word(stem[-1], False) is not None)
+            or _unit_problem(unit)
+        ):
             return None
         name = "_".join(stem)
         for units, word, naming in _QUANTITY_WORDS:
-            if unit in units and not any(n in name.lower() for n in naming):
+            # a name of one letter is the quantity's symbol (T_K, p_bara): it says it
+            if unit in units and len(name) > 1 and not any(n in name.lower() for n in naming):
                 name = f"{name}_{word}"
         return name, unit
     return None
@@ -345,6 +362,23 @@ def leading_comments(text: str) -> list[str]:
     return lines
 
 
+def content_end(node: yaml.Node) -> int:
+    """Where *node*'s own text ends. A block mapping or sequence ends, for the YAML parser, where
+    the next token starts, after the comment lines that follow it; its last value ends here."""
+    if isinstance(node, yaml.MappingNode) and not node.flow_style and node.value:
+        return content_end(node.value[-1][1])
+    if isinstance(node, yaml.SequenceNode) and not node.flow_style and node.value:
+        return content_end(node.value[-1])
+    return node.end_mark.index
+
+
+def line_end(text: str, index: int) -> int:
+    """The index of the end of the line *index* is on: where the comments of later lines start
+    (a comment on that line belongs to what ends there)."""
+    stop = text.find("\n", index)
+    return len(text) if stop < 0 else stop
+
+
 def comments_between(text: str, start: int, end: int) -> list[str]:
     """The comment-only lines of ``text[start:end]``, stripped of their indentation."""
     return [ln.strip() for ln in text[start:end].splitlines() if ln.strip().startswith("#")]
@@ -408,9 +442,11 @@ class Migration:
     def write(self) -> list[Path]:
         """Write every change, all of them or none; returns the files written.
 
-        Each file is written to a temporary file beside it first, then renamed over it; a
-        failure on the way (a read-only directory, a full disk) takes back what was renamed
-        and removes what was staged, so the plant is left as it was.
+        Each file is written to a temporary file beside it first, with the mode the file has
+        (a new one the mode the umask gives), then renamed over it; a file that is a symlink in
+        the repository is written through to the file it names. A failure on the way (a
+        read-only directory, a full disk) takes back what was renamed and removes what was
+        staged, so the plant is left as it was.
 
         Raises
         ------
@@ -418,36 +454,46 @@ class Migration:
             With the finding that says which file could not be written and why.
         """
         import os
+        import stat
         import tempfile
 
+        umask = os.umask(0)
+        os.umask(umask)
+        root = self.root.resolve()
         created: list[Path] = []
-        staged: list[tuple[Path, Change]] = []
+        staged: list[tuple[Path, Path, Change]] = []
         done: list[tuple[Path, bytes | None]] = []
         current: Change | None = None
         try:
             for change in self.changes:
                 current = change
-                missing = [d for d in (change.path.parent, *change.path.parents) if not d.exists()]
-                change.path.parent.mkdir(parents=True, exist_ok=True)
-                created += [d for d in reversed(missing) if d not in created]
+                target = change.path.resolve() if change.path.is_symlink() else change.path
+                if not target.resolve().is_relative_to(root):
+                    raise OSError(0, "it is a symlink out of the repository; not written")
+                for folder in reversed([target.parent, *target.parent.parents]):
+                    if not folder.exists() and folder not in created:
+                        created.append(folder)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                mode = stat.S_IMODE(target.stat().st_mode) if target.exists() else 0o666 & ~umask
                 handle, name = tempfile.mkstemp(
-                    dir=change.path.parent, prefix=f".{change.path.name}.", suffix=".tmp"
+                    dir=target.parent, prefix=f".{target.name}.", suffix=".tmp"
                 )
                 with os.fdopen(handle, "wb") as out:
                     out.write(change.after.encode("utf-8"))
-                staged.append((Path(name), change))
-            for temporary, change in staged:
+                os.chmod(name, mode)
+                staged.append((Path(name), target, change))
+            for temporary, target, change in staged:
                 current = change
-                before = change.path.read_bytes() if change.path.exists() else None
-                os.replace(temporary, change.path)
-                done.append((change.path, before))
+                before = target.read_bytes() if target.exists() else None
+                os.replace(temporary, target)
+                done.append((target, before))
         except OSError as failure:
-            for path, before in reversed(done):  # take back what was renamed
+            for path, before in reversed(done):  # take back what was renamed, mode kept
                 if before is None:
                     path.unlink(missing_ok=True)
                 else:
                     path.write_bytes(before)
-            for temporary, _ in staged:
+            for temporary, _, _ in staged:
                 temporary.unlink(missing_ok=True)
             for folder in reversed(created):
                 if folder.is_dir() and not any(folder.iterdir()):

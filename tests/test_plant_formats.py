@@ -980,16 +980,30 @@ def test_the_inserted_provenance_comment_holds_no_marker(library: Path):
 
 
 def test_write_says_which_recorded_fingerprints_went_stale(library: Path, monkeypatch):
+    """One validate after writing; only fingerprints of what the migration wrote are named."""
     from chemeascode.foundation.findings import Finding
-    from chemeascode.interfaces import cli
+    from chemeascode.project import validate
 
-    stale = Finding("safety/hazop/H-01.yaml", "warning", "cheme.hazop-input-changed", "changed")
-    calls = iter([{}, {stale.id: stale}])
-    monkeypatch.setattr(cli, "_stale_findings", lambda workspace: next(calls))
+    ours = Finding(
+        "safety/hazop/H-01.yaml",
+        "warning",
+        "cheme.hazop-input-changed",
+        "analysed input process/design-basis.yaml: changed",
+        ids=["process/design-basis.yaml"],
+    )
+    other = Finding(
+        "safety/hazop/H-02.yaml", "warning", "cheme.hazop-input-changed", "x", ids=["pid/P-01.xml"]
+    )
+    report = validate.Report()
+    report.findings = [ours, other]
+    calls = []
+    monkeypatch.setattr(validate, "validate_workspace", lambda *a, **k: calls.append(1) or report)
     result = runner.invoke(app, ["migrate", str(library), "--to", "plant-formats", "--write"])
     output = _plain(result.output)
     assert result.exit_code == 0, output
-    assert "1 recorded fingerprint(s) went stale" in output and "hazop-input-changed" in output
+    assert len(calls) == 1
+    assert "1 recorded fingerprint(s) went stale" in output
+    assert "H-01.yaml" in output and "H-02.yaml" not in output
 
 
 @pytest.mark.parametrize(
@@ -1039,3 +1053,146 @@ def test_a_component_id_yaml_reads_as_a_boolean_is_not_written_bare(mini: Path):
     write(mini, "process/materials.yaml", 'components:\n  - {id: "NO", formula: "NO"}\n')
     components = _derived(mini, "pac/components.yaml")["components"]
     assert components[0]["id"] == "c_no"
+
+
+# ---- the third review of #477 ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        ("U_W_per_m2_K", ("U", "W/(m2.K)")),
+        ("cp_kJ_per_kg_K", ("cp", "kJ/(kg.K)")),
+        ("T_K", ("T", "K")),
+        ("x_m2_K", None),  # a unit before the K that it does not read: no temperature
+        ("x_EUR_per_m2_K", None),
+    ],
+)
+def test_a_compound_unit_ending_in_kelvin_is_no_temperature(key, expected):
+    assert unit_suffix(key) == expected
+
+
+def test_write_keeps_modes_and_writes_through_a_symlink(library: Path):
+    import os
+    import stat
+
+    basis = library / "process/design-basis.yaml"
+    real = library / "basis/design-basis.yaml"
+    real.parent.mkdir()
+    basis.rename(real)
+    basis.symlink_to("../basis/design-basis.yaml")
+    real.chmod(0o640)
+    umask = os.umask(0o022)
+    try:
+        result = runner.invoke(app, ["migrate", str(library), "--to", "plant-formats", "--write"])
+    finally:
+        os.umask(umask)
+    assert result.exit_code == 0, _plain(result.output)
+    assert basis.is_symlink() and "provenance: specified" in real.read_text(encoding="utf-8")
+    assert stat.S_IMODE(real.stat().st_mode) == 0o640
+    assert stat.S_IMODE((library / "plant.pac.yaml").stat().st_mode) == 0o644
+
+
+SPEC_COMMENTS = """
+schema: cheme/simulation/v1
+kind: simulation
+simulator: dwsim
+specs:
+  # ---- the reaction section (D-004)
+  R501: {efficiency: 0.8}   # R501's own note
+  R601: {}   # an empty step's note
+  # the column above C203
+  C203:   # C203 on its line
+    # above the reflux
+    reflux_ratio: 1.0   # D-008: L/D 1
+    heavy_key: 0.001   # a field not carried
+    condenser_spec: {reflux_ratio: 0.5}   # D-008: at least 0.5
+    split:
+      top: 0.4   # the top share
+      bot: 0.6
+  T310:   # T310's own note
+    stages: 12
+"""
+
+
+def test_every_spec_comment_lands_once_on_its_own_step(mini: Path):
+    write(mini, "process/materials.yaml", BLOCK_MATERIALS)
+    write(mini, "process/simulation.yaml", SPEC_COMMENTS)
+    text = next(
+        c for c in plan_migration(mini).changes if c.name == "pac/simulation-basis.yaml"
+    ).after
+    specs = text[text.index("\nspecs:") :]
+    source = SPEC_COMMENTS[SPEC_COMMENTS.index("\nspecs:") :]
+    for comment in re.findall(r"#\s*([^\n]*\S)", source):
+        assert specs.count(comment) == 1, comment
+    lines = specs.splitlines()
+
+    def step_of(comment: str) -> str:
+        at = next(i for i, line in enumerate(lines) if comment in line)
+        return next(
+            line.split(":")[0].strip()
+            for line in reversed(lines[: at + 1])
+            if re.match(r"  [A-Z]\w*:", line)
+        )
+
+    assert step_of("R501's own note") == "R501"
+    assert step_of("an empty step's note") == "R601"
+    assert step_of("D-008: L/D 1") == "C203" and step_of("the top share") == "C203"
+    assert step_of("T310's own note") == "T310"
+
+
+def test_a_symlink_in_the_repository_does_not_break_the_dry_run(library: Path):
+    basis = library / "process/design-basis.yaml"
+    real = library / "basis/design-basis.yaml"
+    real.parent.mkdir()
+    basis.rename(real)
+    basis.symlink_to("../basis/design-basis.yaml")
+    migration = plan_migration(library)
+    assert not [f for f in migration.findings if f.level == "error"]
+
+
+def test_an_error_the_plant_already_has_refuses_nothing(yaml_plant: Path):
+    """A broken P&ID is the plant's, not the migration's: unrelated documents still migrate."""
+    path = yaml_plant / "pid" / "P-01.dexpi.yaml"
+    path.write_text(path.read_text(encoding="utf-8") + "\n  broken: [", encoding="utf-8")
+    write(yaml_plant, "process/materials.yaml", BLOCK_MATERIALS)
+    migration = plan_migration(yaml_plant)
+    assert not [
+        f
+        for f in migration.findings
+        if f.rule == "cheme.migrate-unconverted" and f.level == "error"
+    ]
+
+
+def test_an_ambiguous_recoveries_key_says_so(mini: Path):
+    write(
+        mini,
+        "process/materials.yaml",
+        "components:\n  - {id: B1, name: 1-Butene, formula: C4H8}\n  - {id: IB, name: Isobutene, formula: C4H8}\n",
+    )
+    write(
+        mini,
+        "process/simulation.yaml",
+        "schema: cheme/simulation/v1\nkind: simulation\nspecs:\n  X1: {unit: component_separator, recovery_outlet: top, recoveries: {C4H8: 0.9, B1: 0.5}}\n",
+    )
+    migration = plan_migration(mini)
+    said = [f for f in migration.findings if f.key == "specs.X1.recoveries.C4H8"]
+    assert said and "more than one component" in said[0].message
+    spec = yaml.safe_load(
+        next(c for c in migration.changes if c.name == "pac/simulation-basis.yaml").after
+    )["specs"]["X1"]
+    assert list(spec["recoveries"]) == ["b1"]
+
+
+def test_a_step_whose_only_field_is_not_carried_is_still_a_step(mini: Path):
+    write(mini, "process/materials.yaml", BLOCK_MATERIALS)
+    write(
+        mini,
+        "process/simulation.yaml",
+        "schema: cheme/simulation/v1\nkind: simulation\nspecs:\n  V201:\n    outlets: {vap: vapor}   # adiabatic\n",
+    )
+    text = next(
+        c for c in plan_migration(mini).changes if c.name == "pac/simulation-basis.yaml"
+    ).after
+    assert yaml.safe_load(text)["specs"]["V201"] == {}
+    assert "# outlets (not carried): adiabatic" in text

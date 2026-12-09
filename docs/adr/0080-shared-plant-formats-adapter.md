@@ -82,8 +82,9 @@ P&IDs accept the YAML notation. (c) is decided.
      written; the files are staged beside their targets and renamed, a failure (a read-only
      directory) takes back what was renamed. Before that, plant-formats checks the plant as the
      migration would leave it (the planned files and what the manifest declares, in a scratch
-     copy): what fails across documents (a line and an item with one tag) is refused on the
-     source it comes from. After writing, the recorded fingerprints that went stale (HAZOP
+     copy): what newly fails across documents (a line and an item with one tag; an error the
+     plant has as it is refuses nothing) is refused on the source it comes from. Files keep
+     their modes, and a symlink in the repository is written through. After writing, the recorded fingerprints that went stale (HAZOP
      studies, reviews) are named: a human reassesses them. Data of a source the shared format cannot hold (two components with one CAS
      number, a step both excluded and specified) is left out of the document and reported on the
      source file's line (`cheme.migrate-unconverted`), so the document is still written;

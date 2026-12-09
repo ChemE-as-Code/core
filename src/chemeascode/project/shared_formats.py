@@ -105,7 +105,7 @@ def _manifest_findings(workspace: Workspace, manifest: Path) -> list[Finding]:
         files.append(path)
         if name.endswith(".dexpi.yaml"):
             files.append(path.with_name(path.name[: -len(".dexpi.yaml")] + ".drawing.dexpi.yaml"))
-    outside = [p for p in files if p.exists() and not workspace.contains(p)]
+    outside = [p for p in [manifest, *files] if p.exists() and not workspace.contains(p)]
     if not outside and workspace.contains(manifest):
         return plant_formats.to_findings(plant_formats.validate(manifest), root)
     found = [
@@ -124,11 +124,11 @@ def _manifest_findings(workspace: Workspace, manifest: Path) -> list[Finding]:
         copy = Path(scratch)
         for path in [manifest, *files]:
             if path.is_file() and workspace.contains(path):
-                target = copy / workspace.relative(path)
+                target = copy / _name_in(workspace, path)  # its own name, not a symlink's target
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, target)
         found += plant_formats.to_findings(
-            plant_formats.validate(copy / workspace.relative(manifest)), copy
+            plant_formats.validate(copy / _name_in(workspace, manifest)), copy
         )
     return found
 

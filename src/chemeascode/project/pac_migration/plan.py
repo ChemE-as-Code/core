@@ -159,65 +159,102 @@ def _source_line(root: Path, source: str, ids: list[str]) -> int | None:
     return None
 
 
+#: What to do about an error plant-formats finds in the migrated plant, by its rule.
+_HINTS = {
+    "pac.tag-duplicate": "two objects with one tag: rename one",
+    "pac.component-unknown": "name a component of process/materials.yaml by its id",
+    "pac.yaml-syntax": "fix the YAML of the file plant-formats names",
+    "pac.ref-unresolved": "make the reference name an object of the document it points to",
+}
+
+
+def _scratch_errors(
+    root: Path, workspace: Workspace, files: dict[str, str | None], copy: Path
+) -> dict[tuple[str, str, str], Any]:
+    """plant-formats' errors on a scratch copy of the plant at *copy*: each name of *files* with
+    its planned text, or (None) as the plant has it now; by ``(file, rule, data path)``."""
+    import shutil
+
+    from chemeascode.integrations.plant_formats import to_findings, validate
+
+    for name, text in files.items():
+        names = [name]
+        if name.endswith(".dexpi.yaml"):
+            names.append(name[: -len(".dexpi.yaml")] + ".drawing.dexpi.yaml")
+        for each in names:
+            target = copy / each
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if each == name and text is not None:
+                target.write_text(text, encoding="utf-8")
+                continue
+            # by the name the plant gives it: a symlink in the repository is copied as what it
+            # names, at its own name
+            path = root / each
+            if path.is_file() and workspace.contains(path):  # never one from outside
+                shutil.copyfile(path, target)
+    return {
+        (f.file, f.rule, f.key): f
+        for f in to_findings(validate(copy / MANIFEST), copy)
+        if f.level == "error"
+    }
+
+
+def _in_sources(message: str) -> str:
+    """*message* with each derived document (and its line, which does not exist yet) named by
+    the cheme-as-code file it is made from."""
+    return re.sub(
+        r"\b(pac/[\w-]+\.yaml)(?::\d+)?",
+        lambda m: _SOURCES.get(m.group(1), m.group(1)),
+        message,
+    )
+
+
 def _plant_check(root: Path, workspace: Workspace, changes: list[Change], paths: list[str]):
     """plant-formats on the manifest as the migration would leave the plant: the planned files
     and the documents the manifest declares, in a scratch copy. Its checks across documents (a
     tag of a line and of an item alike, a reference into another document) are what checking
-    each document alone does not see. Every error is refused on the source it comes from:
-    the migration does not turn a plant that validates into one that does not."""
-    import shutil
+    each document alone does not see. An error the plant as it is (under the same manifest)
+    has too is not the migration's and refuses nothing; every new one is refused on the source
+    it comes from: the migration does not turn a plant that validates into one that does not."""
     import tempfile
-
-    from chemeascode.integrations.plant_formats import to_findings, validate
 
     planned = {change.name: change.after for change in changes}
     if MANIFEST not in planned:
         return []
+    names = {*paths, *planned}
     with tempfile.TemporaryDirectory(prefix="cheme-migrate-") as scratch:
-        copy = Path(scratch)
-        for name in {*paths, *planned}:
-            target = copy / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            if name in planned:
-                target.write_text(planned[name], encoding="utf-8")
-                continue
-            source = root / name
-            sheets = [source]
-            if name.endswith(".dexpi.yaml"):
-                from chemeascode.domains.piping.dexpi_io import drawing_of
-
-                sheets.append(drawing_of(source))
-            for path in sheets:
-                if path.is_file() and workspace.contains(path):  # never one from outside
-                    shutil.copyfile(path, copy / workspace.relative(path))
-        found = [f for f in to_findings(validate(copy / MANIFEST), copy) if f.level == "error"]
+        after = _scratch_errors(
+            root, workspace, {n: planned.get(n) for n in names}, Path(scratch) / "after"
+        )
+        if not after:
+            return []
+        before = _scratch_errors(
+            root,
+            workspace,
+            {n: planned[n] if n == MANIFEST else None for n in names},
+            Path(scratch) / "before",
+        )
     refusals = []
-    for problem in found:
+    for key, problem in after.items():
+        if key in before:
+            continue
         source = _SOURCES.get(problem.file, problem.file)
+        # the shared ids (ln_a_201) are made up; the tags the message names are not
+        tags = re.findall(r"\b[A-Z][A-Z0-9]*-[A-Z0-9-]*\d", problem.message)
         refusals.append(
             finding(
                 source,
                 "error",
                 UNCONVERTED,
-                f"plant-formats would refuse the migrated plant: {problem.rule}: {problem.message}",
-                line=(
-                    # the shared ids (ln_a_201) are made up; the tags the message names are not
-                    _source_line(
-                        root,
-                        source,
-                        [
-                            *re.findall(r"\b[A-Z][A-Z0-9]*-[A-Z0-9-]*\d", problem.message),
-                            *problem.ids,
-                        ],
-                    )
-                    if source != problem.file
-                    else None
-                ),
+                f"plant-formats would refuse the migrated plant: {problem.rule}: "
+                + _in_sources(problem.message),
+                line=_source_line(root, source, [*tags, *problem.ids])
+                if source != problem.file
+                else problem.line,
                 ids=problem.ids,
                 key=f"{problem.rule}:{problem.key}",
-                hint=(problem.hint + "; " if problem.hint else "")
-                + f"correct it in {source} (two objects with one tag: rename one), then migrate "
-                "again; nothing is written until then",
+                hint=f"{_HINTS.get(problem.rule, problem.hint or 'correct it')} in {source}, "
+                "then migrate again; nothing is written until then",
             )
         )
     return refusals

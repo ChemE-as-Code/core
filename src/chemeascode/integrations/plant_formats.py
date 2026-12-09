@@ -136,7 +136,13 @@ def to_findings(found: Iterable[Any], root: Path) -> list[Finding]:
     (``<file>#pac.<rule>:<path>``) survives edits that move lines."""
     converted = []
     # A message may quote a file by its absolute path: it names it relative to the root.
-    prefixes = sorted({f"{root}/", f"{root.resolve()}/"}, key=len, reverse=True)
+    import os
+
+    prefixes = sorted(
+        {f"{base}{sep}" for base in (root, root.resolve()) for sep in {os.sep, "/"}},
+        key=len,
+        reverse=True,
+    )
     for finding in found:
         path = "/".join(map(str, getattr(finding, "path", ()) or ()))
         message = str(finding.message)

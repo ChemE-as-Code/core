@@ -1238,19 +1238,41 @@ def migrate(
         raise typer.Exit(1)
 
 
-#: Rules that say a recorded fingerprint no longer matches what it was taken of.
-_STALE_RULE = re.compile(r"-(stale|outdated|input-changed|version)$|review-needed$")
+#: Rules that say a recorded fingerprint no longer matches the file it was taken of.
+_FINGERPRINT_RULES = frozenset(
+    {
+        "cheme.hazop-input-changed",
+        "cheme.hazop-band-stale",
+        "cheme.review-needed",
+        "cheme.layout-model-outdated",
+        "cheme.layout-lifting-study-outdated",
+        "cheme.lca-dataset-stale",
+        "cheme.lca-exergy-stale",
+        "cheme.datasheet-stale",
+        "cheme.datasheet-drawing-stale",
+        "cheme.process-sim-run-stale",
+        "cheme.assay-record-stale",
+        "cheme.control-stale",
+        "cheme.generated-outdated",
+    }
+)
 
 
-def _stale_findings(workspace: Workspace) -> dict[str, Any]:
-    """The findings of ``cheme validate`` about stale recorded fingerprints, by their id."""
+def _went_stale(workspace: Workspace, written: list[str]) -> list[Any]:
+    """The findings of ``cheme validate`` about recorded fingerprints of the files *written*:
+    what a human has to look at again now that they changed (one validate, after writing)."""
     from chemeascode.project.validate import validate_workspace
 
     try:
         report = validate_workspace(workspace)
     except Exception:  # noqa: BLE001 - validate's own problems are its to report
-        return {}
-    return {f.id: f for f in report.findings if _STALE_RULE.search(f.rule)}
+        return []
+    return [
+        f
+        for f in report.findings
+        if f.rule in _FINGERPRINT_RULES
+        and any(name in f.ids or name in f.message for name in written)
+    ]
 
 
 def _migrate_to_plant_formats(workspace: Workspace, write: bool) -> None:
@@ -1258,13 +1280,17 @@ def _migrate_to_plant_formats(workspace: Workspace, write: bool) -> None:
     from chemeascode.project.pac_migration.plan import plan_migration
 
     migration = plan_migration(workspace.root)
-    for change in migration.changes:
-        verb = (
-            ("rewrote" if write else "would rewrite")
-            if change.before is not None
-            else ("wrote" if write else "would write")
-        )
-        typer.echo(f"{change.name}: {verb} ({change.what})")
+
+    def changes(written: bool) -> None:
+        for change in migration.changes:
+            if written:
+                verb = "rewrote" if change.before is not None else "wrote"
+            else:
+                verb = "would rewrite" if change.before is not None else "would write"
+            typer.echo(f"{change.name}: {verb} ({change.what})")
+
+    if not write or migration.refused:
+        changes(False)
     for found in migration.findings:
         typer.echo(found.format())
     if not migration.changes:
@@ -1281,23 +1307,22 @@ def _migrate_to_plant_formats(workspace: Workspace, write: bool) -> None:
     elif write:
         from chemeascode.project.pac_migration.common import WriteFailed
 
-        stale_before = _stale_findings(workspace)
         try:
             migration.write()
         except WriteFailed as failure:
             typer.echo(failure.finding.format())
             raise typer.Exit(1) from failure
+        changes(True)  # said once it is so
         typer.echo(f"{len(migration.changes)} file(s) written; `cheme validate` checks them.")
-        # what the files moved under: recorded fingerprints a human has to look at again
-        stale = {k: f for k, f in _stale_findings(workspace).items() if k not in stale_before}
+        typer.echo("Checking the recorded fingerprints of what changed (cheme validate) ...")
+        stale = _went_stale(workspace, [change.name for change in migration.changes])
         if stale:
             typer.echo(
                 f"{len(stale)} recorded fingerprint(s) went stale with these files; they need a "
                 "human, not a rerun:"
             )
-            for found in stale.values():
+            for found in stale:
                 typer.echo(f"  {found.format()}")
-
     else:
         typer.echo(migration.diff(), nl=False)
         typer.echo(f"{len(migration.changes)} file(s) would change; --write writes them.")
