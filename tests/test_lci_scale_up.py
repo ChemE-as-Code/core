@@ -254,3 +254,25 @@ def test_the_scale_up_needs_neither_typer_nor_fastapi(tmp_path: Path) -> None:
         [sys.executable, "-c", code], cwd=tmp_path, capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stderr
+
+
+def test_a_lump_given_by_mass_fractions_has_a_molar_mass_in_the_scale_up():
+    # review of #476: the properties read the lump's per-C-mol balance formula (ADR 0081)
+    from chemeascode.domains.assessment.lca.scale_up import _Properties
+    from chemeascode.domains.process.schema import Component
+    from chemeascode.domains.process.screening_balance import Chemistry
+
+    lump = Component.model_validate(
+        {
+            "id": "X",
+            "name": "biomass",
+            "elemental_composition": {
+                "mass_fractions": {"C": 0.48, "H": 0.07, "O": 0.32, "N": 0.13},
+                "source": "test fixture",
+            },
+        }
+    )
+    props = _Properties(
+        Chemistry(components={"X": lump}), scale_up_defaults(), "lca/lab-recipe.yaml", None
+    )
+    assert props.molar_mass("X") == pytest.approx(molar_mass(lump.balance_formula()))

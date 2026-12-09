@@ -513,6 +513,11 @@ def test_the_resin_is_an_lca_consumable_of_the_column(tmp_path):
     resin = 0.3 * B / 200  # kg/h of flows
     assert rows["consumable:protein-a"].quantity == pytest.approx(resin / eluate, rel=1e-5)
     assert rows["disposal:consumable.protein-a"].quantity == pytest.approx(resin / eluate, rel=1e-5)
+    # cheme assess metrics counts the same resin in the PMI's consumables (review of #476)
+    from chemeascode.domains.assessment.metrics import metrics_report
+
+    metrics = metrics_report(ws.root)
+    assert metrics.consumables_kg_h["protein-a"] == pytest.approx(resin, rel=1e-5)
     base = {"id": "r", "unit": "kg", "column": "CAPTURE", "factor": "resin", "source": "test"}
     with pytest.raises(ValidationError, match="column"):
         Consumable.model_validate({**base, "per_batch": 1.0})

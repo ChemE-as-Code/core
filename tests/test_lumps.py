@@ -112,6 +112,15 @@ def test_fractional_counts_parse_and_whole_counts_stay_ints():
     assert molar_mass("CH1.8O0.5N0.2") == pytest.approx(24.626, abs=1e-3)
 
 
+def test_hydrate_dot_notation_is_not_read_as_a_fractional_count():
+    # MgSO4.7H2O would otherwise read as O4.7 (review of #476): not read, as before lumps
+    for hydrate in ("MgSO4.7H2O", "CuSO4.5H2O", "CaCl2.2H2O"):
+        assert parse_formula(hydrate) is None and molar_mass(hydrate) is None
+    assert parse_formula("MgSO4(H2O)7") == {"Mg": 1, "S": 1, "O": 11, "H": 14}
+    # a whole count written with a decimal stays whole
+    assert parse_formula("Cl2.0") == {"Cl": 2} and not is_fractional("Cl2.0")
+
+
 def test_formula_from_mass_fractions_round_trips_and_needs_carbon():
     fractions = mass_fractions("CH1.8O0.5N0.2")
     assert formula_from_mass_fractions(fractions) == "CH1.8O0.5N0.2"

@@ -66,7 +66,7 @@ from chemeascode.domains.process.model import REACTIONS_FILE, Process, load, str
 from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.provenance import SourceRevision, source_revision
 from chemeascode.foundation.workspace import PLANT_FILE, NotAPlantRepository
-from chemeascode.foundation.yamlsource import _yaml_line
+from chemeascode.foundation.yamlsource import _compose, _yaml_line
 
 LCA_FILE = "lca/lca.yaml"
 RECIPE_FILE = "process/recipe.yaml"
@@ -378,7 +378,11 @@ def _load_lca(root: Path) -> tuple[dict[str, Any] | None, list[Finding]]:
                 hint="cheme validate names the line",
             )
         ]
-    return {"model": model, "case": model.case}, []
+    try:
+        doc = _compose(path)
+    except yaml.YAMLError:
+        doc = None
+    return {"model": model, "case": model.case, "doc": doc}, []
 
 
 def _reference_product(process: Process, lca: dict[str, Any] | None, report: MetricsReport):
@@ -476,6 +480,24 @@ def _product_mass(
 def _line(doc: Any, key: str, ident: str | None, items: list[Any]) -> int | None:
     index = next((i for i, item in enumerate(items) if item.id == ident), None)
     return _yaml_line(doc, [key, index]) if index is not None else None
+
+
+def _node_line(process: Process, node_id: str) -> int | None:
+    """The line of block or step *node_id* in the flowsheet."""
+    fs = process.flowsheet
+    return _line(process.flowsheet_doc, "steps", node_id, fs.steps) or _line(
+        process.flowsheet_doc, "blocks", node_id, fs.blocks
+    )
+
+
+def _reaction_line(process: Process, reaction_id: str) -> int | None:
+    reactions = process.reactions.reactions if process.reactions else []
+    return _line(process.reactions_doc, "reactions", reaction_id, reactions)
+
+
+def _component_line(process: Process, name: str | None) -> int | None:
+    components = process.materials.components if process.materials else []
+    return _line(process.materials_doc, "components", name, components)
 
 
 def _classes(process: Process) -> dict[str, tuple[str, str]]:
@@ -584,6 +606,7 @@ def _consumables(process: Process, lca: dict[str, Any], case: str, report: Metri
     operation = model.operation
     batches: tuple[float, float] | None = None
     for item in model.consumables:
+        line = _line(lca.get("doc"), "consumables", item.id, model.consumables)
         kind, factor = LCI_UNITS.get(item.unit, (None, 1.0))
         if kind != "mass":
             report.findings.append(
@@ -592,13 +615,36 @@ def _consumables(process: Process, lca: dict[str, Any], case: str, report: Metri
                     "warning",
                     "cheme.metrics-consumable",
                     f"consumable {item.id} is in {item.unit}, not a mass: not counted in the PMI",
+                    line=line,
                     ids=[item.id],
                     hint="give it in kg (a volume times its sourced density)",
                 )
             )
             continue
         per_hour = 0.0
-        if item.per_batch is not None:
+        if item.column is not None:
+            # A column's resin, as the LCA inventory counts it (ADR 0083): bed loaded per hour
+            # of flows over its lifetime in cycles.
+            from chemeascode.domains.process.columns import ColumnError, resin_per_hour
+
+            try:
+                per_hour = resin_per_hour(process, item.column, case)[0]
+            except ColumnError as failure:
+                report.findings.append(
+                    Finding(
+                        LCA_FILE,
+                        "warning",
+                        "cheme.metrics-consumable",
+                        f"consumable {item.id}: no resin use from column {item.column} "
+                        f"({failure}): not counted in the PMI",
+                        line=line,
+                        ids=[item.id],
+                        hint="name a column step whose load is known and whose resin gives "
+                        "bulk_density (cheme process columns)",
+                    )
+                )
+                continue
+        elif item.per_batch is not None:
             batches = batches or _batches(process, case)
             if batches is None:
                 report.findings.append(
@@ -608,6 +654,7 @@ def _consumables(process: Process, lca: dict[str, Any], case: str, report: Metri
                         "cheme.metrics-consumable",
                         f"consumable {item.id} is per batch, but {RECIPE_FILE} gives no "
                         "batches per year: not counted in the PMI",
+                        line=line,
                         ids=[item.id],
                         hint="write the recipe (cheme process recipe), or give per_year",
                     )
@@ -713,6 +760,7 @@ def _basis_check(
                     f"{report.component} made: water or a solvent is incorporated into the "
                     "product (a hydrolysis, a hydrate), so the simple E-factor is negative and "
                     "not reported",
+                    line=_component_line(process, report.component),
                     ids=[report.component],
                     hint="report cEF; declare the reacting water pmi_class: reagent if it "
                     "should count as one",
@@ -813,6 +861,7 @@ def _atom_economy(process: Process, component: str | None, report: MetricsReport
                     "cheme.metrics-molar-mass",
                     f"reaction {reaction.id}: no molar_mass of {', '.join(lacking)}: no atom "
                     "economy",
+                    line=_component_line(process, lacking[0]),
                     ids=[reaction.id, *lacking],
                     hint="give each component's molar_mass in kg/kmol",
                 )
@@ -835,6 +884,7 @@ def _atom_economy(process: Process, component: str | None, report: MetricsReport
                     "cheme.metrics-out-of-range",
                     f"reaction {reaction.id}: atom economy of {', '.join(high)} above 1: the "
                     "stoichiometry or the molar masses do not balance",
+                    line=_reaction_line(process, reaction.id),
                     ids=[reaction.id],
                     hint="cheme validate checks the element balance",
                 )
@@ -892,6 +942,7 @@ def _rme(process: Process, case: str, component: str | None, report: MetricsRepo
                     "cheme.metrics-rme-product",
                     f"{process.kinds[node_id]} {node_id} forms {', '.join(formed)}: which is "
                     "the desired product is not stated, so no reaction mass efficiency",
+                    line=_node_line(process, node_id),
                     ids=[node_id],
                     hint="give --component with the desired product's id",
                 )
@@ -907,6 +958,7 @@ def _rme(process: Process, case: str, component: str | None, report: MetricsRepo
                     "cheme.metrics-rme-product",
                     f"{process.kinds[node_id]} {node_id}: its streams lack flows or "
                     "compositions, so no reaction mass efficiency",
+                    line=_node_line(process, node_id),
                     ids=[node_id],
                     hint="cheme process propagate fills the outlets",
                 )
@@ -925,6 +977,7 @@ def _rme(process: Process, case: str, component: str | None, report: MetricsRepo
                     "cheme.metrics-out-of-range",
                     f"{process.kinds[node_id]} {node_id}: reaction mass efficiency {rme:.4g} "
                     "above 1: more product leaves than reactants enter",
+                    line=_node_line(process, node_id),
                     ids=[node_id],
                     hint="cheme validate checks the node's element balance",
                 )

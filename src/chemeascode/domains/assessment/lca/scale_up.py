@@ -194,6 +194,7 @@ def lci_scale_up(root: Path, path: str = RECIPE_FILE) -> EstimateResult:
         )
         return result
     result.energy = energy
+    _step_lines(root, path, spec, result.findings)
     files = {
         p: "sha256:" + hashlib.sha256((root / p).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
         for p in (path, *INPUTS)
@@ -218,6 +219,22 @@ def lci_scale_up(root: Path, path: str = RECIPE_FILE) -> EstimateResult:
     return result
 
 
+def _step_lines(root: Path, path: str, recipe: LabRecipe, findings: list[Finding]) -> None:
+    """Give the recipe's findings about one step (``ids=[step]``) that step's line."""
+    from chemeascode.foundation.yamlsource import _compose, _yaml_line
+
+    try:
+        doc = _compose(root / path)
+    except (OSError, yaml.YAMLError):
+        return
+    index = {step.id: i for i, step in enumerate(recipe.steps)}
+    for finding in findings:
+        if finding.file == path and finding.line is None and finding.ids:
+            at = index.get(finding.ids[0])
+            if at is not None:
+                finding.line = _yaml_line(doc, ["steps", at])
+
+
 # -- properties ---------------------------------------------------------------------------------
 
 
@@ -237,7 +254,9 @@ class _Properties:
         found = self.chemistry.components.get(name)
         if found is None:
             raise ValueError(f"component {name} is not in process/materials.yaml")
-        mass = molar_mass(found.formula) if found.formula else None
+        # A lump (ADR 0081) reads through its per-C-mol balance formula, as the balance does.
+        formula = found.balance_formula()
+        mass = (molar_mass(formula) if formula else None) or found.molar_mass
         if not mass:
             raise ValueError(f"component {name} has no readable formula (process/materials.yaml)")
         return mass

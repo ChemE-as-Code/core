@@ -48,11 +48,18 @@ ATOMIC_MASS = {
 }
 
 _TOKEN = re.compile(r"([A-Z][a-z]?)(\d+\.\d+|\d*)|(\()|(\))(\d*)")
+#: Hydrate dot notation (``MgSO4.7H2O``): the dot would otherwise read as a fractional count
+#: (``O4.7``). Not read, as before fractional counts existed; write ``MgSO4(H2O)7`` instead.
+_HYDRATE_DOT = re.compile(r"\.\d+H2O$")
 
 
 def _count(text: str) -> float:
-    """An atom count: an int when written as one, a float when fractional (``1.8``)."""
-    return float(text) if "." in text else int(text or 1)
+    """An atom count: an int when written as one (also ``2.0``), a float when fractional
+    (``1.8``)."""
+    if "." not in text:
+        return int(text or 1)
+    value = float(text)
+    return int(value) if value.is_integer() else value
 
 
 def parse_formula(formula: str) -> dict[str, float] | None:
@@ -64,7 +71,7 @@ def parse_formula(formula: str) -> dict[str, float] | None:
     (:func:`formula_from_mass_fractions`). Whole counts stay ints. A process component with a
     fractional formula must be declared a lump (``elemental_composition:``, ADR 0081)."""
     text = formula.replace(" ", "")
-    if not text:
+    if not text or _HYDRATE_DOT.search(text):
         return None
     stack: list[dict[str, float]] = [{}]
     at = 0
