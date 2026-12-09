@@ -33,8 +33,8 @@ P&IDs accept the YAML notation. (c) is decided.
    pinned exactly to 2.2.0 from PyPI, the first release with the YAML notation (ADR 0004).
    plant-formats is installed from its git repository at tag `v0.2.0`, a temporary pin until it
    is released on PyPI. The version in pyDEXPI's `Generated with pyDEXPI` comment is no part of a
-   sheet: `fmt`, `regen` and the drift check compare without it, so the upgrade from 2.1.0
-   rewrites no sheet of the library. `plant_formats` is imported only in `integrations/plant_formats.py`, inside
+   sheet: `fmt`, `regen`, the frame check and the drift check compare without that version (the
+   comment itself still counts), so the upgrade from 2.1.0 rewrites no sheet of the library. `plant_formats` is imported only in `integrations/plant_formats.py`, inside
    functions (`tests/test_boundaries.py`: `LIBRARIES`, `LAZY_ONLY`, `OPTIONAL`); a plant without
    shared-format files never loads it.
 2. **Shared checks first.** `cheme validate` (`project.validate.validate_workspace`) first runs
@@ -61,7 +61,10 @@ P&IDs accept the YAML notation. (c) is decided.
    plan, the findings and a unified diff:
    - in place, as text edits that keep comments, order and spacing: `process/design-basis.yaml`
      (read free-form by cheme-as-code): units out of key names into quantities
-     (`pressure_barg: 30` -> `pressure: {value: 30, unit: "bar{g}"}`), legacy spellings to UCUM,
+     (`pressure_barg: 30` -> `pressure: {value: 30, unit: "bar{g}"}`; the whole unit of the name,
+     `density_kg_per_m3` -> `kg/m3`, only when plant-formats reads it as UCUM, else left and
+     reported; a name that would lose its quantity keeps it, `supply_degc` ->
+     `supply_temperature`), legacy spellings to UCUM,
      a formula-keyed composition to a `Composition` keyed by component ids, and provenance from
      the file's own markers (a design basis defaults to `specified`, one top-level
      `provenance:`; the design basis schema gains that optional field). Every number is copied
@@ -75,6 +78,10 @@ P&IDs accept the YAML notation. (c) is decided.
      `cheme.pac-derived-outdated` once a source changed. Each is validated by plant-formats
      before it is written and is not written if it has an error (`cheme.migrate-invalid`);
    - `plant.pac.yaml` declaring them, the YAML P&IDs, and their order;
+   - `--write` writes all of it or nothing: one refused document (an error) and no file is
+     written. Data of a source the shared format cannot hold (two components with one CAS
+     number, a step both excluded and specified) is left out of the document and reported on the
+     source file's line (`cheme.migrate-unconverted`), so the document is still written;
    - what it cannot convert safely is left as it is and reported: `cheme.migrate-unconverted`
      (a number without a unit in its key, two keys that would become one, an equipment design
      temperature below 0 C whose limit the field does not state, a line end that is no listed
@@ -97,8 +104,8 @@ P&IDs accept the YAML notation. (c) is decided.
      same revision), `sheet_query`, the layout model's sheets, the datasheets' nozzles, the tag
      references in texts. A review scope naming `X.xml` is satisfied by `X.dexpi.yaml`.
    - XML-only tools refuse a YAML sheet with a message naming the notation, or skip it:
-     `cheme fmt` (skipped when no paths are given), `show`, `copy`, `move`, `rename`, `set`,
-     `fragment` and the authoring API (`Sheet.load`).
+     `cheme fmt` and `cheme diff` (skipped when no paths are given), `/api/diff`, `show`,
+     `copy`, `move`, `rename`, `set`, `fragment` and the authoring API (`Sheet.load`).
    pyDEXPI's editor, patches and MCP server stay unused (AGENTS.md).
 
 ## Consequences
@@ -117,6 +124,9 @@ P&IDs accept the YAML notation. (c) is decided.
   and the studies need a human reassessment before `cheme safety hazop stamp`.
 - Negative: findings on drawing objects of a YAML sheet name the line of the object in the model
   file (or none) rather than the drawing file.
+- Negative: the layout model reads YAML sheets through `dexpi_io.load_file`, a change in the
+  layout generator's code (`GENERATOR_MODULES`): a plant whose layout model was built before
+  reports `cheme.layout-model-version` until it is rebuilt.
 - Known limitations and follow-ups:
   - make the derived documents the sources: the list loaders (`Workspace.parsed_lists`,
     `LIST_SCHEMAS` and the raw readers in layout, estimate, LCA, TEA, datasheets), the
@@ -133,8 +143,8 @@ P&IDs accept the YAML notation. (c) is decided.
   - move the DEXPI seam to `integrations/pydexpi.py` and let the BFD/PFD generator use it (it
     changes the generator fingerprint and rebuilds the examples);
   - XML-only tools not ported to YAML: `cheme fmt` (pyDEXPI writes one form), `show`, `copy`,
-    `move`, `rename`, `set`, `fragment`, the authoring API, `cheme diff`/`/api/diff`'s mapping of
-    changes to XML elements (`diffview`), the git textconv driver (`diff=dexpi`, YAML is
+    `move`, `rename`, `set`, `fragment`, the authoring API, `cheme diff`/`/api/diff` (they map
+    changes to XML elements, `diffview`), the git textconv driver (`diff=dexpi`, YAML is
     readable without it), the `generator:` sheets (scripts edit XML), the BFD/PFD sheets and
     their C14N provenance, the `dexpi-xml`, `pid-edit` and `pid-draft` skills and the snippets;
   - finding lines on drawing objects in the drawing file; a `cheme pid yaml export --replace`

@@ -284,7 +284,8 @@ def test_the_design_basis_moves_to_the_shared_notation_in_place(library: Path):
     # DESIGN SPECIFICATION comes first in the comment: specified (the file's default)
     assert 'flow: {value: 85840, unit: "m3{normal}/h"}  ' in after
     assert 'pressure: {value: 1.013, unit: "bar{a}"}' in after
-    assert "supply: {value: 25, unit: Cel, provenance: assumed}" in after
+    # a name that would lose its quantity keeps it: supply_degc is the supply temperature
+    assert "supply_temperature: {value: 25, unit: Cel, provenance: assumed}" in after
     assert "voltage: {value: 6.6, unit: kV}" in after
     assert "elevation: {value: 5, unit: m, provenance: assumed}" in after
     assert "trace_ppm_as_CH4: 5" in after
@@ -354,8 +355,9 @@ def test_the_derived_lists_carry_comments_ids_units_and_report_what_they_leave(l
         }
     ]
     keys = {(f.file, f.rule, f.key) for f in migration.findings}
-    assert ("pac/equipment-list.yaml", "cheme.migrate-unconverted", "C-3101") in keys
-    assert ("pac/line-list.yaml", "cheme.migrate-unconverted", "AIR-1002:to") in keys
+    # a finding with a source line names the source file
+    assert ("equipment/equipment-list.yaml", "cheme.migrate-unconverted", "C-3101") in keys
+    assert ("piping/line-list.yaml", "cheme.migrate-unconverted", "AIR-1002:to") in keys
     dropped = [f for f in migration.findings if f.rule == "cheme.migrate-dropped"]
     assert any("dimensions (1 entries)" in f.message for f in dropped)
     assert any("smiles (1)" in f.message for f in dropped)
@@ -531,3 +533,283 @@ def test_migrate_declares_yaml_sheets_in_the_manifest(yaml_plant: Path):
     manifest = next(c for c in migration.changes if c.name == "plant.pac.yaml")
     data = yaml.safe_load(manifest.after)
     assert data["documents"]["pid_p_01"] == "pid/P-01.dexpi.yaml"
+
+
+# ---- the review of #477 ------------------------------------------------------------------------
+
+
+BLOCK_MATERIALS = """
+schema: cheme/materials/v1
+components:
+  - id: N2
+    name: Nitrogen
+    formula: N2
+    cas: 7727-37-9
+    molar_mass: 28.014
+  - id: AR
+    name: Argon
+    formula: Ar
+    cas: 7440-37-1
+"""
+
+
+def _derived(root: Path, name: str) -> dict:
+    migration = plan_migration(root)
+    assert not [f for f in migration.findings if f.level == "error"], [
+        f.format() for f in migration.findings if f.level == "error"
+    ]
+    change = next(c for c in migration.changes if c.name == name)
+    return yaml.safe_load(change.after)
+
+
+def test_block_style_entries_are_read_from_their_nodes(mini: Path):
+    """An entry in block style (``- id: X`` with its keys below) is no YAML on its own."""
+    write(mini, "process/materials.yaml", BLOCK_MATERIALS)
+    write(
+        mini,
+        "control/instrument-list.yaml",
+        """
+        schema: cheme/instrument-list/v1
+        instruments:
+          - tag: FI-1001
+            service: Air flow
+            sheet: P-01
+        """,
+    )
+    components = _derived(mini, "pac/components.yaml")["components"]
+    assert [c["id"] for c in components] == ["nitrogen", "argon"]
+    assert components[0]["CASRegistryNumber"] == "7727-37-9"
+    instruments = _derived(mini, "pac/instrument-list.yaml")["instruments"]
+    assert instruments == [
+        {"id": "in_fi_1001", "tag": "FI-1001", "service": "Air flow", "sheet": "P-01"}
+    ]
+
+
+def test_empty_lists_and_specs_are_written_as_such(mini: Path):
+    write(mini, "process/materials.yaml", BLOCK_MATERIALS)
+    write(
+        mini, "control/instrument-list.yaml", "schema: cheme/instrument-list/v1\ninstruments: []\n"
+    )
+    write(mini, "piping/line-list.yaml", "schema: cheme/line-list/v1\nlines: []\n")
+    write(
+        mini,
+        "process/simulation.yaml",
+        "schema: cheme/simulation/v1\nkind: simulation\nsimulator: dwsim\nspecs: {}\n",
+    )
+    assert _derived(mini, "pac/instrument-list.yaml")["instruments"] == []
+    assert _derived(mini, "pac/line-list.yaml")["lines"] == []
+    assert _derived(mini, "pac/simulation-basis.yaml")["specs"] == {}
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        ("density_kg_per_m3", ("density", "kg/m3")),
+        ("lhv_MJ_per_kg", ("lhv", "MJ/kg")),
+        ("current_density_A_per_m2", ("current_density", "A/m2")),
+        ("bromide_mg_per_kg", ("bromide", "mg/kg")),
+        ("operating_hours", ("operating_time", "h")),
+        ("supply_degc", ("supply_temperature", "Cel")),
+        ("design_pressure_barg", ("design_pressure", "bar{g}")),
+        ("cost_eur_per_m3", None),  # a unit that is not certain is not written
+        ("phase_a", None),
+    ],
+)
+def test_a_key_gives_its_whole_unit_or_none(key, expected):
+    assert unit_suffix(key) == expected
+
+
+def test_a_compound_unit_is_never_cut_short_in_the_design_basis(mini: Path):
+    write(
+        mini,
+        "process/design-basis.yaml",
+        "capacity:\n  density_kg_per_m3: 1.2\n  cost_eur_per_m3: 4\n",
+    )
+    migration = plan_migration(mini)
+    after = next(c for c in migration.changes if c.name == "process/design-basis.yaml").after
+    assert "density: {value: 1.2, unit: kg/m3}" in after
+    assert "cost_eur_per_m3: 4" in after
+    assert ("cheme.migrate-unconverted", "capacity/cost_eur_per_m3") in {
+        (f.rule, f.key) for f in migration.findings
+    }
+
+
+def test_an_interaction_parameter_left_out_shifts_no_other(mini: Path):
+    write(mini, "process/materials.yaml", BLOCK_MATERIALS)
+    write(
+        mini,
+        "process/simulation.yaml",
+        """
+        schema: cheme/simulation/v1
+        kind: simulation
+        simulator: dwsim
+        property_package: Peng-Robinson (PR)
+        interaction_parameters:
+          - components: [XX, N2]
+            kij: 0.5
+          - components: [AR, N2]
+            kij: -0.0026
+        """,
+    )
+    pairs = _derived(mini, "pac/simulation-basis.yaml")["property_method"]["interaction_parameters"]
+    assert pairs == [{"components": ["argon", "nitrogen"], "kij": {"value": -0.0026, "unit": "1"}}]
+
+
+def test_a_component_s_own_id_is_not_shadowed_by_another_s_formula(mini: Path):
+    """Polyethylene's formula C2H4 must not take the id of ethylene, listed later as C2H4."""
+    write(
+        mini,
+        "process/materials.yaml",
+        """
+        components:
+          - {id: PE, name: Polyethylene, formula: C2H4}
+          - {id: C2H4, name: Ethylene, formula: C2H4}
+        """,
+    )
+    write(
+        mini,
+        "process/design-basis.yaml",
+        "feeds:\n  - name: Gas\n    composition_mol_percent: {C2H4: 100}\n",
+    )
+    migration = plan_migration(mini)
+    after = next(c for c in migration.changes if c.name == "process/design-basis.yaml").after
+    assert "values: {ethylene: 100}" in after
+    components = _derived(mini, "pac/components.yaml")["components"]
+    assert [c["id"] for c in components] == ["polyethylene", "ethylene"]
+
+
+def test_a_cas_number_two_components_share_is_reported_on_the_source(mini: Path):
+    write(
+        mini,
+        "process/materials.yaml",
+        """
+        components:
+          - {id: A, name: Alpha, cas: 50-00-0}
+          - {id: B, name: Beta, cas: 50-00-0}
+        """,
+    )
+    migration = plan_migration(mini)
+    assert not [f for f in migration.findings if f.level == "error"]
+    found = [f for f in migration.findings if f.key.endswith(":cas")]
+    assert {(f.file, f.rule, f.line) for f in found} == {
+        ("process/materials.yaml", "cheme.migrate-unconverted", 2),
+        ("process/materials.yaml", "cheme.migrate-unconverted", 3),
+    }
+    components = _derived(mini, "pac/components.yaml")["components"]
+    assert all("CASRegistryNumber" not in c for c in components)
+
+
+def test_write_is_all_or_nothing(library: Path, monkeypatch):
+    """One refused document, and not even the design basis is rewritten."""
+    from chemeascode.integrations import plant_formats
+
+    real = plant_formats.document_findings
+
+    def refusing(text, name):
+        found = list(real(text, name))
+        if name == "pac/line-list.yaml":  # one document plant-formats refuses
+            found += [f for f in real("lines: 1\n", name) if f.level == "error"][:1]
+        return found
+
+    monkeypatch.setattr(plant_formats, "document_findings", refusing)
+    before = {p: p.read_bytes() for p in library.rglob("*") if p.is_file()}
+    result = runner.invoke(app, ["migrate", str(library), "--to", "plant-formats", "--write"])
+    assert result.exit_code == 1, _plain(result.output)
+    assert "Nothing written" in _plain(result.output)
+    after = {p: p.read_bytes() for p in library.rglob("*") if p.is_file()}
+    assert after == before
+
+
+def test_a_drawing_file_outside_the_repository_is_not_read(yaml_plant: Path, tmp_path: Path):
+    drawing = yaml_plant / "pid" / "P-01.drawing.dexpi.yaml"
+    secret = tmp_path / "secret.yaml"
+    secret.write_text("TOPSECRET_KEY_abc123: [1, 2]\n", encoding="utf-8")
+    drawing.unlink()
+    drawing.symlink_to(secret)
+    report = validate_workspace(Workspace(yaml_plant))
+    outside = [f for f in report.findings if f.rule == "cheme.sheet-outside-repo"]
+    assert [f.file for f in outside] == ["pid/P-01.drawing.dexpi.yaml"]
+    text = "\n".join(f.format() for f in report.findings)
+    assert "TOPSECRET" not in text and str(tmp_path) not in text
+    from chemeascode.domains.piping import dexpi_io
+
+    with pytest.raises(ValueError, match="outside the repository"):
+        dexpi_io.load_file(yaml_plant / "pid" / "P-01.dexpi.yaml", within=yaml_plant)
+
+
+def test_render_rev_draws_a_yaml_sheet_from_that_revision(yaml_plant: Path, monkeypatch):
+    from tests.conftest import git
+
+    git(yaml_plant, "add", "-A")
+    git(yaml_plant, "commit", "-q", "-m", "yaml sheet")
+    (yaml_plant / "pid" / "P-01.drawing.dexpi.yaml").write_text("broken: [", encoding="utf-8")
+    monkeypatch.chdir(yaml_plant)
+    result = runner.invoke(app, ["render", "--rev", "HEAD", "pid/P-01.dexpi.yaml"])
+    assert result.exit_code == 0, _plain(result.output)
+    assert (yaml_plant / "build" / "P-01@HEAD.svg").is_file()  # P-01, not P-01.dexpi
+    assert "<svg" in (yaml_plant / "build" / "P-01@HEAD.svg").read_text(encoding="utf-8")
+
+
+def test_sheet_new_keeps_the_yaml_sheets_already_there(yaml_plant: Path, monkeypatch):
+    monkeypatch.chdir(yaml_plant)
+    result = runner.invoke(app, ["sheet", "new", "P-02"])
+    assert result.exit_code == 0, _plain(result.output)
+    sheets = yaml.safe_load((yaml_plant / "plant.yaml").read_text(encoding="utf-8"))["sheets"]
+    assert [(s["id"], s["file"]) for s in sheets] == [
+        ("P-01", "pid/P-01.dexpi.yaml"),
+        ("P-02", "pid/P-02.xml"),
+    ]
+
+
+def test_a_sheet_in_both_notations_counts_once(plant: Path):
+    from chemeascode.domains.piping.yaml_sheets import export_sheet
+
+    export_sheet(plant / "pid" / "P-01.xml")
+    assert [p.name for p in Workspace(plant).pid_files()] == ["P-01.xml"]
+
+
+def test_cheme_diff_and_api_diff_refuse_a_yaml_sheet(yaml_plant: Path, monkeypatch):
+    from tests.conftest import git
+
+    git(yaml_plant, "add", "-A")
+    git(yaml_plant, "commit", "-q", "-m", "yaml sheet")
+    monkeypatch.chdir(yaml_plant)
+    named = runner.invoke(app, ["diff", "--path", "pid/P-01.dexpi.yaml", "--list"])
+    assert named.exit_code == 1 and "XML-only" in _plain(named.output)
+    every = runner.invoke(app, ["diff", "--list"])
+    assert every.exit_code == 0, _plain(every.output)
+    from fastapi.testclient import TestClient
+
+    from chemeascode.interfaces.api.serve import create_app
+
+    client = TestClient(create_app(yaml_plant, None, allowed_hosts=["testserver"]))
+    response = client.get("/api/diff", params={"path": "pid/P-01.dexpi.yaml"})
+    assert response.status_code == 422 and "XML-only" in response.text
+
+
+def test_pid_yaml_export_and_import_overwrite_only_with_force(yaml_plant: Path):
+    model = yaml_plant / "pid" / "P-01.dexpi.yaml"
+    out = yaml_plant / "pid" / "P-01.xml"
+    assert runner.invoke(app, ["pid", "yaml", "import", str(model)]).exit_code == 0
+    again = runner.invoke(app, ["pid", "yaml", "import", str(model)])
+    assert again.exit_code == 1 and "--force" in _plain(again.output)
+    exported = runner.invoke(app, ["pid", "yaml", "export", str(out)])
+    assert exported.exit_code == 1 and "--force" in _plain(exported.output)
+    assert runner.invoke(app, ["pid", "yaml", "export", str(out), "--force"]).exit_code == 0
+
+
+def test_the_derived_documents_record_every_source(library: Path):
+    migration = plan_migration(library)
+    texts = {c.name: c.after for c in migration.changes}
+    assert "# cheme-derived-from: equipment/equipment-list.yaml" in texts["pac/line-list.yaml"]
+    assert "# cheme-derived-from: process/materials.yaml" in texts["pac/simulation-basis.yaml"]
+
+
+def test_a_comment_between_a_key_and_its_value_is_kept(mini: Path):
+    write(
+        mini, "process/design-basis.yaml", "capacity:\n  gox_t_per_d:   # owner figure\n    500\n"
+    )
+    after = next(
+        c for c in plan_migration(mini).changes if c.name == "process/design-basis.yaml"
+    ).after
+    assert "  gox: {value: 500, unit: t/d}  # owner figure\n" in after

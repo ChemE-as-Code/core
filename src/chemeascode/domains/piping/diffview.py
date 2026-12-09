@@ -280,6 +280,13 @@ def _reason(failure: Exception) -> str:
     return f"{type(failure).__name__}: {failure}".splitlines()[0]
 
 
+#: Why a sheet in pyDEXPI's YAML notation is not compared (ADR 0080).
+YAML_NOT_COMPARED = (
+    "a DEXPI YAML sheet: cheme diff maps changes to DEXPI XML elements and is XML-only "
+    "(ADR 0080); `git diff` reads the YAML files, objects keyed by id"
+)
+
+
 def diff_sheet(old: bytes | None, new: bytes | None, path: str, old_rev: str, new_rev: str):
     """Compare two revisions of one sheet (either may be absent).
 

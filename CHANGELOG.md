@@ -16,13 +16,8 @@
 - P&IDs in pyDEXPI's YAML notation (`<stem>.dexpi.yaml` + `<stem>.drawing.dexpi.yaml`):
   `cheme pid yaml export|import` with a round-trip check; `validate`, `render`, the viewer, the
   layout model and the datasheet nozzles read YAML sheets; `fmt`, `show` and the authoring
-  commands stay XML-only and say so.
-- pyDEXPI 2.2.0 from PyPI (`pydexpi[yaml]==2.2.0`), the first release with the YAML notation.
-  Temporary: plant-formats is installed from its git tag v0.2.0 until it is released on PyPI.
-- `cheme fmt`, `cheme regen` and `cheme.generated-sheet-drift` compare a sheet without pyDEXPI's
-  `Generated with pyDEXPI <version>` comment: after a pyDEXPI upgrade, `fmt --check` failed on
-  every sheet, `regen` called every generated sheet edited by hand and `validate` reported it as
-  drifting, though only that version differed. `fmt` leaves such a sheet as it is.
+  commands stay XML-only and say so (`cheme diff` and `/api/diff` too). `cheme pid yaml
+  export|import` overwrite an existing file only with `--force`.
 
 - Skill `tech-bioprocessing` (domains/process): fermentation and cell culture (batch,
   fed-batch, continuous, perfusion; yields, titres, productivities; oxygen transfer, heat of
@@ -87,8 +82,25 @@
   stills, crystallisers, filter-dryers, recipe) with the library's batch API plants. Linked
   from `process-design`.
 
+### Changed
+
+- pyDEXPI 2.2.0 from PyPI (`pydexpi[yaml]==2.2.0`, was 2.1.0), the first release with the YAML
+  notation. Temporary: plant-formats is installed from its git tag v0.2.0 until it is released
+  on PyPI.
+- The layout model reads P&IDs in pyDEXPI's YAML notation, a change in its generator code:
+  a plant whose layout model was built before reports `cheme.layout-model-version` until
+  `cheme layout build` rebuilds it.
+- With no sheets listed in `plant.yaml`, a sheet in both notations (`P-01.xml` beside
+  `P-01.dexpi.yaml`, as `cheme pid yaml export` leaves it) counts once, as its XML; `cheme
+  sheet new` lists the YAML sheets already in `pid/` too.
+
 ### Fixed
 
+- `cheme fmt` (and `--check`), `cheme regen` and `cheme.generated-sheet-drift` compare a sheet
+  without the version in pyDEXPI's `Generated with pyDEXPI <version>` comment: after a pyDEXPI
+  upgrade, `fmt --check` failed on every sheet, `regen` called every generated sheet edited by
+  hand and `validate` reported it as drifting, though only that version differed. `fmt` leaves
+  such a sheet as it is; a sheet without the comment is still reformatted.
 - A block whose steps each balance with forward extents no longer fails `cheme validate` with
   `reaction X runs backwards ... but is not reversible` when the reactions of its steps are
   linearly dependent together (core#422; process-library iron-steel-1: raceway, H2 and CO

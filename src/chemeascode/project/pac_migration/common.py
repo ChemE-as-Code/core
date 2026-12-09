@@ -3,10 +3,11 @@ edits it makes, the units it reads from key names, and how it writes YAML text.
 
 The rules are deliberately few and literal, so that a reader can predict every conversion:
 
-- **Units in key names.** A number under a key that ends in a unit suffix of :data:`SUFFIXES`
-  (``pressure_barg: 30``) becomes a quantity under the key without it
-  (``pressure: {value: 30, unit: "bar{g}"}``). The number is copied as written, never
-  reformatted or converted.
+- **Units in key names.** A number under a key whose name ends in a unit of :data:`UNIT_WORDS`
+  (``pressure_barg: 30``, ``density_kg_per_m3: 1.2``) becomes a quantity under the key without
+  it (``pressure: {value: 30, unit: "bar{g}"}``), named by its quantity where the rest of the
+  name does not say it (``supply_degc``: ``supply_temperature``). The number is copied as
+  written, never reformatted or converted; a unit that is not certain is not written.
 - **Legacy spellings.** A unit plant-formats lists as a legacy spelling (``bar(a)``, ``barg``,
   ``°C``, ``degC``, ``Nm3/h`` ...) becomes the UCUM code it names (``bar{a}``, ``bar{g}``,
   ``Cel``, ``m3{normal}/h``).
@@ -39,40 +40,77 @@ PROVENANCE = "cheme.migrate-provenance"
 INVALID = "cheme.migrate-invalid"
 NOTE = "cheme.migrate-note"
 
-#: Unit suffixes of key names, longest first: ``(suffix, UCUM unit, what replaces the suffix)``.
-#: Matched case-insensitively at the end of the key, after a non-empty name.
-SUFFIXES: tuple[tuple[str, str, str], ...] = (
-    ("_hours_per_year", "h/a", "_time"),
-    ("_nm3_per_h", "m3{normal}/h", ""),
-    ("_kmol_per_h", "kmol/h", ""),
-    ("_kg_per_h", "kg/h", ""),
-    ("_kg_per_s", "kg/s", ""),
-    ("_m3_per_h", "m3/h", ""),
-    ("_t_per_d", "t/d", ""),
-    ("_t_per_h", "t/h", ""),
-    ("_t_per_y", "t/a", ""),
-    ("_mbarg", "mbar{g}", ""),
-    ("_mbara", "mbar{a}", ""),
-    ("_barg", "bar{g}", ""),
-    ("_bara", "bar{a}", ""),
-    ("_kpag", "kPa{g}", ""),
-    ("_kpaa", "kPa{a}", ""),
-    ("_degc", "Cel", ""),
-    ("_percent", "%", ""),
-    ("_ppm", "[ppm]", ""),
-    ("_ppb", "[ppb]", ""),
-    ("_hours", "h", ""),
-    ("_days", "d", ""),
-    ("_years", "a", ""),
-    ("_kv", "kV", ""),
-    ("_kw", "kW", ""),
-    ("_mw", "MW", ""),
-    ("_mm", "mm", ""),
-    ("_m2", "m2", ""),
-    ("_m3", "m3", ""),
-    ("_kg", "kg", ""),
-    ("_m", "m", ""),
-    ("_t", "t", ""),
+#: Unit words of key names and the UCUM unit each is. A key's unit is its whole tail of these
+#: words, joined by ``per`` (``density_kg_per_m3``: ``kg/m3``); matched case-insensitively, but
+#: for ``A`` (the ampere), which only an upper case ``A`` is. A word of one letter is a unit only
+#: inside a compound (``_t_per_h``), or as ``_m`` or ``_t``.
+UNIT_WORDS: dict[str, str] = {
+    "barg": "bar{g}",
+    "bara": "bar{a}",
+    "mbarg": "mbar{g}",
+    "mbara": "mbar{a}",
+    "kpag": "kPa{g}",
+    "kpaa": "kPa{a}",
+    "degc": "Cel",
+    "percent": "%",
+    "ppm": "[ppm]",
+    "ppb": "[ppb]",
+    "kg": "kg",
+    "g": "g",
+    "mg": "mg",
+    "t": "t",
+    "kmol": "kmol",
+    "mol": "mol",
+    "nm3": "m3{normal}",
+    "m3": "m3",
+    "m2": "m2",
+    "m": "m",
+    "mm": "mm",
+    "cm": "cm",
+    "km": "km",
+    "h": "h",
+    "hour": "h",
+    "hours": "h",
+    "s": "s",
+    "min": "min",
+    "d": "d",
+    "day": "d",
+    "days": "d",
+    "y": "a",
+    "year": "a",
+    "years": "a",
+    "kw": "kW",
+    "mw": "MW",
+    "kv": "kV",
+    "kwh": "kW.h",
+    "mwh": "MW.h",
+    "kj": "kJ",
+    "mj": "MJ",
+    "gj": "GJ",
+}
+#: The units that may stand alone at the end of a key besides the words of two or more letters.
+_ALONE_SHORT = {"m", "t"}
+#: Units whose quantity a key must name: when the name before the unit does not say it
+#: (``supply_degc``, ``operating_hours``), the quantity's word is appended (``supply_temperature``,
+#: ``operating_time``), so that no name loses what it measures. ``(units, word, words naming it)``.
+_QUANTITY_WORDS: tuple[tuple[frozenset[str], str, tuple[str, ...]], ...] = (
+    (
+        frozenset({"bar{g}", "bar{a}", "mbar{g}", "mbar{a}", "kPa{g}", "kPa{a}"}),
+        "pressure",
+        ("pressure",),
+    ),
+    (frozenset({"Cel"}), "temperature", ("temperature", "temp")),
+    (
+        frozenset({"h", "d", "a", "min", "s", "h/a", "d/a"}),
+        "time",
+        ("time", "duration", "life", "period", "age", "interval"),
+    ),
+    (frozenset({"kV"}), "voltage", ("voltage",)),
+    (
+        frozenset({"kW", "MW"}),
+        "power",
+        ("power", "duty", "load", "rating", "demand", "consumption"),
+    ),
 )
 
 #: Suffixes of a mapping of fractions keyed by component: ``(suffix, basis, unit)``.
@@ -87,13 +125,56 @@ ASSUMED = "ASSUMED"
 SPECIFIED_MARK = "DESIGN SPECIFICATION"
 
 
+def _unit_word(word: str, alone: bool) -> str | None:
+    if word == "A":
+        return None if alone else "A"
+    unit = UNIT_WORDS.get(word.lower())
+    if unit is None or (alone and len(word) == 1 and word.lower() not in _ALONE_SHORT):
+        return None
+    return unit
+
+
+def _tail_unit(words: list[str]) -> str | None:
+    """The UCUM unit *words* spell (``kg per m3``: ``kg/m3``), or None."""
+    if len(words) % 2 == 0 or any(w.lower() != "per" for w in words[1::2]):
+        return None
+    alone = len(words) == 1
+    units = [_unit_word(w, alone) for w in words[0::2]]
+    if None in units:
+        return None
+    return "/".join(u for u in units if u is not None)
+
+
 def unit_suffix(key: str) -> tuple[str, str] | None:
-    """``(new key, unit)`` for a key with a unit suffix, or None."""
-    lower = key.lower()
-    for suffix, unit, replacement in SUFFIXES:
-        if lower.endswith(suffix) and len(key) > len(suffix):
-            return key[: -len(suffix)] + replacement, unit
+    """``(new key, unit)`` for a key whose name ends in a unit, or None.
+
+    The unit is the longest tail of the key's words that spells one (``density_kg_per_m3``:
+    ``kg/m3``) and plant-formats reads as UCUM; the new key is the words before it, with the
+    quantity's word appended where they do not name it (``supply_degc``:
+    ``supply_temperature``). None when no tail spells a unit, the words before it would be
+    empty, or the tail is part of a longer one that does not (``cost_eur_per_m3``): a unit
+    that is not certain is never written.
+    """
+    words = key.split("_")
+    for start in range(1, len(words)):
+        unit = _tail_unit(words[start:])
+        if unit is None:
+            continue
+        stem = words[:start]
+        if not "".join(stem) or stem[-1].lower() == "per" or _unit_problem(unit):
+            return None
+        name = "_".join(stem)
+        for units, word, naming in _QUANTITY_WORDS:
+            if unit in units and not any(n in name.lower() for n in naming):
+                name = f"{name}_{word}"
+        return name, unit
     return None
+
+
+def _unit_problem(unit: str) -> str | None:
+    from chemeascode.integrations.plant_formats import unit_problem
+
+    return unit_problem(unit)
 
 
 def composition_suffix(key: str) -> tuple[str, str, str] | None:
@@ -174,6 +255,13 @@ def marker(comment: str) -> str | None:
 
 def compose(text: str) -> yaml.Node | None:
     return yaml.compose(text, Loader=yaml.SafeLoader)
+
+
+def node_data(node: yaml.Node) -> Any:
+    """The data of a composed *node*, as ``yaml.safe_load`` reads it in its document. Never
+    re-read a slice of the text: an entry's text in block style starts at its first key, and the
+    lines after it are indented deeper, which does not parse on its own."""
+    return yaml.SafeLoader("").construct_document(node)
 
 
 def numbers(data: Any) -> list[float]:

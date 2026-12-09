@@ -331,10 +331,12 @@ def _is_frame(workspace: Workspace, entry: SheetEntry, current: bytes) -> bool:
 
     try:
         frame = frame_bytes(workspace, entry)
-        # Git may check out a frame with CRLF while storing LF in the commit.
-        return current.replace(b"\r\n", b"\n") in (
-            frame.replace(b"\r\n", b"\n"),
-            format_bytes(frame)[0],
+        # Git may check out a frame with CRLF while storing LF in the commit; the pyDEXPI that
+        # wrote it is no part of it either (same_document).
+        checked_out = current.replace(b"\r\n", b"\n")
+        return any(
+            same_document(checked_out, candidate)
+            for candidate in (frame.replace(b"\r\n", b"\n"), format_bytes(frame)[0])
         )
     except (GeneratorError, FormatRefused):
         return False

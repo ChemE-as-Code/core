@@ -42,7 +42,9 @@ def pid_nozzles(workspace: Workspace) -> tuple[dict[str, list[dict[str, Any]]], 
         if not path.is_file() and _planned(workspace, path):
             continue
         try:
-            models.append((name, dexpi_io.load_file(path, strict=True).model))
+            models.append(
+                (name, dexpi_io.load_file(path, strict=True, within=workspace.root).model)
+            )
         except Exception as failure:  # noqa: BLE001 - reported, the others go on
             findings.append(_unloaded(name, failure))
     found, more = nozzles_of(models)

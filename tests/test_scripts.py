@@ -553,6 +553,19 @@ def test_a_sheet_written_by_another_pydexpi_version_is_up_to_date(generated: Pat
     assert not [f for f in findings if f["rule"] == "cheme.generated-sheet-drift"]
 
 
+def test_a_frame_written_by_another_pydexpi_version_is_still_the_frame(generated: Path):
+    """A sheet that is its frame has nothing to lose, whichever pyDEXPI wrote the frame."""
+    sheet = generated / "pid" / "P-01.xml"
+    frame = (generated / "pid" / "frame.xml").read_bytes()
+    sheet.write_bytes(
+        re.sub(rb"Generated with pyDEXPI [0-9.]+", b"Generated with pyDEXPI 0.1", frame, count=1)
+    )
+    git(generated, "commit", "-q", "-am", "back to the frame")
+    result = invoke("regen", "P-01")
+    assert result.exit_code == 0, result.output
+    assert b"T-2" in sheet.read_bytes()
+
+
 def test_regen_writes_a_script_change(generated: Path):
     script = generated / "scripts" / "draft_P-01.py"
     script.write_text(GENERATOR.replace('"T-2"', '"T-3"'))

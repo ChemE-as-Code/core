@@ -112,15 +112,20 @@ def assign_ids(root: etree._Element) -> int:
 
 #: The comment pyDEXPI's serializer writes on top of every document, whatever its version.
 _BANNER = re.compile(r"<!--\s*Generated with pyDEXPI\b")
-#: That comment as a line of a document's bytes.
-_BANNER_LINE = re.compile(rb"<!--\s*Generated with pyDEXPI\b[^>]*-->\r?\n?")
+#: The version in that comment, as it stands in a document's bytes.
+_BANNER_VERSION = re.compile(rb"(<!--\s*Generated with pyDEXPI )[^\s>]+")
 
 
 def same_document(a: bytes, b: bytes) -> bool:
-    """Whether *a* and *b* are the same document, but for pyDEXPI's ``Generated with pyDEXPI
-    <version>`` comment: the version that wrote a sheet is no part of it, so a pyDEXPI upgrade
-    neither reformats every sheet nor makes a generated one look edited by hand."""
-    return a == b or _BANNER_LINE.sub(b"", a, count=1) == _BANNER_LINE.sub(b"", b, count=1)
+    """Whether *a* and *b* are the same document, but for the version in pyDEXPI's ``Generated
+    with pyDEXPI <version>`` comment: the version that wrote a sheet is no part of it, so a
+    pyDEXPI upgrade neither reformats every sheet nor makes a generated one look edited by hand.
+    The comment itself still counts: a sheet without it is not formatted."""
+
+    def unversioned(content: bytes) -> bytes:
+        return _BANNER_VERSION.sub(rb"\1<version>", content, count=1)
+
+    return a == b or unversioned(a) == unversioned(b)
 
 
 #: A comment whose text (leading whitespace aside) starts with this is cheme-as-code's own

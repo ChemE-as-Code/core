@@ -603,8 +603,13 @@ def _label_rules(index: SheetIndex, model: Any) -> list[Finding]:
                 f"{rendered!r}",
                 line=_text_line(index, text, *objects),
                 ids=objects,
-                hint=f'set the Text\'s cached <Data property="Text"> to {rendered!r}, or fix the '
-                "attribute it shows",
+                hint=(
+                    f"set the label's text: to {rendered!r} in the drawing file (`pydexpi yaml "
+                    "relabel` redraws stale labels), or fix the attribute it shows"
+                    if index.name.endswith(".dexpi.yaml")
+                    else f'set the Text\'s cached <Data property="Text"> to {rendered!r}, or '
+                    "fix the attribute it shows"
+                ),
             )
         )
     return findings
@@ -665,7 +670,7 @@ def validate_pid(path: Path, name: str | None = None) -> tuple[list[Finding], An
 
 
 def _validate_pid(
-    path: Path, name: str | None = None
+    path: Path, name: str | None = None, root: Path | None = None
 ) -> tuple[list[Finding], Any, SheetIndex | None]:
     from pydexpi.loaders.compat import ConversionRefusedError
 
@@ -673,7 +678,7 @@ def _validate_pid(
 
     name = name or str(path)
     if dexpi_io.is_yaml(path):
-        return _validate_yaml_pid(path, name)
+        return _validate_yaml_pid(path, name, root)
     content = path.read_bytes()
     try:
         root = etree.fromstring(content, etree.XMLParser(resolve_entities=False, no_network=True))
@@ -777,7 +782,9 @@ _YAML_SHEET_NOTE = (
 )
 
 
-def _validate_yaml_pid(path: Path, name: str) -> tuple[list[Finding], Any, SheetIndex | None]:
+def _validate_yaml_pid(
+    path: Path, name: str, root: Path | None = None
+) -> tuple[list[Finding], Any, SheetIndex | None]:
     """A sheet in pyDEXPI's YAML notation: loaded by pyDEXPI (which refuses an object without
     an id, a duplicate id or key, an unknown attribute or class), then the layers of an XML sheet
     on the DEXPI XML pyDEXPI writes of the model, every finding moved to the line of its object
@@ -787,10 +794,22 @@ def _validate_yaml_pid(path: Path, name: str) -> tuple[list[Finding], Any, Sheet
 
     drawing = dexpi_io.drawing_of(path)
     drawing_name = name[: -len(dexpi_io.YAML_SUFFIX)] + dexpi_io.DRAWING_SUFFIX
+    outside: list[Finding] = []
+    if root is not None and drawing.is_file() and not dexpi_io.inside(drawing, root):
+        # A symlink out of the repository: never read, never quoted (as a sheet file).
+        outside.append(
+            Finding(
+                drawing_name,
+                "error",
+                "cheme.sheet-outside-repo",
+                f"drawing file {drawing_name} is outside the repository; it is not read",
+                hint="keep the drawing file in the repository beside its model file",
+            )
+        )
     try:
         loaded = dexpi_io.load_yaml(
             path.read_bytes(),
-            drawing.read_bytes() if drawing.is_file() else None,
+            drawing.read_bytes() if drawing.is_file() and not outside else None,
             strict=True,
             name=name,
             drawing_name=drawing_name,
@@ -826,7 +845,16 @@ def _validate_yaml_pid(path: Path, name: str) -> tuple[list[Finding], Any, Sheet
     for finding in findings:
         if finding.file == name:
             finding.line = index.line(*finding.ids)
-    findings.append(Finding(name, "info", "cheme.yaml-sheet", _YAML_SHEET_NOTE))
+    findings.append(
+        Finding(
+            name,
+            "info",
+            "cheme.yaml-sheet",
+            _YAML_SHEET_NOTE,
+            hint="`cheme pid yaml import` writes the sheet as DEXPI XML for the XML-only tools",
+        )
+    )
+    findings += outside
     if not drawing.is_file():
         findings.append(
             Finding(
@@ -1441,7 +1469,7 @@ def validate_workspace(
             scope.unavailable[sheet_id] = "not loaded"
             continue
         report.files.append(name)
-        findings, model, index = _validate_pid(path, name)
+        findings, model, index = _validate_pid(path, name, workspace.root)
         report.findings += findings
         if index is not None and index.title_block is not None:
             report.findings += titleblock_findings(workspace, name, index.title_block, entry)

@@ -33,6 +33,7 @@ from chemeascode.project.pac_migration.common import (
     line_comment,
     mapping_items,
     marker,
+    node_data,
     quantity_text,
     raw,
     scalar,
@@ -144,7 +145,7 @@ def component_ids(root: Path) -> dict[str, str]:
     if not path.is_file():
         return {}
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    found: dict[str, str] = {}
+    shared_of: list[tuple[dict[str, Any], str]] = []
     taken: set[str] = set()
     for component in data.get("components") or []:
         if not isinstance(component, dict) or not component.get("id"):
@@ -153,10 +154,19 @@ def component_ids(root: Path) -> dict[str, str]:
         shared = snake(str(component.get("name") or "")) or snake(own)
         if not shared or shared in taken:
             shared = snake(f"c_{own}")
+        base, n = shared, 1
+        while shared in taken:  # two names and ids that read alike: number them
+            n += 1
+            shared = f"{base}_{n}"
         taken.add(shared)
-        for alias in (own, component.get("formula"), component.get("name")):
-            if alias:
-                found.setdefault(str(alias).lower(), shared)
+        shared_of.append((component, shared))
+    # A component's own id names it before any other's formula or name does: a polymer's formula
+    # may be its monomer's id (PE's C2H4). Then formulas, then names, each first one wins.
+    found: dict[str, str] = {}
+    for field_name in ("id", "formula", "name"):
+        for component, shared in shared_of:
+            if component.get(field_name):
+                found.setdefault(str(component[field_name]).lower(), shared)
     return found
 
 
@@ -181,17 +191,55 @@ def components_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
     lines = header(
         "Components", schema, [(MATERIALS_FILE, fingerprint(root, MATERIALS_FILE))], source.text
     )
-    lines += ["provenance: given", "", "components:"]
+    lines += ["provenance: given", ""]
+    entries: list[str] = []
     dropped: Counter[str] = Counter()
-    for node, comments in source.entries("components"):
-        data = yaml.safe_load(source.text[node.start_mark.index : node.end_mark.index]) or {}
+    found_here: list[Any] = []
+    listed = [
+        (node, comments, node_data(node) or {}) for node, comments in source.entries("components")
+    ]
+    cas_count = Counter(
+        str(d["cas"]) for _, _, d in listed if isinstance(d, dict) and d.get("cas") is not None
+    )
+    seen: set[str] = set()
+    for node, comments, data in listed:
         if not isinstance(data, dict) or not data.get("id"):
             continue
         own = str(data["id"])
+        if own.lower() in seen:
+            found_here.append(
+                finding(
+                    MATERIALS_FILE,
+                    "warning",
+                    UNCONVERTED,
+                    f"component {own!r} left out of {COMPONENTS}: its id is listed twice",
+                    line=node.start_mark.line + 1,
+                    ids=[own],
+                    key=f"components:{own}",
+                    hint="give each component one entry",
+                )
+            )
+            continue
+        seen.add(own.lower())
+        if data.get("cas") is not None and cas_count[str(data["cas"])] > 1:
+            found_here.append(
+                finding(
+                    MATERIALS_FILE,
+                    "warning",
+                    UNCONVERTED,
+                    f"{own}: CAS number {data['cas']} left out of {COMPONENTS}: another "
+                    "component has it too, and a CAS number names one substance",
+                    line=node.start_mark.line + 1,
+                    ids=[own],
+                    key=f"components:{own}:cas",
+                    hint="correct the CAS number, or merge the components that are one substance",
+                )
+            )
+            data = {k: v for k, v in data.items() if k != "cas"}
         fields = [("id", ids[own.lower()]), ("Label", scalar(str(data.get("name") or own)))]
         values = {k: v for k, _, v in mapping_items(node)}
         for key, (shared, unit) in _COMPONENT_FIELDS.items():
-            if key == "name" or key not in values:
+            if key == "name" or key not in values or key not in data:
                 continue
             value = values[key]
             if unit is None:
@@ -199,9 +247,10 @@ def components_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
             elif is_number(value):
                 fields.append((shared, quantity_text(raw(source.text, value), unit)))
         dropped.update(k for k in data if k not in _COMPONENT_FIELDS and k != "id")
-        lines += [f"  {c}" for c in comments]
-        lines += block(fields)
-    findings = (
+        entries += [f"  {c}" for c in comments]
+        entries += block(fields)
+    lines += ["components:", *entries] if entries else ["components: []"]
+    findings = found_here + (
         [
             finding(
                 DIRECTORY + "/components.yaml",
@@ -224,6 +273,7 @@ def components_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
                 DROPPED,
                 f"not carried from {MATERIALS_FILE}: {', '.join(other)} (the property "
                 "method is in the simulation basis where the simulation states it)",
+                hint="cheme-as-code keeps reading them from its own file",
             )
         )
     return "\n".join(lines) + "\n", findings
@@ -254,25 +304,36 @@ def _list_document(
     convert: Callable[[_Source, yaml.Node, dict[str, Any], list[Any]], list[tuple[str, str]]],
     default: str | None,
     shared_key: str | None = None,
+    also_from: tuple[str, ...] = (),
 ) -> tuple[str | None, list[Any]]:
+    """A shared list derived from *source_name*; *also_from* are the other files its entries
+    read (a line's ends are items of the equipment list), recorded as its sources too."""
     if not (root / source_name).is_file():
         return None, []
     source = _Source(root, source_name)
     schema = _version(format_name)
-    lines = header(title, schema, [(source_name, fingerprint(root, source_name))], source.text)
+    sources = [
+        (name, fingerprint(root, name))
+        for name in (source_name, *also_from)
+        if name == source_name or (root / name).is_file()
+    ]
+    lines = header(title, schema, sources, source.text)
     if default:
         lines.append(f"provenance: {default}")
-    lines += ["", f"{shared_key or key}:"]
+    lines.append("")
     findings: list[Any] = []
+    entries: list[str] = []
     for node, comments in source.entries(key):
-        data = yaml.safe_load(source.text[node.start_mark.index : node.end_mark.index]) or {}
+        data = node_data(node) or {}
         if not isinstance(data, dict):
             continue
         fields = convert(source, node, data, findings)
         if not fields:
             continue
-        lines += [f"  {c}" for c in comments]
-        lines += block(fields)
+        entries += [f"  {c}" for c in comments]
+        entries += block(fields)
+    # An empty list is written as one: a bare key reads as null, which the format refuses.
+    lines += [f"{shared_key or key}:", *entries] if entries else [f"{shared_key or key}: []"]
     return "\n".join(lines) + "\n", findings
 
 
@@ -335,7 +396,7 @@ def equipment_document(root: Path) -> tuple[str | None, list[Any]]:
             if float(data["design_temperature_degc"]) < 0:
                 found.append(
                     finding(
-                        EQUIPMENT,
+                        EQUIPMENT_FILE,
                         "warning",
                         UNCONVERTED,
                         f"{tag}: design_temperature_degc {data['design_temperature_degc']} "
@@ -409,7 +470,7 @@ def line_document(root: Path) -> tuple[str | None, list[Any]]:
             return tag_id("ln", text, "_")
         found.append(
             finding(
-                LINES,
+                LINES_FILE,
                 "warning",
                 UNCONVERTED,
                 f"{number}: {side} {text!r} left out: neither an item of {EQUIPMENT_FILE}, "
@@ -429,7 +490,7 @@ def line_document(root: Path) -> tuple[str | None, list[Any]]:
         fields = [("id", tag_id("ln", number, "_")), ("LineNumber", scalar(number))]
         prefix = number.split("-", 1)[0]
         if "-" in number and re.fullmatch(r"[A-Z]+", prefix):
-            fields.append(("FluidCode", prefix))
+            fields.append(("FluidCode", scalar(prefix)))
         for key, shared in (
             ("nominal_diameter", "NominalDiameterRepresentation"),
             ("pressure_class", "PipingClassCode"),
@@ -452,7 +513,15 @@ def line_document(root: Path) -> tuple[str | None, list[Any]]:
         return fields
 
     text, found = _list_document(
-        root, LINES_FILE, LINES, "Line list", "line-list", "lines", convert, None
+        root,
+        LINES_FILE,
+        LINES,
+        "Line list",
+        "line-list",
+        "lines",
+        convert,
+        None,
+        also_from=(EQUIPMENT_FILE,),
     )
     _dropped(extra_findings, LINES, LINES_FILE, dropped)
     return text, found + extra_findings
@@ -576,7 +645,7 @@ class _Simulation:
         if "value" not in items or not is_number(items["value"]):
             self.findings.append(
                 finding(
-                    SIMULATION,
+                    SIMULATION_FILE,
                     "warning",
                     UNCONVERTED,
                     f"{where}: left out: not a number or a {{value}} mapping",
@@ -599,12 +668,14 @@ class _Simulation:
         if unknown:
             self.findings.append(
                 finding(
-                    SIMULATION,
+                    SIMULATION_FILE,
                     "info",
                     DROPPED,
                     f"{where}: not carried: {', '.join(unknown)}",
                     line=value.start_mark.line + 1,
                     key=where,
+                    hint="pac/simulation-basis has no place for them; cheme-as-code keeps "
+                    "reading them from its own file",
                 )
             )
         return quantity_text(raw(text, items["value"]), ucum(unit), extra)
@@ -622,8 +693,7 @@ class _Simulation:
             comment = line_comment(text, value) if one_line else ""
             tail = f"  # {comment}" if comment and key in _SPEC_PLAIN else ""
             if key in _SPEC_PLAIN:
-                data = yaml.safe_load(text[value.start_mark.index : value.end_mark.index])
-                out.append(f"    {key}: {self.plain(data)}{tail}")
+                out.append(f"    {key}: {self.plain(node_data(value))}{tail}")
             elif key in _SPEC_QUANTITIES:
                 if (q := self.quantity(value, _SPEC_QUANTITIES[key], where)) is not None:
                     out.append(f"    {key}: {q}")
@@ -633,13 +703,13 @@ class _Simulation:
                     name = self.ids.get(sub.lower(), sub) if key == "recoveries" else sub
                     if (q := self.quantity(item, _SPEC_MAPS[key], f"{where}.{sub}")) is not None:
                         parts.append(f"      {name}: {q}")
-                out += [f"    {key}:", *parts]
+                out += [f"    {key}:", *parts] if parts else [f"    {key}: {{}}"]
             elif key in ("condenser_spec", "reboiler_spec"):
                 flow = {k: v for k, _, v in mapping_items(value)}.get("flow")
                 if flow is not None and (q := self.flow(flow, f"{where}.flow")) is not None:
                     out += [f"    {key}:", f"      flow: {q}"]
             elif key == "side_draws":
-                out.append(f"    {key}:")
+                draws: list[str] = []
                 for port, _, draw in mapping_items(value):
                     fields = {k: v for k, _, v in mapping_items(draw)}
                     parts = [
@@ -650,11 +720,12 @@ class _Simulation:
                         and (q := self.flow(fields["flow"], f"{where}.{port}.flow")) is not None
                     ):
                         parts.append(f"flow: {q}")
-                    out.append(f"      {port}: {{{', '.join(parts)}}}")
+                    draws.append(f"      {port}: {{{', '.join(parts)}}}")
+                out += [f"    {key}:", *draws] if draws else [f"    {key}: {{}}"]
             else:
                 self.findings.append(
                     finding(
-                        SIMULATION,
+                        SIMULATION_FILE,
                         "info",
                         DROPPED,
                         f"{where}: not carried (no place in pac/simulation-basis)",
@@ -685,8 +756,10 @@ def simulation_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
     sim = _Simulation(root, ids, findings)
     data = sim.source.data
     sources = [(SIMULATION_FILE, fingerprint(root, SIMULATION_FILE))]
-    if (root / FLOWSHEET_FILE).is_file():
-        sources.append((FLOWSHEET_FILE, fingerprint(root, FLOWSHEET_FILE)))
+    # the flowsheet gives the cases and units, the materials the component ids
+    for name in (FLOWSHEET_FILE, MATERIALS_FILE):
+        if (root / name).is_file():
+            sources.append((name, fingerprint(root, name)))
     lines = header("Simulation basis", _version("simulation-basis"), sources, sim.source.text)
     lines += ["profiles: [pac-process/0.3]", "provenance: assumed"]
     if data.get("simulator"):
@@ -710,53 +783,61 @@ def simulation_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
             f"  model: {scalar(str(package))}",
             f"  package: {scalar(str(package))}",
         ]
+        parameters = nodes.get("interaction_parameters")
         pairs = []
-        for entry in data.get("interaction_parameters") or []:
-            components = [ids.get(str(c).lower()) for c in entry.get("components") or []]
+        # Each kij with its own entry: one left out must not shift the others.
+        for item in parameters.value if isinstance(parameters, yaml.SequenceNode) else []:
+            entry = node_data(item)
+            named = entry.get("components") if isinstance(entry, dict) else None
+            components = [ids.get(str(c).lower()) for c in named or []]
             if None in components or len(components) != 2:
                 findings.append(
                     finding(
-                        SIMULATION,
+                        SIMULATION_FILE,
                         "warning",
                         UNCONVERTED,
-                        f"interaction parameter of {entry.get('components')} left out: a "
-                        "component is not in process/materials.yaml",
+                        f"interaction parameter of {named} left out: a component is not in "
+                        f"{MATERIALS_FILE}",
+                        line=item.start_mark.line + 1,
+                        key=f"interaction_parameters:{named}",
+                        hint=f"name both components by their ids in {MATERIALS_FILE}",
                     )
                 )
                 continue
-            pairs.append((components, entry))
-        if pairs:
+            kij = {k: v for k, _, v in mapping_items(item)}.get("kij")
+            if kij is not None:
+                pairs.append((components, kij))
+        written = [
+            (components, q)
+            for components, kij in pairs
+            if (q := sim.quantity(kij, "1", "interaction_parameters.kij")) is not None
+        ]
+        if written:
             lines.append("  interaction_parameters:")
-            kij_nodes = [
-                {k: v for k, _, v in mapping_items(item)}.get("kij")
-                for item in getattr(nodes.get("interaction_parameters"), "value", [])
-            ]
-            for (components, _), kij in zip(pairs, kij_nodes, strict=False):
-                if kij is None:
-                    continue
-                q = sim.quantity(kij, "1", "interaction_parameters.kij")
+            for components, q in written:
                 lines.append(f"    - components: [{', '.join(components)}]")
                 lines.append(f"      kij: {q}")
         selection = data.get("method_selection")
         if isinstance(selection, dict):
-            lines.append("  selection:")
+            chosen: list[str] = []
             facts = dict(selection.get("facts") or {})
             if facts:
-                lines.append("    facts:")
+                chosen.append("    facts:")
                 for key in list(facts):
                     if key.endswith("_unit") and f"{key[:-5]}_value" in facts:
                         continue
                     value = facts[key]
                     if key.endswith("_value") and f"{key[:-6]}_unit" in facts:
                         unit = ucum(str(facts[f"{key[:-6]}_unit"]))
-                        lines.append(
+                        chosen.append(
                             f"      {key[:-6]}: {{value: {scalar(value)}, unit: {unit_text(unit)}}}"
                         )
                         sim.defaulted += 1
                     else:
-                        lines.append(f"      {key}: {scalar(value)}")
+                        chosen.append(f"      {key}: {scalar(value)}")
             if selection.get("substitution"):
-                lines.append(f"    substitution: {scalar(str(selection['substitution']).strip())}")
+                chosen.append(f"    substitution: {scalar(str(selection['substitution']).strip())}")
+            lines += ["  selection:", *chosen] if chosen else ["  selection: {}"]
     cases = sim.flowsheet.get("cases") or []
     if cases:
         lines += ["", "cases:"]
@@ -773,9 +854,28 @@ def simulation_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
         if data.get(key):
             lines += ["", f"{key}: [{', '.join(scalar(str(v)) for v in data[key])}]"]
     specs = nodes.get("specs")
+    excluded = {str(v) for v in data.get("exclude") or []}
     if isinstance(specs, yaml.MappingNode):
-        lines += ["", "specs:"]
+        kept = []
         for step, step_key, spec in mapping_items(specs):
+            if step in excluded:
+                findings.append(
+                    finding(
+                        SIMULATION_FILE,
+                        "warning",
+                        UNCONVERTED,
+                        f"specs.{step} left out: the step is also in exclude:, and an excluded "
+                        "step has no spec",
+                        line=step_key.start_mark.line + 1,
+                        ids=[step],
+                        key=f"specs.{step}",
+                        hint="remove the step from exclude: or its spec from specs:",
+                    )
+                )
+                continue
+            kept.append((step, step_key, spec))
+        lines += ["", "specs:" if kept else "specs: {}"]
+        for step, step_key, spec in kept:
             comment = line_comment(sim.source.text, step_key)
             body = sim.spec(step, spec) if isinstance(spec, yaml.MappingNode) else []
             lines.append(

@@ -909,6 +909,10 @@ def create_app(
     @app.get("/api/diff")
     def get_diff(path: str, old: str = "HEAD", new: str | None = None) -> dict[str, Any]:
         clean_path(path)
+        if _is_yaml_sheet(path):
+            from chemeascode.domains.piping.diffview import YAML_NOT_COMPARED
+
+            raise ApiError(422, f"{path}: {YAML_NOT_COMPARED}")
         old = old or "HEAD"  # an empty old= means the default, never the working tree
         old_snapshot = repo.snapshot(old)
         new_snapshot = repo.snapshot(new)

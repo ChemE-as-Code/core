@@ -97,12 +97,26 @@ def load_yaml(
     )
 
 
-def load_file(path: Path, *, strict: bool = True) -> Any:
+def inside(path: Path, root: Path) -> bool:
+    """Whether *path* (symlinks followed) lies inside *root* and outside its ``.git``."""
+    try:
+        relative = path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return not any(part.lower() == ".git" for part in relative.parts)
+
+
+def load_file(path: Path, *, strict: bool = True, within: Path | None = None) -> Any:
     """The model in the file *path*, DEXPI XML or pyDEXPI's YAML notation (with the drawing file
-    beside it), with what the loader reported (``.model``, ``.errors``)."""
+    beside it), with what the loader reported (``.model``, ``.errors``).
+
+    With *within* (a repository's root), a drawing file that lies outside it, a symlink out
+    say, is not read: ``ValueError``, naming the file by its name only."""
     if not is_yaml(path):
         return load(path.read_bytes(), strict=strict)
     drawing = drawing_of(path)
+    if within is not None and drawing.is_file() and not inside(drawing, within):
+        raise ValueError(f"{drawing.name}: the drawing file lies outside the repository; not read")
     return load_yaml(
         path.read_bytes(),
         drawing.read_bytes() if drawing.is_file() else None,

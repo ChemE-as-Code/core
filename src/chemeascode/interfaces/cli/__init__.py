@@ -323,9 +323,15 @@ def render(
         raise typer.Exit(2)
     suffix = ".png" if png else ".svg"
     failed = False
+    from contextlib import ExitStack
+
+    from chemeascode.domains.piping import dexpi_io
+
+    scratch = ExitStack()
     for path in targets:
         source: Path | bytes = path
-        stem = path.stem
+        # P-01.svg of pid/P-01.dexpi.yaml too, not P-01.dexpi.svg
+        stem = dexpi_io.yaml_stem(path).name if dexpi_io.is_yaml(path) else path.stem
         if rev is not None:
             sheet = workspace.relative(path)  # type: ignore[union-attr]
             content = git_show(workspace.root, commit, sheet)  # type: ignore[union-attr,arg-type]
@@ -336,7 +342,21 @@ def render(
                 failed = True
                 continue
             source = content
-            stem = f"{path.stem}@{_safe_rev(rev)}"
+            if dexpi_io.is_yaml(path):
+                # The model and its drawing file, both from that revision, side by side.
+                import tempfile
+
+                drawing = git_show(
+                    workspace.root,  # type: ignore[union-attr]
+                    commit,  # type: ignore[arg-type]
+                    workspace.relative(dexpi_io.drawing_of(path)),  # type: ignore[union-attr]
+                )
+                folder = Path(scratch.enter_context(tempfile.TemporaryDirectory()))
+                source = folder / path.name
+                source.write_bytes(content)
+                if drawing is not None:
+                    dexpi_io.drawing_of(source).write_bytes(drawing)
+            stem = f"{stem}@{_safe_rev(rev)}"
         if box is not None:
             stem += crop_suffix(box)
         if emphasise_inline:
@@ -375,6 +395,7 @@ def render(
             reason = f"{type(failure).__name__}: {failure}".splitlines()[0]
             typer.echo(f"{path}: cannot render: {reason}", err=True)
             failed = True
+    scratch.close()
     if failed:
         raise typer.Exit(1)
 
@@ -514,7 +535,14 @@ def diff(
     A sheet that does not load or draw is named with the reason; the others are still compared,
     and the exit code is 1.
     """
-    from chemeascode.domains.piping.diffview import diff_sheet, git_show, render_html, sheets_at
+    from chemeascode.domains.piping.dexpi_io import is_yaml
+    from chemeascode.domains.piping.diffview import (
+        YAML_NOT_COMPARED,
+        diff_sheet,
+        git_show,
+        render_html,
+        sheets_at,
+    )
 
     if (flat or verbose) and not as_list:
         typer.echo("--flat and --verbose go with --list.", err=True)
@@ -539,6 +567,11 @@ def diff(
     results = []
     failed = False
     for sheet in sheets:
+        if is_yaml(sheet):
+            # Named with --path: refused; found among the sheets: skipped, said so.
+            typer.echo(f"{sheet}: not compared: {YAML_NOT_COMPARED}", err=True)
+            failed = failed or bool(paths)
+            continue
         old = git_show(workspace.root, old_commit, sheet)
         if new_commit is None:
             path = workspace.root / sheet
@@ -583,6 +616,8 @@ def diff(
     if not results:
         if not as_json:
             typer.echo("No P&ID changed.")
+        if failed:  # a sheet named with --path that could not be compared
+            raise typer.Exit(1)
         return
     if not (as_json or as_list) or html_out is not None:
         out = html_out or workspace.build_dir() / "diff.html"
@@ -1221,6 +1256,12 @@ def _migrate_to_plant_formats(workspace: Workspace, write: bool) -> None:
         typer.echo(
             "Nothing to migrate: the plant is in the shared formats as far as "
             "cheme migrate takes it."
+        )
+    elif write and migration.refused:
+        # All or nothing: a half-migrated plant is worse than one not migrated.
+        typer.echo(
+            "Nothing written: a document above is refused (error); fix it, then run "
+            "`cheme migrate --to plant-formats --write` again."
         )
     elif write:
         migration.write()

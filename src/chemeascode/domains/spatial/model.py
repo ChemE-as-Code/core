@@ -263,7 +263,7 @@ class _Sheets:
                 try:
                     from chemeascode.domains.spatial.pid_network import sheet_network
 
-                    model = self._load(path, strict=True).model
+                    model = self._load(path, strict=True, within=self.workspace.root).model
                     found = self._equipment(model, name)
                     self.networks[path] = sheet_network(model, name)
                     from chemeascode.domains.control.electrical import instrument_functions

@@ -89,8 +89,23 @@ class _Rewriter:
                 return "assumed"
         return DEFAULT
 
-    def quantity(self, value: yaml.Node, unit: str, keys: list[str], entry: yaml.Node | None):
-        prov = self.provenance(value, keys, entry)
+    def comment_between(self, key_node: yaml.Node, value: yaml.Node) -> str:
+        """The comment between a key and its value on a later line (``key:  # note``), which
+        the rewrite of the two onto one line carries to its end."""
+        between = self.text[key_node.end_mark.index : value.start_mark.index]
+        return "; ".join(
+            line.split("#", 1)[1].strip() for line in between.splitlines() if "#" in line
+        )
+
+    def quantity(
+        self,
+        value: yaml.Node,
+        unit: str,
+        keys: list[str],
+        entry: yaml.Node | None,
+        comment: str = "",
+    ):
+        prov = (marker(comment) if comment else None) or self.provenance(value, keys, entry)
         extra = {"provenance": prov} if prov != DEFAULT else {}
         return quantity_text(raw(self.text, value), unit, extra)
 
@@ -129,9 +144,15 @@ class _Rewriter:
                     continue
                 if is_number(value):
                     taken.add(new_key)
-                    qty = self.quantity(value, unit, path, entry)
+                    between = self.comment_between(key_node, value)
+                    qty = self.quantity(value, unit, path, entry, between)
+                    tail = f"  # {between}" if between else ""
                     self.edits.append(
-                        Edit(key_node.start_mark.index, value.end_mark.index, f"{new_key}: {qty}")
+                        Edit(
+                            key_node.start_mark.index,
+                            value.end_mark.index,
+                            f"{new_key}: {qty}{tail}",
+                        )
                     )
                     continue
                 children = list(mapping_items(value))
@@ -260,9 +281,25 @@ def migrate_design_basis(root: Path, components: dict[str, str]) -> tuple[Change
         node = compose(text)
         before = yaml.safe_load(text) or {}
     except yaml.YAMLError as failure:
-        return None, [finding(FILE, "error", INVALID, f"not read: {failure}")]
+        return None, [
+            finding(
+                FILE,
+                "error",
+                INVALID,
+                f"not read: {failure}",
+                hint="fix the YAML (cheme validate names the line), then migrate again",
+            )
+        ]
     if not isinstance(before, dict) or node is None:
-        return None, [finding(FILE, "error", INVALID, "not a YAML mapping")]
+        return None, [
+            finding(
+                FILE,
+                "error",
+                INVALID,
+                "not a YAML mapping",
+                hint="the design basis is a mapping of sections; fix it, then migrate again",
+            )
+        ]
     rewriter = _Rewriter(text, components)
     rewriter.walk(node, [], None)
     after = _with_default(apply(text, rewriter.edits), before) if rewriter.edits else text
@@ -275,7 +312,13 @@ def migrate_design_basis(root: Path, components: dict[str, str]) -> tuple[Change
         detail = str(failure).splitlines()[0]
         return None, [
             *rewriter.findings,
-            finding(FILE, "error", INVALID, f"the rewrite does not read back: {detail}"),
+            finding(
+                FILE,
+                "error",
+                INVALID,
+                f"the rewrite does not read back: {detail}",
+                hint="report this as a bug of cheme migrate; the file is left as it is",
+            ),
         ]
     if numbers(data) != numbers(before):
         return None, [
