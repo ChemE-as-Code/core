@@ -5,13 +5,18 @@
 ### Added
 
 - `cheme pid yaml export --replace SHEET...` makes the YAML the sheet, all of it or nothing: it
-  writes the YAML files after the round-trip check, rewrites the sheet's `file:` in `plant.yaml`
-  and the `accept:` ids in `checks/checks.yaml` (a pattern such as `pid/P-20[36].xml#...` when
-  every sheet it matches is converted), and removes the XML. It refuses a generated sheet, and
-  reports what else names the file (`cheme.pid-yaml-reference`): a HAZOP study's analysed input
-  as a warning; the layout model and lifting study to regenerate, the datasheets citing the sheet
-  as a source (they stay as cited), scripts and texts as info. Review records and runs are left
-  alone (ADR 0094, #484).
+  writes the YAML files after the round-trip check; rewrites the sheet's `file:` in `plant.yaml`
+  (refusing all when an entry cannot be rewritten), the `accept:` ids in `checks/checks.yaml` (a
+  pattern such as `pid/P-20[36].xml#...` when every file it matches is converted) and the sheet
+  a gate's `command:` reads, and a HAZOP study's analysed input with the XML's revision kept, so
+  that `validate` asks for the reassessment; and removes the XML. Examples in YAML comments stay.
+  It refuses a generated sheet and one that does not load, and reports what else names the file
+  (`cheme.pid-yaml-reference`): a gate command to check, or one reading the sheets by a pattern;
+  the layout model, the lifting study and what cites the layout model's output, to regenerate;
+  the datasheets citing the sheet as a source (they stay as cited); scripts and texts. Review
+  records and runs are left alone (ADR 0094, #484).
+- `cheme validate` reports a sheet `plant.yaml` lists in both notations
+  (`cheme.sheet-notation-twice`, error): its keys and findings would mix.
 - The shared plant formats (ChemE-as-Code/plant-formats, ADR 0080): `cheme validate` runs
   plant-formats' checks first on a plant's shared manifest (`plant.pac.yaml`) and on every
   `schema: pac/...` document, with their rule ids (`pac.unit-legacy`, ...); plants without
@@ -175,6 +180,13 @@
   `cheme layout build` failed on the library's asu-1 (#484). `dexpi_io.sheet_stem` names a sheet
   the same in both notations. The router is part of the layout generator's fingerprint, so a
   committed layout model reports `cheme.layout-model-version` until it is rebuilt.
+- A sheet in YAML is its model and its drawing file, which places the nozzles: the layout model
+  and the datasheet report record both as inputs, `cheme safety hazop stamp` records both, and a
+  comparison with a commit (review scopes, change impact, HAZOP inputs) covers the drawing of a
+  model (`provenance.sheet_inputs`; #484). A `kind: files` gate's glob ending in `.xml` is also
+  met by the sheet in YAML (`pid/*.xml` by `pid/*.dexpi.yaml`). `render --rev` finds a sheet in
+  its other notation at that revision; `cheme diff` says a sheet was converted instead of showing
+  it removed; `cheme serve` lists a sheet in both notations once.
 - `render`'s title-block naming no longer reads the id of a group whose `Represents` did not
   load (pyDEXPI #100 draws such a group without an id).
 - pyDEXPI 2.2.0 from PyPI (`pydexpi[yaml]==2.2.0`, was 2.1.0), the first release with the YAML

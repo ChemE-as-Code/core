@@ -1225,10 +1225,20 @@ def _replace_plant(plant: Path) -> Path:
 
     format_file(plant / "pid" / "P-01.xml")
     text = (plant / "plant.yaml").read_text(encoding="utf-8")
-    write(plant, "plant.yaml", text + "sheets:\n  - {id: P-01, file: pid/P-01.xml, title: Test}\n")
+    write(
+        plant,
+        "plant.yaml",
+        text + "# e.g. - {id: P-01, file: pid/P-01.xml}\n"
+        "sheets:\n  - {id: P-01, file: ./pid/P-01.xml, title: Test}\n",
+    )
     write(
         plant,
         "checks/checks.yaml",
+        "checks:\n"
+        "  - {id: drawn, title: T, stage: basic, kind: command,"
+        " command: grep -q Tank pid/P-01.xml}\n"
+        "  - {id: any, title: T, stage: basic, kind: command, command: cat pid/*.xml}\n"
+        "  - {id: pids-exist, title: T, stage: basic, kind: files, files: ['pid/*.xml']}\n"
         "accept:\n  - id: pid/P-01.xml#cheme.line-crossing:L1\n    reason: drawn so\n"
         "  - id: 'pid/P-0[1].xml#cheme.line-crossing:*'\n    reason: a pattern\n",
     )
@@ -1240,7 +1250,8 @@ def _replace_plant(plant: Path) -> Path:
     write(
         plant,
         "safety/hazop/H-01/study.yaml",
-        "inputs:\n  - {path: pid/P-01.xml, revision: 'sha256:0', relation: analyses}\n",
+        "scope: Sheet P-01 (pid/P-01.xml) as drawn\n"
+        "analysed:\n  - {path: pid/P-01.xml, revision: 'sha256:0', relation: analyses}\n",
     )
     write(plant, "scripts/draft_P-01.py", '"""Writes pid/P-01.xml."""\n')
     write(plant, "reviews/2026-01-01-review1.md", "---\nscope: [pid/P-01.xml]\n---\n")
@@ -1257,18 +1268,32 @@ def test_replace_makes_the_yaml_the_sheet_and_rewrites_its_references(plant: Pat
     assert (root / "pid" / "P-01.dexpi.yaml").is_file() and (
         root / "pid" / "P-01.drawing.dexpi.yaml"
     ).is_file()
-    assert "file: pid/P-01.dexpi.yaml" in (root / "plant.yaml").read_text(encoding="utf-8")
+    plant_yaml = (root / "plant.yaml").read_text(encoding="utf-8")
+    assert "file: ./pid/P-01.dexpi.yaml" in plant_yaml
+    assert "# e.g. - {id: P-01, file: pid/P-01.xml}" in plant_yaml  # an example stays
     checks = (root / "checks/checks.yaml").read_text(encoding="utf-8")
     assert "pid/P-01.dexpi.yaml#cheme.line-crossing:L1" in checks
     assert "'pid/P-0[1].dexpi.yaml#cheme.line-crossing:*'" in checks
+    # a gate's command reads the YAML sheet, to be checked; one reading a pattern is reported
+    assert "command: grep -q Tank pid/P-01.dexpi.yaml" in checks
+    assert "info cheme.pid-yaml-reference: gate drawn: its command now reads" in output
+    assert "warning cheme.pid-yaml-reference: gate any: its command reads pid/*.xml" in output
+    assert "files: ['pid/*.xml']" in checks  # met by the YAML sheet
+    from chemeascode.project.checks import run_checks
+
+    gates = {g.id: g.status for g in run_checks(Workspace(root))}
+    assert gates["pids-exist"] == "pass" and gates["drawn"] == "pass", gates
     # a datasheet's source is a citation: it stays as cited, and is reported once
     sheet = (root / "equipment/datasheets/T-1.yaml").read_text(encoding="utf-8")
     assert "source: pid/P-01.xml" in sheet
     assert "equipment/datasheets: info cheme.pid-yaml-reference: 1 datasheet(s)" in output
-    # history is left alone; the study and the script are reported, not rewritten
+    # history is left alone; a study's analysed input names the YAML with the XML's revision,
+    # so validate asks for the reassessment that stamp then records; the script is reported
     assert "pid/P-01.xml" in (root / "reviews/2026-01-01-review1.md").read_text(encoding="utf-8")
-    assert "pid/P-01.xml" in (root / "safety/hazop/H-01/study.yaml").read_text(encoding="utf-8")
-    assert "safety/hazop/H-01/study.yaml:2: warning cheme.pid-yaml-reference" in output
+    study = (root / "safety/hazop/H-01/study.yaml").read_text(encoding="utf-8")
+    assert "{path: pid/P-01.dexpi.yaml, revision: 'sha256:0'" in study
+    assert "Sheet P-01 (pid/P-01.xml) as drawn" in study  # the scope as written
+    assert "safety/hazop/H-01/study.yaml:3: warning cheme.pid-yaml-reference" in output
     assert "cheme safety hazop stamp H-01 --write" in output
     assert "scripts/draft_P-01.py:1: info cheme.pid-yaml-reference" in output
     assert "reviews/" not in output
@@ -1317,3 +1342,97 @@ def test_replace_reports_an_accepted_pattern_matching_both_notations(plant: Path
         and "pid/P-02.xml" in output
     )
     assert "pid/P-0?.xml#" in (root / "checks/checks.yaml").read_text(encoding="utf-8")
+
+
+def test_replace_refuses_all_when_an_entry_cannot_be_rewritten(plant: Path, monkeypatch):
+    root = _replace_plant(plant)
+    text = (root / "plant.yaml").read_text(encoding="utf-8")
+    write(root, "plant.yaml", text.replace("file: ./pid/P-01.xml", "file: pid//P-01.xml"))
+    monkeypatch.chdir(root)
+    result = runner.invoke(app, ["pid", "yaml", "export", "--replace", "pid/P-01.xml"])
+    output = _plain(result.output)
+    assert result.exit_code == 1, output
+    assert "plant.yaml: error cheme.pid-yaml-refused" in output and "file: pid//P-01.xml" in output
+    assert (root / "pid" / "P-01.xml").is_file()
+    assert not (root / "pid" / "P-01.dexpi.yaml").exists()
+
+
+def test_replace_keeps_an_accepted_pattern_that_also_matches_other_xml_files(
+    plant: Path, monkeypatch
+):
+    """A finding can be on any file: ``*.xml#...`` matches process/PFD.xml too (#484)."""
+    root = _replace_plant(plant)
+    write(root, "process/PFD.xml", "<x/>\n")
+    write(root, "checks/checks.yaml", "accept:\n  - id: '*.xml#cheme.label-*'\n    reason: all\n")
+    monkeypatch.chdir(root)
+    result = runner.invoke(app, ["pid", "yaml", "export", "--replace", "pid/P-01.xml"])
+    output = _plain(result.output)
+    assert result.exit_code == 0, output
+    assert "process/PFD.xml" in output and "warning cheme.pid-yaml-reference" in output
+    assert "'*.xml#cheme.label-*'" in (root / "checks/checks.yaml").read_text(encoding="utf-8")
+
+
+def test_replace_reports_a_sheet_that_does_not_load_and_takes_a_sheet_named_twice(
+    plant: Path, monkeypatch
+):
+    root = _replace_plant(plant)
+    write(root, "pid/P-09.xml", "<PlantModel><unclosed>\n")
+    monkeypatch.chdir(root)
+    result = runner.invoke(app, ["pid", "yaml", "export", "--replace", "pid/P-09.xml"])
+    output = _plain(result.output)
+    assert result.exit_code == 1 and "Traceback" not in output
+    assert "pid/P-09.xml" in output and "cheme.pid-yaml-refused" in output
+    result = runner.invoke(
+        app, ["pid", "yaml", "export", "--replace", "pid/P-01.xml", "./pid/P-01.xml"]
+    )
+    assert result.exit_code == 0, _plain(result.output)
+    assert _plain(result.output).count("pid/P-01.xml: removed") == 1
+
+
+def test_a_failed_removal_restores_the_files_with_their_mode(tmp_path: Path):
+    from chemeascode.project.pac_migration.common import Migration, WriteFailed
+
+    kept = write(tmp_path, "pid/P-01.xml", "<x/>\n")
+    kept.chmod(0o640)
+    plan = Migration(tmp_path, command="cheme pid yaml export --replace")
+    plan.removals = [kept, tmp_path / "pid" / "gone.xml"]
+    with pytest.raises(WriteFailed) as failure:
+        plan.write()
+    assert kept.read_text() == "<x/>\n" and (kept.stat().st_mode & 0o777) == 0o640
+    assert failure.value.finding.file == "pid/gone.xml"
+    assert "cheme pid yaml export --replace" in failure.value.finding.hint
+
+
+def test_validate_reports_a_sheet_listed_in_both_notations(yaml_plant: Path):
+    import shutil
+
+    from tests.conftest import REFERENCE
+
+    shutil.copy(REFERENCE, yaml_plant / "pid" / "P-01.xml")
+    text = (yaml_plant / "plant.yaml").read_text(encoding="utf-8")
+    write(
+        yaml_plant,
+        "plant.yaml",
+        text + "sheets:\n  - {id: P-01, file: pid/P-01.xml}\n"
+        "  - {id: P-01Y, file: pid/P-01.dexpi.yaml}\n",
+    )
+    report = validate_workspace(Workspace(yaml_plant))
+    (twice,) = [f for f in report.findings if f.rule == "cheme.sheet-notation-twice"]
+    assert twice.level == "error" and twice.line and twice.ids == ["P-01Y"]
+
+
+def test_render_rev_and_diff_follow_a_sheet_across_its_conversion(plant: Path, monkeypatch):
+    from tests.conftest import git
+
+    root = _replace_plant(plant)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "xml")
+    monkeypatch.chdir(root)
+    assert runner.invoke(app, ["pid", "yaml", "export", "--replace", "pid/P-01.xml"]).exit_code == 0
+    result = runner.invoke(app, ["render", "pid/P-01.dexpi.yaml", "--rev", "HEAD"])
+    assert result.exit_code == 0, _plain(result.output)
+    assert (root / "build" / "P-01@HEAD.svg").is_file()
+    result = runner.invoke(app, ["diff", "HEAD", "--list"])
+    output = _plain(result.output)
+    assert "pid/P-01.xml: now pid/P-01.dexpi.yaml; not compared" in output
+    assert "removed" not in output

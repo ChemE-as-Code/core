@@ -340,7 +340,7 @@ def datasheet_report(root: Path) -> DatasheetReport:
         reference_findings,
     )
     from chemeascode.domains.equipment.fill import stale_findings
-    from chemeascode.foundation.provenance import source_revision
+    from chemeascode.foundation.provenance import sheet_inputs, source_revision
     from chemeascode.foundation.workspace import LAYOUT_MODEL_FILE
 
     workspace = Workspace(Path(root))
@@ -405,7 +405,12 @@ def datasheet_report(root: Path) -> DatasheetReport:
             "equipment/equipment-list.yaml",
             "piping/line-list.yaml",
             LAYOUT_MODEL_FILE,
-            *(workspace.relative(p) for p in workspace.pid_files() if p.is_file()),
+            *(
+                name
+                for p in workspace.pid_files()
+                if p.is_file()
+                for name in sheet_inputs(workspace.relative(p))
+            ),
             *(workspace.relative(p) for p in paths),
             *(s.drawing for s in states.values() if s.state != "missing"),
         ],

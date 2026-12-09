@@ -19,6 +19,10 @@ comparison the change-impact check (:mod:`chemeascode.project.impact`) builds on
 scope is compared by :func:`content_changes`, which does not count a file whose only change is
 a digest (a regenerated output with a new source fingerprint) as changed. Nothing here
 decides that an artifact is wrong: a changed source only means its dependants need review.
+
+A P&ID in pyDEXPI's YAML notation is two files, the model and its drawing (ADR 0080): what
+records the sheet as an input records both (:func:`sheet_inputs`), and a comparison with a
+commit covers the drawing of a model it is given (#484).
 """
 
 from __future__ import annotations
@@ -48,11 +52,25 @@ __all__ = [
     "content_fingerprint",
     "digest_only",
     "file_fingerprint",
+    "sheet_inputs",
     "source_revision",
     "value_fingerprint",
     "without_digests",
     "written_by",
 ]
+
+#: pyDEXPI's YAML notation of a P&ID (ADR 0080; ``dexpi_io.YAML_SUFFIX``, ``DRAWING_SUFFIX``).
+_YAML_MODEL, _YAML_DRAWING = ".dexpi.yaml", ".drawing.dexpi.yaml"
+
+
+def sheet_inputs(path: str) -> list[str]:
+    """*path* and, for a P&ID model in pyDEXPI's YAML notation, its drawing file beside it: the
+    files the sheet is. The drawing places the nozzles, so what is built from the sheet (the
+    layout model) depends on it too (#484). Paths are relative to the repository root."""
+    if path.endswith(_YAML_MODEL) and not path.endswith(_YAML_DRAWING):
+        return [path, path[: -len(_YAML_MODEL)] + _YAML_DRAWING]
+    return [path]
+
 
 #: The typed relationships an artifact can record to its sources.
 RELATIONS: tuple[str, ...] = get_args(Relation)
@@ -160,7 +178,7 @@ def changed_since(root: Path, path: str, revision: str) -> list[str] | None:
     commit = gitinfo.resolve(root, revision)
     if commit is None:
         return None
-    return gitinfo.changed_since(root, commit, [path])
+    return gitinfo.changed_since(root, commit, sheet_inputs(path))
 
 
 def without_digests(data: bytes) -> bytes:
@@ -184,7 +202,7 @@ def digest_only(root: Path, commit: str, path: str) -> bool:
 def content_changes(root: Path, commit: str, paths: list[str]) -> list[str] | None:
     """:func:`gitinfo.changed_since` without the files whose change is :func:`digest_only`: the
     files under *paths* whose content changed since *commit*; None when git cannot tell."""
-    changed = gitinfo.changed_since(root, commit, paths)
+    changed = gitinfo.changed_since(root, commit, [p for path in paths for p in sheet_inputs(path)])
     if changed is None:
         return None
     return [path for path in changed if not digest_only(root, commit, path)]

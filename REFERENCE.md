@@ -2564,7 +2564,7 @@ file's schema.
 | kind | passes when |
 |---|---|
 | `validate` | no `cheme validate` finding at `fail_on` (`error`, the default; `warning`; `info`) or above, among the `rules` (ids, `*` matches; default all), that neither the gate's `accept: [{id, reason}]` nor the repository-wide `accept:` list names (errors are never accepted); a gate that `cheme.generated-sheet-drift` could fail runs the P&ID generators, as `cheme validate` does, and fails on `cheme.generator-failed` (a generator that cannot run) as on drift: a rule that matches the drift (`cheme.generated-*` included) matches it too |
-| `files` | every glob of `files` matches a file inside the repository |
+| `files` | every glob of `files` matches a file inside the repository; a glob ending in `.xml` is also met by the sheet in pyDEXPI's YAML notation (`pid/*.xml` by `pid/*.dexpi.yaml`) |
 | `command` | the shell `command`, run at the repository root, exits 0 |
 | `on-sheet` | the `tags` are drawn on the `sheet` (or each of `sheets`; neither: any sheet), and at least `min_count` (1) items of each of `classes` |
 | `datasheets` | every equipment-list item has a valid `equipment/datasheets/<TAG>.yaml` (`cheme schema datasheet`; an empty list fails) |
@@ -2730,11 +2730,16 @@ What it does not convert safely it reports: `cheme.migrate-unconverted`, `cheme.
 `cheme.migrate-provenance`, `cheme.migrate-note`. `cheme pid yaml export pid/P-01.xml` writes
 `pid/P-01.dexpi.yaml` and `pid/P-01.drawing.dexpi.yaml` (pyDEXPI's notation) and checks the
 round trip; with `--replace` the YAML becomes the sheet, all of it or nothing: it also rewrites
-the sheet's `file:` in `plant.yaml` and the ids in `checks/checks.yaml` `accept:` (a pattern when
-every sheet it matches is converted), removes the XML, and reports what else names the file
-(`cheme.pid-yaml-reference`: a HAZOP study's analysed input, the layout model and lifting study
-to regenerate, datasheets citing it, scripts, texts; ADR 0094). A sheet's keys and default id are its
-stem in either notation, so the layout model does not change. `validate`, `render` and the
+the sheet's `file:` in `plant.yaml`, the ids in `checks/checks.yaml` `accept:` (a pattern when
+every file it matches is converted), the sheet a gate's `command:` reads, and a HAZOP study's
+analysed input (the XML's revision kept: `validate` asks for the reassessment that `cheme safety
+hazop stamp` records); removes the XML; and reports what else names the file
+(`cheme.pid-yaml-reference`: gate commands to check, the layout model, lifting study and what
+cites the layout model's output to regenerate, datasheets citing it, scripts, texts; ADR 0094).
+A sheet's keys and default id are its stem in either notation, so the layout model does not
+change; a sheet listed in both notations is an error (`cheme.sheet-notation-twice`). A sheet in
+YAML is its model and its drawing file: what records the sheet as an input (the layout model,
+a HAZOP study's analysed inputs) records both. `validate`, `render` and the
 viewer read YAML sheets; `fmt`, `show`, `copy`, `move`, `rename`, `set`, `fragment` and the
 authoring API are XML-only. `cheme pid yaml import` writes DEXPI XML back.
 

@@ -63,23 +63,26 @@ def export(
         bool,
         typer.Option(
             "--replace",
-            help="Make the YAML the sheet: also rewrite plant.yaml's file:, the accepted "
-            "findings' ids and the datasheets' sources, and remove the XML -- all or nothing.",
+            help="Make the YAML the sheet: also rewrite plant.yaml's file:, the sheets named in "
+            "checks/checks.yaml and HAZOP studies' analysed inputs, and remove the XML -- all "
+            "or nothing.",
         ),
     ] = False,
 ) -> None:
     """Write DEXPI XML sheets in pyDEXPI's YAML notation and check the round trip (pyDEXPI's
     id_diff of the two models). Without --replace the XML and plant.yaml are left as they are.
     With --replace the YAML becomes the sheet: the references tools read by the file name are
-    rewritten and the XML removed, all of it or nothing; what else names the sheet (a HAZOP
-    study's analysed input, scripts, texts) is reported. Exits 1 when a sheet does not load,
-    does not read back the same, or is refused."""
+    rewritten and the XML removed, all of it or nothing; what else names the sheet (gate
+    commands to check, what a command regenerates, scripts, texts) is reported. Exits 1 when a
+    sheet does not load, does not read back the same, or is refused."""
     from chemeascode.domains.piping import dexpi_io
     from chemeascode.domains.piping.yaml_sheets import export_sheet
 
     if replace:
         if stem is not None:
-            typer.echo("--stem and --replace exclude each other: the YAML goes beside the XML.")
+            typer.echo(
+                "--stem and --replace exclude each other: the YAML goes beside the XML.", err=True
+            )
             raise typer.Exit(2)
         _replace(sheets, force)
         return
