@@ -58,6 +58,13 @@
 - Skill `utility-steam-and-condensate`: trap failure rates and a pressure-graded test interval,
   flash-steam recovery and the energy left in returned condensate, from the US DOE AMO steam
   tip sheets #1, #8 and #12 (2012), restated in our own words with the source cited.
+- Crystallizer: antisolvent (drowning-out) crystallization with `solubility.table` over
+  temperature and the antisolvent's solute-free mass fraction, bilinear inside the data or
+  Jouyban-Acree across it, refused outside; the antisolvent per kg of product and its
+  destination in the report (`cheme.process-crystallizer-antisolvent`). Dryer: `hydrate:` with
+  the product's bound water and `cheme.process-dryer-hydrate` when the residual moisture is below
+  it. Tests reproduce Schindler, Robinson and Bates (1968) for Tris in water-methanol (ADR 0091,
+  core#458).
 
 ### Fixed
 

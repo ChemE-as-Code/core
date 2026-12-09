@@ -1541,6 +1541,32 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
     cooling or condenser is assumed.
   - The tests are `tests/test_solids_followups.py`, the decision
     `docs/adr/0076-crystallizer-wash-and-dryer-follow-ups.md`.
+- **Antisolvent crystallization and a hydrate's bound water** (ADR 0091):
+  - `crystallizer.solubility.table: {antisolvent, temperatures, fractions, values,
+    jouyban_acree}` gives the solubility in a solvent mixture over temperature (K) and the
+    antisolvent's mass fraction in the solute-free solvent mixture, in the solubility's `unit`
+    (`kg/kg_solvent`, `mol/kg_solvent` or `mass_fraction`) per kg of that mixture. The
+    antisolvent is the crystallizer's one spectator (`spectators: [ANTISOLVENT]`); no
+    evaporation. The solubility is read at the mother liquor's solute-free composition, so
+    `C = (S - s (W + A)) / (a - s (1 - a))`; a hydrate takes its water from the free solvent
+    (successive substitution). Bilinear inside the data; with `jouyban_acree: {constants: [J0,
+    J1, J2], provenance, source}` across the fractions by `ln s_m = f1 ln s1 + f2 ln s2 + (f1 f2
+    / T) sum J_i (f1 - f2)^i` on the neat solvents' columns (Jouyban 2008, J. Pharm. Pharm. Sci.
+    11(1):32-58; `f1` the antisolvent's fraction). A temperature or composition outside the
+    table is refused (`cheme.process-crystallizer` in validate,
+    `cheme.process-crystallizer-unsupported` in the report), never extrapolated.
+  - `cheme process crystallizers` reports `antisolvent`: its solute-free mass fraction in the
+    mother liquor, the kg fed per kg of product, the kg/h leaving by each outlet and the stream
+    and node it goes to; `cheme.process-crystallizer-antisolvent` (info) says so, and whether
+    it leaves at a product (not recovered in the flowsheet).
+  - `dryer.hydrate: {crystal, anhydrous, water}`: n water per formula unit from the formulas
+    (the crystal's water stays in the product); the bound water's mass fraction of the product
+    is reported, and a residual moisture below it is `cheme.process-dryer-hydrate` (warning:
+    a total-water specification that low is reached only by over-drying the crystal).
+  - Predicted solubilities (COSMO-RS, UNIFAC, ML) are screening evidence only: a table from a
+    prediction carries `provenance: assumed` and the method in `source`.
+  - The tests are `tests/test_antisolvent_crystallization.py` (Tris in water-methanol,
+    Schindler, Robinson and Bates 1968, J. Res. NBS 72A:141, Table 2).
 
 - **Batch still and solvent swap**: a block or step with `still:` (ADR 0055,
   `domains/process/batch_still.py`) is a batch (Rayleigh) still: one equilibrium stage, total
