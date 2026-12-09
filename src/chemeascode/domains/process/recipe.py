@@ -95,7 +95,12 @@ Rules (``cheme.recipe-*``), each finding naming the file, line, rule and a hint:
   dosing does;
 - ``recipe-basis`` (warning): the flowsheet's flow of the batch-size stream differs from batch
   size x batches per year / hours by more than 1 % (the balance, the LCI per kg and the TEA
-  then rest on different bases); info when the flow cannot be compared.
+  then rest on different bases); info when the flow cannot be compared;
+- ``recipe-operators`` (info, ADR 0089): some operations give ``operators`` and others do not
+  (those count no operator-hours).
+
+ADR 0089: an operation's ``operators`` (people attending it over its duration) sum to the
+recipe's operator-hours per batch (``operator_hours``), the TEA's labour per batch.
 """
 
 from __future__ import annotations
@@ -187,6 +192,14 @@ class Operation(Strict):
         description="heat and cool with temperatures: the energy stream (at a step or block of "
         "the unit) whose duty is this operation's heat, the content's and the vessel's metal, "
         "per hour of the flowsheet's flows; cheme process propagate writes it (ADR 0075).",
+        exclude_if=lambda value: value is None,  # an operation stays as it was
+    )
+    operators: float | None = Field(
+        default=None,
+        ge=0,
+        description="Operators attending the operation over its duration (0.5: half of one "
+        "operator's time). Their hours summed over one batch are the recipe's operator-hours "
+        "per batch, the TEA's labour per batch (ADR 0089).",
         exclude_if=lambda value: value is None,  # an operation stays as it was
     )
 
@@ -1356,10 +1369,15 @@ class RecipeResult:
     #: the shortest dosing the jackets allow (ADR 0073, vessel.jacket.shortest_dosing)
     dosing: list[DosingLimit] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    #: operator-hours per batch: each operation's hours x its ``operators`` (ADR 0089); None
+    #: when no operation gives operators
+    operator_hours: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         found = asdict(self)
         found["findings"] = [f.format() for f in self.findings]
+        if self.operator_hours is None:
+            del found["operator_hours"]  # a recipe without operators reports as in 1.12.0
         for vessel in found["vessels"]:
             if vessel["steps"] is None:
                 del vessel["steps"]  # a vessel of one batch step reports as in 1.12.0
@@ -1462,6 +1480,7 @@ def evaluate(
     timeline: dict[str, list[Step]] = {}
     clock_end = 0.0
     failed = False
+    unstaffed: list[str] = []  # operations without operators (ADR 0089)
     for k, up in enumerate(recipe.unit_procedures):
         at = ["unit_procedures", k]
         if up.id in seen:
@@ -1809,6 +1828,10 @@ def evaluate(
         for op, hours, basis in ops:
             steps.append(Step(up.id, up.label, op.id, op.kind, clock, clock + hours, basis))
             clock += hours
+            if op.operators is not None:
+                result.operator_hours = (result.operator_hours or 0.0) + hours * op.operators
+            else:
+                unstaffed.append(f"{up.id}.{op.id}")
         timeline[up.id] = steps or [Step(up.id, up.label, "", "other", begin, begin, "")]
         result.steps += steps
         # one vessel, one occupancy: the operations of all its steps in turn
@@ -1838,6 +1861,16 @@ def evaluate(
         clock_end = max(clock_end, clock)
     _coupling_findings(process, recipe, result, add)
     _coupled_limits(process, result)
+    if result.operator_hours is not None and unstaffed:
+        add(
+            "info",
+            "operators",
+            f"{len(unstaffed)} operation(s) give no operators and count 0 operator-hours: "
+            + ", ".join(unstaffed),
+            ["unit_procedures"],
+            "give operators: 0 where none attends, else the operators the operation needs",
+            unstaffed,
+        )
     if failed:
         return result
     slowest = max(result.units, key=lambda u: u.cycle)
@@ -2372,6 +2405,8 @@ def recipe_text(result: RecipeResult) -> str:
                 else ""
             )
         )
+        if result.operator_hours is not None:
+            lines.append(f"  operator-hours per batch: {result.operator_hours:.4g} h")
     for u in result.units:
         lines.append(
             f"  {u.procedure} on {u.unit}"

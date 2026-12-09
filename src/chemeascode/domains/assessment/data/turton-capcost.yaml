@@ -45,6 +45,16 @@ correlations:
   turbine_axial_gas:    {title: "Axial gas turbine (expander)", attribute: fluid_power, unit: kW, min: 100, max: 4000, K: [2.7051, 1.4398, -0.1776], table: A.1, check: "OpenPyTEA axial_gas_turbines_turton_2001"}
   turbine_steam:        {title: "Steam turbine", attribute: shaft_power, unit: kW, min: 70, max: 7500, K: [2.6259, 1.4398, -0.1776], table: A.1, check: "OpenPyTEA steam_turbine_turton_2001"}
   heater_fired:         {title: "Fired heater, nonreactive", attribute: duty, unit: kW, min: 1000, max: 100000, K: [7.3488, -1.1666, 0.2028], table: A.1, check: "OpenPyTEA nonreactive_fired_heater_turton_2001; eqcost fired_heater"}
+  # batch plant classes (ADR 0089): purchased cost only, no bare module factor in the package
+  # (none cross-checked); the second transcription is difflow (jkitchin/differentiable-flowsheets,
+  # MIT, src/difflow/economics/capital.py)
+  reactor_jacketed_agitated: {title: "Reactor, jacketed agitated", attribute: volume, unit: m3, min: 0.1, max: 35, K: [4.1052, 0.5320, -0.0005], table: A.1, check: "OpenPyTEA jacketed_agitated_reactor_turton_2001; difflow REACTOR_COSTS cstr_jacketed"}
+  reactor_jacketed_nonagitated: {title: "Reactor, jacketed non-agitated", attribute: volume, unit: m3, min: 5, max: 45, K: [3.3496, 0.7235, 0.0025], table: A.1, check: "OpenPyTEA jacketed_nonagitated_reactor_turton_2001; difflow REACTOR_COSTS pfr_tube"}
+  reactor_autoclave:    {title: "Reactor, autoclave", attribute: volume, unit: m3, min: 1, max: 15, K: [4.5587, 0.2986, 0.0020], table: A.1, check: "OpenPyTEA autoclave_reactor_turton_2001; difflow REACTOR_COSTS batch_reactor"}
+  crystallizer_batch:   {title: "Crystallizer, batch", attribute: volume, unit: m3, min: 1.5, max: 30, K: [4.5097, 0.1731, 0.1344], table: A.1, check: "OpenPyTEA batch_crystallizer_turton_2001; difflow CRYSTALLIZER_COSTS batch"}
+  dryer_tray:           {title: "Dryer, tray", attribute: area, unit: m2, min: 1.8, max: 20, K: [3.6951, 0.5442, -0.1248], table: A.1, check: "OpenPyTEA tray_dryer_turton_2001; difflow DRYER_COSTS tray"}
+  filter_plate_frame:   {title: "Filter, plate and frame", attribute: area, unit: m2, min: 0.5, max: 80, K: [4.2756, 0.3520, 0.0714], table: A.1, check: "OpenPyTEA plate_frame_filter_turton_2001; difflow filter_press"}
+  filter_leaf:          {title: "Filter, leaf", attribute: area, unit: m2, min: 0.6, max: 235, K: [3.8187, 0.6235, 0.0176], table: A.1, check: "OpenPyTEA leaf_filter_turton_2001; difflow filter_leaf"}
 pressure:
   # by correlation: {range: [Pmin, Pmax] barg, C: [C1, C2, C3]} or {vessel: true}
   vessel_vertical: {vessel: true, table: A.2, check: "worked example (pdfcoffee 'capital cost estimation', D 3 m, 1.1 barg: Fp 1.09); eqcost pressure_model vessel"}
