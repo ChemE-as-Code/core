@@ -11,7 +11,8 @@ that rests on:
 - the unit procedures (ISA-88 names only, no S88 model): per unit (a flowsheet block or step,
   or ``units:`` several steps that run in one vessel, a filter-dryer's filter, wash and dry,
   whose occupancy is counted once), how many run in parallel and its ordered operations
-  (charge, heat, dose, react, cool, transfer, distil, filter, dry, clean, hold, other), each
+  (charge, heat, dose, react, cool, transfer, distil, filter, dry, clean, hold, other; ADR 0090:
+  sterilise, cip, sip, inoculate), each
   with its ``duration`` or, for ``dose`` and ``react``, ``from:`` the step's batch or
   semi-batch model (its dosing time, its reaction time; :mod:`.stirred_tank`), for ``distil``
   ``from:`` a still step (its boil-up time; :mod:`.batch_still`), for ``dry`` ``from:`` a dryer
@@ -63,6 +64,18 @@ duty the jacket removes (:mod:`.dosing`), and of a step coupled to another by a 
 ``transfer`` may take ``from:`` the semi-batch whose dose takes what the unit makes: that dose's
 time.
 
+ADR 0090 (bioprocesses): a unit procedure's ``seed_train`` lists the stages that grow its
+inoculum (each a vessel of its working volume, given or the previous transfer over its inoculum
+ratio, sized at its fill fraction to the R10 sizes, its time given or its operations', counted
+in the cycle as a unit of its own; the last's ``transfer`` starts the unit's first
+``inoculate``). A ``sterilise`` operation's ``sterilise:`` heats the medium on the jacket to the
+hold temperature (default 121 degC), holds and cools it (``mode: batch``, with the vessel's
+metal, ADR 0063), or heats it in a continuous heat-and-hold (``mode: continuous``); a ``sip``
+heats the empty vessel's metal with live steam (``mode: vessel``); each gives its steam per
+batch (:mod:`.sterilisation`). Any operation's ``uses`` (a ``cip``'s caustic, acid and water)
+gives a material or a solution of ``process/solutions.yaml`` per batch (:mod:`.solutions`); an
+LCA consumable's ``from_recipe`` takes them (and the steam) by key.
+
 Derived (:func:`evaluate`): each unit's occupancy per batch, its cycle (occupancy over its
 parallel units), the plant's cycle time (the slowest unit: the bottleneck), the batches per
 year (hours over cycle time), each unit's utilisation, one batch's timeline from start to end
@@ -90,6 +103,8 @@ Rules (``cheme.recipe-*``), each finding naming the file, line, rule and a hint:
   ``U A (T - T_coolant)`` of the jacket at the charge (the smallest wetted area; with a
   temperature programme at its lowest temperature over the batch, ADR 0074), for each batch step
   of the vessel; info without a coolant temperature;
+- ``recipe-seed`` (warning, ADR 0090): a seed stage whose given volume and inoculum ratio do not
+  match the previous stage's transfer;
 - ``recipe-coupling`` (warning, ADR 0073): a dose fed by another batch step's vent
   (:func:`.dosing.couplings`) that does not start in the batch's timeline when the generator's
   dosing does;
@@ -133,7 +148,13 @@ OPERATIONS = (
     "clean",
     "hold",
     "other",
+    "sterilise",
+    "cip",
+    "sip",
+    "inoculate",
 )
+#: kg or m3 per unit of a use's amount (ADR 0090).
+USE_UNITS = {"kg": ("kg", 1.0), "t": ("kg", 1000.0), "m3": ("m3", 1.0), "L": ("m3", 0.001)}
 
 
 class Duration(Strict):
@@ -144,6 +165,92 @@ class Duration(Strict):
 
     def hours(self) -> float:
         return self.value * HOURS[self.unit]
+
+
+class Sterilisation(Strict):
+    """A ``sterilise`` operation's moist-heat sterilisation of the medium (``mode: batch`` in
+    situ on the jacket, or ``continuous`` heat-and-hold), or a ``sip`` operation's steam-in-place
+    of the empty vessel (``mode: vessel``): its time and its steam per batch (ADR 0090,
+    :mod:`.sterilisation`)."""
+
+    mode: Literal["batch", "continuous", "vessel"] = "batch"
+    hold_temperature: float = Field(
+        default=394.15,
+        gt=0,
+        description="K held; default 121 degC (Doran 2013, ch. 14; assumed). 100 to 160 degC.",
+    )
+    hold: Duration | None = Field(
+        default=None, description="batch and vessel: the hold at the hold temperature."
+    )
+    start_temperature: float = Field(
+        gt=0, description="K of the medium before (vessel: of the vessel's metal)."
+    )
+    end_temperature: float | None = Field(
+        default=None, gt=0, description="batch: K the medium is cooled to on the jacket."
+    )
+    volume: float | None = Field(
+        default=None,
+        gt=0,
+        description="m3 of medium; default the vessel's working volume (a seed stage's volume).",
+    )
+    density: float = Field(
+        default=1000.0, gt=0, description="kg/m3 of the medium; default water-like (assumed)."
+    )
+    heat_capacity: float = Field(
+        default=4.18, gt=0, description="kJ/(kg K) of the medium; default water's (assumed)."
+    )
+    steam_latent_heat: float = Field(
+        default=2163.5,
+        gt=0,
+        description="kJ/kg; default saturated steam at 300 kPa(a), 133.5 degC (IAPWS-95).",
+    )
+    flow: float | None = Field(default=None, gt=0, description="continuous: m3/h of medium.")
+    heat_recovery: float = Field(
+        default=0.0, ge=0, lt=1, description="continuous: the share an economiser recovers."
+    )
+    heat_up: Duration | None = Field(
+        default=None, description="vessel: the given time of the heat-up with live steam."
+    )
+    provenance: Provenance
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _mode(self) -> Sterilisation:
+        needs = {
+            "batch": ("hold", "end_temperature"),
+            "continuous": ("flow",),
+            "vessel": ("hold", "heat_up"),
+        }[self.mode]
+        lacking = [n for n in needs if getattr(self, n) is None]
+        if lacking:
+            raise ValueError(f"sterilise mode {self.mode} needs {', '.join(lacking)}")
+        return self
+
+
+class Use(Strict):
+    """What an operation uses per batch (ADR 0090): a material (NaOH, water, steam) by mass or
+    volume, or a solution of process/solutions.yaml made up to an amount (default its own
+    volume). An LCA consumable takes it with ``from_recipe``."""
+
+    id: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_\-]*$")
+    material: str | None = Field(default=None, description="What it is: NaOH, water, steam.")
+    solution: str | None = Field(
+        default=None, description="A solution of process/solutions.yaml, made up per batch."
+    )
+    amount: float | None = Field(
+        default=None, gt=0, description="Per batch, in unit; a solution: default its volume."
+    )
+    unit: Literal["kg", "t", "m3", "L"] = "kg"
+    provenance: Provenance
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _what(self) -> Use:
+        if (self.material is None) == (self.solution is None):
+            raise ValueError(f"use {self.id}: give material or solution, one of them")
+        if self.material is not None and self.amount is None:
+            raise ValueError(f"use {self.id}: a material needs its amount per batch")
+        return self
 
 
 class Operation(Strict):
@@ -163,6 +270,10 @@ class Operation(Strict):
         "clean",
         "hold",
         "other",
+        "sterilise",
+        "cip",
+        "sip",
+        "inoculate",
     ]
     title: str = ""
     duration: Duration | None = None
@@ -189,14 +300,42 @@ class Operation(Strict):
         "per hour of the flowsheet's flows; cheme process propagate writes it (ADR 0075).",
         exclude_if=lambda value: value is None,  # an operation stays as it was
     )
+    sterilise: Sterilisation | None = Field(
+        default=None,
+        description="sterilise (mode batch or continuous) and sip (mode vessel): its time and "
+        "steam per batch from the medium, the vessel's jacket and metal (ADR 0090), instead of "
+        "a duration.",
+        exclude_if=lambda value: value is None,  # an operation stays as it was
+    )
+    uses: list[Use] = Field(
+        default_factory=list,
+        description="What the operation uses per batch (a cip's caustic, acid and rinse "
+        "water, a sip's steam): reported per batch, for LCA consumables' from_recipe (ADR 0090).",
+        exclude_if=lambda value: not value,  # an operation stays as it was
+    )
 
     @model_validator(mode="after")
     def _duration(self) -> Operation:
-        given = [n for n in ("duration", "from_", "temperatures") if getattr(self, n) is not None]
+        given = [
+            n
+            for n in ("duration", "from_", "temperatures", "sterilise")
+            if getattr(self, n) is not None
+        ]
         if len(given) != 1:
             raise ValueError(
                 f"operation {self.id}: give duration, from or temperatures, one of them"
+                + (" (or sterilise)" if self.kind in ("sterilise", "sip") else "")
             )
+        if self.sterilise is not None:
+            modes = {"sterilise": ("batch", "continuous"), "sip": ("vessel",)}.get(self.kind, ())
+            if self.sterilise.mode not in modes:
+                raise ValueError(
+                    f"operation {self.id}: sterilise: on a sterilise operation (mode batch or "
+                    "continuous) or a sip (mode vessel)"
+                )
+        ids = [u.id for u in self.uses]
+        if len(set(ids)) != len(ids):
+            raise ValueError(f"operation {self.id}: uses: each id once")
         if self.temperatures is not None:
             if self.kind not in ("heat", "cool"):
                 raise ValueError(
@@ -298,6 +437,59 @@ class Vessel(Strict):
     source: str = ""
 
 
+class SeedStage(Strict):
+    """One stage of a unit procedure's seed train (ADR 0090): a vessel of its own, its working
+    volume given or from the inoculum it receives, its time given or its operations'."""
+
+    id: str = Field(pattern=r"^[A-Za-z][A-Za-z0-9_\-]*$")
+    title: str = ""
+    volume: float | None = Field(
+        default=None,
+        gt=0,
+        description="m3 of culture at its transfer; else the previous stage's transfer over "
+        "inoculum_ratio.",
+    )
+    inoculum_ratio: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="The inoculum it receives over its working volume (v/v); checked against "
+        "the previous stage's transfer when volume is given too.",
+    )
+    transfer_fraction: float = Field(
+        default=1.0, gt=0, le=1, description="The share of its culture sent on as inoculum."
+    )
+    parallel: int = Field(default=1, ge=1, description="Units that take batches in turn.")
+    duration: Duration | None = Field(
+        default=None, description="Its occupancy per batch, instead of operations."
+    )
+    operations: list[Operation] | None = Field(
+        default=None,
+        min_length=1,
+        description="Its operations (duration, sterilise, cip, sip, uses); a transfer's start "
+        "inoculates the next stage.",
+    )
+    vessel: Vessel | None = Field(
+        default=None,
+        description="Its vessel (fill fraction, a given volume, the jacket and metal of a "
+        "sterilisation); default: sized at a fill fraction of 0.8 to the R10 sizes.",
+    )
+
+    @model_validator(mode="after")
+    def _time(self) -> SeedStage:
+        if (self.duration is None) == (self.operations is None):
+            raise ValueError(f"seed stage {self.id}: give duration or operations, one of them")
+        if self.volume is None and self.inoculum_ratio is None:
+            raise ValueError(f"seed stage {self.id}: give volume or inoculum_ratio")
+        for op in self.operations or []:
+            if op.from_ is not None or op.temperatures is not None or op.stream is not None:
+                raise ValueError(
+                    f"seed stage {self.id}: operation {op.id}: no flowsheet step gives its time; "
+                    "give its duration (or sterilise)"
+                )
+        return self
+
+
 class UnitProcedure(Strict):
     """What one unit (a flowsheet block or step, or several steps in one vessel) does per
     batch."""
@@ -328,6 +520,14 @@ class UnitProcedure(Strict):
         "what its steps take in, or its volume; no jacket check; ADR 0063), or a dryer's vessel "
         "(its heated area, the filter's plate).",
     )
+    seed_train: list[SeedStage] | None = Field(
+        default=None,
+        min_length=1,
+        description="The seed stages that grow the inoculum, smallest first (ADR 0090): each "
+        "a vessel counted in the cycle; the last's transfer starts this unit's first inoculate "
+        "operation (else its first operation).",
+        exclude_if=lambda value: value is None,  # a unit procedure stays as it was
+    )
 
     @model_validator(mode="after")
     def _one_unit(self) -> UnitProcedure:
@@ -335,6 +535,12 @@ class UnitProcedure(Strict):
             raise ValueError(f"unit procedure {self.id}: give unit or units, one of them")
         if self.units is not None and len(set(self.units)) != len(self.units):
             raise ValueError(f"unit procedure {self.id}: units: each step once")
+        if self.seed_train is not None:
+            ids = [s.id for s in self.seed_train]
+            if len(set(ids)) != len(ids):
+                raise ValueError(f"unit procedure {self.id}: seed_train: each stage id once")
+            if self.seed_train[0].volume is None:
+                raise ValueError(f"unit procedure {self.id}: the first seed stage needs its volume")
         return self
 
     def members(self) -> list[str]:
@@ -447,6 +653,61 @@ class HeatResult:
     def mean_kW(self) -> float | None:
         """kW over the operation: its heat over its time."""
         return self.kJ / (self.hours * 3600.0) if self.hours > 0 else None
+
+
+@dataclass
+class SterilisationResult:
+    """A ``sterilise`` or ``sip`` operation per batch (ADR 0090): its phases and its steam."""
+
+    procedure: str  # the unit procedure (a seed stage: <procedure>/<stage>)
+    operation: str
+    mode: str  # batch, continuous or vessel
+    hold_temperature: float  # K
+    volume: float | None  # m3 of medium
+    heat_up_h: float
+    hold_h: float
+    cool_h: float
+    heat_kJ: float  # per batch, into the medium and the metal
+    cool_kJ: float
+    steam_kg: float  # per batch
+    assumed: list[str] = field(default_factory=list)
+
+    @property
+    def hours(self) -> float:
+        """h the operation takes: heat-up, hold and cool-down (continuous: the fill)."""
+        return self.heat_up_h + self.hold_h + self.cool_h
+
+
+@dataclass
+class UseResult:
+    """What an operation uses per batch (ADR 0090): a given material, a solution's component
+    (``<use>/<component>``) or a sterilisation's steam; ``key`` is what an LCA consumable's
+    ``from_recipe`` matches."""
+
+    key: str  # <procedure>/<operation>/<use>[/<component>]
+    procedure: str
+    operation: str
+    material: str
+    amount: float  # per batch, in unit
+    unit: str  # kg or m3
+    basis: str  # given, assumed, calculated
+    source: str = ""
+
+
+@dataclass
+class SeedResult:
+    """A seed stage of a unit procedure (ADR 0090): its vessel and its inoculum."""
+
+    procedure: str  # <procedure>/<stage>
+    stage: str
+    working_volume: float  # m3 of culture at its transfer
+    volume: float  # m3, its vessel's
+    rounded: bool
+    fill: float
+    diameter: float  # m
+    inoculum_ratio: float | None  # what it receives over its working volume (None: first)
+    transfer: float  # m3 sent on as inoculum
+    next_ratio: float | None  # transfer over the next stage's (or the unit's) working volume
 
 
 @dataclass
@@ -996,6 +1257,178 @@ def _jacket_heat(
     )
 
 
+#: The sterilisation's defaults, reported as assumed when the recipe leaves them out.
+_STERILISE_DEFAULTS = {
+    "hold_temperature": "K, 121 degC (Doran 2013, ch. 14)",
+    "density": "kg/m3, water-like",
+    "heat_capacity": "kJ/(kg K), water's",
+    "steam_latent_heat": "kJ/kg, saturated steam at 300 kPa(a) (IAPWS-95)",
+}
+
+
+def _sterilised(
+    procedure: str,
+    op: Operation,
+    vessel: Vessel | None,
+    working: float | None,
+    vessel_volume: float | None,
+) -> SterilisationResult:
+    """*op*'s sterilisation (ADR 0090, :mod:`.sterilisation`) in *vessel*: of *working* m3 of
+    medium unless it gives its volume, on the jacket of the vessel of *vessel_volume* m3 (else
+    the vessel's given volume, else sized for the medium). Raises ValueError."""
+    from chemeascode.domains.process import sterilisation as ster
+
+    spec = op.sterilise
+    assert spec is not None
+    assumed = [
+        f"{name} {getattr(spec, name):g} {why}"
+        for name, why in _STERILISE_DEFAULTS.items()
+        if name not in spec.model_fields_set
+        and (spec.mode != "vessel" or name in ("hold_temperature", "steam_latent_heat"))
+    ]
+    metal = (vessel.metal_heat_capacity if vessel is not None else None) or 0.0
+    latent = spec.steam_latent_heat
+    if spec.mode == "vessel":
+        if not metal:
+            raise ValueError("a sip heats the vessel's metal: give vessel.metal_heat_capacity")
+        done = ster.vessel(
+            metal=metal,
+            start=spec.start_temperature,
+            hold=spec.hold_temperature,
+            heat_up_h=spec.heat_up.hours(),  # type: ignore[union-attr]
+            hold_h=spec.hold.hours(),  # type: ignore[union-attr]
+            latent=latent,
+        )
+    else:
+        volume = spec.volume or working
+        if not volume:
+            raise ValueError("no medium volume: give sterilise.volume, or size the vessel")
+        if spec.mode == "continuous":
+            done = ster.continuous(
+                volume=volume,
+                density=spec.density,
+                heat_capacity=spec.heat_capacity,
+                start=spec.start_temperature,
+                hold=spec.hold_temperature,
+                flow=spec.flow,  # type: ignore[arg-type]
+                heat_recovery=spec.heat_recovery,
+                latent=latent,
+            )
+        else:
+            jacket = vessel.jacket if vessel is not None else None
+            if jacket is None or jacket.heating_temperature is None:
+                raise ValueError(
+                    "an in situ sterilisation heats on the vessel's jacket: give vessel.jacket "
+                    "(u, heating_temperature, coolant_temperature)"
+                )
+            if vessel_volume is None:
+                vessel_volume = vessel.volume  # type: ignore[union-attr]
+            if vessel_volume is None:
+                vessel_volume = volume / vessel.fill_fraction  # type: ignore[union-attr]
+                if vessel.nominal:  # type: ignore[union-attr]
+                    vessel_volume = preferred(vessel_volume)
+            diameter = _diameter(vessel_volume, vessel.aspect_ratio)  # type: ignore[union-attr]
+            ua = jacket.u * (jacket.area or wetted_area(volume, diameter)) / 1000.0
+            done = ster.batch(
+                volume=volume,
+                density=spec.density,
+                heat_capacity=spec.heat_capacity,
+                metal=metal,
+                start=spec.start_temperature,
+                hold=spec.hold_temperature,
+                end=spec.end_temperature,  # type: ignore[arg-type]
+                hold_h=spec.hold.hours(),  # type: ignore[union-attr]
+                ua_heat=ua,
+                heating_temperature=jacket.heating_temperature,
+                ua_cool=ua,
+                coolant_temperature=jacket.coolant_temperature,
+                latent=latent,
+            )
+    return SterilisationResult(
+        procedure,
+        op.id,
+        done.mode,
+        done.hold_temperature,
+        done.volume,
+        done.heat_up_h,
+        done.hold_h,
+        done.cool_h,
+        done.heat_kJ,
+        done.cool_kJ,
+        done.steam_kg,
+        assumed,
+    )
+
+
+def _uses(
+    procedure: str, op: Operation, solutions: Any, masses: dict[str, float | None]
+) -> list[UseResult]:
+    """What *op* uses per batch (ADR 0090): each material in kg or m3, each solution's
+    components in kg (:func:`.solutions.expand`, at its amount, else its own volume). Raises
+    ValueError for a solution that is not in *solutions* or cannot be made up."""
+    from chemeascode.domains.process.solutions import expand
+
+    found = []
+    for use in op.uses:
+        key = f"{procedure}/{op.id}/{use.id}"
+        if use.material is not None:
+            unit, factor = USE_UNITS[use.unit]
+            found.append(
+                UseResult(
+                    key,
+                    procedure,
+                    op.id,
+                    use.material,
+                    (use.amount or 0.0) * factor,
+                    unit,
+                    use.provenance,
+                    use.source,
+                )
+            )
+            continue
+        solution = next(
+            (s for s in (solutions.solutions if solutions else []) if s.id == use.solution), None
+        )
+        if solution is None:
+            raise _Reference(f"{use.solution} is no solution of process/solutions.yaml")
+        unit, factor = USE_UNITS[use.unit]
+        amount = use.amount * factor if use.amount is not None else None
+        made = expand(
+            solution,
+            masses,
+            volume=amount if unit == "m3" else None,
+            mass=amount if unit == "kg" else None,
+        )
+        source = f"solution {solution.id}: {made.volume_m3:.6g} m3 at {made.density:g} kg/m3"
+        for material, kg in made.kg.items():
+            found.append(
+                UseResult(
+                    f"{key}/{material}",
+                    procedure,
+                    op.id,
+                    material,
+                    kg,
+                    "kg",
+                    "calculated",
+                    "; ".join(s for s in (use.source, source) if s),
+                )
+            )
+    return found
+
+
+def _steam_use(done: SterilisationResult) -> UseResult:
+    return UseResult(
+        f"{done.procedure}/{done.operation}/steam",
+        done.procedure,
+        done.operation,
+        "steam",
+        done.steam_kg,
+        "kg",
+        "calculated",
+        f"{done.mode} sterilisation: {done.heat_kJ / 1000:.6g} MJ over the latent heat",
+    )
+
+
 def _dryer_content(process: Any, recipe: Recipe, up: UnitProcedure, case: str) -> _Content:
     """The content of *up*'s dryer per batch (ADR 0075): the wet cake (its inlet) as the
     charge, at the dryer's ``energy.heat_capacity`` (else as the product), the dried product
@@ -1356,9 +1789,16 @@ class RecipeResult:
     #: the shortest dosing the jackets allow (ADR 0073, vessel.jacket.shortest_dosing)
     dosing: list[DosingLimit] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    #: ADR 0090: the seed stages, the sterilisations and what the operations use per batch
+    seed: list[SeedResult] = field(default_factory=list)
+    sterilisations: list[SterilisationResult] = field(default_factory=list)
+    uses: list[UseResult] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         found = asdict(self)
+        for name in ("seed", "sterilisations", "uses"):
+            if not found[name]:
+                del found[name]  # a recipe without them reports as in 1.12.0
         found["findings"] = [f.format() for f in self.findings]
         for vessel in found["vessels"]:
             if vessel["steps"] is None:
@@ -1591,7 +2031,12 @@ def evaluate(
                     "give vessel.volume, or the liquid_molar_volume of the still's charge",
                     [up.id],
                 )
-        elif up.vessel is not None or any(op.temperatures for op in up.operations):
+        elif (up.vessel is not None or any(op.temperatures for op in up.operations)) and not (
+            # a vessel that only sterilises its medium (ADR 0090): no batch model to size it
+            not tanks
+            and not any(op.temperatures for op in up.operations)
+            and any(op.sterilise is not None for op in up.operations)
+        ):
             for step in tanks if several else [None]:
                 try:
                     if step is None:
@@ -1741,6 +2186,30 @@ def evaluate(
                     heat.stream = op.stream
                     result.heats.append(heat)
                 continue
+            if op.sterilise is not None:  # ADR 0090
+                try:
+                    done = _sterilised(
+                        up.id,
+                        op,
+                        up.vessel,
+                        found.working_volume if found is not None else None,
+                        found.volume if found is not None else None,
+                    )
+                except ValueError as failure:
+                    failed = True
+                    add(
+                        "error",
+                        "duration",
+                        f"{up.id}.{op.id}: no {op.kind} time: {failure}",
+                        [*at, "operations", j, "sterilise"],
+                        "give the medium's volume, the vessel's jacket and metal, or the duration",
+                        [up.id],
+                    )
+                    continue
+                result.sterilisations.append(done)
+                result.uses.append(_steam_use(done))
+                ops.append((op, done.hours, "calculated"))
+                continue
             if op.duration is not None:
                 ops.append((op, op.duration.hours(), op.duration.provenance))
                 continue
@@ -1804,6 +2273,23 @@ def evaluate(
             previous = timeline.get(recipe.unit_procedures[k - 1].id) or []
             transfer = [s for s in previous if s.kind == "transfer"]
             begin = transfer[0].start if transfer else max((s.end for s in previous), default=0)
+        result.uses += _operation_uses(process, up.id, up.operations, [*at, "operations"], add)
+        if up.seed_train is not None:  # ADR 0090: the seed stages before the unit
+            working = found.working_volume if found is not None else None
+            if working is None:
+                working = next(
+                    (o.sterilise.volume for o in up.operations if o.sterilise is not None), None
+                )
+            if working is None and up.vessel is not None and up.vessel.volume is not None:
+                working = up.vessel.volume * up.vessel.fill_fraction
+            seeds, broken = _seed_train(process, up, working, at, add, result)
+            failed |= broken
+            begin, seeded = _place_seeds(seeds, ops, begin)
+            result.steps += seeded
+            for name, stage, parallel, stage_ops in seeds:
+                occupied = sum(h for _, h, _ in stage_ops)
+                result.units.append(UnitCycle(name, stage, parallel, occupied, occupied / parallel))
+            clock_end = max([clock_end, *(s.end for s in seeded)])
         steps = []
         clock = begin
         for op, hours, basis in ops:
@@ -1861,6 +2347,192 @@ def evaluate(
     if check_basis:
         _basis(process, recipe, result, case, add)
     return result
+
+
+def _operation_uses(
+    process: Any, procedure: str, operations: list[Operation], loc: list[Any], add: Any
+) -> list[UseResult]:
+    """What *operations* of *procedure* use per batch (ADR 0090, :func:`_uses`); a solution
+    that is not in process/solutions.yaml, or cannot be made up, is a recipe-reference error."""
+    from chemeascode.domains.process.solutions import load_solutions, molar_masses
+
+    found: list[UseResult] = []
+    solutions = None
+    if any(u.solution is not None for op in operations for u in op.uses):
+        solutions, _, _ = load_solutions(process.root)
+    masses = molar_masses(process) if solutions is not None else {}
+    for j, op in enumerate(operations):
+        if op.sterilise is not None and any(u.id == "steam" for u in op.uses):
+            add(
+                "error",
+                "reference",
+                f"{procedure}.{op.id}: a use steam beside the sterilisation's own steam",
+                [*loc, j, "uses"],
+                "the sterilisation reports its steam as <operation>/steam: rename the use",
+                [procedure],
+            )
+        try:
+            found += _uses(procedure, op, solutions, masses)
+        except ValueError as failure:
+            add(
+                "error",
+                "reference",
+                f"{procedure}.{op.id}: uses: {failure}",
+                [*loc, j, "uses"],
+                "name a solution of process/solutions.yaml (cheme process solutions), with "
+                "every component's molar_mass for a molarity",
+                [procedure],
+            )
+    return found
+
+
+def _seed_train(
+    process: Any,
+    up: UnitProcedure,
+    working: float | None,
+    at: list[Any],
+    add: Any,
+    result: RecipeResult,
+) -> tuple[list[tuple[str, str, int, list[tuple[Operation, float, str]]]], bool]:
+    """The seed stages of *up* (ADR 0090): each one's working volume (given, or the previous
+    transfer over its inoculum ratio; a given ratio that the volumes do not match within
+    :data:`TOLERANCE` is a recipe-seed warning), its vessel (given, or sized at its fill fraction
+    to the R10 sizes) in ``result.seed``, its operations' times and their sterilisations and
+    uses in *result*. *working*: m3 of the unit's own culture, for the last stage's ratio.
+    Returns ([(procedure, stage, parallel, [(operation, h, basis)])], whether a time failed)."""
+    stages = up.seed_train or []
+    volumes: list[float] = []
+    for i, stage in enumerate(stages):
+        if i == 0:
+            volumes.append(stage.volume or 0.0)
+            continue
+        received = volumes[-1] * stages[i - 1].transfer_fraction
+        if stage.volume is None:
+            volumes.append(received / stage.inoculum_ratio)  # type: ignore[operator]
+            continue
+        volumes.append(stage.volume)
+        if stage.inoculum_ratio is not None:
+            ratio = received / stage.volume
+            if abs(ratio - stage.inoculum_ratio) > TOLERANCE * stage.inoculum_ratio:
+                add(
+                    "warning",
+                    "seed",
+                    f"{up.id}: seed stage {stage.id} receives {received:.4g} m3 from "
+                    f"{stages[i - 1].id}, {ratio:.4g} of its {stage.volume:g} m3, not its "
+                    f"inoculum_ratio {stage.inoculum_ratio:g}",
+                    [*at, "seed_train", i, "inoculum_ratio"],
+                    "give the volume or the inoculum_ratio (the other follows), or the "
+                    "previous stage's transfer_fraction",
+                    [up.id, stage.id],
+                )
+    failed = False
+    seeds = []
+    for i, stage in enumerate(stages):
+        loc = [*at, "seed_train", i]
+        name = f"{up.id}/{stage.id}"
+        vessel = stage.vessel or Vessel(provenance="assumed")
+        work = volumes[i]
+        if vessel.volume is not None:
+            volume, rounded = vessel.volume, False
+            if work / volume > vessel.fill_fraction * (1 + 1e-9):
+                add(
+                    "warning",
+                    "vessel",
+                    f"{name}: {work:.4g} m3 of culture in the {volume:g} m3 vessel, "
+                    f"{work / volume:.0%} full (fill fraction {vessel.fill_fraction:g})",
+                    [*loc, "vessel", "volume"],
+                    "a larger vessel or a smaller stage",
+                    [up.id, stage.id],
+                )
+        else:
+            volume = work / vessel.fill_fraction
+            rounded = vessel.nominal
+            if rounded:
+                volume = preferred(volume)
+        transfer = work * stage.transfer_fraction
+        following = volumes[i + 1] if i + 1 < len(stages) else working
+        result.seed.append(
+            SeedResult(
+                name,
+                stage.id,
+                work,
+                volume,
+                rounded,
+                work / volume,
+                _diameter(volume, vessel.aspect_ratio),
+                volumes[i - 1] * stages[i - 1].transfer_fraction / work
+                if i > 0
+                else stage.inoculum_ratio,
+                transfer,
+                transfer / following if following else None,
+            )
+        )
+        if stage.operations is None:
+            given = stage.duration
+            culture = Operation(id=stage.id, kind="other", duration=given)
+            seeds.append(
+                (name, stage.id, stage.parallel, [(culture, given.hours(), given.provenance)])  # type: ignore[union-attr]
+            )
+            continue
+        result.uses += _operation_uses(process, name, stage.operations, [*loc, "operations"], add)
+        ops: list[tuple[Operation, float, str]] = []
+        for j, op in enumerate(stage.operations):
+            if op.sterilise is None:
+                ops.append((op, op.duration.hours(), op.duration.provenance))  # type: ignore[union-attr]
+                continue
+            try:
+                done = _sterilised(name, op, vessel, work, volume)
+            except ValueError as failure:
+                failed = True
+                add(
+                    "error",
+                    "duration",
+                    f"{name}.{op.id}: no {op.kind} time: {failure}",
+                    [*loc, "operations", j, "sterilise"],
+                    "give the stage's vessel jacket (and metal), or the duration",
+                    [up.id, stage.id],
+                )
+                continue
+            result.sterilisations.append(done)
+            result.uses.append(_steam_use(done))
+            ops.append((op, done.hours, "calculated"))
+        seeds.append((name, stage.id, stage.parallel, ops))
+    return seeds, failed
+
+
+def _place_seeds(
+    seeds: list[tuple[str, str, int, list[tuple[Operation, float, str]]]],
+    ops: list[tuple[Operation, float, str]],
+    begin: float,
+) -> tuple[float, list[Step]]:
+    """(when *up*'s own operations start, the seed stages' steps) in one batch (ADR 0090): each
+    stage's (and the unit's) first ``inoculate`` operation, else its start, falls on the start of
+    the previous stage's first ``transfer``, else its end; the unit starts at *begin* unless a
+    stage would then start before the batch does."""
+
+    def mark(chain: list[tuple[Operation, float, str]], kind: str, default: float) -> float:
+        clock = 0.0
+        for op, hours, _ in chain:
+            if op.kind == kind:
+                return clock
+            clock += hours
+        return default
+
+    chains = [s[3] for s in seeds] + [ops]
+    starts = [0.0]
+    for previous, chain in zip(chains, chains[1:], strict=False):
+        total = sum(h for _, h, _ in previous)
+        starts.append(
+            starts[-1] + mark(previous, "transfer", total) - mark(chain, "inoculate", 0.0)
+        )
+    own = max(begin, starts[-1] - min(starts))
+    steps = []
+    for (name, stage, _, chain), start in zip(seeds, starts, strict=False):
+        clock = own - starts[-1] + start
+        for op, hours, basis in chain:
+            steps.append(Step(name, stage, op.id, op.kind, clock, clock + hours, basis))
+            clock += hours
+    return own, steps
 
 
 def _coupled_limits(process: Any, result: RecipeResult) -> None:
@@ -2346,8 +3018,12 @@ def recipe_report(root: Path, case: str | None = None) -> RecipeResult | None:
 
 
 def rules(process: Any) -> list[Finding]:
-    """The ``cheme.recipe-*`` findings of the plant's recipe (none without one)."""
+    """The ``cheme.recipe-*`` findings of the plant's recipe (none without one), and the
+    ``cheme.solutions-*`` findings of its solutions (ADR 0090), which the recipe uses."""
+    from chemeascode.domains.process.solutions import rules as solution_rules
+
     recipe, doc, found = load_recipe(process.root)
+    found = solution_rules(process) + found
     if recipe is None:
         return found
     return found + evaluate(process, recipe, doc).findings
@@ -2451,6 +3127,25 @@ def recipe_text(result: RecipeResult) -> str:
                 else ""
             )
         )
+    for s in result.seed:
+        lines.append(
+            f"  seed stage {s.procedure}: {s.working_volume:.4g} m3 of culture in "
+            f"{s.volume:.4g} m3{' (preferred size)' if s.rounded else ''}, {s.fill:.0%} full, "
+            f"D {s.diameter:.3g} m"
+            + (f"; inoculum {s.inoculum_ratio:.3g} v/v" if s.inoculum_ratio is not None else "")
+            + f"; sends {s.transfer:.4g} m3"
+            + (f" ({s.next_ratio:.3g} v/v of the next)" if s.next_ratio is not None else "")
+        )
+    for z in result.sterilisations:
+        lines.append(
+            f"  {z.mode} sterilisation {z.operation} ({z.procedure}) at {z.hold_temperature:.5g} K"
+            + (f" of {z.volume:.4g} m3" if z.volume is not None else "")
+            + f": heat-up {z.heat_up_h:.3g} h, hold {z.hold_h:.3g} h, cool {z.cool_h:.3g} h; "
+            f"{z.heat_kJ / 1000:.4g} MJ, steam {z.steam_kg:.4g} kg per batch"
+            + (f" (assumed: {'; '.join(z.assumed)})" if z.assumed else "")
+        )
+    for u in result.uses:
+        lines.append(f"  uses {u.key}: {u.amount:.6g} {u.unit} of {u.material} per batch")
     for g in result.vents:
         lines.append(
             f"  vent of {g.unit} ({g.procedure}) by {g.stream}: peak {g.peak_rate:.4g} kmol/s "
@@ -2488,6 +3183,10 @@ _KINDS = {
     "clean": ("#8a6fa8", "#b29ad0"),
     "hold": ("#b5b3ab", "#5a5954"),
     "other": ("#9a9890", "#77766f"),
+    "sterilise": ("#b5583a", "#d97d5c"),
+    "cip": ("#6f5a96", "#9d88c4"),
+    "sip": ("#9c4a6a", "#c97592"),
+    "inoculate": ("#5f7f3a", "#8fb062"),
 }
 
 

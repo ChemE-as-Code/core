@@ -708,6 +708,15 @@ class Consumable(Background):
         "purges, the off-spec share's make-up.",
         exclude_if=lambda value: value is None,
     )
+    from_recipe: list[str] | None = Field(
+        default=None,
+        min_length=1,
+        description="Per batch from process/recipe.yaml's operations (ADR 0090): globs on the "
+        "keys cheme process recipe lists under uses (<procedure>/<operation>/<use>[/<component>], "
+        "a sterilisation's <procedure>/<operation>/steam), summed, in kg or m3 as the unit's "
+        "kind; times the batches per year over the hours, as per_batch.",
+        exclude_if=lambda value: value is None,
+    )
     every_years: FiniteFloat | None = Field(default=None, gt=0)
     initial_charge: FiniteFloat | None = Field(
         default=None, ge=0, description="The first fill, spread over operation.life_years."
@@ -730,12 +739,16 @@ class Consumable(Background):
         by_year = self.per_year is not None
         by_replacement = self.per_replacement is not None or self.every_years is not None
         by_batch = self.per_batch is not None
-        if by_year + by_replacement + by_batch > 1 or not (
-            by_year or by_replacement or by_batch or self.initial_charge
+        by_recipe = self.from_recipe is not None
+        if by_year + by_replacement + by_batch + by_recipe > 1 or not (
+            by_year or by_replacement or by_batch or by_recipe or self.initial_charge
         ):
             raise ValueError(
-                f"{self.id}: give per_year, or per_replacement with every_years, or per_batch"
+                f"{self.id}: give per_year, or per_replacement with every_years, or per_batch "
+                "(or from_recipe)"
             )
+        if by_recipe and FACTOR_UNITS[self.unit][0] not in ("mass", "volume"):
+            raise ValueError(f"{self.id}: from_recipe gives kg or m3: a unit of mass or volume")
         if by_replacement and (self.per_replacement is None or self.every_years is None):
             raise ValueError(f"{self.id}: per_replacement needs every_years, and back")
         _fractions(self.metals, self.id)

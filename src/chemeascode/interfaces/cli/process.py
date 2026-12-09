@@ -280,6 +280,26 @@ def recipe(
         raise typer.Exit(1)
 
 
+@process_app.command("solutions")
+def solutions(
+    as_json: Annotated[bool, typer.Option("--json", help="As JSON.")] = False,
+) -> None:
+    """The media, buffers and cleaning solutions of process/solutions.yaml made up: kg of each
+    component (by molarity, g/L or wt%), the solvent the rest of density x volume, their mass
+    and mole fractions (domains/process/solutions.py, ADR 0090). Exit 1 on a warning or error,
+    2 without the file."""
+    from chemeascode.domains.process.solutions import solutions_report, solutions_text
+
+    workspace = _workspace()
+    report = solutions_report(workspace.root)
+    if report is None:
+        typer.echo("no process/solutions.yaml", err=True)
+        raise typer.Exit(2)
+    typer.echo(json.dumps(report.as_dict(), indent=2) if as_json else solutions_text(report))
+    if any(f.level in ("warning", "error") for f in report.findings):
+        raise typer.Exit(1)
+
+
 @process_app.command("reactor-choice")
 def reactor_choice(
     node: Annotated[str, typer.Argument(help="The reactor block or step.")],

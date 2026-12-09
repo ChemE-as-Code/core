@@ -60,6 +60,7 @@ from chemeascode.domains.process.schema import Flowsheet, Materials
 from chemeascode.domains.process.separations.extraction import ExtractionFile
 from chemeascode.domains.process.separations.schema import Adsorption
 from chemeascode.domains.process.simulation.schema import Simulation
+from chemeascode.domains.process.solutions import Solutions
 from chemeascode.domains.process.thermodynamics.assay import Assays
 from chemeascode.domains.requirements.schemas import DesignBasis
 from chemeascode.domains.safety.schemas import HazopStudy, RiskMatrix
@@ -116,6 +117,7 @@ OTHER_SCHEMAS = {
     "process-reactions": (Reactions, "process/reactions.yaml"),
     "process-catalysts": (Catalysts, "process/catalysts.yaml"),
     "process-recipe": (Recipe, "process/recipe.yaml"),
+    "process-solutions": (Solutions, "process/solutions.yaml"),
     "process-assays": (Assays, "process/assays.yaml"),
     "process-cells": (Cells, "process/cells.yaml"),
     "process-duties": (Duties, "process/duties.yaml"),
@@ -198,6 +200,7 @@ __all__ = [
     "Assays",
     "Catalysts",
     "Recipe",
+    "Solutions",
     "Cells",
     "ReactionEvidence",
     "ExtractionFile",
