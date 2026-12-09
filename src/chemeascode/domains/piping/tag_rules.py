@@ -148,6 +148,9 @@ def tag_clashes(
     if not mine:
         return []
     sheets: list[tuple[str, etree._Element]] = [(name or str(path), root)]
+    #: For a YAML sheet, the line of each object in its file (its projection's lines are not).
+    yaml_lines: dict[str, dict[str, int]] = {}
+    from chemeascode.domains.piping import dexpi_io
     from chemeascode.foundation.workspace import NotAPlantRepository, Workspace
 
     try:
@@ -155,11 +158,18 @@ def tag_clashes(
         parser = etree.XMLParser(resolve_entities=False, no_network=True)
         for other in workspace.pid_files():
             if other.is_file() and other.resolve() != path.resolve():
+                relative = workspace.relative(other)
                 try:
-                    sheets.append(
-                        (workspace.relative(other), etree.fromstring(other.read_bytes(), parser))
-                    )
-                except (OSError, etree.XMLSyntaxError):
+                    if dexpi_io.is_yaml(other):
+                        from chemeascode.domains.piping.render import xml_root
+
+                        sheets.append((relative, xml_root(other)))
+                        yaml_lines[relative] = dexpi_io.yaml_id_lines(
+                            other.read_text(encoding="utf-8")
+                        )
+                    else:
+                        sheets.append((relative, etree.fromstring(other.read_bytes(), parser)))
+                except (OSError, ValueError, etree.XMLSyntaxError):
                     continue
     # not in a plant repository, or a plant.yaml that does not load: this sheet only
     except (NotAPlantRepository, OSError, ValueError, yaml.YAMLError):
@@ -168,7 +178,12 @@ def tag_clashes(
     for sheet_name, sheet_root in sheets:
         for kind, tag, _, other in tagged(sheet_root):
             if other is not element and (kind, tag.upper()) in mine:
-                where = f"{sheet_name}:{other.sourceline}" if other.sourceline else sheet_name
+                line = (
+                    yaml_lines[sheet_name].get(other.get("id") or "")
+                    if sheet_name in yaml_lines
+                    else other.sourceline
+                )
+                where = f"{sheet_name}:{line}" if line else sheet_name
                 object_id = other.get("id") or short_class(other)
                 found.append(f"{tag}: {object_id} ({short_class(other)}, {where})")
     return found

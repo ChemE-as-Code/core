@@ -603,8 +603,13 @@ def _label_rules(index: SheetIndex, model: Any) -> list[Finding]:
                 f"{rendered!r}",
                 line=_text_line(index, text, *objects),
                 ids=objects,
-                hint=f'set the Text\'s cached <Data property="Text"> to {rendered!r}, or fix the '
-                "attribute it shows",
+                hint=(
+                    f"set the label's text: to {rendered!r} in the drawing file (`pydexpi yaml "
+                    "relabel` redraws stale labels), or fix the attribute it shows"
+                    if index.name.endswith(".dexpi.yaml")
+                    else f'set the Text\'s cached <Data property="Text"> to {rendered!r}, or '
+                    "fix the attribute it shows"
+                ),
             )
         )
     return findings
@@ -665,14 +670,15 @@ def validate_pid(path: Path, name: str | None = None) -> tuple[list[Finding], An
 
 
 def _validate_pid(
-    path: Path, name: str | None = None
+    path: Path, name: str | None = None, root: Path | None = None
 ) -> tuple[list[Finding], Any, SheetIndex | None]:
     from pydexpi.loaders.compat import ConversionRefusedError
-    from pydexpi.validation import validate
 
     from chemeascode.domains.piping import dexpi_io
 
     name = name or str(path)
+    if dexpi_io.is_yaml(path):
+        return _validate_yaml_pid(path, name, root)
     content = path.read_bytes()
     try:
         root = etree.fromstring(content, etree.XMLParser(resolve_entities=False, no_network=True))
@@ -699,7 +705,6 @@ def _validate_pid(
     index = _index(name, root)
     index.title_block = read_title_block(root)
     findings += template_findings(name, index.title_block)
-    id_lines = index.ids
 
     try:
         loaded = dexpi_io.load(content, strict=True)
@@ -709,6 +714,17 @@ def _validate_pid(
         )
         return findings, None, index
 
+    return _model_findings(name, root, index, loaded, findings)
+
+
+def _model_findings(
+    name: str, root: etree._Element, index: SheetIndex, loaded: Any, findings: list[Finding]
+) -> tuple[list[Finding], Any, SheetIndex]:
+    """Layers 2 to 5 on a loaded sheet: what the loader reported, pyDEXPI's rules, the model
+    rules and the drawing rules (on *root*, the sheet's XML or its projection)."""
+    from pydexpi.validation import validate
+
+    id_lines = index.ids
     for entry in loaded.errors:
         level = _LOADER_LEVELS.get(str(entry.level), "warning")
         if level == "info":
@@ -756,6 +772,100 @@ def _validate_pid(
     findings += _model_rules(index, loaded.model)
     findings += _drawing_rules(index, root, loaded.model)
     return findings, loaded.model, index
+
+
+#: What validating a YAML sheet does differently, reported once per sheet (info).
+_YAML_SHEET_NOTE = (
+    "a DEXPI YAML sheet: the XML rules ran on the DEXPI XML pyDEXPI writes of it, and their "
+    "findings name the object's line in this file; the text-level tools (cheme fmt, show, "
+    "copy, move, rename, set, the authoring API, the git diff driver) are XML-only"
+)
+
+
+def _validate_yaml_pid(
+    path: Path, name: str, root: Path | None = None
+) -> tuple[list[Finding], Any, SheetIndex | None]:
+    """A sheet in pyDEXPI's YAML notation: loaded by pyDEXPI (which refuses an object without
+    an id, a duplicate id or key, an unknown attribute or class), then the layers of an XML sheet
+    on the DEXPI XML pyDEXPI writes of the model, every finding moved to the line of its object
+    in the YAML file."""
+    from chemeascode.domains.piping import dexpi_io
+    from chemeascode.domains.piping.sheets import read_title_block, template_findings
+
+    drawing = dexpi_io.drawing_of(path)
+    drawing_name = name[: -len(dexpi_io.YAML_SUFFIX)] + dexpi_io.DRAWING_SUFFIX
+    outside: list[Finding] = []
+    if root is not None and drawing.is_file() and not dexpi_io.inside(drawing, root):
+        # A symlink out of the repository: never read, never quoted (as a sheet file).
+        outside.append(
+            Finding(
+                drawing_name,
+                "error",
+                "cheme.sheet-outside-repo",
+                f"drawing file {drawing_name} is outside the repository; it is not read",
+                hint="keep the drawing file in the repository beside its model file",
+            )
+        )
+    try:
+        loaded = dexpi_io.load_yaml(
+            path.read_bytes(),
+            drawing.read_bytes() if drawing.is_file() and not outside else None,
+            strict=True,
+            name=name,
+            drawing_name=drawing_name,
+        )
+    except (ValueError, OSError, UnicodeDecodeError) as failure:
+        file, line, message = dexpi_io.located(failure, name)
+        return (
+            [
+                Finding(
+                    file,
+                    "error",
+                    "dexpi.load",
+                    f"pyDEXPI could not load it: {message.strip()}",
+                    line=line,
+                    hint="see pyDEXPI's YAML notation (docs/mkdocs/yaml.md of pyDEXPI)",
+                )
+            ],
+            None,
+            None,
+        )
+    projection = etree.fromstring(
+        dexpi_io.dump(loaded.model, loaded.metadata),
+        etree.XMLParser(resolve_entities=False, no_network=True),
+    )
+    lines = dexpi_io.yaml_id_lines(path.read_text(encoding="utf-8"))
+    findings = _document_rules(name, projection) + _label_literal_rules(name, projection)
+    index = _index(name, projection)
+    index.ids, index.references, index.texts = dict(lines), {}, {}
+    index.title_block = read_title_block(projection)
+    findings += template_findings(name, index.title_block)
+    findings = [f for f in findings if f.rule != "cheme.dexpi-version"]  # pyDEXPI's header
+    findings, model, index = _model_findings(name, projection, index, loaded, findings)
+    for finding in findings:
+        if finding.file == name:
+            finding.line = index.line(*finding.ids)
+    findings.append(
+        Finding(
+            name,
+            "info",
+            "cheme.yaml-sheet",
+            _YAML_SHEET_NOTE,
+            hint="`cheme pid yaml import` writes the sheet as DEXPI XML for the XML-only tools",
+        )
+    )
+    findings += outside
+    if not drawing.is_file():
+        findings.append(
+            Finding(
+                name,
+                "warning",
+                "cheme.yaml-drawing-missing",
+                f"no drawing file {drawing_name}: the sheet draws nothing",
+                hint="write both files with `cheme pid yaml export`",
+            )
+        )
+    return findings, model, index
 
 
 def _drawing_rules(index: SheetIndex, root: etree._Element, model: Any) -> list[Finding]:
@@ -1266,6 +1376,30 @@ def validate_workspace(
     report = Report()
     targets = {p.resolve() for p in only} if only else None
 
+    # The shared plant formats first (ADR 0080): plant-formats' own checks of the manifest and
+    # the pac/... documents; a plant without any is not touched.
+    from chemeascode.integrations.plant_formats import MANIFEST, PLANT_FILE, manifest_path
+    from chemeascode.project.shared_formats import shared_format_findings
+
+    shared = shared_format_findings(workspace, targets)
+    report.findings += shared.findings
+    report.files += shared.files
+    if shared.manifest is not None:
+        report.compared["lists"].append("shared formats")
+    pac_manifest = manifest_path(workspace.root)
+    if pac_manifest is not None and pac_manifest.name == PLANT_FILE:
+        report.findings.append(
+            Finding(
+                PLANT_FILE,
+                "info",
+                "cheme.pac-only-plant",
+                "plant.yaml is a shared pac/plant manifest: only the shared-format checks ran",
+                hint=f"cheme-as-code's own rules read its plant.yaml; keep that and move the "
+                f"shared manifest to {MANIFEST}",
+            )
+        )
+        return report
+
     try:
         config = workspace.config()
     except (ValidationError, yaml.YAMLError, UnicodeDecodeError) as failure:
@@ -1335,7 +1469,7 @@ def validate_workspace(
             scope.unavailable[sheet_id] = "not loaded"
             continue
         report.files.append(name)
-        findings, model, index = _validate_pid(path, name)
+        findings, model, index = _validate_pid(path, name, workspace.root)
         report.findings += findings
         if index is not None and index.title_block is not None:
             report.findings += titleblock_findings(workspace, name, index.title_block, entry)

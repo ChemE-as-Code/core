@@ -1,6 +1,6 @@
 """``process/design-basis.yaml``: what the plant must do. Free-form below the top level."""
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field
 
@@ -26,6 +26,12 @@ class DesignBasis(Strict, optional_schema("design_basis")):
     """Capacity, feeds, products, utilities and site. Values are free-form mappings; a feed or
     a product may name the flowsheet feed or product it is (``terminal``)."""
 
+    provenance: Literal["specified", "given", "assumed", "calculated"] | None = Field(
+        default=None,
+        description="The provenance of every value below that states none, as in the shared "
+        "plant formats (plant-formats core types, ADR 0080): specified, a requirement or a "
+        "design decision; given, a fact from outside; assumed, an estimate; calculated.",
+    )
     capacity: dict[str, Any] = Field(default_factory=dict)
     feeds: list[dict[str, Any]] = Field(
         default_factory=list,

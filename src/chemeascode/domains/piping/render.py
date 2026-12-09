@@ -76,12 +76,34 @@ class Crop:
         return self.y1 - self.y0
 
 
-def load_model(source: Path | bytes) -> Any:
-    """Load a DEXPI XML document from a path or from bytes (strict)."""
+def load_model(source: Path | bytes, drawing: bytes | None = None) -> Any:
+    """Load a sheet (strict): a DEXPI XML or pyDEXPI YAML file by its path, DEXPI XML bytes, or
+    the bytes of a YAML model file with its *drawing* file's bytes (``drawing`` given, possibly
+    empty: the drawing file is missing)."""
     from chemeascode.domains.piping import dexpi_io
 
+    if isinstance(source, Path):
+        return dexpi_io.load_file(source, strict=True).model
+    if drawing is not None:
+        return dexpi_io.load_yaml(source, drawing or None, strict=True).model
+    return dexpi_io.load(source, strict=True).model
+
+
+def xml_root(source: Path | bytes, model: Any = None) -> etree._Element:
+    """The XML tree of a sheet: the file's own, or for a YAML sheet (a path ending in
+    ``.dexpi.yaml``, or *model* given with bytes that are not XML) the DEXPI XML pyDEXPI writes
+    of its model, the projection the XML-based rules read (same ids; its lines are not the
+    file's)."""
+    from chemeascode.domains.piping import dexpi_io
+
+    parser = etree.XMLParser(resolve_entities=False, no_network=True)
+    if isinstance(source, Path) and dexpi_io.is_yaml(source):
+        loaded = dexpi_io.load_file(source, strict=True)
+        return etree.fromstring(dexpi_io.dump(loaded.model, loaded.metadata), parser)
     content = source.read_bytes() if isinstance(source, Path) else source
-    return dexpi_io.load(content, strict=True).model
+    if model is not None and not content.lstrip().startswith(b"<"):
+        return etree.fromstring(dexpi_io.dump(model), parser)
+    return etree.fromstring(content, parser)
 
 
 #: The ids pyDEXPI's loader makes up for objects without an XML id (new on every load).
@@ -290,9 +312,7 @@ def lint_findings(source: Path | bytes, model: Any) -> list[Any]:
     """The drawing-geometry findings of a sheet (``domains.piping.drawing``), for an overlay."""
     from chemeascode.domains.piping.drawing import lint_model
 
-    content = source.read_bytes() if isinstance(source, Path) else source
-    root = etree.fromstring(content, etree.XMLParser(resolve_entities=False, no_network=True))
-    return lint_model(model, root)[0]
+    return lint_model(model, xml_root(source, model))[0]
 
 
 @dataclass
