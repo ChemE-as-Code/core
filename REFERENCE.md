@@ -1160,6 +1160,17 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   conversion, products: {id: S}}` (kmol formed per kmol of the key converted); `process
   propagate` solves the extents of its parallel and series reactions
   (`chemistry.reactions.selectivity_extents`), refusing selectivities the reactions cannot give.
+- **Bioprocess recipe** (ADR 0090): a unit procedure's `seed_train: [{id, volume |
+  inoculum_ratio, transfer_fraction, parallel, duration | operations, vessel}]` sizes each stage's
+  vessel and counts it in the cycle (`<procedure>/<stage>`); a `sterilise` operation's
+  `sterilise: {mode: batch | continuous, hold_temperature (default 394.15 K), hold,
+  start_temperature, end_temperature, volume, density, heat_capacity, steam_latent_heat, flow,
+  heat_recovery}` and a `sip`'s `{mode: vessel, heat_up, hold}` give their time and steam per
+  batch; `uses: [{id, material | solution, amount, unit}]` on any operation lists what it uses
+  per batch (keys `<procedure>/<operation>/<use>[/<component>]`), which an LCA consumable takes
+  with `from_recipe: [glob]`. **`cheme process solutions [--json]`** makes up
+  `process/solutions.yaml` (`cheme/solutions/v1`: components by `molarity`, `g_per_L` or
+  `wt_percent`, the `solvent` the rest of `density` x `volume`).
 - **Batch recipe**: **`cheme process recipe [--case C] [--svg FILE] [--json]`** reads
   `process/recipe.yaml` (`cheme/recipe/v1`, ADR 0051): the `batch_size` (kg, t or m3 of one
   stream per batch), the `hours_per_year`, and the `unit_procedures` (ISA-88 names: a unit, its

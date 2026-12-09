@@ -229,4 +229,5 @@ nav:
       - "0088 TD24 from decomposition kinetics; energetic groups": adr/0088-td24-from-decomposition-kinetics-and-energetic-group-screen.md
       - "0091 Antisolvent solubility tables and hydrate water": adr/0091-antisolvent-solubility-tables-and-hydrate-water.md
       - "0089 Batch plant TEA: cost classes, labour, QC/QA, campaign": adr/0089-batch-plant-cost-classes-labour-qc-and-campaign.md
+      - "0090 Bioprocess recipe: seed train, sterilisation, solutions": adr/0090-bioprocess-recipe-seed-train-sterilisation-and-solutions.md
       - Template: adr/template.md
