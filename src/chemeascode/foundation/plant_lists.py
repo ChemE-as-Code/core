@@ -14,6 +14,7 @@ revision (``cheme serve``) read the same way.
 
 from __future__ import annotations
 
+import contextlib
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -184,10 +185,13 @@ def _read_shared(
     from chemeascode.integrations.shared_lists import cheme_lists
 
     data: dict[str, Any] = {}
+    refused: dict[str, Any] = {}  # lists not read, whose ids the others' line ends still name
     out: dict[str, ListRead] = {}
     for kind, (name, text) in shared.items():
         found, problems = validate_list_text(text, name)
         if found is None:
+            with contextlib.suppress(yaml.YAMLError):
+                refused[kind] = yaml.safe_load(text)
             if kind in kinds:
                 errors = sum(1 for p in problems if p.level == "error")
                 out[kind] = ListRead(
@@ -207,7 +211,7 @@ def _read_shared(
                 )
             continue
         data[kind] = found
-    read = cheme_lists(data, resolve)
+    read = cheme_lists(data, resolve, refused)
     for kind, (name, text) in shared.items():
         if kind not in kinds or kind in out:
             continue

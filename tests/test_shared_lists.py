@@ -787,3 +787,64 @@ def test_the_viewer_shows_a_shared_list_with_its_schema(lists: Path):
     assert (shared["kind"], shared["entries"]) == ("piping_items", "special_items")
     assert "special_items" in shared["schema"]["properties"]
     assert shared["data"]["special_items"][0]["TagName"] == "PSV-101"
+
+
+# ---- what the migration writes, it reads back -------------------------------------------------
+
+
+def test_an_end_naming_an_instrument_and_an_item_on_no_line_read_back(lists: Path):
+    """The shared ends name equipment, lines and special items only, an item's line a line:
+    an instrument end and a special item on an equipment tag stay under x-cheme and are read."""
+    write(
+        lists, "piping/line-list.yaml", LINES + "  - {number: RL-617, from: V-101, to: PIC-1101}\n"
+    )
+    write(lists, "piping/special-items.yaml", ITEMS.replace("line: VNT-1003", "line: V-101"))
+    before = _dumps(lists)
+    assert not _migrate(lists)
+    reads = Workspace(lists).read_lists(("equipment", "lines", "instruments", "piping_items"))
+    assert not [f for r in reads.values() for f in r.findings]
+    assert _dumps(lists) == before
+
+
+def test_an_x_cheme_end_stays_read_once_its_item_is_listed(lists: Path):
+    _migrate(lists)
+    data = _shared_data(lists, "equipment/equipment-list.yaml")
+    data["equipment"].append({"id": "eq_s9", "TagName": "S-9", "type": "Silencer"})
+    models, findings = _read_edited(lists, "equipment/equipment-list.yaml", data)
+    assert models["lines"]["lines"][3]["to"] == "S-9"
+    assert not findings
+
+
+@pytest.mark.parametrize(
+    ("end", "shared"),
+    [
+        ("battery limit", "battery_limit"),
+        ("Battery-Limit", "battery_limit"),
+        ("E-999 N1", None),  # an unlisted item's nozzle: under x-cheme
+        ("CW", {"boundary": "utility_header", "description": "CW"}),
+        ("flare", {"boundary": "utility_header", "description": "flare"}),
+    ],
+)
+def test_the_shared_form_of_a_line_end(end, shared):
+    from chemeascode.integrations.shared_lists import _end_value
+
+    assert _end_value(end, {}) == shared
+
+
+def test_a_gap_in_the_mapping_refuses_the_migration(lists: Path, monkeypatch):
+    from chemeascode.integrations import shared_lists
+
+    real = shared_lists.shared_entry
+
+    def losing(kind, entry, texts, ids, own_id):
+        out = real(kind, entry, texts, ids, own_id)
+        out.fields = [f for f in out.fields if f[0] != "EquipmentDescription"]  # a lost field
+        return out
+
+    monkeypatch.setattr(shared_lists, "shared_entry", losing)
+    monkeypatch.setattr(shared_lists, "tool_data", lambda *a, **k: {})
+    changes, findings, _ = migrate_lists(lists)
+    assert changes == []
+    errors = [f for f in findings if f.level == "error"]
+    assert errors and errors[0].file == "equipment/equipment-list.yaml"
+    assert errors[0].line == 5 and "service would read back" in errors[0].message

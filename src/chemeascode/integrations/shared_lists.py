@@ -39,6 +39,8 @@ _PREFIX = {"equipment": "eq", "lines": "ln", "instruments": "in", "piping_items"
 BOUNDARIES = {
     "BL": "battery_limit",
     "B/L": "battery_limit",
+    "BATTERY LIMIT": "battery_limit",
+    "BATTERYLIMIT": "battery_limit",
     "ATM": "atmosphere",
     "ATMOSPHERE": "atmosphere",
     "DRAIN": "drain",
@@ -199,64 +201,33 @@ _DIMENSIONS = {
 }
 _DIMENSION_TEXTS = {"head type": "head", "orientation": "orientation", "source": "source"}
 _SEGMENT_KEYS = {"SegmentNumber", "NominalDiameterRepresentation", "note"}
-#: cheme-as-code's fields that a shared field holds, by kind (``x-cheme`` may only spell them
-#: otherwise, never say something else: the shared field wins).
-_HELD = {
-    "equipment": {
-        "tag",
-        "type",
-        "service",
-        "sheet",
-        "design_pressure_barg",
-        "design_temperature_degc",
-        "material",
-        "notes",
-    },
-    "lines": {
-        "number",
-        "from",
-        "to",
-        "nominal_diameter",
-        "pressure_class",
-        "fluid",
-        "insulation",
-        "sheet",
-        "notes",
-        "segments",
-    },
-    "instruments": {"tag", "service", "sheet", "notes"},
-    "piping_items": {"tag", "type", "line", "sheet", "set_pressure_barg", "notes"},
-}
-_HELD_DIMENSIONS = {
-    "diameter",
-    "height",
-    "length",
-    "width",
-    "weight",
-    "lift_weight",
-    "head",
-    "support",
-    "orientation",
-    "source",
-    "assumed",
-}
 
 
 class _Reader:
     """Reads the entries of the shared lists, with the ids of every list for line ends."""
 
-    def __init__(self, data: Mapping[str, Mapping[str, Any] | None], resolve: Callable[[str], Any]):
+    def __init__(
+        self,
+        data: Mapping[str, Mapping[str, Any] | None],
+        resolve: Callable[[str], Any],
+        also: Mapping[str, Any] | None = None,
+    ):
+        """*data* the shared lists to read, by kind; *also* lists not read (plant-formats
+        refused them) whose ids the line ends of the others may still name."""
         self.data = data
         self.resolve = resolve
         self.problems: list[Problem] = []
         self.tags: dict[str, str] = {}  # every shared id -> the tag or line number it stands for
-        for kind, document in data.items():
+        self.kind_tags: dict[str, dict[str, str]] = {}  # by kind: tag -> id
+        for kind, document in {**(also or {}), **data}.items():
             tag_field = {"lines": "LineNumber", "instruments": "tag"}.get(kind, "TagName")
-            for item in (document or {}).get(entries_key(kind)) or []:
+            entries = document.get(entries_key(kind)) if isinstance(document, Mapping) else None
+            for item in entries if isinstance(entries, list) else []:
                 if isinstance(item, Mapping) and isinstance(item.get("id"), str):
                     tag = self.value(item.get(tag_field))
                     if isinstance(tag, (str, int, float)) and not isinstance(tag, bool):
                         self.tags[item["id"]] = str(tag)
+                        self.kind_tags.setdefault(kind, {}).setdefault(str(tag), item["id"])
 
     def problem(
         self, kind: str, where: tuple[Any, ...], message: str, hint: str, rule: str = "value"
@@ -541,34 +512,36 @@ class _Reader:
 
     # -- x-cheme: only what the shared fields do not say ---------------------------------------
 
+    def end_ids(self) -> dict[str, str]:
+        """Tag -> id of what a line end may name: equipment, special items and lines."""
+        found: dict[str, str] = {}
+        for kind in ("lines", "piping_items", "equipment"):
+            found.update(self.kind_tags.get(kind, {}))
+        return found
+
     def canon(self, key: str, value: Any) -> Any:
-        """What *value* of cheme-as-code's *key* says, spelling aside: a line end's boundary or
-        listed tag (a nozzle after it: ``P-101 N2`` is ``P-101``), a support's name, a number."""
+        """What *value* of cheme-as-code's *key* says as a shared field holds it: a line end or a
+        special item's line written as :func:`shared_entry` writes it and read back (``B/L`` and
+        ``BL`` alike, ``P-101 N2`` as ``P-101``), ``("unheld", text)`` for one no shared field
+        holds; a support's name; a number; else the text."""
         if value is None:
             return None
-        if key in ("from", "to", "line"):
+        if key in ("from", "to"):
             text = str(value).strip()
-            if text.upper() in BOUNDARIES:
-                return ("boundary", BOUNDARIES[text.upper()])
-            words = text.split()
-            if words and words[0] in set(self.tags.values()):
-                return ("tag", words[0])
-            return ("text", text)
+            shared = _end_value(text, self.end_ids())
+            if shared is None:
+                return ("unheld", text)
+            if isinstance(shared, Mapping):
+                return str(shared.get("description"))
+            return _BOUNDARY_WORD.get(shared) or self.tags.get(shared, shared)
+        if key == "line":
+            text = str(value).strip()
+            return text if text in self.kind_tags.get("lines", {}) else ("unheld", text)
         if key == "support":
             return _SUPPORT_BACK.get(str(value), str(value))
         if _is_number(value):
             return float(value)
         return value if isinstance(value, (Mapping, list)) else str(value)
-
-    def held(self, key: str, value: Any, held: set[str]) -> bool:
-        """Whether a shared field could say *value* of *key* (``x-cheme`` may only respell it)."""
-        if key not in held:
-            return False
-        if key in ("from", "to", "line"):
-            return self.canon(key, value)[0] != "text"
-        if key == "support":
-            return value != "none"
-        return True
 
     def apply(
         self, kind: str, where: tuple[Any, ...], entry: dict[str, Any], tool: Any
@@ -583,42 +556,20 @@ class _Reader:
                 merged = dict(entry.get(key) or {})
                 for inner, inner_value in value.items():
                     if self.agrees(
-                        kind,
-                        (*where, key, inner),
-                        inner,
-                        inner_value,
-                        merged.get(inner),
-                        _HELD_DIMENSIONS,
+                        kind, (*where, key, inner), inner, inner_value, merged.get(inner)
                     ):
                         merged[inner] = copy.deepcopy(inner_value)
                 entry[key] = merged
-            elif self.agrees(kind, (*where, key), key, value, entry.get(key), _HELD[kind]):
+            elif self.agrees(kind, (*where, key), key, value, entry.get(key)):
                 entry[key] = copy.deepcopy(value)
         return _drop_none(entry)
 
-    def agrees(
-        self,
-        kind: str,
-        where: tuple[Any, ...],
-        key: str,
-        value: Any,
-        read: Any,
-        held: set[str],
-    ) -> bool:
+    def agrees(self, kind: str, where: tuple[Any, ...], key: str, value: Any, read: Any) -> bool:
         """Whether the ``x-cheme`` *value* of *key* applies over *read*, what the shared fields
-        give; a problem when it would contradict or drop them."""
+        give: it fills a field they leave unsaid, or says what they say, spelt as cheme-as-code
+        wrote it; one that says something else is a problem and is not applied."""
         if read in (None, "", []):
-            if value is None:
-                return False
-            if not self.held(key, value, held):
-                return True  # no shared field says it
-            self.problem(
-                kind,
-                where,
-                f"x-cheme {key}: {value!r} is not read: the shared field is not given",
-                "give the value in the shared field, or remove it from x-cheme",
-            )
-            return False
+            return value is not None  # a gap the shared fields leave: x-cheme fills it
         if value is not None and self.canon(key, value) == self.canon(key, read):
             return True  # the same, spelt as cheme-as-code wrote it
         self.problem(
@@ -641,15 +592,18 @@ def _drop_none(entry: dict[str, Any]) -> dict[str, Any]:
 
 
 def cheme_lists(
-    data: Mapping[str, Mapping[str, Any] | None], resolve: Callable[[str], Any] | None = None
+    data: Mapping[str, Mapping[str, Any] | None],
+    resolve: Callable[[str], Any] | None = None,
+    also: Mapping[str, Any] | None = None,
 ) -> Read:
     """The shared lists *data* (kind -> the parsed shared document) as cheme-as-code's list data,
-    with what could not be read. *resolve* reads a ``{ref}`` (None: none resolves)."""
+    with what could not be read. *resolve* reads a ``{ref}`` (None: none resolves); *also* holds
+    lists not read whose ids a line end may name (a list plant-formats refused)."""
 
     def unresolved(text: str) -> Any:
         return {"ref": text}
 
-    reader = _Reader(data, resolve or unresolved)
+    reader = _Reader(data, resolve or unresolved, also)
     read = Read()
     for kind in data:
         found = reader.read(kind)
@@ -714,16 +668,30 @@ def _end_value(text: str, ids: Mapping[str, str]) -> Any:
     is ``P-101``'s, the nozzle kept under ``x-cheme``), a boundary, a described utility header;
     None when it reads as an unlisted tag (kept under ``x-cheme``)."""
     stripped = text.strip()
-    if stripped.upper() in BOUNDARIES:
-        return BOUNDARIES[stripped.upper()]
+    boundary = _boundary(stripped)
+    if boundary is not None:
+        return boundary
     if stripped in ids:
         return ids[stripped]
     words = stripped.split()
     if len(words) > 1 and words[0] in ids:
         return ids[words[0]]
-    if not stripped or _TAG_LIKE.match(stripped):
-        return None
+    if not stripped or _is_tag(words[0]):
+        return None  # an unlisted item, or its nozzle (E-999 N1): kept under x-cheme
     return {"boundary": "utility_header", "description": stripped}
+
+
+def _boundary(text: str) -> str | None:
+    """The shared boundary a line end's words name (``BL``, ``B/L``, ``battery limit``), or
+    None."""
+    words = re.sub(r"[\s_-]+", " ", text.strip().upper())
+    return BOUNDARIES.get(words) or BOUNDARIES.get(words.replace(" ", ""))
+
+
+def _is_tag(word: str) -> bool:
+    """Whether a line end's word reads as an item's tag (``S-9``, ``P4712``): letters and digits
+    with a digit; a word without one (``CW``, ``flare``) names a header."""
+    return bool(_TAG_LIKE.match(word)) and any(c.isdigit() for c in word)
 
 
 def shared_entry(

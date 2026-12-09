@@ -412,6 +412,11 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
         after = "\n".join(lines) + "\n"
         changes.append(Change(root / name, name, after, text, "shared list, the source (ADR 0095)"))
         shared_after[ALIASES[kind]] = name
+    # the safety net: the planned lists, read back, make cheme-as-code's lists as they are now
+    planned = {c.name: c.after for c in changes}
+    gaps = _read_back(own, {k: planned.get(LIST_FILES[k], t) for k, t in texts.items()})
+    if gaps:
+        return [], findings + gaps, {}
     copies = {}  # every derived copy's data, whose line ends name the others' ids
     for copy_name, kind in DERIVED_COPIES.items():
         try:
@@ -655,3 +660,74 @@ def _lines(path: Path) -> list[str]:
         return path.read_text(encoding="utf-8").splitlines()
     except (OSError, UnicodeDecodeError):
         return []
+
+
+def _read_back(own: Mapping[str, str], after: Mapping[str, str]) -> list[Any]:
+    """An error on the source entry for every value of the lists *own* (kind -> its text now)
+    that their planned shared form (*after*, kind -> text, with the lists already shared) would
+    read back otherwise, or not at all: a gap in the mapping, which nothing may write."""
+    from chemeascode.integrations.shared_lists import cheme_lists
+    from chemeascode.schemas import LIST_SCHEMAS
+
+    data = {kind: _safe_load(text) for kind, text in after.items()}
+    read = cheme_lists({k: v for k, v in data.items() if isinstance(v, dict)})
+    found: list[Any] = []
+    for kind, text in own.items():
+        entries = _source_entries(text, kind)[0]
+        tag_field = "number" if kind == "lines" else "tag"
+
+        def where(index: int, entries=entries) -> int | None:
+            return entries[index][0].start_mark.line + 1 if index < len(entries) else None
+
+        before = LIST_SCHEMAS[kind].model_validate(yaml.safe_load(text) or {})
+        items = before.model_dump(by_alias=True)[kind]
+        for problem in read.problems:
+            if problem.kind == kind:
+                index = problem.path[1] if len(problem.path) > 1 else 0
+                found.append(_gap(kind, where(index), problem.message, items, index, tag_field))
+        try:
+            back = LIST_SCHEMAS[kind].model_validate(read.data.get(kind) or {})
+        except ValueError as failure:
+            found.append(_gap(kind, None, f"it does not read back ({failure})", items, 0))
+            continue
+        back_items = back.model_dump(by_alias=True)[kind]
+        for index, (ours, theirs) in enumerate(zip(items, back_items, strict=False)):
+            for key in ours:
+                if ours[key] != theirs.get(key):
+                    found.append(
+                        _gap(
+                            kind,
+                            where(index),
+                            f"{key} would read back as {theirs.get(key)!r}, not {ours[key]!r}",
+                            items,
+                            index,
+                            tag_field,
+                        )
+                    )
+                    break
+        if len(items) != len(back_items):
+            found.append(_gap(kind, None, f"{len(back_items)} entries, not {len(items)}", items, 0))
+    return found
+
+
+def _gap(
+    kind: str,
+    line: int | None,
+    message: str,
+    items: list[dict[str, Any]],
+    index: int,
+    tag_field: str = "tag",
+) -> Any:
+    tag = items[index].get(tag_field) if index < len(items) else None
+    return finding(
+        LIST_FILES[kind],
+        "error",
+        UNCONVERTED,
+        f"{tag or 'an entry'}: the shared list would not say what this list says: {message}; "
+        "nothing is written",
+        line=line,
+        ids=[str(tag)] if tag else [],
+        key=f"read-back:{kind}:{index}",
+        hint="a gap in cheme migrate's mapping (ADR 0095): keep the lists as they are and "
+        "report it to cheme-as-code",
+    )
