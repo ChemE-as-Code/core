@@ -128,6 +128,17 @@
   Bretherick) with their oxygen balance asks for calorimetry (`cheme.reactor-hazard-energetic`);
   a cyanide is flagged as a toxic release (`cheme.reactor-hazard-toxic`). New skill
   `reaction-calorimetry-and-energetic-materials` (ADR 0088, core#455).
+- `cheme assess metrics [--json] [--by-step] [--write | --check]` (ADR 0086,
+  `domains/assessment/metrics.py`): green chemistry metrics per kg of product from the
+  flowsheet's feeds and products and `lca/lca.yaml`'s consumables: PMI in total and by class
+  (reagents, solvents, water, consumables; ACS GCI Pharmaceutical Roundtable), per top-level
+  block and cumulative for convergent routes, complete and simple E-factors (Roschangar et al.
+  2015), solvent and water intensity, solvent recovered vs incinerated, atom economy (Trost
+  1991) and reaction mass efficiency (Constable et al. 2002). `--write` puts
+  `checks/metrics.json` and `checks/metrics.md` beside the other checks. Findings
+  `cheme.metrics-*`. New optional component field `pmi_class: reagent | solvent | water` in
+  `process/materials.yaml`; without it, H2O is water and a reactant a reagent, anything else a
+  finding. Skill `pharma-green-metrics` (domains/assessment).
 
 ### Fixed
 

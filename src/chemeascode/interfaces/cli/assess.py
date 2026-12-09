@@ -1081,3 +1081,69 @@ def lca_map(
     for line in applied:
         typer.echo(f"mapped {line}")
     typer.echo(f"wrote {LCA_FILE}; review the diff, then cheme assess lca --write")
+
+
+@assess_app.command("metrics")
+def metrics(
+    as_json: Annotated[bool, typer.Option("--json", help="The metrics as JSON.")] = False,
+    by_step: Annotated[
+        bool,
+        typer.Option(
+            "--by-step",
+            help="Each top-level block's own PMI per kg of the final product and its "
+            "cumulative PMI (its own and every block upstream: convergent routes).",
+        ),
+    ] = False,
+    product: Annotated[
+        str | None,
+        typer.Option(
+            "--product",
+            help="The reference product (a product id of process/flowsheet.yaml); default: "
+            "the functional unit's of lca/lca.yaml, else the one product of category product.",
+        ),
+    ] = None,
+    component: Annotated[
+        str | None,
+        typer.Option(
+            "--component",
+            help="Per kg of this component of the product's streams (the isolated product), "
+            "not of the whole stream.",
+        ),
+    ] = None,
+    case: Annotated[
+        str | None, typer.Option("--case", help="Flowsheet case; default lca/lca.yaml's.")
+    ] = None,
+    write: Annotated[
+        bool, typer.Option("--write", help="Write checks/metrics.json and checks/metrics.md.")
+    ] = False,
+    check: Annotated[
+        bool, typer.Option("--check", help="Exit 1 when checks/metrics.* are not current.")
+    ] = False,
+) -> None:
+    """Green chemistry metrics per kg of product (Markdown by default): the process mass
+    intensity in total and by class (reagents, solvents, water, consumables; ACS GCI
+    Pharmaceutical Roundtable), the complete and simple E-factors, solvent and water intensity,
+    what becomes of the solvents, and the atom economy and reaction mass efficiency of the
+    reactions. A component's class is declared (pmi_class in process/materials.yaml) or follows
+    a stated rule (H2O is water, a reactant a reagent); anything else is a finding."""
+    from chemeascode.domains.assessment.metrics import (
+        UnknownCase,
+        UnknownProduct,
+        metrics_report,
+        outputs,
+        text,
+    )
+
+    workspace = _workspace()
+    try:
+        report = metrics_report(workspace.root, case=case, product=product, component=component)
+    except (UnknownCase, UnknownProduct) as failure:
+        typer.echo(str(failure), err=True)
+        raise typer.Exit(2) from failure
+    for finding in report.findings:
+        typer.echo(finding.format(), err=True)
+    if not report.loaded:
+        raise typer.Exit(1)
+    if _write_or_check(workspace, outputs(report), write, check, "metrics"):
+        return
+    typer.echo(report.to_json() if as_json else text(report, by_step=by_step), nl=False)
