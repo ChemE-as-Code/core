@@ -71,7 +71,7 @@ def test_the_contract_is_versioned_and_complete():
     assert "Silvester" in system.model.parameter_source
     # the method it executes says so, and the regime decision follows
     pitzer = methods.method_table().method(system.method)
-    assert pitzer.electrolyte is not None and pitzer.electrolyte.systems == ["NaCl-H2O"]
+    assert pitzer.electrolyte is not None and pitzer.electrolyte.systems == ["NaCl-H2O", "HCl-H2O"]
     decision = methods.regime_decisions()["electrolytes"]
     assert decision.elsewhere["electrolyte"].status == "limited"
     assert decision.phase.status == decision.simulation.status == "unsupported"
@@ -82,7 +82,11 @@ def test_the_apparent_electrolytes_are_the_compounds_named():
     identifiers = pytest.importorskip("chemicals.identifiers")
     for entry in el.electrolyte_table().apparent_electrolytes:
         assert identifiers.CAS_from_any(entry.name) == entry.cas, entry.name
-    assert {e.system for e in el.electrolyte_table().apparent_electrolytes} == {None, "NaCl-H2O"}
+    assert {e.system for e in el.electrolyte_table().apparent_electrolytes} == {
+        None,
+        "NaCl-H2O",
+        "HCl-H2O",
+    }
 
 
 def test_the_module_imports_without_the_solver():
@@ -395,9 +399,9 @@ def test_the_electrolyte_recommendation_names_the_route():
     result = select_thermo_model({"is_polar": True, "is_electrolyte": True})
     assert result.executable == {"phase": [], "simulation": []}
     pitzer = next(m for m in result.methods if m.method == "PITZER-RKS")
-    assert pitzer.electrolyte.systems == ["NaCl-H2O"]
+    assert pitzer.electrolyte.systems == ["NaCl-H2O", "HCl-H2O"]
     [note] = [n for n in result.notes if "electrolyte route" in n]
-    assert "NaCl-H2O only" in note
+    assert "NaCl-H2O, HCl-H2O only" in note
 
 
 def test_cli_matches_the_function_and_refuses_with_exit_3():
@@ -428,8 +432,99 @@ def test_cli_matches_the_function_and_refuses_with_exit_3():
     assert "mean activity coefficient (molality scale)" in text.output
     assert "method PITZER-RKS" in text.output
     methods_out = runner.invoke(app, ["process", "methods"])
-    assert "electrolyte route: NaCl-H2O only" in methods_out.output
+    assert "electrolyte route: NaCl-H2O, HCl-H2O only" in methods_out.output
     assert (
         "regime electrolytes: phase unsupported, simulation unsupported, electrolyte limited"
         in (methods_out.output)
     )
+
+
+# -- HCl-H2O --------------------------------------------------------------------------------------
+
+HCL = yaml.safe_load((DATA.parent / "hcl-h2o-reference.yaml").read_text(encoding="utf-8"))
+
+
+def _hcl():
+    return el.electrolyte_table().system("HCl-H2O")
+
+
+def test_the_hcl_contract():
+    system = _hcl()
+    charges = system.charges()
+    assert sum(charges[s] * n for s, n in system.salt.dissociation.items()) == 0
+    assert system.application_range.temperature_K == (298.15, 298.15)
+    assert system.application_range.pressure_kPa == (None, 200.0)
+    assert system.application_range.molality_mol_per_kg == (0.0, 5.0)
+    assert system.application_range.enthalpy_temperature_K is None
+    assert "Mayorga" in system.model.parameter_source
+    [pair] = system.model.interactions
+    params = pair.model_dump()
+    assert (params["beta0"], params["beta1"], params["Cphi"]) == (0.1775, 0.2945, 0.0008)
+
+
+def test_hcl_at_25C_against_hamer_and_wu():
+    """gamma+- and phi at 298.15 K, 0.001-5 mol/kg, against Hamer and Wu (1972) Table 4."""
+    _needs_solver()
+    tolerances = _hcl().tolerances
+    worst_g = worst_phi = 0.0
+    for m, (phi, gamma) in HCL["hamer_wu_1972"]["rows"].items():
+        if m > 5.0:
+            continue
+        state = el.electrolyte_state(298.15, ATM, system="HCl-H2O", molality=float(m))
+        d_g = abs(math.log(state.mean_activity_coefficient / gamma))
+        d_phi = abs(state.osmotic_coefficient - phi)
+        assert d_g <= tolerances["ln_mean_activity_coefficient_abs"], (m, gamma)
+        assert d_phi <= tolerances["osmotic_coefficient_abs"], (m, phi)
+        worst_g, worst_phi = max(worst_g, d_g), max(worst_phi, d_phi)
+        assert state.closure.closed
+        assert state.relative_apparent_molar_enthalpy_J_per_mol is None
+        assert any("not claimed for HCl-H2O" in n for n in state.notes)
+    # for the record: within 0.005 up to 5 mol/kg
+    assert worst_g < 0.005 and worst_phi < 0.005
+
+
+def test_hcl_above_5_mol_per_kg_is_rightly_not_claimed():
+    """At 6 mol/kg the 1973 parameters miss Hamer and Wu's phi beyond the tolerance."""
+    _needs_solver()
+    from chemeascode.integrations.cantera import hmw_state
+
+    state = hmw_state(el.cantera_input(_hcl()), 298.15, ATM * 1000, {"H+": 6.0, "Cl-": 6.0})
+    phi = -math.log(state["activities"]["H2O(L)"]) / (state["solvent_molar_mass"] * 12.0)
+    assert (
+        abs(phi - HCL["hamer_wu_1972"]["rows"][6.0][0])
+        > _hcl().tolerances["osmotic_coefficient_abs"]
+    )
+    with pytest.raises(el.ElectrolyteError, match=re.escape("outside (0, 5]")):
+        el.electrolyte_state(298.15, ATM, system="HCl-H2O", molality=6.0)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "rule", "text"),
+    [
+        ({"temperature_K": 308.15, "molality": 1.0}, "range", "outside 298.15-298.15 K"),
+        ({"pressure_kPa": 500.0, "molality": 1.0}, "range", "outside 0-200 kPa(a)"),
+        ({"species": {"H+": 1.0, "Cl-": 1.0, "Na+": 1.0}}, "unsupported", "Na+"),
+        ({"species": {"H+": 1.0, "Cl-": 0.5}}, "charge-balance", "not electroneutral"),
+    ],
+)
+def test_hcl_outside_the_contract_is_refused(kwargs, rule, text):
+    args = {"temperature_K": 298.15, "pressure_kPa": ATM, **kwargs}
+    with pytest.raises(el.ElectrolyteError, match=re.escape(text)) as refused:
+        el.electrolyte_state(
+            args.pop("temperature_K"), args.pop("pressure_kPa"), system="HCl-H2O", **args
+        )
+    assert refused.value.rule == f"cheme.process-electrolyte-{rule}"
+
+
+def test_hcl_composition_bases_agree():
+    _needs_solver()
+    by_species = el.electrolyte_state(298.15, ATM, system="HCl-H2O", species={"H+": 2, "Cl-": 2})
+    by_mass = el.electrolyte_state(
+        298.15, ATM, system="HCl-H2O", mass_fraction=by_species.mass_fraction
+    )
+    assert by_mass.molality_mol_per_kg == pytest.approx(2.0, rel=1e-12)
+    assert by_mass.mean_activity_coefficient == pytest.approx(
+        by_species.mean_activity_coefficient, rel=1e-10
+    )
+    # 2 mol/kg is 72.9218 g HCl per 1072.9218 g solution
+    assert by_species.mass_fraction == pytest.approx(72.9218 / 1072.9218, rel=1e-9)

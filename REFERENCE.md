@@ -1900,6 +1900,19 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
 - **`cheme chemistry thermo NAME... [--fit LO,HI]`** (extra `props`) prints a component's
   `ideal_gas` entry from chemicals: ATcT formation enthalpy, entropy and Poling's Cp/R (to
   1000 K), or Cp/R fitted to thermo's ideal-gas heat capacity over LO to HI K.
+- **`cheme chemistry speciation -a REAGENT=M ... [--temperature T] [--salt SYSTEM:FORM |
+  --target-ph PH] [--titrant HCl] [--json]`** (ADR 0084, skill `aqueous-speciation`) is a
+  screening acid-base speciation: the charge balance of the reagents (mol per kg of water) with
+  the pK, ionization enthalpy and heat capacity of `domains/chemistry/acid_base.yml` (Goldberg,
+  Kishore and Lennen 2002; HCN Izatt et al. 1962) and Davies activity coefficients. It prints
+  the activity pH, each system's fractions and apparent pK', the buffer capacity and, with
+  `--salt` or `--target-ph`, the demand of a strong acid or base titrant and the pH at that end
+  point. `--system S --ph PH [--ionic-strength I]` prints the fractions at a given pH; `--list`
+  the systems and reagents. Refused with exit code 3 (`cheme.chemistry-speciation-ionic-strength`
+  above I = 0.5 mol/kg, `-range` outside 0-50 C, `-unknown`, `-end-point`, `-titrant`).
+  Python: `chemistry.speciation.speciate`, `species_fractions`. A component of
+  `process/materials.yaml` that is an ion takes `charge:`; `cheme validate` then checks the
+  charge of every reaction (`cheme.reaction-charge-balance`) and of every reactive block or step.
 - **`cheme process streams [--case C] [--md | --csv | --json]`** prints the stream table
   (value, unit and provenance per property, calculated values, stale ones marked) and the
   balances.
@@ -2172,7 +2185,7 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   are refused by the phase route and by the simulation
   translation, `cheme.process-sim-electrolyte`; the phase route has no solid phase).
   Electrolytes are `limited`: the electrolyte route runs Pitzer's liquid model for aqueous NaCl
-  only (`cheme process electrolyte`, below). The phase route claims no application range; the simulation
+  and, at 25 C, HCl only (`cheme process electrolyte`, below). The phase route claims no application range; the simulation
   route claims one only where a test benchmarks it (today Peng-Robinson (PR) for N2/O2/Ar and their
   mixtures, Soave-Redlich-Kwong (SRK) for each of them alone, NRTL for the ethanol + water
   bubble points at 101.3 kPa(a) against measured VLE data, on DWSIM 9.0.5,
@@ -2189,7 +2202,7 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   when a pair is missing. Python: `thermodynamics.coverage.interaction_parameter_coverage`.
 - **`cheme process electrolyte --temperature T --pressure P [--temperature-unit K]
   [--pressure-unit bar(a)] (--molality M | --mass-fraction W | --species Na+=M,Cl-=M)
-  [--system NaCl-H2O] [--json]`** (extras `cantera` and `props`) runs a
+  [--system NaCl-H2O|HCl-H2O] [--json]`** (extras `cantera` and `props`) runs a
   qualified aqueous electrolyte system of the versioned contract
   `domains/process/thermodynamics/electrolytes.yml` (ADR 0027): today NaCl-H2O, through Pitzer's
   equations in Cantera's `HMW-electrolyte` phase with the Silvester and Pitzer (1977) parameters,
@@ -2206,7 +2219,10 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   ion, `-charge-balance`, `-phase` for a boiling solution, `-system`), never computed with a
   neutral-fluid model. A brine in a mass balance with specified splits (an inventory) needs no
   property model; its properties come from this route or stay unclaimed. Python:
-  `thermodynamics.electrolytes.electrolyte_state`.
+  `thermodynamics.electrolytes.electrolyte_state`. `--system HCl-H2O` (ADR 0084): Pitzer and Mayorga's
+  (1973) parameters, complete dissociation into H+ and Cl-, at 298.15 K only, up to 200 kPa(a)
+  and 5 mol/kg, checked against Hamer and Wu (1972) Table 4 within the same tolerances; no
+  enthalpy, and the HCl partial pressure over the solution is not computed.
   A converged run is also checked for energy, independently of the duty balance DWSIM closes
   itself; the record keeps the audit under `energy`. Exchangers: the hot and cold composite
   curves from the solved temperatures and duties (counter-current, constant heat capacity flow

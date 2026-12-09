@@ -1,0 +1,43 @@
+# Reference data for the HCl-H2O electrolyte claim (tests/test_electrolytes.py,
+# src/chemeascode/domains/process/thermodynamics/electrolytes.yml). Transcribed from the NIST
+# reprint of the J. Phys. Chem. Ref. Data article; values as printed.
+
+hamer_wu_1972:
+  source: >-
+    W. J. Hamer and Y.-C. Wu, Osmotic coefficients and mean activity coefficients of
+    uni-univalent electrolytes in water at 25 C, J. Phys. Chem. Ref. Data 1 (1972) 1047,
+    doi:10.1063/1.3253108 (https://srd.nist.gov/jpcrdreprint/1.3253108.pdf), Table 4 (p. 1060),
+    the rows up to 6 mol/kg of 0.001-16 mol/kg. Standard deviation of the fit: 2.38e-3 in phi,
+    3.22e-3 in gamma.
+  temperature_K: 298.15
+  # molality mol/kg: [osmotic coefficient phi, mean activity coefficient gamma+-]
+  rows:
+    0.001: [0.989, 0.965]
+    0.002: [0.984, 0.952]
+    0.005: [0.977, 0.929]
+    0.010: [0.970, 0.905]
+    0.020: [0.961, 0.876]
+    0.050: [0.950, 0.832]
+    0.100: [0.944, 0.797]
+    0.200: [0.946, 0.768]
+    0.300: [0.953, 0.758]
+    0.400: [0.963, 0.756]
+    0.500: [0.974, 0.759]
+    0.600: [0.986, 0.765]
+    0.700: [0.998, 0.774]
+    0.800: [1.011, 0.785]
+    0.900: [1.025, 0.797]
+    1.000: [1.038, 0.811]
+    1.200: [1.067, 0.842]
+    1.400: [1.095, 0.877]
+    1.600: [1.125, 0.917]
+    1.800: [1.155, 0.961]
+    2.000: [1.186, 1.009]
+    2.500: [1.265, 1.148]
+    3.000: [1.346, 1.316]
+    3.500: [1.429, 1.517]
+    4.000: [1.513, 1.757]
+    4.500: [1.597, 2.040]
+    5.000: [1.682, 2.38]
+    5.500: [1.766, 2.77]
+    6.000: [1.849, 3.23]
