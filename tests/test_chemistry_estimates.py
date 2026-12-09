@@ -16,12 +16,12 @@ import pytest
 pytest.importorskip("rdkit")
 pytest.importorskip("thermo")
 
-from typer.testing import CliRunner  # noqa: E402
+from typer.testing import CliRunner
 
-from chemeascode.domains.chemistry import estimates  # noqa: E402
-from chemeascode.domains.chemistry.estimates import estimate  # noqa: E402
-from chemeascode.integrations import group_contribution as gc  # noqa: E402
-from chemeascode.interfaces.cli.chemistry import chemistry_app  # noqa: E402
+from chemeascode.domains.chemistry import estimates
+from chemeascode.domains.chemistry.estimates import estimate
+from chemeascode.integrations import group_contribution as gc
+from chemeascode.interfaces.cli.chemistry import chemistry_app
 
 ALL = list(estimates.PROPERTIES)
 

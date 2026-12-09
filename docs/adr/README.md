@@ -128,3 +128,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0078](0078-batch-still-jacket-boilup-and-activity-coefficients.md) | Batch still: a jacket's boil-up and UNIFAC activity coefficients; no reaction in a still | Proposed | 2026-11-19 |
 | [0079](0079-activated-sludge-snapshot-review.md) | Read-only activated-sludge snapshot review with partial inputs | Proposed | 2026-11-19 |
 | [0080](0080-shared-plant-formats-adapter.md) | The shared plant formats: plant-formats' checks first, a migration, and P&IDs in pyDEXPI's YAML notation | Proposed | 2026-12-06 |
+| [0092](0092-estimated-properties-and-a-dilute-aqueous-package.md) | Estimated properties with range-limited methods (Joback, Lastovka), and a dilute-aqueous property package | Accepted | 2026-12-09 |

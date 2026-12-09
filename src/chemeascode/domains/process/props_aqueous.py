@@ -1,9 +1,9 @@
 """Stream properties of dilute aqueous solutions: the adapter of a package with
 ``adapter="iapws"`` (``props.adapter_for`` picks it), the one such package being
 ``dilute-aqueous-iapws-liquid`` (ADR 0092). Water is IAPWS-95
-(:mod:`chemeascode.integrations.water`, extra ``props``); every other component is a solute, all of them counted as one generic solute
-with ASSUMED properties (:data:`.property_packages.SOLUTE_SPECIFIC_VOLUME`,
-:data:`.property_packages.SOLUTE_HEAT_CAPACITY`), up to the claimed total mass fraction ``w``:
+(:mod:`chemeascode.integrations.water`, extra ``props``); every other component is a solute,
+all of them counted as one generic solute with ASSUMED properties
+(:data:`.property_packages.SOLUTE_SPECIFIC_VOLUME`, :data:`.property_packages.SOLUTE_HEAT_CAPACITY`), up to the claimed total mass fraction ``w``:
 
 - **phase**: liquid only. A state is liquid when its pressure is at least
   :data:`.property_packages.BUBBLE_MARGIN` times water's saturation pressure at T, or, with the
