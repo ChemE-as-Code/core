@@ -77,7 +77,7 @@ e8c89de80aefb49e3f1fd80152105d715c1b642e337d3b01631ade0e3c397af8  .claude/skills
 81d11f6e4145f2318535c9685b6463ac7dc398e5c6a071a52bac8dec467bbfe9  .claude/skills/pid-review-commissioning-readiness/SKILL.md
 e5780d10fd71b90411dc7868207c5dadfee04961520d194c532bdb127cf8ddc5  .claude/skills/pid-review-design-review/SKILL.md
 1a4ccaae67d432572a692e594ddd1fed5cd0b1f107d588e2fbeabdc2ff61862d  .claude/skills/pipe-routing/SKILL.md
-b0e3c8efcc877e6a50e5bf038c80f0787d7992ed9d5982e53c9cf16b7cb187b4  .claude/skills/process-design/SKILL.md
+1aaa5e809f939a41e8bf4fb1334f53597cc898eeb7bc773821efaafd52936ee3  .claude/skills/process-design/SKILL.md
 ed36603db6734e32930ef55c9ba1a2e25ceab1faf1e3fdf34a7d1dd8617f4384  .claude/skills/process-safety-lopa-and-sil/SKILL.md
 771684b58e778357e31557c225ef37dd287d2ae93915546003b2ed14a53b474f  .claude/skills/process-safety/SKILL.md
 3ffa6e9ff230144b58147e9955002aa90826fe26dcadbce409616cd3e116e381  .claude/skills/process-simulation/SKILL.md
@@ -94,6 +94,7 @@ a0c42b1b924ac3b524e1db22e62e46deb4107f9d0a5bd206c96a3ceeb43dcd65  .claude/skills
 dbf6eb70599d14693dc33e8d4a34ff5622f4c9af41d81b0c25fb25fd7bb60999  .claude/skills/structures-access/SKILL.md
 10b081327859fe7013bb83c47c3ab251e9377e79b835c5ce61b7efc82550802c  .claude/skills/tea/SKILL.md
 7b70d8294e1704dd34310f6a93d1a77ea5a8b8d1242df7bc22c3fe1f690059c9  .claude/skills/tech-bioprocessing/SKILL.md
+eb194bdbfecd84817c0586ffb5ab91646fa1ab6829ded47744ef10a67ec05c69  .claude/skills/tech-fine-chemicals-and-api/SKILL.md
 3abcb35e87f810a284b8bc9867a4402536edbf0fb02396ce40bbcaae88f75915  .claude/skills/tech-gas-acid-gas-removal/SKILL.md
 e6b782a209d6ed84ad92b2416b0eac57b32e3bb686f680fe5d81011d29708b1c  .claude/skills/tech-gas-dehydration/SKILL.md
 0b22b57cdb53faac47397c310341fcc365c2dc09a022ef3600248f6626489b46  .claude/skills/tech-gas-inlet-and-separation/SKILL.md
