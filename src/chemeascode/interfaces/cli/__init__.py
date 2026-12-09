@@ -194,10 +194,11 @@ def fmt(
 ) -> None:
     """Write P&IDs in canonical form: readable ids on every object, DEXPI 2.0.1, stable order.
     Generated BFD/PFD sheets are left as cheme process build wrote them."""
+    # A planned sheet has no file yet: nothing to format. A YAML sheet has no XML form to keep.
+    from chemeascode.domains.piping.dexpi_io import is_yaml
     from chemeascode.domains.piping.fmt import FormatRefused, format_file
 
-    # A planned sheet has no file yet: nothing to format.
-    targets = paths or [p for p in _workspace().pid_files() if p.is_file()]
+    targets = paths or [p for p in _workspace().pid_files() if p.is_file() and not is_yaml(p)]
     failed = False
     for path in targets:
         try:
@@ -322,9 +323,15 @@ def render(
         raise typer.Exit(2)
     suffix = ".png" if png else ".svg"
     failed = False
+    from contextlib import ExitStack
+
+    from chemeascode.domains.piping import dexpi_io
+
+    scratch = ExitStack()
     for path in targets:
         source: Path | bytes = path
-        stem = path.stem
+        # P-01.svg of pid/P-01.dexpi.yaml too, not P-01.dexpi.svg
+        stem = dexpi_io.yaml_stem(path).name if dexpi_io.is_yaml(path) else path.stem
         if rev is not None:
             sheet = workspace.relative(path)  # type: ignore[union-attr]
             content = git_show(workspace.root, commit, sheet)  # type: ignore[union-attr,arg-type]
@@ -335,7 +342,21 @@ def render(
                 failed = True
                 continue
             source = content
-            stem = f"{path.stem}@{_safe_rev(rev)}"
+            if dexpi_io.is_yaml(path):
+                # The model and its drawing file, both from that revision, side by side.
+                import tempfile
+
+                drawing = git_show(
+                    workspace.root,  # type: ignore[union-attr]
+                    commit,  # type: ignore[arg-type]
+                    workspace.relative(dexpi_io.drawing_of(path)),  # type: ignore[union-attr]
+                )
+                folder = Path(scratch.enter_context(tempfile.TemporaryDirectory()))
+                source = folder / path.name
+                source.write_bytes(content)
+                if drawing is not None:
+                    dexpi_io.drawing_of(source).write_bytes(drawing)
+            stem = f"{stem}@{_safe_rev(rev)}"
         if box is not None:
             stem += crop_suffix(box)
         if emphasise_inline:
@@ -374,6 +395,7 @@ def render(
             reason = f"{type(failure).__name__}: {failure}".splitlines()[0]
             typer.echo(f"{path}: cannot render: {reason}", err=True)
             failed = True
+    scratch.close()
     if failed:
         raise typer.Exit(1)
 
@@ -513,7 +535,14 @@ def diff(
     A sheet that does not load or draw is named with the reason; the others are still compared,
     and the exit code is 1.
     """
-    from chemeascode.domains.piping.diffview import diff_sheet, git_show, render_html, sheets_at
+    from chemeascode.domains.piping.dexpi_io import is_yaml
+    from chemeascode.domains.piping.diffview import (
+        YAML_NOT_COMPARED,
+        diff_sheet,
+        git_show,
+        render_html,
+        sheets_at,
+    )
 
     if (flat or verbose) and not as_list:
         typer.echo("--flat and --verbose go with --list.", err=True)
@@ -538,6 +567,11 @@ def diff(
     results = []
     failed = False
     for sheet in sheets:
+        if is_yaml(sheet):
+            # Named with --path: refused; found among the sheets: skipped, said so.
+            typer.echo(f"{sheet}: not compared: {YAML_NOT_COMPARED}", err=True)
+            failed = failed or bool(paths)
+            continue
         old = git_show(workspace.root, old_commit, sheet)
         if new_commit is None:
             path = workspace.root / sheet
@@ -580,6 +614,8 @@ def diff(
             payload.append(item)
         typer.echo(json.dumps(payload, indent=2))
     if not results:
+        if failed:  # a sheet named with --path that could not be compared: said above
+            raise typer.Exit(1)
         if not as_json:
             typer.echo("No P&ID changed.")
         return
@@ -1141,22 +1177,50 @@ def schema(
 
 @app.command()
 def migrate(
+    plant: Annotated[
+        Path | None,
+        typer.Argument(help="The plant repository (default: the one around the working dir)."),
+    ] = None,
     check: Annotated[
         bool, typer.Option("--check", help="Only list the files that would change (default).")
     ] = False,
     write: Annotated[bool, typer.Option("--write", help="Rewrite the files.")] = False,
+    to: Annotated[
+        Literal["cheme", "plant-formats"],
+        typer.Option(
+            "--to",
+            help="cheme: the schema versions this cheme-as-code reads (default); "
+            "plant-formats: the shared plant formats (ADR 0080).",
+        ),
+    ] = "cheme",
 ) -> None:
     """Bring the YAML inputs to the schema versions this cheme-as-code reads: a file without
     `schema:` gets `schema: cheme/<kind>/v1` as its first key, its comments kept, and a v1 LCI
     dataset in lca/datasets/ (`schema: cheme/lca/v1`) gets `schema: cheme/lci_dataset/v2`.
-    Exits 1 when --check finds a file to change or a file cannot be migrated."""
-    from chemeascode.domains.equipment.datasheets import datasheet_paths
-    from chemeascode.foundation.migrate import migrate as run_migrations
+    Exits 1 when --check finds a file to change or a file cannot be migrated.
 
+    With --to plant-formats, move the plant towards the shared formats: the design basis in
+    place (units out of key names, UCUM, provenance from its ASSUMED markers), shared documents
+    derived from the materials, simulation and lists into pac/, and the shared manifest
+    plant.pac.yaml. Without --write it prints the plan, the findings and a diff. What it cannot
+    convert safely it leaves and reports."""
     if check and write:
         typer.echo("--check and --write do not go together.", err=True)
         raise typer.Exit(2)
-    workspace = _workspace()
+    if plant is not None:
+        try:
+            workspace = Workspace.find(plant)
+        except NotAPlantRepository as failure:
+            typer.echo(str(failure), err=True)
+            raise typer.Exit(2) from failure
+    else:
+        workspace = _workspace()
+    if to == "plant-formats":
+        _migrate_to_plant_formats(workspace, write)
+        return
+    from chemeascode.domains.equipment.datasheets import datasheet_paths
+    from chemeascode.foundation.migrate import migrate as run_migrations
+
     migrations = run_migrations(workspace, datasheet_paths(workspace), write=write)
     changed = [m for m in migrations if m.text is not None]
     for migration in migrations:
@@ -1171,6 +1235,98 @@ def migrate(
     elif changed:
         typer.echo(f"{len(changed)} file(s) {'migrated' if write else 'would change'}.")
     if len(changed) < len(migrations) or (changed and not write):
+        raise typer.Exit(1)
+
+
+#: Rules that say a recorded fingerprint no longer matches the file it was taken of.
+_FINGERPRINT_RULES = frozenset(
+    {
+        "cheme.hazop-input-changed",
+        "cheme.hazop-band-stale",
+        "cheme.review-needed",
+        "cheme.layout-model-outdated",
+        "cheme.layout-lifting-study-outdated",
+        "cheme.lca-dataset-stale",
+        "cheme.lca-exergy-stale",
+        "cheme.datasheet-stale",
+        "cheme.datasheet-drawing-stale",
+        "cheme.process-sim-run-stale",
+        "cheme.assay-record-stale",
+        "cheme.control-stale",
+        "cheme.generated-outdated",
+    }
+)
+
+
+def _went_stale(workspace: Workspace, written: list[str]) -> list[Any]:
+    """The findings of ``cheme validate`` about recorded fingerprints of the files *written*:
+    what a human has to look at again now that they changed (one validate, after writing)."""
+    from chemeascode.project.validate import validate_workspace
+
+    try:
+        report = validate_workspace(workspace)
+    except Exception:  # noqa: BLE001 - validate's own problems are its to report
+        return []
+    return [
+        f
+        for f in report.findings
+        if f.rule in _FINGERPRINT_RULES
+        and any(name in f.ids or name in f.message for name in written)
+    ]
+
+
+def _migrate_to_plant_formats(workspace: Workspace, write: bool) -> None:
+    """``cheme migrate --to plant-formats``: the plan, its findings, and a diff or the writes."""
+    from chemeascode.project.pac_migration.plan import plan_migration
+
+    migration = plan_migration(workspace.root)
+
+    def changes(written: bool) -> None:
+        for change in migration.changes:
+            if written:
+                verb = "rewrote" if change.before is not None else "wrote"
+            else:
+                verb = "would rewrite" if change.before is not None else "would write"
+            typer.echo(f"{change.name}: {verb} ({change.what})")
+
+    if not write or migration.refused:
+        changes(False)
+    for found in migration.findings:
+        typer.echo(found.format())
+    if not migration.changes:
+        typer.echo(
+            "Nothing to migrate: the plant is in the shared formats as far as "
+            "cheme migrate takes it."
+        )
+    elif write and migration.refused:
+        # All or nothing: a half-migrated plant is worse than one not migrated.
+        typer.echo(
+            "Nothing written: a document above is refused (error); fix it, then run "
+            "`cheme migrate --to plant-formats --write` again."
+        )
+    elif write:
+        from chemeascode.project.pac_migration.common import WriteFailed
+
+        try:
+            migration.write()
+        except WriteFailed as failure:
+            typer.echo(failure.finding.format())
+            raise typer.Exit(1) from failure
+        changes(True)  # said once it is so
+        typer.echo(f"{len(migration.changes)} file(s) written; `cheme validate` checks them.")
+        typer.echo("Checking the recorded fingerprints of what changed (cheme validate) ...")
+        stale = _went_stale(workspace, [change.name for change in migration.changes])
+        if stale:
+            typer.echo(
+                f"{len(stale)} recorded fingerprint(s) went stale with these files; they need a "
+                "human, not a rerun:"
+            )
+            for found in stale:
+                typer.echo(f"  {found.format()}")
+    else:
+        typer.echo(migration.diff(), nl=False)
+        typer.echo(f"{len(migration.changes)} file(s) would change; --write writes them.")
+    if migration.refused or (migration.changes and not write):
         raise typer.Exit(1)
 
 
@@ -1643,3 +1799,7 @@ app.add_typer(data_app, name="data")
 from chemeascode.interfaces.cli.runs import runs_app  # noqa: E402
 
 app.add_typer(runs_app, name="runs")
+# cheme pid yaml export / import: pyDEXPI's YAML notation (ADR 0080)
+from chemeascode.interfaces.cli.pid import pid_app  # noqa: E402
+
+app.add_typer(pid_app, name="pid")

@@ -139,6 +139,13 @@ class Sheet:
 
     @classmethod
     def load(cls, path: Path, name: str | None = None) -> Sheet:
+        from chemeascode.domains.piping.dexpi_io import is_yaml
+
+        if is_yaml(path):
+            raise ShowError(
+                f"{name or path}: a DEXPI YAML sheet; show and the authoring commands are "
+                "XML-only (ADR 0080): open the YAML file, objects are keyed by id"
+            )
         content = path.read_bytes()
         parser = etree.XMLParser(resolve_entities=False, no_network=True)
         try:

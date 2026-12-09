@@ -37,6 +37,10 @@ def decisions(text: str) -> set[str]:
     return set(_HEADING.findall(_HIDDEN.sub("", text)))
 
 
+#: The header line of a document derived from cheme-as-code's files (``shared_formats``).
+_DERIVED = re.compile(r"^# cheme-derived-from: ", re.MULTILINE)
+
+
 def _yaml_files(workspace: Workspace, targets: set[Path] | None) -> Iterator[Path]:
     if targets is not None:
         yield from sorted(p for p in targets if p.suffix == ".yaml" and workspace.contains(p))
@@ -73,7 +77,8 @@ def decision_findings(workspace: Workspace, targets: set[Path] | None = None) ->
     findings: list[Finding] = []
     for path in _yaml_files(workspace, targets):
         text = _read(path)
-        if text is None:
+        if text is None or _DERIVED.search(text):
+            # a document `cheme migrate --to plant-formats` derived: its sources say it once
             continue
         first: dict[str, int] = {}
         for n, line in enumerate(text.splitlines(), start=1):

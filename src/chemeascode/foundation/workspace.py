@@ -195,8 +195,9 @@ class Workspace:
 
     def pid_files(self) -> list[Path]:
         """Every P&ID sheet: those ``plant.yaml`` lists (``kind: pid``), else every
-        ``pid/*.xml``. Process sheets (``kind: bfd | pfd``) are not P&IDs: see
-        :meth:`process_files`.
+        ``pid/*.xml`` and every ``pid/*.dexpi.yaml`` (pyDEXPI's YAML notation; its
+        ``*.drawing.dexpi.yaml`` files belong to them, ADR 0080). Process sheets
+        (``kind: bfd | pfd``) are not P&IDs: see :meth:`process_files`.
 
         A listed file outside the repository (absolute, ``..``, a symlink out) is left out; see
         :meth:`outside_sheets`.
@@ -205,7 +206,24 @@ class Workspace:
         if any(sheet.kind == "pid" for sheet in sheets):
             paths = (self.sheet_path(sheet.file) for sheet in sheets if sheet.kind == "pid")
             return [path for path in paths if path is not None]
-        return sorted(p for p in (self.root / "pid").glob("*.xml") if self.contains(p))
+        return self.unlisted_pid_files()
+
+    def unlisted_pid_files(self) -> list[Path]:
+        """The P&ID files in ``pid/``: every ``*.xml`` and every ``*.dexpi.yaml`` but a drawing
+        file. A sheet in both notations (``P-01.xml`` beside ``P-01.dexpi.yaml``, as `cheme pid
+        yaml export` leaves it) counts once, as its XML: ``plant.yaml`` names the YAML once it is
+        the sheet."""
+        folder = self.root / "pid"
+        xml = {p for p in folder.glob("*.xml") if self.contains(p)}
+        stems = {p.name[: -len(".xml")] for p in xml}
+        notation = {
+            p
+            for p in folder.glob("*.dexpi.yaml")
+            if self.contains(p)
+            and not p.name.endswith(".drawing.dexpi.yaml")
+            and p.name[: -len(".dexpi.yaml")] not in stems
+        }
+        return sorted(xml | notation)
 
     def process_files(self) -> list[Path]:
         """The generated process sheets ``plant.yaml`` lists (``kind: bfd | pfd``)."""

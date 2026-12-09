@@ -35,6 +35,8 @@ LIBRARIES = {
     "typer": {"interfaces.cli"},
     "fastapi": {"interfaces.api"},
     "uvicorn": {"interfaces.api"},
+    # the shared plant formats (ADR 0080): through integrations/plant_formats.py only
+    "plant_formats": {"integrations"},
 }
 #: Libraries of an extra: imported inside functions only, never at module level.
 LAZY_ONLY = {
@@ -53,6 +55,8 @@ LAZY_ONLY = {
     # the IDAES worker's (integrations/idaes_worker.py), which runs in its own Python (ADR 0039)
     "idaes",
     "pyomo",
+    # a plant without shared-format files never loads it (ADR 0080)
+    "plant_formats",
 }
 
 #: (importing module, imported module or library) -> why the rule is broken for now.
@@ -267,7 +271,16 @@ def test_package_inits_import_nothing():
 #: and exports DEXPI models through domains.piping.dexpi_io; process/sheets.py may not import
 #: piping, and changing it would also change the BFD/PFD generator fingerprint.
 DEXPI_IO = {"chemeascode.domains.piping.dexpi_io", "chemeascode.domains.process.sheets"}
-DEXPI_IO_NAMES = {"load_xml_with_report", "DexpiXmlSerializer"}
+DEXPI_IO_NAMES = {
+    "load_xml_with_report",
+    "DexpiXmlSerializer",
+    # pyDEXPI's YAML notation (ADR 0080)
+    "load_yaml",
+    "load_yaml_file",
+    "load_xml_for_yaml",
+    "dump_yaml",
+    "save_yaml",
+}
 
 
 def test_dexpi_models_load_and_export_through_one_module():
@@ -332,6 +345,8 @@ OPTIONAL = [
     "cantera",
     "feos",
     "si_units",
+    # a base dependency, but loaded only for a plant with shared-format files (ADR 0080)
+    "plant_formats",
 ]
 
 

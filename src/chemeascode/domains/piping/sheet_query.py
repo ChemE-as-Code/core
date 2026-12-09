@@ -206,7 +206,7 @@ def load_sheets(workspace: Workspace) -> list[LoadedSheet]:
             loaded.append(LoadedSheet(name, sheet_id, None, "the file does not exist"))
             continue
         try:
-            model = dexpi_io.load(path.read_bytes(), strict=True).model
+            model = dexpi_io.load_file(path, strict=True, within=workspace.root).model
         except Exception as failure:  # noqa: BLE001 - any load failure is reported, not raised
             loaded.append(LoadedSheet(name, sheet_id, None, str(failure).splitlines()[0][:200]))
             continue

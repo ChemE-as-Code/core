@@ -11,8 +11,14 @@ classifiers = [
     "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
 ]
 dependencies = [
-    # pyDEXPI is pinned exactly; bump deliberately (ADR 0004).
-    "pydexpi==2.1.0",
+    # pyDEXPI is pinned exactly; bump deliberately (ADR 0004). 2.2.0 is the first release with
+    # the YAML notation (`pydexpi.loaders.yaml_notation`, the `yaml` extra) that P&IDs are read
+    # and written in (ADR 0080).
+    "pydexpi[yaml]==2.2.0",
+    # The shared plant formats (pac/<name>/<x.y>) that `cheme validate` checks first and
+    # `cheme migrate --to plant-formats` writes. TEMPORARY (ADR 0080): pinned to the v0.2.0 tag
+    # of the git repository until plant-formats is released on PyPI.
+    "plant-formats @ git+https://github.com/ChemE-as-Code/plant-formats@v0.2.0",
     "typer>=0.26.7",
     "pyyaml>=6.0.2",
     "pydantic>=2.13.4",
@@ -77,6 +83,10 @@ docs = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+# The temporary git pin of plant-formats above (ADR 0080) is a direct reference.
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/chemeascode"]

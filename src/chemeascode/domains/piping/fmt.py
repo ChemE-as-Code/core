@@ -112,6 +112,20 @@ def assign_ids(root: etree._Element) -> int:
 
 #: The comment pyDEXPI's serializer writes on top of every document, whatever its version.
 _BANNER = re.compile(r"<!--\s*Generated with pyDEXPI\b")
+#: The version in that comment, as it stands in a document's bytes.
+_BANNER_VERSION = re.compile(rb"(<!--\s*Generated with pyDEXPI )[^\s>]+")
+
+
+def same_document(a: bytes, b: bytes) -> bool:
+    """Whether *a* and *b* are the same document, but for the version in pyDEXPI's ``Generated
+    with pyDEXPI <version>`` comment: the version that wrote a sheet is no part of it, so a
+    pyDEXPI upgrade neither reformats every sheet nor makes a generated one look edited by hand.
+    The comment itself still counts: a sheet without it is not formatted."""
+
+    def unversioned(content: bytes) -> bytes:
+        return _BANNER_VERSION.sub(rb"\1<version>", content, count=1)
+
+    return a == b or unversioned(a) == unversioned(b)
 
 
 #: A comment whose text (leading whitespace aside) starts with this is cheme-as-code's own
@@ -252,12 +266,19 @@ def is_process_sheet(content: bytes) -> bool:
 
 def format_file(path: Path, *, check: bool = False) -> FormatResult:
     """Format *path* in place, or with *check* only report whether it would change. A generated
-    process sheet (:func:`is_process_sheet`) is left untouched: ``generated``, not changed."""
+    process sheet (:func:`is_process_sheet`) is left untouched: ``generated``, not changed. A sheet
+    in pyDEXPI's YAML notation is refused: pyDEXPI writes it in its one form (ADR 0080)."""
+    from chemeascode.domains.piping.dexpi_io import is_yaml
+
+    if is_yaml(path):
+        raise FormatRefused(
+            "a DEXPI YAML sheet: cheme fmt is XML-only; pyDEXPI writes the notation in one form"
+        )
     content = path.read_bytes()
     if is_process_sheet(content):
         return FormatResult(path, False, 0, generated=True)
     formatted, assigned, dropped = format_reporting(content)
-    changed = formatted != content
+    changed = not same_document(formatted, content)
     if changed and not check:
         path.write_bytes(formatted)
     return FormatResult(path, changed, assigned, dropped)

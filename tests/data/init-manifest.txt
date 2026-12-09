@@ -12,7 +12,7 @@ ffc12de8eb4c8af2fe0557848dff91e378babfd0bbdab2753b6b21a270ace70e  .claude/skills
 7b6388c85c935d92968854b7edf14df7637b96b322459fbf1b200f4a68f9dfa6  .claude/skills/dexpi-xml/shapes.md
 e6735745548f3ffccd869bcdbe45931b0ed65a9281a2921010e007d7f4a89be7  .claude/skills/dexpi-xml/snippets/actuating-system-drawing.xml
 b879fe7a27fd7059a175c99afef5e214e98cbee3c73fa2a367375afd9c9f77c0  .claude/skills/dexpi-xml/snippets/actuating-system.xml
-7e170141cccab5d09f255ed6c4a78cb11465d6073eb040c9fd95d32c847e1185  .claude/skills/dexpi-xml/snippets/empty-sheet.xml
+b38942eebf5b10b7dad318ea80a541feed1eabedbd5eb198b5b8e75080c2b135  .claude/skills/dexpi-xml/snippets/empty-sheet.xml
 cbba7ed8b6dca23d6a3db4c49ed019196a157fd11e5e3df46809cbea254a97f0  .claude/skills/dexpi-xml/snippets/equipment-pump-drawing.xml
 66cdf993defc8fbb52ab2ea395167191a3cd185a3ee1cc1e6ecf3fb4887842c7  .claude/skills/dexpi-xml/snippets/equipment-pump.xml
 05359ad943551efb31b14fe19468b268d3f8e61019681e09f49620d9f0089e7e  .claude/skills/dexpi-xml/snippets/equipment-tank-drawing.xml

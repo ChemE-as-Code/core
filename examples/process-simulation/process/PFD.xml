@@ -1,5 +1,5 @@
-<!-- cheme-process {"generator_version": "7", "generator_sha256": "9e12e2f0dcf0c4b3d46c8779832acb3b143a62600160cf7b47803ce582035fdb", "schema": "cheme/process/v1", "view": "pfd", "case": "design", "source_sha256": "fb726f1e360c94ce9bce0520c816105568fad3b4375f8260d4f9452891b303f0", "output_sha256": "d269c335ec33d81667987e09b401b5f17738bb544c04ed79d705482faafa0cbe"} -->
-<!-- Generated with pyDEXPI 2.1.0 - https://github.com/process-intelligence-research/pyDEXPI -->
+<!-- cheme-process {"generator_version": "7", "generator_sha256": "31fa8130759bc293334d416e95d674da72a0be306be0a16a653cc90cfc230a67", "schema": "cheme/process/v1", "view": "pfd", "case": "design", "source_sha256": "fb726f1e360c94ce9bce0520c816105568fad3b4375f8260d4f9452891b303f0", "output_sha256": "d269c335ec33d81667987e09b401b5f17738bb544c04ed79d705482faafa0cbe"} -->
+<!-- Generated with pyDEXPI 2.2.0 - https://github.com/process-intelligence-research/pyDEXPI -->
 <Model name="example" uri="http://www.example.org">
 <Import prefix="Core" source="https://data.dexpi.org/models/2.0.1/Core.xml"/>
 <Import prefix="Plant" source="https://data.dexpi.org/models/2.0.1/Plant.xml"/>
