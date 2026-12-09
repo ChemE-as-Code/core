@@ -16,7 +16,7 @@ dependencies = [
     # and written in (ADR 0080).
     "pydexpi[yaml]==2.2.0",
     # The shared plant formats (pac/<name>/<x.y>) that `cheme validate` checks first, the
-    # shared lists are read in and `cheme migrate --to plant-formats` writes (ADR 0080, 0094).
+    # shared lists are read in and `cheme migrate --to plant-formats` writes (ADR 0080, 0095).
     # Pinned exactly, like pyDEXPI; 0.3.0 has the lists 0.2, special items and x-<tool> keys.
     "plant-formats==0.3.0",
     "typer>=0.26.7",

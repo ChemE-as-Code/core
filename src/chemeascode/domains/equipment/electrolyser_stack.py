@@ -2112,7 +2112,7 @@ def _equipment_data(root: Path) -> dict[str, Any] | None:
         return None
     try:
         text = path.read_text(encoding="utf-8")
-        if _shared_list(text):  # the shared format (ADR 0094): as cheme-as-code reads it
+        if _shared_list(text):  # the shared format (ADR 0095): as cheme-as-code reads it
             from chemeascode.foundation.workspace import Workspace
 
             model = Workspace(root).parsed_lists(("equipment",)).get("equipment")
@@ -2648,7 +2648,7 @@ def _check_list(old_text: str, new_text: str, changes: dict[str, dict[str, Any] 
 
 
 def _shared_equipment(text: str) -> dict[str, Any]:
-    """A shared equipment list's *text* as cheme-as-code's list data (ADR 0094)."""
+    """A shared equipment list's *text* as cheme-as-code's list data (ADR 0095)."""
     from chemeascode.integrations.shared_lists import cheme_lists
 
     data = yaml.safe_load(text) or {}
@@ -2668,7 +2668,7 @@ def _dump_item(kind: str, entry: Any) -> dict[str, Any] | None:
 
 
 def set_shared_dimensions(text: str, changes: dict[str, dict[str, Any] | None]) -> str:
-    """*text* of an equipment list in the shared format (ADR 0094) with the dimensions of
+    """*text* of an equipment list in the shared format (ADR 0095) with the dimensions of
     *changes* (tag -> cheme-as-code's ``dimensions``; None: removed): each item's shared
     ``dimensions`` and its ``x-cheme`` values written anew from the mapping, the rest of the
     text, comments included, as it was."""

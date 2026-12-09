@@ -1,4 +1,4 @@
-# Instrument list, in the format shared with Plant as Code (ADR 0094 of cheme-as-code).
+# Instrument list, in the format shared with Plant as Code (ADR 0095 of cheme-as-code).
 # Schema: `cheme schema instruments`; the fields: skill lists-sync.
 schema: pac/instrument-list/0.1
 instruments: []

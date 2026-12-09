@@ -1,4 +1,4 @@
-# 0094. The shared lists are the source: one loader for every list reader
+# 0095. The shared lists are the source: one loader for every list reader
 
 - **Status:** Proposed
 - **Date:** 2026-12-09
@@ -36,7 +36,8 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
    `entries_key(kind, text)` (`special_items` in the shared special-item list).
 2. **The source, per kind, told by the file.** A list stays at its conventional path
    (`equipment/equipment-list.yaml`, `piping/line-list.yaml`, `control/instrument-list.yaml`,
-   `piping/special-items.yaml`). Its `schema:` header says the format: `pac/equipment-list/…`,
+   `piping/special-items.yaml`). Its top-level `schema:` key says the format (searched over the
+   whole text, past any comment header): `pac/equipment-list/…`,
    `pac/line-list/…`, `pac/instrument-list/…`, `pac/special-item-list/…` is the shared format,
    anything else cheme's. One file per kind is the one source; nothing names a new path, so
    finding ids, `accept:` ids, datasheet `source:` strings, report inputs and the layout model's
@@ -45,43 +46,70 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
    plant-formats' aliases once a plant has one.
 3. **The mapping, both ways and exact,** lives in `integrations/shared_lists.py`:
    - keys: `TagName`, `LineNumber`, the instrument `tag`; every entry gets an `id` (`eq_…`,
-     `ln_…`, `in_…`, `sp_…`); a line end or an item's `line` names an id, read back as the tag
-     or line number; `BL`, `ATM`, `DRAIN`, `TANKER` are boundaries, other free text a utility
-     header with its description;
+     `ln_…`, `in_…`, `sp_…`; a list already shared keeps its ids, and the others' line ends name
+     them); a line end or an item's `line` names an id, read back as the tag or line number;
+     `BL`, `B/L`, `ATM`, `DRAIN`, `TANKER` are boundaries, a tag followed by a nozzle
+     (`P-101 N2`) the tag's id, other free text a utility header with its description;
+   - identifiers are text, as cheme-as-code's model reads them (`number: 47121` is
+     `LineNumber: '47121'`, `1.50` is `'1.5'`), quoted where YAML would read something else; a
+     quantity written as text (`"3.5"`, PyYAML's `1e3`) is its number;
    - units: a value in cheme's unit (`bar{g}`, `Cel`, `m`, `t`) is taken as written, another
      unit converted through plant-formats' UCUM (an absolute pressure minus 1.01325 bar, K, mm,
-     kg);
+     kg) to twelve significant digits (300 K is 26.85 °C);
    - cheme's one design temperature is `UpperLimitDesignTemperature`, below 0 °C
      `LowerLimitDesignTemperature` (a cryogenic item's minimum); read back: the upper, else the
      lower;
-   - `fluid` is `service`, else `FluidCode`; dimensions as `outside diameter`, `height`,
-     `length`, `width`, `dry weight`, `lift weight`, `head type`, `support type`,
-     `orientation`, `source`, their `assumed` as the dimensions' provenance;
-   - **`x-cheme`** holds every value that reading the shared fields back would give otherwise:
+   - `fluid` is `service`, else a hand-written `FluidCode`; the migration writes no
+     `FluidCode` (cheme-as-code's line has none, and a number's prefix is no sure one);
+     dimensions as `outside diameter`, `height`, `length`, `width`, `dry weight`, `lift weight`,
+     `head type`, `support type`, `orientation`, `source`, their `assumed` as the dimensions'
+     provenance;
+   - **`x-cheme`** holds what the shared fields do not say, in cheme-as-code's field names:
      fields without a shared place (`relief_case`, `from_area`, `variant`, `fingerprint`,
-     `depth`, a `support: none`, a line end that is no listed item) and a `null` where reading
-     back would add a value (a `fluid` from the `FluidCode`). It is applied last. So the way
-     there and back gives cheme's model dump unchanged for every library plant;
+     `depth`, a `support: none`, a line end that is no listed item) and cheme-as-code's own
+     spelling of a value a shared field holds (`B/L` beside `from: battery_limit`, `P-101 N2`
+     beside `to: eq_p101`). **The shared field wins:** an `x-cheme` value applies only where no
+     shared field says the thing, or where it says the same (`B/L` and `battery_limit`); one
+     that contradicts the shared field (an edit of `from:` to `eq_r101`), or that a shared field
+     could hold but does not give, is not read and is reported (`cheme.shared-list-value`). So
+     an edit of any shared field is read, and the way there and back gives cheme's model dump
+     unchanged for every library plant;
    - `{ref}` values are resolved through the manifest's documents (`Workspace.read_lists`); one
      that does not resolve is a `cheme.shared-list-value` warning and its value is left out.
-   A shared list plant-formats refuses is not mapped (`cheme.shared-list-unread`, info: the
-   `pac.*` errors say why); one that maps to no valid cheme model is a
-   `cheme.shared-list-unread` error.
+   Nothing a shared list gives is dropped silently: a value cheme-as-code has no place for (a
+   lower design temperature beside the upper, a support type it lacks, a key it does not read,
+   a boundary beside its description) is a `cheme.shared-list-unread` warning; an entry's
+   `provenance` and `source`, plant-formats' own, are not read (cheme-as-code keeps its basis in
+   the notes). A shared list plant-formats refuses (an unknown key, a `{ref}` where it takes
+   none) is not mapped (`cheme.shared-list-unread`, info: the `pac.*` errors say why); one that
+   maps to no valid cheme model is a `cheme.shared-list-unread` error.
 4. **The migration turns round.** `cheme migrate --to plant-formats --write` rewrites each list
-   in place in the shared format, comments carried (own-line comments above their key, a value's
-   line comment on its new line), and declares the lists in `plant.pac.yaml`. It is all or
-   nothing: a list that does not read as cheme's leaves every list as it is (a warning), and
-   plant-formats' check of the migrated plant refuses the whole migration on the source line
-   (a tag of a line and an item alike, as ADR 0080). A plant migrated by ADR 0080 moves forward:
-   the derived copies in `pac/` (with their `# cheme-derived-from:` header) are removed and the
-   manifest repointed. A second run has nothing to do; `cheme migrate` without `--to` leaves a
-   shared list alone.
+   in place in the shared format and declares the lists in `plant.pac.yaml`. Every comment
+   lands once: own-line comments above their key (the file's header, the comments below
+   `schema:`, those of a line's segments), a value's line comment on its new line, one no
+   shared field takes on a line of its own (`# <key>: <comment>`); a `#` inside a quoted value
+   is no comment. It is all or nothing: a list that does not read as cheme's, or that lists a
+   tag twice (plant-formats takes each tag once; cheme validate only warns), leaves every list
+   as it is (a warning on the source line), and plant-formats' check of the migrated plant
+   refuses the whole migration on the source line (a tag of a line and an item alike, as ADR
+   0080). A plant migrated by ADR 0080 moves forward: the derived copies in `pac/` (with their
+   `# cheme-derived-from:` header) are removed and the manifest repointed. A copy whose recorded
+   source has not changed is compared with the list first: a value the list does not say is a
+   hand edit, which refuses the migration on the copy; a copy whose source changed since is
+   removed with a warning. The plan says what else the new text affects (`cheme.migrate-note`):
+   check commands and plant scripts that read a list as text or name cheme-as-code's list
+   fields, and the generated files that record a list's fingerprint (the LCA dataset, manifest
+   and scenarios, the layout model, the maturity report), with the command that writes each
+   again. A second run has nothing to do; `cheme migrate` without `--to` leaves a shared list
+   alone.
 5. **Writers follow.** `cheme init` writes the three lists in the shared format.
    `cheme process stack --write` writes a stack's or tank's dimensions into a shared equipment
    list through the same mapping (the item's `dimensions` and `x-cheme`, the rest of the text as
    it is) and refuses an edit that would read back as more than those dimensions. `cheme schema
-   <kind>` prints the shared schema in a plant whose list of that kind is shared. The
-   `lists-sync` skill gives the field table; the skills that name list fields (`dexpi-xml`,
+   <kind>` prints the shared schema in a plant whose list of that kind is shared; the viewer's
+   `/api/yaml` gives such a list its shared schema and the key of its entries (`entries:
+   special_items`), so it shows as a table. The `lists-sync` skill gives the field table and
+   examples as the migration writes them; the skills that name list fields (`dexpi-xml`,
    `layout-yaml`, `structures-access`, `skid-design`, `unit-ops-fluid-flow-and-mixing`) point to
    it.
 
@@ -92,14 +120,23 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
 - Positive: consumers change in one place; a later ADR can move them to the pac models one by one.
 - Positive: no path churn; accepted findings, datasheet sources and layout sources need no rewrite.
 - Negative: a migrated list's text changes, so what fingerprints it sees the change: each HAZOP
-  study that analysed a list reports `cheme.hazop-input-changed` until it is re-acknowledged, and
-  findings' line numbers point into the new text.
+  study that analysed a list reports `cheme.hazop-input-changed` until it is re-acknowledged; the
+  LCA dataset (153 library plants), the layout model and the maturity report are stale until
+  their commands run again (the plan names them); findings' line numbers point into the new text.
+- Negative: check commands and plant scripts that read a list as text (a `grep` for
+  `tag: AIA-3103,`, a script that loads `design_pressure_barg`) see the shared spelling; the
+  migration names them, it does not rewrite them.
 - Negative: the model's `schema` is the file's header, so it is None for a shared list; no tool
   reads it.
 - Negative: the viewer reads a list at a revision without resolving its `{ref}` values.
-- Negative: `foundation` imports `integrations` lazily for a shared list (listed in
-  `tests/test_boundaries.py`): the seam could move to `project` once the domains take their lists
-  from it rather than from `Workspace`.
+- Negative: `foundation` imports `integrations`, against the layer rules, lazily and only for a
+  shared list: `foundation.plant_lists` imports `integrations.plant_formats` (the check) and
+  `integrations.shared_lists` (the mapping), `foundation.workspace` imports
+  `integrations.plant_formats` (the `{ref}` resolver). They are listed with their reasons in
+  `tests/test_boundaries.py`'s `EXCEPTIONS`, which fail once they are no longer needed. The seam
+  could move to `project` once the domains take their lists from it rather than from
+  `Workspace`; until then `Workspace.parsed_lists`, which the domains call, is where it has to
+  be.
 - Follow-ups: the design basis, datasheets, safety and layout files to their shared formats (as ADR
   0080 lists); one manifest; consumers on the pac models; hand-written shared lists with values
   the mapping reads with a finding (other units of length or mass in the cost and layout tools).

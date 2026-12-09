@@ -152,7 +152,7 @@ def test_show_names_a_reference_valve_by_its_printed_tag():
 
 
 def test_a_shared_special_item_list_is_checked_alike(plant: Path, monkeypatch):
-    """The shared list's entries are under ``special_items`` (ADR 0094): their lines are found
+    """The shared list's entries are under ``special_items`` (ADR 0095): their lines are found
     there, and the findings are those of cheme-as-code's own list."""
     from chemeascode.project.pac_migration.lists import migrate_lists
 

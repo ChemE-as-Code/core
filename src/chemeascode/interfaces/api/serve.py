@@ -979,7 +979,7 @@ def create_app(
             from chemeascode.foundation.plant_lists import SHARED_FORMATS, is_shared
 
             if kind and is_shared(kind, content.decode("utf-8", errors="replace")):
-                # a list in the shared format (ADR 0094): its own schema, its entries' key
+                # a list in the shared format (ADR 0095): its own schema, its entries' key
                 from chemeascode.integrations.plant_formats import format_schema
 
                 name, entries = SHARED_FORMATS[kind]
@@ -1006,7 +1006,7 @@ def create_app(
     def _list_texts(snapshot: Snapshot, kinds: tuple[str, ...]) -> dict[str, Any]:
         """``(path, text)`` of the lists of *kinds* at *snapshot* (None: absent or not served);
         the equipment, line, instrument and special-item lists together when one of them is in
-        the shared format, whose line ends name the others' ids (ADR 0094)."""
+        the shared format, whose line ends name the others' ids (ADR 0095)."""
         from chemeascode.foundation.plant_lists import SHARED_KINDS, is_shared
 
         def one(kind: str) -> Any:
@@ -1034,7 +1034,7 @@ def create_app(
 
     def _list_model(snapshot: Snapshot, kind: str) -> Any:
         """The parsed list of *kind* at *snapshot*, or None (absent or invalid); a list in the
-        shared format is read as cheme-as-code's model (ADR 0094)."""
+        shared format is read as cheme-as-code's model (ADR 0095)."""
         read = _list_read(snapshot, kind)
         return read.model if read is not None else None
 
@@ -1362,7 +1362,7 @@ def create_app(
 
             raw = texts[EQUIPMENT_FILE][0]
             text = raw.decode("utf-8", errors="replace")
-            if is_shared("equipment", text):  # the shared format (ADR 0094)
+            if is_shared("equipment", text):  # the shared format (ADR 0095)
                 read = read_lists({"equipment": (EQUIPMENT_FILE, text)}, ("equipment",))
                 equipment = read["equipment"].model
                 if equipment is None:
@@ -1446,7 +1446,7 @@ def create_app(
             from chemeascode.foundation.plant_lists import is_shared
 
             if is_shared("lines", lines[0].decode("utf-8", errors="replace")):
-                # a shared line list names the special items' ids (ADR 0094)
+                # a shared line list names the special items' ids (ADR 0095)
                 try:
                     found = _small(snapshot, LIST_FILES["piping_items"])
                 except ApiError:

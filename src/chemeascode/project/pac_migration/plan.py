@@ -5,7 +5,7 @@ What it does, in this order:
 1. **The design basis in place** (``design_basis``): units out of key names, legacy unit
    spellings to UCUM, compositions keyed by component ids, provenance from the file's markers;
    comments and layout kept. cheme-as-code reads the result as before.
-2. **The lists in place** (``lists``, ADR 0094): the equipment, line, instrument and
+2. **The lists in place** (``lists``, ADR 0095): the equipment, line, instrument and
    special-item lists rewritten in the shared format at their own paths; they are the source
    cheme-as-code reads from then on, exactly as before. ADR 0080's derived copies of them in
    ``pac/`` are removed. All or none: a list that does not read keeps every list as it is.
@@ -273,7 +273,7 @@ def plan_migration(root: Path) -> Migration:
     if change is not None:
         migration.changes.append(change)
 
-    # the lists, rewritten in place as the shared source (ADR 0094)
+    # the lists, rewritten in place as the shared source (ADR 0095)
     list_changes, found, shared_lists = lists.migrate_lists(root)
     migration.findings += found
     for change in list_changes:

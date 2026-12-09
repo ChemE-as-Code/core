@@ -87,7 +87,7 @@ export function lnText(v: number | null | undefined): string {
 
 /**
  * Tag -> sheet of an equipment list (`/api/yaml` data of `equipment/equipment-list.yaml`): its
- * `tag`, or `TagName` in a list in the shared format (ADR 0094).
+ * `tag`, or `TagName` in a list in the shared format (ADR 0095).
  */
 export function equipmentSheets(data: unknown): Map<string, string> {
   const out = new Map<string, string>();

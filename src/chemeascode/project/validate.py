@@ -1503,7 +1503,7 @@ def validate_workspace(
             report.files.append(name)
         report.compared["lists"].append(kind)
         if kind in SHARED_KINDS and is_shared(kind, (workspace.list_text(kind) or ("", ""))[1]):
-            # a list in the shared format (ADR 0094): plant-formats checks it (the shared checks
+            # a list in the shared format (ADR 0095): plant-formats checks it (the shared checks
             # above), and what cheme-as-code cannot read of it is reported here
             read = workspace.read_lists((kind,))[kind]
             findings, model = read.findings, read.model

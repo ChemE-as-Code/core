@@ -1077,7 +1077,7 @@ export interface YamlDoc {
   schema: JsonSchema | null;
   /**
    * The key the entries of a list in the shared format live under (`special_items` of
-   * `piping_items`, ADR 0094); absent for every other file, whose entries are under its kind.
+   * `piping_items`, ADR 0095); absent for every other file, whose entries are under its kind.
    */
   entries?: string | null;
 }

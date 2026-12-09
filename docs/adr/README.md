@@ -140,4 +140,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0091](0091-antisolvent-solubility-tables-and-hydrate-water.md) | Antisolvent solubility tables over temperature and solvent fraction, and a hydrate's bound water at the dryer | Accepted | 2026-12-09 |
 | [0092](0092-estimated-properties-and-a-dilute-aqueous-package.md) | Estimated properties with range-limited methods (Joback, Lastovka), and a dilute-aqueous property package | Accepted | 2026-12-09 |
 | [0093](0093-gmp-facility-utilities.md) | GMP facility utilities: cleanroom grades in the layout, their energy in assessment | Accepted | 2026-12-09 |
-| [0094](0094-shared-lists-are-the-source.md) | The shared lists are the source: one loader for every list reader | Proposed | 2026-12-09 |
+| [0095](0095-shared-lists-are-the-source.md) | The shared lists are the source: one loader for every list reader | Proposed | 2026-12-09 |

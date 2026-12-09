@@ -17,7 +17,7 @@ The sheets in `pid/`, `equipment/equipment-list.yaml`, `piping/line-list.yaml`,
 `control/instrument-list.yaml`; leave unknown values out rather than guessing (step 2).
 
 **Read each list's `schema:` header first.** A list is in one of two formats at the same path
-(ADR 0094): cheme-as-code's own (`schema: cheme/<kind>/v1`, the field names in the steps below)
+(ADR 0095): cheme-as-code's own (`schema: cheme/<kind>/v1`, the field names in the steps below)
 or the format shared with Plant as Code (`schema: pac/equipment-list/0.2`,
 `pac/line-list/0.2`, `pac/instrument-list/0.1`, `pac/special-item-list/0.1`), which a new plant
 gets from `cheme init` and `cheme migrate --to plant-formats` writes. Edit a list in the format
