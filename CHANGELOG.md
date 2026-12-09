@@ -66,6 +66,16 @@
   hydrates and polymorphs, and the concept-stage model (semi-batch dosing, reactor-hazards,
   stills, crystallisers, filter-dryers, recipe) with the library's batch API plants. Linked
   from `process-design`.
+- `cheme assess lci-estimate --method piccinno` (Tier 1b, ADR 0085, #452): a lab or patent
+  recipe (`lca/lab-recipe.yaml`, `cheme schema lab_recipe`: masses or volumes, temperatures,
+  times, vacuum pressures, isolated yield) scaled up to an industrial inventory per kg after
+  the framework of Piccinno et al. (2016): heating with vessel heat loss and a heating
+  efficiency, refrigeration, stirring, vacuum, drying, filtration, solvent recovery by
+  distillation or incineration, and the fates of unconverted reactants and spent catalysts.
+  Its defaults are a separate versioned file (`data/scale-up-defaults.yaml`), each sourced or
+  marked ASSUMED; the dataset is labelled `generation.tier_label: 1b` (new optional field) with
+  Tier 1's caps; temperatures and vacuum outside the validity range are refused. Worked example
+  `examples/lci-scale-up-tris` (CN113200877A, Example 1); skill `lci-estimate` extended.
 
 ### Fixed
 

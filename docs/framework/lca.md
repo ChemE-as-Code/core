@@ -991,7 +991,8 @@ inventory of one process:
   multi-functionality hierarchy, e.g. a sector PCR.
 
 A process without a flowsheet gets a screening dataset from `cheme assess lci-estimate`: Tier 0
-(stoichiometric) or Tier 1 (sourced conceptual), labelled with `generation: {tier, method,
+(stoichiometric), Tier 1 (sourced conceptual) or, from a lab or patent recipe, Tier 1b
+(`--method piccinno`, scaled up after Piccinno et al. 2016), labelled with `generation: {tier, method,
 defaults_used}`, every default exchange assumed, its calculation maturity and DQR capped and its element
 balance closed. See [Tiered LCI estimates](lci-estimate.md).
 

@@ -1,0 +1,21 @@
+# The two reactions of the patent route to Tris (schema cheme/reactions/v1): the Henry
+# (nitroaldol) condensation of nitromethane with three formaldehyde units, then the
+# hydrogenation of the nitro group over Raney nickel. Balanced in every element; the lab recipe
+# (lca/lab-recipe.yaml) names both, with nitromethane as the key.
+schema: cheme/reactions/v1
+kind: reactions
+reactions:
+  - id: NITROALDOL
+    title: Condensation of nitromethane with formaldehyde to tris(hydroxymethyl)nitromethane
+    equation: CH3NO2 + 3 CH2O -> C(CH2OH)3NO2
+    stoichiometry: {CH3NO2: -1, CH2O: -3, TNM: 1}
+    phase: liquid
+    reversible: false
+    sources: ["CN113200877A (2021), description and Example 1"]
+  - id: HYDROGENATION
+    title: Hydrogenation of tris(hydroxymethyl)nitromethane to Tris
+    equation: C(CH2OH)3NO2 + 3 H2 -> C(CH2OH)3NH2 + 2 H2O
+    stoichiometry: {TNM: -1, H2: -3, TRIS: 1, H2O: 2}
+    phase: liquid
+    reversible: false
+    sources: ["CN113200877A (2021), description and Example 1"]

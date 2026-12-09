@@ -11,6 +11,7 @@ Parvatker and Eckelman (2019, ACS Sustain. Chem. Eng. 7:350) compare such method
 |---|---|---|---|
 | 0 | stoichiometric | reactions, a yield (95 % by default), losses and energy from defaults | calculation maturity `sourced`, pedigree floor `[4, 4, 3, 3, 4]` (DQR bound for floored exchanges: >= 3.33; the typical Tier 0 default scores about 4.67) |
 | 1 | sourced conceptual | yield, electricity and heat (and any further exchange) from open literature, patents or BREFs, each with its source | calculation maturity `sourced`, pedigree floor `[3, 4, 3, 3, 3]` (DQR bound for floored exchanges: >= 3.0) |
+| 1b | a lab or patent recipe scaled up | the recipe's masses, temperatures, times and isolated yield, scaled to an industrial batch after Piccinno et al. (2016); energy, solvent recovery and waste fates from the scale-up defaults (`--method piccinno`, see below) | as Tier 1: calculation maturity `sourced`, pedigree floor `[3, 4, 3, 3, 3]` |
 | 2+ | the flowsheet | `cheme assess lca` from `process/flowsheet.yaml` and its simulation | none from the tier |
 
 A dataset without `generation` is a flowsheet-derived (Tier 2+) or hand-written dataset.
@@ -222,6 +223,89 @@ compared (the energy defaults are not validated against any design), and argon (
 compared yet: the examples carry no background, and the ranges per impact need the library's
 designs (ammonia, methanol) with a reference background.
 
+## Tier 1b: a lab or patent recipe scaled up
+
+Fine chemicals and APIs use ten to a hundred times the energy of a bulk chemical, mostly for
+solvents, which a stoichiometric tier never sees. `cheme assess lci-estimate --method piccinno`
+builds a Tier 1b dataset from a lab recipe (`lca/lab-recipe.yaml`, `cheme schema lab_recipe`)
+following the structure of the scale-up framework of Piccinno, Hischier, Seeger and Som (2016,
+J. Clean. Prod. 135:1085-1097): each lab step is scaled to an industrial batch, its energy
+recomputed, and the solvents recovered or sent to treatment.
+
+```yaml
+schema: cheme/lab_recipe/v1
+kind: lab_recipe
+id: tris-cn113200877-ex1
+source: {source: "CN113200877A, Example 1"}
+product: TRIS
+isolated: 151.8                    # g isolated in the lab
+reactions: [NITROALDOL, HYDROGENATION]
+key: CH3NO2
+selectivity: {TRIS: 1}
+byproducts: {H2O: {fate: wastewater, reason: "..."}}
+omitted: [oxalic acid to adjust the pH]   # named without an amount: excluded, stated
+steps:
+  - id: A
+    charge:
+      - {component: CH3OH, role: solvent, mass: 153}
+      - {component: CH3NO2, role: reactant, mass: 85}
+      # a gas under pressure without an amount: {component: H2, role: reactant, stoichiometric: true}
+      # a known recovery: {..., recovery: {value: 0.95, source: "..."}, reason: "..."}
+    operations:
+      - {type: heat, temperature: 35}
+      - {type: hold, temperature: 35, time: 6.2}
+  - id: C
+    carry: product                 # none | all (the previous batch) | product (the isolated solid)
+    charge: [...]
+    operations: [{type: cool, temperature: 1}, {type: filter}, {type: dry, temperature: 60}]
+```
+
+Per kg of the isolated product:
+
+1. **Materials.** The lab masses (volumes through `liquid_molar_volume`) per g of isolated
+   product, kept at industrial scale (no solvent reduction). The reactions at the isolated
+   yield give what is consumed and formed; the rest of each reactant (the excess and the yield
+   loss) leaves unconverted, to incineration by default. A recipe that charges less than the
+   reactions consume is refused.
+2. **Solvents.** 75 % of each organic solvent is recovered by distillation and reused (ASSUMED,
+   the base scenario of Ansar et al. 2025), the input being the make-up; the rest goes to
+   incineration. Water is not recovered and goes to wastewater treatment. Catalysts and
+   auxiliaries go to waste unless `recovery` is given. The distillation takes 1.21 kg of steam
+   per kg recovered (Ansar et al. 2025, Table 2, secondary), counted as heat at the latent heat
+   of steam at 100 degC.
+3. **Energy.** The largest step fills a 6.3 m3 vessel to 80 %; each step's vessel holds its own
+   batch. Heating is `m cp dT` over a heating efficiency of 0.8, a hold adds the vessel's heat
+   loss `U A dT t` (U 0.8 W/(m2 K)) and stirring `Np rho N^3 D^5 t` over the drive efficiency
+   (Np 5, 2 s-1, D/T 1/3); cooling below 30 degC is refrigeration at a COP of 3; vacuum
+   0.5 kW per m3 of vessel; drying evaporates the cake liquid (0.3 kg per kg of solid unless
+   `evaporate` is given) over a dryer efficiency of 0.5; filtration and centrifugation 1 and
+   10 kWh per t of solid (Ansar et al. 2025, who attribute them to Piccinno et al. 2016). The
+   heat and electricity exchanges list every item in their `source`.
+4. **Caps.** `generation.tier: 1` with `tier_label: 1b`: Tier 1's calculation maturity
+   (`sourced`) and design-maturity cap (`concept`), pedigree floor `[3, 4, 3, 3, 3]`. The element
+   balance is mandatory. `--compare` works as for the other tiers.
+
+**The defaults** are in `src/chemeascode/domains/assessment/lca/data/scale-up-defaults.yaml`,
+versioned like the tier defaults, each with its source and a status: `confirmed` (read in the
+source), `secondary` (read in a secondary source that gives no primary one) or `ASSUMED` (a
+rule of thumb chosen for the file). No open copy of Piccinno et al. (2016) was available when
+the file was written: no number is attributed to a table of that paper, and most energy
+defaults are ASSUMED. Replace them with sourced values before a decision rests on the dataset.
+
+**Validity.** Liquid-phase batch steps only. The estimate refuses temperatures outside -20 to
+200 degC, vacuum below 1 kPa, a by-product without a fate and drying a liquid without
+`heat_of_vaporization`. It warns where a component takes a default heat capacity or density
+(`cheme.lci-scale-up-property`), where a step is held at or above a solvent's normal boiling
+point, whose reflux boil-up it does not estimate (`cheme.lci-scale-up-reflux`), and notes a
+pressurised step whose gas compression it does not estimate (`cheme.lci-scale-up-pressure`).
+Cooling water, cleaning, nitrogen, HVAC and infrastructure are excluded: the inventory is
+biased low.
+
+The worked example `examples/lci-scale-up-tris` scales Example 1 of patent CN113200877A
+(Tris from nitromethane, paraformaldehyde and hydrogen; 151.8 g at 90 % molar yield) to about
+5.2 kWh of heat and 0.12 kWh of electricity per kg, of which the distillation of the recovered
+methanol and acetone is about 4.5 kWh (`tests/test_lci_scale_up.py`).
+
 ## Where it sits
 
 - `domains/process/screening_balance.py`: the stoichiometric balance per kg of product and
@@ -231,3 +315,5 @@ designs (ammonia, methanol) with a reference background.
   replace.
 - `domains/assessment/lca/estimate.py`: the estimate, the defaults, the tier checks and the
   comparison; `cheme assess lci-estimate` is its CLI.
+- `domains/assessment/lca/scale_up.py`: the Tier 1b scale-up of a lab recipe
+  (`lci_scale_up(root, path)`), on the same result, checks and comparison.
