@@ -43,6 +43,14 @@ height at most ``max_aspect``) that carries its air at or below the velocity lim
 (``main``, ``header``, ``intake``, ``exhaust``); a main is routed with the size the air of
 every row still to come would need, so it keeps its clearance when the rows after it tee off.
 
+**Cleanrooms.** A room may name its EU GMP Annex 1 ``grade`` or ISO 14644-1 ``iso_class``;
+without air of its own it takes the default air changes of its class from the package table
+``data/cleanroom-air.yaml`` (ASSUMED ranges, sourced grade-to-class mapping). The model carries
+the grade, class and ``air_changes_source`` of the room and the unit's energy fields (outdoor
+air fraction, specific fan power, heat recovery) for ``cheme assess facility-utilities``.
+``hvac-grade-air-changes`` flags a room whose given air changes lie outside its class's range
+(an error, a warning when the room gives its ``basis``).
+
 :func:`hvac_findings` are the rules on them (run with the model rules): ``hvac-capacity`` (a
 duct above its velocity limit at its largest size, a louvre above its face velocity, a unit
 over its capacity, a room or unit without its air path), ``duct-unrouted`` and ``clash-duct``
@@ -79,6 +87,10 @@ from chemeascode.foundation.workspace import LAYOUT_MODEL_FILE
 
 Vec = tuple[float, float, float]
 DATA = Path(__file__).parent / "data" / "duct-sizing.yaml"
+#: Grades, ISO classes and air changes of cleanrooms (ASSUMED ranges, sourced mapping).
+CLEANROOM = Path(__file__).parent / "data" / "cleanroom-air.yaml"
+#: Optional energy fields of a unit the model carries for ``cheme assess facility-utilities``.
+ENERGY_FIELDS = ("outdoor_air_fraction", "sfp_w_per_m3s", "sfp_category", "heat_recovery")
 #: The model's name of each system, and the prefix of its duct ids.
 PREFIX = {"supply": "SA", "extract": "EA", "outdoor": "OA", "exhaust": "XA"}
 #: Ports along a unit's length, as fractions of it from its middle.
@@ -95,6 +107,30 @@ LIMIT = 200
 def sizing_table() -> dict[str, Any]:
     """The package table ``data/duct-sizing.yaml``."""
     return yaml.safe_load(DATA.read_text(encoding="utf-8"))
+
+
+@cache
+def cleanroom_table() -> dict[str, Any]:
+    """The package table ``data/cleanroom-air.yaml``: grades, ISO classes, air changes."""
+    return yaml.safe_load(CLEANROOM.read_text(encoding="utf-8"))
+
+
+def grade_air_changes(grade: str | None, iso_class: int | None) -> dict[str, Any]:
+    """The air change range, default and basis of a non-unidirectional room of *grade* (EU GMP
+    Annex 1) or else *iso_class* (ISO 14644-1), from :func:`cleanroom_table` (ASSUMED).
+
+    Raises ValueError for grade A, ISO 5 or a class without a row: their air is not a number
+    of air changes (unidirectional) or is outside the table."""
+    table = cleanroom_table()["air_changes_per_h"]
+    if grade is not None:
+        row = table["grade"].get(grade)
+        if row is None:
+            raise ValueError(f"grade {grade} is unidirectional airflow: give flow_m3h")
+        return row
+    row = table["iso_class"].get(iso_class)
+    if row is None:
+        raise ValueError(f"no air change range for ISO class {iso_class}: give the air")
+    return row
 
 
 @dataclass
@@ -495,6 +531,11 @@ class Ventilation:
                 "extract_m3h": 0.0,
                 "intake": unit.intake,
                 "exhaust": unit.exhaust,
+                **{
+                    name: getattr(unit, name)
+                    for name in ENERGY_FIELDS
+                    if getattr(unit, name) is not None
+                },
                 "ports": ports,
                 "parts": parts,
                 "_declared": unit,
@@ -517,12 +558,21 @@ class Ventilation:
             extent = tuple(room.extent) if room.extent else tuple(building["footprint"])
             x0, y0, x1, y1 = extent
             volume = (x1 - x0) * (y1 - y0) * height
+            source = "given"
             if room.flow_m3h is not None:
                 supply = room.flow_m3h
                 changes = supply / volume
-            else:
-                changes = room.air_changes_per_h or 0.0
+            elif room.air_changes_per_h is not None:
+                changes = room.air_changes_per_h
                 supply = changes * volume
+            else:  # a grade or class without air: its default air changes (ASSUMED)
+                changes = grade_air_changes(room.grade, room.iso_class)["default"]
+                supply = changes * volume
+                source = "assumed"
+            classified = room.grade is not None or room.iso_class is not None
+            iso_class = room.iso_class
+            if iso_class is None and room.grade is not None:
+                iso_class = cleanroom_table()["grades"][room.grade]["at_rest"]
             extract = supply * room.extract_fraction
             ceiling = self._ceiling(building, floor, height)
             gap = self.rules.ceiling_gap_m
@@ -573,6 +623,15 @@ class Ventilation:
                     "supply_m3h": round(supply, 3),
                     "extract_m3h": round(extract, 3),
                     "basis": room.basis or None,
+                    **{
+                        k: v
+                        for k, v in (
+                            ("grade", room.grade),
+                            ("iso_class", iso_class),
+                            ("air_changes_source", source),
+                        )
+                        if classified and v is not None
+                    },
                     "terminals": terminals,
                     "_served": unit is not None,
                 }
@@ -1067,6 +1126,27 @@ def hvac_findings(model: dict[str, Any]) -> list[Finding]:
             "openings of that building) and rebuild",
             f"{entry['tag']}:{entry['reason'][:40]}",
         )
+    for room in model.get("hvac_rooms") or []:
+        if room.get("air_changes_source") != "given" or room.get("grade") == "A":
+            continue  # unclassified, the table's own default, or unidirectional
+        if room.get("grade") is None and room.get("iso_class") not in (6, 7, 8):
+            continue
+        row = grade_air_changes(room.get("grade"), room.get("iso_class"))
+        low, high = row["range"]
+        changes = room["air_changes_per_h"]
+        if not low - 1e-6 <= changes <= high + 1e-6:
+            label = f"grade {room['grade']}" if room.get("grade") else f"ISO {room['iso_class']}"
+            add(
+                "warning" if room.get("basis") else "error",
+                "hvac-grade-air-changes",
+                f"room {room['id']} ({label}) has {changes:g} air changes per hour, outside "
+                f"the {low:g}-{high:g} /h range of its class (data/cleanroom-air.yaml, ASSUMED)",
+                [room["id"]],
+                None,
+                "give the room's basis (recovery test, particle or heat load) in "
+                "layout/hvac.yaml, or air changes within the range",
+                room["id"],
+            )
     for duct in ducts:
         if duct.get("method") == "direct":
             add(

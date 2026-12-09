@@ -20,7 +20,9 @@ allocation, characterisation with the project's factors, `kind: lca` gate;
 discounted cash flow with NPV, IRR, LCOP and payback in `model.py`, break-even, tornado and Monte
 Carlo, the comparison of two analyses' basis, `kind: tea` gate, skill `tea`;
 [tea.md](../../../../docs/framework/tea.md)). The feed and product rates of the flowsheet both
-read are in `flows.py`. The take-off reads `layout/plant-model.yaml` as a
+read are in `flows.py`. The green chemistry metrics (PMI by class and step, E-factors, atom
+economy, reaction mass efficiency; `metrics.py`, skill `pharma-green-metrics`, ADR 0086) read
+the same rates. The take-off reads `layout/plant-model.yaml` as a
 file (the contract in `docs/framework/layout-model.md`), so this domain imports no `spatial`
 code. Other inputs exist: the equipment list and datasheets (`equipment`), and stream tables and
 balances (`process`).

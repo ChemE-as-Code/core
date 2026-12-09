@@ -163,7 +163,7 @@ def plan(kind: str, path: Path, target: str) -> Migration | None:
     from chemeascode.foundation.plant_lists import is_shared
 
     if is_shared(kind, text):
-        return None  # the shared format (ADR 0081): its versions are plant-formats'
+        return None  # the shared format (ADR 0094): its versions are plant-formats'
     if (kind, found) in LEGACY_IDS:
         version = LEGACY_IDS[(kind, found)]
     elif found is None:

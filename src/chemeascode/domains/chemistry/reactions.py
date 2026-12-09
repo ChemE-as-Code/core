@@ -444,9 +444,15 @@ def is_liquid(reaction: Reaction) -> bool:
     return reaction.phase == "liquid"
 
 
-def rules(reactions: Reactions, doc: Any, formulas: Mapping[str, str]) -> list[Finding]:
+def rules(
+    reactions: Reactions,
+    doc: Any,
+    formulas: Mapping[str, str],
+    charges: Mapping[str, int | None] | None = None,
+) -> list[Finding]:
     """Every ``cheme.reaction-*`` finding of *reactions*; *formulas* are the declared
-    components (id -> formula, empty when not given)."""
+    components (id -> formula, empty when not given), *charges* their ionic charges (id ->
+    charge; missing or None is neutral)."""
     findings: list[Finding] = []
 
     def add(level: str, rule: str, message: str, loc: list[Any], ids: list[str], hint: str):
@@ -611,7 +617,24 @@ def rules(reactions: Reactions, doc: Any, formulas: Mapping[str, str]) -> list[F
                 [reaction.id],
                 "correct the coefficients or the formulas",
             )
+        created = charge_change(reaction.stoichiometry, charges or {})
+        if created:
+            add(
+                "error",
+                "charge-balance",
+                f"reaction {reaction.id} does not balance its charge: {created:+g} created",
+                [*loc, "stoichiometry"],
+                [reaction.id],
+                "correct the coefficients or the components' charge: (unset is neutral)",
+            )
     return findings
+
+
+def charge_change(stoichiometry: Mapping[str, float], charges: Mapping[str, int | None]) -> float:
+    """The charge *stoichiometry* creates (0: balanced) with the components' *charges* (id ->
+    charge; missing or None is neutral)."""
+    created = sum(nu * (charges.get(name) or 0) for name, nu in stoichiometry.items())
+    return created if abs(created) > 1e-9 else 0.0
 
 
 def selectivity_extents(

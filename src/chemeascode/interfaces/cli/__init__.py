@@ -1181,7 +1181,7 @@ def schema(
 
 def _shared_list_schema(kind: str) -> dict | None:
     """The shared format's schema of *kind* when the plant around the working directory writes
-    that list in it (ADR 0081), else None."""
+    that list in it (ADR 0094), else None."""
     from chemeascode.foundation.plant_lists import SHARED_FORMATS, SHARED_KINDS, is_shared
     from chemeascode.foundation.workspace import NotAPlantRepository, Workspace
 

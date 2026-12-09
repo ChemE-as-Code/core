@@ -394,6 +394,9 @@ class TeaReport:
                 text += f", ramp-up {', '.join(f'{x:g}' for x in op.ramp_up)}"
             if op.batch is not None and op.batch.success_rate is not None:
                 text += f", success rate {op.batch.success_rate.value:g}"
+            if op.batch is not None and op.batch.campaign is not None:
+                bears = "its share" if op.batch.campaign_allocation == "share" else "the train"
+                text += f", campaign {op.batch.campaign.value:g} of the year (bearing {bears})"
         return text
 
     def operation(self) -> dict[str, Any]:
@@ -408,6 +411,17 @@ class TeaReport:
             "cycle_time": op.batch.cycle_time.value if op and op.batch else None,
             "operating_hours": float(self.baseline.hours[0]) if self.baseline else None,
             "cases": self.cases,
+            **self._campaign(),
+        }
+
+    def _campaign(self) -> dict[str, Any]:
+        """The campaign of a batch product (ADR 0089); nothing without one (as before)."""
+        op = self.tea.operation if self.tea else None
+        if op is None or op.batch is None or op.batch.campaign is None:
+            return {}
+        return {
+            "campaign": op.batch.campaign.value,
+            "campaign_allocation": op.batch.campaign_allocation,
         }
 
     def payload(self) -> dict[str, Any]:

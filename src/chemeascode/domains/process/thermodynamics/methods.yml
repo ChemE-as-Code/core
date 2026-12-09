@@ -90,7 +90,7 @@ methods:
       - "Pitzer (for liquid phase activity coefficient model with Redlich-Kwong-Soave vapor phase fugacity coefficient model)"
     limitations: [electrolytes]
     electrolyte:
-      systems: [NaCl-H2O]
+      systems: [NaCl-H2O, HCl-H2O]
       note: "cheme process electrolyte: Pitzer's liquid model (Cantera HMW-electrolyte) in the claimed range of electrolytes.yml; the vapour is pure water as an ideal gas, not Redlich-Kwong-Soave; no flash"
     substitutes: []
     no_substitute: "neither route models ions; a non-electrolyte model would ignore dissociation and ionic interactions"

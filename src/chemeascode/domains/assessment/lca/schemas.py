@@ -689,6 +689,8 @@ class Consumable(Background):
     spread over the plant's life (a catalyst's first fill). A batch plant's per-batch use
     (cleaning solvent, rinse water, a nitrogen purge) is ``per_batch``: times the batches per
     year over the hours of ``process/recipe.yaml``, the basis of the flowsheet's year averages.
+    A chromatography or ion-exchange resin names its ``column:`` step instead (ADR 0083): its use
+    follows from the column, per hour of the same year-average flows.
 
     ``disposal:`` says what leaves the plant of it (spent adsorbent to landfill, waste oil to
     incineration, spent catalyst to metal recovery): the matching output exchange, so that what
@@ -708,7 +710,23 @@ class Consumable(Background):
         "purges, the off-spec share's make-up.",
         exclude_if=lambda value: value is None,
     )
+    from_recipe: list[str] | None = Field(
+        default=None,
+        min_length=1,
+        description="Per batch from process/recipe.yaml's operations (ADR 0090): globs on the "
+        "keys cheme process recipe lists under uses (<procedure>/<operation>/<use>[/<component>], "
+        "a sterilisation's <procedure>/<operation>/steam), summed, in kg or m3 as the unit's "
+        "kind; times the batches per year over the hours, as per_batch.",
+        exclude_if=lambda value: value is None,
+    )
     every_years: FiniteFloat | None = Field(default=None, gt=0)
+    column: str | None = Field(
+        default=None,
+        description="A column step of the flowsheet (column:, ADR 0083) whose resin this is: "
+        "its use, the bed loaded per batch over the resin's lifetime in cycles times its bulk "
+        "density (cheme process columns), counted per batch as per_batch is; a mass unit.",
+        exclude_if=lambda value: value is None,
+    )
     initial_charge: FiniteFloat | None = Field(
         default=None, ge=0, description="The first fill, spread over operation.life_years."
     )
@@ -730,12 +748,25 @@ class Consumable(Background):
         by_year = self.per_year is not None
         by_replacement = self.per_replacement is not None or self.every_years is not None
         by_batch = self.per_batch is not None
-        if by_year + by_replacement + by_batch > 1 or not (
-            by_year or by_replacement or by_batch or self.initial_charge
+        if self.column is not None:
+            if by_year or by_replacement or by_batch or self.from_recipe or self.initial_charge:
+                raise ValueError(
+                    f"{self.id}: column: gives the resin's use; give no per_year, "
+                    "per_replacement, per_batch, from_recipe or initial_charge with it"
+                )
+            if FACTOR_UNITS.get(self.unit, ("",))[0] != "mass":
+                raise ValueError(f"{self.id}: column: a resin in a mass unit (kg, t)")
+            by_batch = True
+        by_recipe = self.from_recipe is not None
+        if by_year + by_replacement + by_batch + by_recipe > 1 or not (
+            by_year or by_replacement or by_batch or by_recipe or self.initial_charge
         ):
             raise ValueError(
-                f"{self.id}: give per_year, or per_replacement with every_years, or per_batch"
+                f"{self.id}: give per_year, or per_replacement with every_years, or per_batch "
+                "(or from_recipe)"
             )
+        if by_recipe and FACTOR_UNITS[self.unit][0] not in ("mass", "volume"):
+            raise ValueError(f"{self.id}: from_recipe gives kg or m3: a unit of mass or volume")
         if by_replacement and (self.per_replacement is None or self.every_years is None):
             raise ValueError(f"{self.id}: per_replacement needs every_years, and back")
         _fractions(self.metals, self.id)
@@ -2578,6 +2609,11 @@ class Generation(Strict):
         description="Exchange key -> the formula of its component: the element balance's input.",
     )
     balance: ElementBalanceRecord | None = None
+    tier_label: str | None = Field(
+        default=None,
+        description="The tier as labelled when it differs from the number: 1b, a lab recipe "
+        "scaled up (Piccinno et al. 2016) inside Tier 1's caps.",
+    )
 
     @model_validator(mode="after")
     def _capped(self) -> Generation:
@@ -2877,6 +2913,179 @@ class LciEstimate(Strict):
             self.losses.air,
             self.selectivity_source,
             *self.exchanges,
+        ]
+        stray = sorted({c.source_id for c in cited if c is not None and c.source_id} - known)
+        if stray:
+            raise ValueError(f"source_id not in sources: {', '.join(stray)}")
+        return self
+
+
+# -- lca/lab-recipe.yaml (kind lab_recipe) -------------------------------------------------------
+
+#: The schema of a lab or patent recipe: the input of ``cheme assess lci-estimate --method
+#: piccinno`` (Tier 1b).
+LAB_RECIPE_SCHEMA = "cheme/lab_recipe/v1"
+#: What a charged material is in the recipe: it decides its default fate and whether it is
+#: recovered.
+RecipeRole = Literal["reactant", "solvent", "catalyst", "auxiliary"]
+#: Where the part of a material that is not recovered goes (``waste`` is incineration).
+RecipeFate = Literal["air", "water", "wastewater", "waste"]
+
+
+class RecipeMaterial(Strict):
+    """One material charged in a step of the lab recipe, as the source gives it."""
+
+    component: str = Field(description="A component of process/materials.yaml (its formula).")
+    role: RecipeRole
+    mass: FiniteFloat | None = Field(default=None, gt=0, description="g charged in the lab.")
+    volume: FiniteFloat | None = Field(
+        default=None,
+        gt=0,
+        description="mL charged in the lab: the mass from the component's liquid_molar_volume.",
+    )
+    stoichiometric: bool = Field(
+        default=False,
+        description="The source gives no amount (a gas such as H2 under pressure): the amount the "
+        "reactions consume at the isolated yield, no excess; not part of the liquid batch.",
+    )
+    recovery: SourcedValue | None = Field(
+        default=None,
+        description="Share of a solvent or catalyst recovered and reused (0-1), with its "
+        "source; unset: the defaults (solvents 0.75 except water, catalysts 0).",
+    )
+    fate: RecipeFate | None = Field(
+        default=None, description="Where the rest goes; unset: the defaults by role."
+    )
+    reason: str = Field(default="", description="Why the recovery or fate differ.")
+    note: str = ""
+
+    @model_validator(mode="after")
+    def _amount(self) -> RecipeMaterial:
+        given = [n for n in ("mass", "volume") if getattr(self, n) is not None]
+        if self.stoichiometric and given:
+            raise ValueError(f"{self.component}: stoichiometric takes no {given[0]}")
+        if not self.stoichiometric and len(given) != 1:
+            raise ValueError(f"{self.component}: give mass (g) or volume (mL), one of them")
+        if self.stoichiometric and self.role != "reactant":
+            raise ValueError(f"{self.component}: only a reactant is stoichiometric")
+        if self.recovery is not None and not 0 <= self.recovery.value <= 1:
+            raise ValueError(f"{self.component}: recovery is a fraction in [0, 1]")
+        if (self.recovery is not None or self.fate is not None) and not self.reason:
+            raise ValueError(f"{self.component}: a recovery or fate records its reason")
+        return self
+
+
+class RecipeOperation(Strict):
+    """One operation of a step on the batch in the vessel (lab conditions, from the source).
+
+    ``heat`` and ``cool`` take the batch to ``temperature``; ``hold`` keeps it there, stirred,
+    for ``time`` (the reaction); ``vacuum`` runs a pump for ``time`` at ``pressure``; ``dry``
+    evaporates ``evaporate`` (g per component, default: the filter cake's liquid) at
+    ``temperature``; ``filter`` and ``centrifuge`` separate the isolated solid."""
+
+    type: Literal["heat", "cool", "hold", "vacuum", "dry", "filter", "centrifuge"]
+    temperature: FiniteFloat | None = Field(default=None, description="degC.")
+    time: FiniteFloat | None = Field(default=None, gt=0, description="h.")
+    pressure: FiniteFloat | None = Field(default=None, gt=0, description="kPa absolute.")
+    evaporate: dict[str, Annotated[FiniteFloat, Field(gt=0)]] = Field(
+        default_factory=dict, description="dry: g of each component evaporated."
+    )
+    stirred: bool = Field(default=True, description="hold: stirred during the time.")
+    note: str = ""
+
+    @model_validator(mode="after")
+    def _needs(self) -> RecipeOperation:
+        needs = {
+            "heat": ("temperature",),
+            "cool": ("temperature",),
+            "hold": ("temperature", "time"),
+            "vacuum": ("time", "pressure"),
+            "dry": ("temperature",),
+        }.get(self.type, ())
+        lacking = [n for n in needs if getattr(self, n) is None]
+        if lacking:
+            raise ValueError(f"{self.type} needs {', '.join(lacking)}")
+        if self.evaporate and self.type != "dry":
+            raise ValueError("evaporate belongs to a dry operation")
+        return self
+
+
+class RecipeStep(Strict):
+    """One step of the recipe: what is charged and what is done to the batch, in order.
+
+    ``carry`` says what the step starts from: ``none`` (a fresh vessel), ``all`` (the previous
+    step's whole batch) or ``product`` (only the isolated product, e.g. a recrystallisation)."""
+
+    id: str = Field(pattern=r"^[A-Za-z0-9_.\-]+$")
+    title: str = ""
+    carry: Literal["none", "all", "product"] = "none"
+    charge: list[RecipeMaterial] = Field(default_factory=list)
+    operations: list[RecipeOperation] = Field(default_factory=list)
+
+
+class LabRecipe(Strict):
+    """A lab or patent recipe (``kind: lab_recipe``, ``lca/lab-recipe.yaml``): what ``cheme
+    assess lci-estimate --method piccinno`` scales up to an industrial Tier 1b inventory per kg
+    of the isolated product (Piccinno, Hischier, Seeger, Som 2016, J. Clean. Prod. 135:1085).
+
+    The masses, temperatures, times and pressures are the source's; ``reactions`` (of
+    ``process/reactions.yaml``) and the formulas of ``process/materials.yaml`` close the element
+    balance. What the source does not give comes from the versioned scale-up defaults
+    (``data/scale-up-defaults.yaml``), marked assumed."""
+
+    schema_: str = Field(alias="schema", description=f"Always {LAB_RECIPE_SCHEMA}.")
+    kind: Literal["lab_recipe"]
+    id: str = Field(pattern=r"^[A-Za-z0-9_.\-]+$")
+    title: str = ""
+    description: str = ""
+    source: SourceRef = Field(description="The patent example or paper the recipe is read from.")
+    product: str = Field(description="The isolated product: a component id.")
+    isolated: FiniteFloat = Field(gt=0, description="g of the isolated product in the lab.")
+    purity: FiniteFloat | None = Field(default=None, gt=0, le=1, description="Mass fraction.")
+    reactions: list[str] = Field(min_length=1, description="Reaction ids of reactions.yaml.")
+    key: str | None = Field(default=None, description="The key reactant (several reactions).")
+    selectivity: dict[str, Annotated[FiniteFloat, Field(ge=0)]] = Field(
+        default_factory=dict,
+        description="kmol of each product per kmol of the key converted (several reactions).",
+    )
+    selectivity_source: SourceRef | None = None
+    byproducts: dict[str, Byproduct] = Field(
+        default_factory=dict, description="Component -> its fate; every by-product needs one."
+    )
+    steps: list[RecipeStep] = Field(min_length=1)
+    omitted: list[str] = Field(
+        default_factory=list,
+        description="What the source names without an amount (an acid for the pH, activated "
+        "carbon): stated as excluded in the dataset's boundary.",
+    )
+    origin: CarbonOrigin = "fossil"
+    location: str = ""
+    year: int | None = Field(default=None, ge=1900, le=2200)
+    technology: str = ""
+    documentation: DatasetDocumentation | None = None
+    sources: list[Source] = Field(default_factory=list)
+    output: str = Field(
+        default="", description="Where the dataset is written; default lca/datasets/<id>.yaml."
+    )
+
+    @model_validator(mode="after")
+    def _recipe(self) -> LabRecipe:
+        if self.schema_ != LAB_RECIPE_SCHEMA:
+            raise ValueError(unsupported_schema(self.schema_, LAB_RECIPE_SCHEMA))
+        if len(self.reactions) > 1 and (self.key is None or not self.selectivity):
+            raise ValueError("several reactions need key and selectivity")
+        if self.steps[0].carry != "none":
+            raise ValueError(f"the first step ({self.steps[0].id}) carries nothing: carry: none")
+        ids = [s.id for s in self.steps]
+        if len(set(ids)) != len(ids):
+            raise ValueError("a step id appears twice")
+        if self.product in self.byproducts:
+            raise ValueError(f"{self.product} is the reference product, not a by-product")
+        known = {s.id for s in self.sources}
+        cited = [
+            self.source,
+            self.selectivity_source,
+            *(m.recovery for s in self.steps for m in s.charge),
         ]
         stray = sorted({c.source_id for c in cited if c is not None and c.source_id} - known)
         if stray:

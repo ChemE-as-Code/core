@@ -1,4 +1,4 @@
-"""The shared lists are the source cheme-as-code reads (ADR 0081): the mapping both ways, the
+"""The shared lists are the source cheme-as-code reads (ADR 0094): the mapping both ways, the
 one reader (``plant_lists.read_lists``), the migration that writes them in place, and the
 commands that meet a list in the shared format."""
 

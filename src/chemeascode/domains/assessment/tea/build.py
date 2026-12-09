@@ -53,6 +53,16 @@ from chemeascode.foundation.workspace import Workspace
 _ORDER = ("given", "calculated", "assumed")
 #: How far the TEA's relative product prices may be from the LCA's allocation prices.
 PRICE_RATIO_TOLERANCE = 0.05
+#: The QC/QA (laboratory) share of the operating labour by facility class when the file gives
+#: none (ADR 0089): value and source. Pharma and biopharma (GMP) have none: the project gives it.
+QC_QA_DEFAULTS: dict[str, tuple[float, str]] = {
+    "chemical": (
+        0.15,
+        "middle of the laboratory charges of 10-20 % of operating labour, M. S. Peters, "
+        "K. D. Timmerhaus, R. E. West, Plant Design and Economics for Chemical Engineers, 5th "
+        "ed., McGraw-Hill, 2003, ch. 6 (estimation of total product cost); rule of thumb",
+    ),
+}
 
 
 #: The section of tea.yaml whose list holds the entries of an id needle (``variable:<id>``).
@@ -175,6 +185,10 @@ class Builder:
         self.price_factor: dict[str, float] = {}
         self.shares: dict[str, float] = {}
         self.merged: dict[str, Merged] = {}
+        #: labour per batch: operator-hours per batch and their source (ADR 0089)
+        self.operator_hours: tuple[float, str] | None = None
+        #: QC/QA share: its status, source and year
+        self.qc_basis: tuple[str, str, int | None] | None = None
 
     # -- findings ----------------------------------------------------------------------------
 
@@ -431,6 +445,9 @@ class Builder:
                 self.register(
                     "operation:success_rate", b.success_rate, b.success_rate.value, "fraction"
                 )
+            if b.campaign is not None:
+                self.register("operation:campaign", b.campaign, b.campaign.value, "fraction")
+                r.batches = batches * b.campaign.value
         if own.utilisation is not None:
             self.register(
                 "operation:utilisation", own.utilisation, own.utilisation.value, "fraction"
@@ -441,6 +458,10 @@ class Builder:
             "ramp": list(own.ramp_up),
             "utilisation": own.utilisation.value if own.utilisation else None,
             "batch": batch,
+            "campaign": own.batch.campaign.value if batch and own.batch.campaign else None,
+            "campaign_allocated": bool(
+                batch and own.batch.campaign and own.batch.campaign_allocation == "share"
+            ),
         }
 
     @property
@@ -1711,6 +1732,8 @@ class Builder:
             labour = fx.labour.operators.value * fx.labour.cost_per_operator.value
             if fx.labour.supervision is not None:
                 labour *= 1.0 + fx.labour.supervision.value
+        per_batch = self._labour_per_batch(fx, operation)
+        qc = self._qc_qa(fx)
         events = []
         for e in tea.events:
             first = e.first_year
@@ -1785,6 +1808,10 @@ class Builder:
             batch=operation["batch"],
             maintenance=_v(fx.maintenance),
             labour=labour,
+            labour_per_batch=per_batch,
+            qc_qa=qc,
+            campaign=operation.get("campaign"),
+            campaign_allocated=operation.get("campaign_allocated", False),
             insurance_tax=_v(fx.insurance_tax),
             overheads=_v(fx.overheads),
             items={item.id: item.value for item in fx.items},
@@ -1799,6 +1826,95 @@ class Builder:
             working_capital_days=days,
             salvage=_v(f.salvage),
         )
+
+    def _labour_per_batch(self, fx: Any, operation: dict[str, Any]) -> float:
+        """The labour per batch (currency): operator-hours x cost per hour x (1 + supervision),
+        the operator-hours given or the recipe's (ADR 0089); 0, with an error, when there is
+        no batch or the recipe gives none."""
+        spec = fx.labour_per_batch
+        self.operator_hours = None
+        if spec is None:
+            return 0.0
+        if operation.get("batch") is None:
+            self.problem(
+                "error",
+                "cheme.tea-labour-per-batch",
+                "fixed_opex.labour_per_batch needs a batch operation (operation.batch)",
+                "give operation.batch, or the headcount (fixed_opex.labour) for a continuous plant",
+                "labour_per_batch",
+            )
+            return 0.0
+        if spec.recipe:
+            from chemeascode.domains.process.recipe import RECIPE_FILE, recipe_report
+
+            result = recipe_report(self.root)
+            errors = [f for f in result.findings if f.level == "error"] if result else []
+            if errors:  # a partial sum of the operations that did evaluate is no labour figure
+                self.problem(
+                    "error",
+                    "cheme.tea-labour-per-batch",
+                    f"labour_per_batch.recipe: {RECIPE_FILE} has {len(errors)} error(s) "
+                    f"({errors[0].message}): its operator-hours per batch are not known",
+                    "fix the recipe's errors (cheme process recipe), or give "
+                    "labour_per_batch.operator_hours",
+                    "labour_per_batch",
+                )
+                return 0.0
+            hours = result.operator_hours if result is not None else None
+            if not hours:
+                self.problem(
+                    "error",
+                    "cheme.tea-labour-per-batch",
+                    f"labour_per_batch.recipe: {RECIPE_FILE} gives no operator-hours per batch",
+                    "give operators: on the recipe's operations (cheme process recipe reports "
+                    "their operator-hours), or labour_per_batch.operator_hours",
+                    "labour_per_batch",
+                    file=RECIPE_FILE if result is not None else None,
+                )
+                return 0.0
+            self.operator_hours = (hours, f"{RECIPE_FILE} (operators of its operations)")
+        else:
+            value = spec.operator_hours
+            self.operator_hours = (value.value, value.source)
+        cost = self.operator_hours[0] * spec.cost_per_hour.value
+        if spec.supervision is not None:
+            cost *= 1.0 + spec.supervision.value
+        return cost
+
+    def _qc_qa(self, fx: Any) -> float:
+        """The QC/QA share of the operating labour: given, else the package default of the
+        facility class (:data:`QC_QA_DEFAULTS`); 0, with an error, for a class without one."""
+        spec = fx.qc_qa
+        self.qc_basis = None
+        if spec is None:
+            return 0.0
+        if spec.share is not None:
+            s = spec.share
+            self.qc_basis = (s.status, s.source, s.year)
+            return s.value
+        default = QC_QA_DEFAULTS.get(spec.facility)
+        if default is None:
+            self.problem(
+                "error",
+                "cheme.tea-qc-qa",
+                f"qc_qa: no default QC/QA share for a {spec.facility} facility: GMP release "
+                "testing, stability and quality assurance are far heavier than a chemical "
+                "plant's laboratory, and the package holds no sourced value for them",
+                "give qc_qa.share (x operating labour) with its source, e.g. the site's QC budget",
+                "qc_qa",
+            )
+            return 0.0
+        value, source = default
+        self.qc_basis = ("ASSUMED", source, None)
+        self.problem(
+            "info",
+            "cheme.tea-qc-qa",
+            f"qc_qa: the package default {value:g} x operating labour for a {spec.facility} "
+            f"facility (ASSUMED: {source})",
+            "give qc_qa.share with the site's own figure when known",
+            "qc_qa",
+        )
+        return value
 
     def describe(self, tea: TeaFile, p: Premises) -> None:
         """Register every remaining input id, then the report's input list in their order."""
@@ -1854,6 +1970,20 @@ class Builder:
             self.register(
                 "opex:labour", tea.fixed_opex.labour.cost_per_operator, p.labour, f"{cur}/a"
             )
+        if tea.fixed_opex.labour_per_batch is not None and p.labour_per_batch:
+            self.register(
+                "opex:labour",
+                tea.fixed_opex.labour_per_batch.cost_per_hour,
+                p.labour_per_batch,
+                f"{cur}/batch",
+            )
+        qc = tea.fixed_opex.qc_qa
+        if qc is not None and p.qc_qa:
+            if qc.share is not None:
+                self.register("opex:qc_qa", qc.share, p.qc_qa, "x labour")
+            else:
+                status, source, _ = self.qc_basis or ("ASSUMED", "", None)
+                self.registry.setdefault("opex:qc_qa", Reg(p.qc_qa, "x labour", status, source))
         for item in tea.fixed_opex.items:
             self.register(f"opex:{item.id}", item, item.value, f"{cur}/a")
         for e in tea.events:
@@ -1957,20 +2087,58 @@ class Builder:
                     m.year,
                 )
             )
+        share = p.campaign if p.campaign is not None and p.campaign_allocated else 1.0
+        labour_year = p.labour * share
         if fx.labour is not None:
             lab = fx.labour
             basis = f"{lab.operators.value:g} operators x {lab.cost_per_operator.value:g}"
             if lab.supervision is not None:
                 basis += f" x (1 + {lab.supervision.value:g} supervision)"
+            if share != 1.0:
+                basis += f" x {share:g} campaign share"
             r.opex.append(
                 OpexLine(
                     "labour",
                     "Operating labour",
                     basis,
-                    p.labour,
+                    labour_year,
                     lab.cost_per_operator.status,
                     lab.cost_per_operator.source,
                     lab.cost_per_operator.year,
+                )
+            )
+        if fx.labour_per_batch is not None and p.labour_per_batch and p.batch is not None:
+            lab = fx.labour_per_batch
+            batches = float(b.hours[0]) / p.batch.basis_hours * (p.utilisation or 1.0)
+            labour_year += p.labour_per_batch * batches
+            hours, where = self.operator_hours or (0.0, "")
+            basis = (
+                f"{hours:.4g} operator-h/batch ({where}) x {lab.cost_per_hour.value:g}/h"
+                + (f" x (1 + {lab.supervision.value:g} supervision)" if lab.supervision else "")
+                + f" x {batches:.4g} batches/a"
+            )
+            r.opex.append(
+                OpexLine(
+                    "labour",
+                    "Operating labour (per batch)",
+                    basis,
+                    p.labour_per_batch * batches,
+                    lab.cost_per_hour.status,
+                    lab.cost_per_hour.source,
+                    lab.cost_per_hour.year,
+                )
+            )
+        if fx.qc_qa is not None and p.qc_qa:
+            status, source, year = self.qc_basis or ("ASSUMED", "", None)
+            r.opex.append(
+                OpexLine(
+                    "qc_qa",
+                    f"QC/QA ({fx.qc_qa.facility} facility)",
+                    f"{p.qc_qa:g} x operating labour",
+                    labour_year * p.qc_qa,
+                    status,
+                    source,
+                    year,
                 )
             )
         if fx.insurance_tax is not None:
@@ -1988,7 +2156,7 @@ class Builder:
             )
         if fx.overheads is not None:
             v = fx.overheads
-            base = p.labour + fc * p.maintenance
+            base = labour_year + fc * p.maintenance
             r.opex.append(
                 OpexLine(
                     "overheads",
@@ -2005,8 +2173,10 @@ class Builder:
                 OpexLine(
                     item.id,
                     item.title or item.id,
-                    "per year" + (" (with a price path)" if path_profile(item, 2) else ""),
-                    item.value,
+                    "per year"
+                    + (" (with a price path)" if path_profile(item, 2) else "")
+                    + (f" x {share:g} campaign share" if share != 1.0 else ""),
+                    item.value * share,
                     item.status,
                     item.source,
                     item.year,
@@ -2308,6 +2478,12 @@ class Builder:
                 v = getattr(lab, name)
                 if v is not None and (v.uncertainty is not None or v.swing is not None):
                     paths.append(f"fixed_opex.labour.{name}")
+        if tea.fixed_opex.labour_per_batch is not None:
+            lab = tea.fixed_opex.labour_per_batch
+            for name in ("operator_hours", "supervision"):
+                v = getattr(lab, name)
+                if v is not None and (v.uncertainty is not None or v.swing is not None):
+                    paths.append(f"fixed_opex.labour_per_batch.{name}")
         e = tea.emissions
         if e is not None:
             for source in e.sources:

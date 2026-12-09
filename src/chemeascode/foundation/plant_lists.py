@@ -1,4 +1,4 @@
-"""The one way to read a plant's equipment, line, instrument and special-item lists (ADR 0081).
+"""The one way to read a plant's equipment, line, instrument and special-item lists (ADR 0094).
 
 Each list is at its conventional path (``LIST_FILES``) in one of two formats, told by its
 ``schema:`` header: cheme-as-code's own (``cheme/<kind>/v1``, or no header), or the shared format

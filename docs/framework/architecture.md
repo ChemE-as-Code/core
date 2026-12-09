@@ -141,14 +141,14 @@ is no longer needed:
   engineering list against its domain's schema through the catalogue's `LIST_SCHEMAS` (a lazy
   import). Its callers could pass the schemas in instead.
 - `foundation.plant_lists` and `foundation.workspace` import `integrations.plant_formats` and
-  `integrations.shared_lists` lazily, only for a list in the shared format (ADR 0081): the
+  `integrations.shared_lists` lazily, only for a list in the shared format (ADR 0094): the
   check, the mapping and the `{ref}` resolver. The seam could move to `project` once the domains
   take their lists from it rather than from `Workspace`.
 
 The list parsing that `domains.process.streams` used to borrow from `project.status` is now
 `Workspace.parsed_lists` in `foundation`; it reads a list in cheme-as-code's format or in the
 format shared with Plant as Code, told by the file's `schema:` header, through the one loader
-`foundation/plant_lists.py` (ADR 0081). The earlier exception for the catalogue
+`foundation/plant_lists.py` (ADR 0094). The earlier exception for the catalogue
 (`chemeascode.schemas -> domains.process.schema`) went away when the schemas moved to their owners.
 
 `validate.Report` stays in `project/validate.py`: its `drawing_lines()` reads the piping drawing
@@ -278,7 +278,7 @@ implemented now.
 > (plant-formats) are checked by `cheme validate` first (`integrations/plant_formats.py`,
 > `project/shared_formats.py`); `cheme migrate --to plant-formats` is in `project/pac_migration/`.
 > The equipment, line, instrument and special-item lists may be in the shared format at their own
-> paths, the source cheme-as-code reads (ADR 0081, `foundation/plant_lists.py`,
+> paths, the source cheme-as-code reads (ADR 0094, `foundation/plant_lists.py`,
 > `integrations/shared_lists.py`).
 > The rest of this section is the analysis that led there.
 

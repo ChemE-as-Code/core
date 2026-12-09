@@ -58,7 +58,7 @@
     "property_package": "Peng-Robinson (PR)",
     "model_fingerprint": "aa92c1c90ad4962a",
     "inputs": {
-      "commit": "7085df3b485e9680d879be2ce651ed2543d01f76",
+      "commit": "25c82bdc94dfff8a5320c827e9631b02b6f3d34c",
       "dirty": [
         "process/flowsheet.yaml"
       ],

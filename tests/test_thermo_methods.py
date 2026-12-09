@@ -253,7 +253,7 @@ def test_electrolyte_recommendation_has_no_route_and_no_substitution():
     assert all(m.simulation.substitution is None for m in result.methods)
     assert len(result.notes) == 3 and all("unsupported" in n for n in result.notes)
     # Pitzer runs on the electrolyte route, for its qualified systems only
-    assert "electrolyte route runs its liquid model for NaCl-H2O only" in result.notes[2]
+    assert "electrolyte route runs its liquid model for NaCl-H2O, HCl-H2O only" in result.notes[2]
 
 
 def test_pseudocomponent_recommendation_has_no_route_and_no_substitution():

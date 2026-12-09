@@ -57,8 +57,8 @@ a minimal project and use `cheme process streams --json` to inspect published qu
   why as `method_selection.substitution`. Electrolytes, solids and petroleum
   pseudocomponents are not supported by this route; a salt, acid or base of `electrolytes.yml`
   (listed, or any compound of an alkali or alkaline-earth metal) together with water is refused (`cheme.process-sim-electrolyte`). Keep such a step as a
-  specified split and take brine properties from `cheme process electrolyte` (aqueous NaCl
-  only). Where
+  specified split and take brine properties from `cheme process electrolyte` (aqueous NaCl,
+  or HCl at 25 C, only). Where
   DWSIM's binary interaction parameter of PR, PR78 or SRK is not fitted to the data that
   matter (argon/oxygen near pure O2, for example), set the pair under
   `interaction_parameters: [{components: [AR, O2], kij: {value: ..., provenance: ...,

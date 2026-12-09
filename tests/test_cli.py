@@ -51,7 +51,7 @@ def test_empty_sheet_snippet_validates_clean(tmp_path: Path, monkeypatch):
 def test_validate_json_and_fmt_check(plant: Path, monkeypatch):
     monkeypatch.chdir(plant)
     payload = json.loads(runner.invoke(app, ["validate", "--json"]).stdout)
-    # the shared-format lists of the template are checked first (ADR 0080, 0081), then the sheet
+    # the shared-format lists of the template are checked first (ADR 0080, 0094), then the sheet
     assert "pid/P-01.xml" in payload["files"]
     assert len(payload["files"]) == len(set(payload["files"]))
     assert runner.invoke(app, ["fmt", "--check"]).exit_code == 1
@@ -370,6 +370,7 @@ def test_schema_lists_kinds(plant: Path, monkeypatch):
         "process-reactions",
         "process-catalysts",
         "process-recipe",
+        "process-solutions",
         "process-assays",
         "process-cells",
         "process-duties",
@@ -391,6 +392,8 @@ def test_schema_lists_kinds(plant: Path, monkeypatch):
         "narrative",
         "control_philosophy",
         "process-run",
+        "lab_recipe",
+        "facility-utilities",
     ]
     placement = json.loads(runner.invoke(app, ["schema", "placement"]).stdout)
     assert "position" in placement["$defs"]["Placement"]["properties"]

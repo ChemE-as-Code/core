@@ -1,0 +1,130 @@
+# Groups that make a molecule energetic (able to decompose exothermically, deflagrate or
+# detonate), or that release a toxic gas, for the screen of cheme process reactor-hazards
+# (domains/safety/energetic.py, ADR 0088). A match is a flag, never a classification: it asks
+# for calorimetry (DSC, then ARC) before a criticality class is reported.
+#
+# Sources of the groups:
+# - UN: United Nations, Recommendations on the Transport of Dangerous Goods, Manual of Tests
+#   and Criteria, 7th revised edition (2019), Appendix 6 "Screening procedures", Table A6.1
+#   "Examples of chemical groups indicating explosive properties in organic materials"
+#   (C-C unsaturation; C-metal and N-metal; contiguous nitrogen atoms; contiguous oxygen
+#   atoms; N-O; N-halogen; O-halogen).
+# - Bretherick: P. G. Urben (ed.), Bretherick's Handbook of Reactive Chemical Hazards, 8th
+#   edition, Elsevier, 2017, Volume 2 (group entries; the "high-energy compounds" and
+#   "explosophore" discussion of Volume 2's introduction).
+#
+# The SMARTS encode those group names; the encoding is this package's (ASSUMED as a faithful
+# reading of the named groups, not taken from either source). kind: energetic asks for
+# calorimetry; kind: toxic flags a toxic-gas release, not an energetic hazard.
+schema: cheme/energetic-groups/v1
+groups:
+  - id: nitro
+    name: C-nitro (nitroalkane, nitroarene)
+    kind: energetic
+    smarts: "[#6][$([N+](=O)[O-]),$(N(=O)=O)]"
+    source: "UN Table A6.1 (N-O: nitro compounds); Bretherick, Nitro compounds, Nitroalkanes"
+  - id: nitrate-ester
+    name: nitrate ester (O-nitro)
+    kind: energetic
+    smarts: "[#6]O[$([N+](=O)[O-]),$(N(=O)=O)]"
+    source: "UN Table A6.1 (N-O: nitrates); Bretherick, Alkyl nitrates"
+  - id: nitramine
+    name: N-nitro (nitramine)
+    kind: energetic
+    smarts: "[#7][$([N+](=O)[O-]),$(N(=O)=O)]"
+    source: "UN Table A6.1 (N-O: nitro compounds); Bretherick, N-Nitro compounds"
+  - id: nitroso
+    name: C- or N-nitroso
+    kind: energetic
+    smarts: "[#6,#7][NX2]=O"
+    source: "UN Table A6.1 (N-O: nitroso compounds); Bretherick, Nitroso compounds"
+  - id: nitrite-ester
+    name: nitrite ester
+    kind: energetic
+    smarts: "[#6]O[NX2]=O"
+    source: "Bretherick, Alkyl nitrites"
+  - id: aci-nitro
+    name: aci-nitro acid or nitronate salt
+    kind: energetic
+    smarts: "[#6]=[N+]([O-])[$([OX1-]),$([OX2H1])]"
+    source: "Bretherick, aci-Nitro salts (nitronates: nitroalkanes sensitised by bases)"
+  - id: n-oxide
+    name: N-oxide (amine oxide, heteroaromatic N-oxide, nitrone)
+    kind: energetic
+    smarts: "[$([NX4+][O-]),$([nX3+][O-]),$([NX3+](=[#6])([O-])[#6])]"
+    source: "UN Table A6.1 (N-O: N-oxides); Bretherick, N-Oxides"
+  - id: hydroxylamine
+    name: hydroxylamine (N-O single bond)
+    kind: energetic
+    smarts: "[NX3;!$(N=*);!$([N+])][OX2]"
+    source: "UN Table A6.1 (N-O: hydroxylamines)"
+  - id: azide
+    name: azide
+    kind: energetic
+    smarts: "N=[N+]=[N-]"
+    source: "UN Table A6.1 (contiguous nitrogen atoms: azides); Bretherick, Azides"
+  - id: diazo
+    name: diazo compound
+    kind: energetic
+    smarts: "[#6]=[N+]=[N-]"
+    source: "Bretherick, Diazo compounds"
+  - id: diazonium
+    name: diazonium salt
+    kind: energetic
+    smarts: "[#6][N+]#N"
+    source: "UN Table A6.1 (contiguous nitrogen atoms: diazonium salts); Bretherick, Diazonium salts"
+  - id: azo
+    name: aliphatic azo compound
+    kind: energetic
+    smarts: "[CX4]N=N[CX4]"
+    source: "UN Table A6.1 (contiguous nitrogen atoms: aliphatic azo compounds); Bretherick, Azo compounds"
+  - id: hydrazine
+    name: hydrazine, hydrazide (N-N single bond)
+    kind: energetic
+    smarts: "[NX3;!$([N+])][NX3;!$([N+])]"
+    source: "UN Table A6.1 (contiguous nitrogen atoms: hydrazines, sulphonyl hydrazides)"
+  - id: peroxide
+    name: peroxide, peracid, ozonide (O-O)
+    kind: energetic
+    smarts: "[#8]-[#8]"
+    source: "UN Table A6.1 (contiguous oxygen atoms: peroxides, ozonides); Bretherick, Peroxides"
+  - id: acetylene
+    name: acetylenic compound (C#C)
+    kind: energetic
+    smarts: "[#6]#[#6]"
+    source: "UN Table A6.1 (C-C unsaturation: acetylenes); Bretherick, Acetylenic compounds"
+  - id: acetylide
+    name: metal acetylide
+    kind: energetic
+    smarts: "[$([C-]#[#6]),$([#6]#[#6][Cu,Ag,Hg,Li,Na,K,Mg,Ca,Zn])]"
+    source: "UN Table A6.1 (C-C unsaturation: acetylides); Bretherick, Metal acetylides"
+  - id: allene
+    name: 1,2-diene
+    kind: energetic
+    smarts: "[#6]=[#6]=[#6]"
+    source: "UN Table A6.1 (C-C unsaturation: 1,2-dienes)"
+  - id: organometallic
+    name: C-metal (Grignard reagent, organolithium)
+    kind: energetic
+    smarts: "[#6][Li,Mg]"
+    source: "UN Table A6.1 (C-metal, N-metal: Grignard reagents, organo-lithium compounds)"
+  - id: n-halogen
+    name: N-halogen (chloramine, fluoroamine)
+    kind: energetic
+    smarts: "[#7][F,Cl,Br,I]"
+    source: "UN Table A6.1 (N-halogen: chloramines, fluoroamines); Bretherick, N-Halogen compounds"
+  - id: o-halogen
+    name: O-halogen (hypohalite, chlorate, perchlorate, iodosyl)
+    kind: energetic
+    smarts: "[#8][Cl,Br,I]"
+    source: "UN Table A6.1 (O-halogen: chlorates, perchlorates, iodosyl compounds)"
+  - id: cyanide
+    name: hydrogen cyanide or ionic cyanide
+    kind: toxic
+    smarts: "[$([CH1]#N),$([C-]#N)]"
+    source: "Bretherick, Cyanides (an acid releases hydrogen cyanide); not an explosophore"
+#: The UN screening for explosive properties (Appendix 6, 3.3): a substance whose groups are
+#: in Table A6.1 needs no explosive acceptance test where its oxygen balance is below this
+#: (percent, OB = -1600 (2x + y/2 - z) / M for CxHyOz; N leaves as N2). Its thermal stability
+#: still needs calorimetry.
+oxygen_balance_exempt: -200

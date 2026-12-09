@@ -22,10 +22,12 @@ Monte Carlo, the tornado and the break-even:
   (``allowance:carbon``) have a ``rate:`` input only: ``price:carbon`` is the price of every
   emission; ``conversion:<line>`` a price's conversion;
 - ``capex:isbl``, ``capex:osbl``, ``capex:owners_cost``, ``capex:contingency``;
-- ``opex:maintenance``, ``opex:labour``, ``opex:insurance_tax``, ``opex:overheads``,
-  ``opex:<item id>``; ``event:<id>``;
+- ``opex:maintenance``, ``opex:labour`` (the headcount's or the labour per batch),
+  ``opex:qc_qa``, ``opex:insurance_tax``, ``opex:overheads``, ``opex:<item id>``;
+  ``event:<id>``;
 - ``operation:hours_per_year`` (batch: ``operation:cycle_time`` or
-  ``operation:batches_per_year``, ``operation:success_rate``), ``operation:utilisation``,
+  ``operation:batches_per_year``, ``operation:success_rate``, ``operation:campaign``),
+  ``operation:utilisation``,
   ``operation:throughput`` (every rate at once);
 - ``finance:discount_rate``, ``finance:wc:<days>``.
 """
@@ -314,6 +316,45 @@ class Labour(Strict):
     supervision: Fraction | None = Field(default=None, description="x the operators' cost.")
 
 
+class BatchLabour(Strict):
+    """Operating labour of a batch plant (ADR 0089): operator-hours per batch x batches per
+    year (this product's, at its campaign) x the cost per operator-hour, plus supervision; an
+    alternative to the headcount of ``labour``. The operator-hours are given, or with
+    ``recipe: true`` the recipe's (``operators`` of its operations, cheme process recipe)."""
+
+    operator_hours: Positive | None = Field(
+        default=None, description="Operator-hours per batch (else recipe: true)."
+    )
+    recipe: bool = Field(
+        default=False,
+        description="Take the operator-hours per batch from process/recipe.yaml.",
+        exclude_if=lambda value: not value,
+    )
+    cost_per_hour: Fraction = Field(description="Cost per operator-hour, fully loaded.")
+    supervision: Fraction | None = Field(default=None, description="x the operators' cost.")
+
+    @model_validator(mode="after")
+    def _one(self) -> BatchLabour:
+        if self.recipe == (self.operator_hours is not None):
+            raise ValueError("labour_per_batch: give operator_hours or recipe: true, one of them")
+        return self
+
+
+#: Facility classes for the QC/QA cost (ADR 0089).
+Facility = Literal["chemical", "pharma", "biopharma"]
+
+
+class QcQa(Strict):
+    """Quality control and assurance (laboratory) as a share of the operating labour, by
+    facility class: ``share`` given, else the package's default for the class where it holds
+    one (chemical: ASSUMED 0.15, the middle of the laboratory charges of 10-20 % of operating
+    labour of Peters, Timmerhaus & West 2003). A GMP plant (pharma, biopharma) has no default:
+    its QC/QA is far heavier and is given with its source."""
+
+    facility: Facility
+    share: Fraction | None = Field(default=None, description="x operating labour.")
+
+
 class OpexItem(Path, Value):
     """A fixed operating cost of its own, per year (licence fee, laboratory, a role)."""
 
@@ -326,11 +367,25 @@ class FixedOpex(Strict):
 
     maintenance: Fraction | None = Field(default=None, description="x fixed capital.")
     labour: Labour | None = None
+    labour_per_batch: BatchLabour | None = Field(
+        default=None, description="Batch plant: labour from operator-hours per batch."
+    )
+    qc_qa: QcQa | None = Field(
+        default=None, description="QC/QA as a share of the operating labour, by facility."
+    )
     insurance_tax: Fraction | None = Field(
         default=None, description="Insurance and local taxes: x fixed capital."
     )
     overheads: Fraction | None = Field(default=None, description="x (labour + maintenance).")
     items: list[OpexItem] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _labour(self) -> FixedOpex:
+        if self.labour is not None and self.labour_per_batch is not None:
+            raise ValueError("give labour (headcount) or labour_per_batch, not both")
+        if self.qc_qa is not None and self.labour is None and self.labour_per_batch is None:
+            raise ValueError("qc_qa is a share of the operating labour: give labour too")
+        return self
 
 
 class EmissionSource(Strict):
@@ -447,10 +502,25 @@ class Batch(Strict):
     success_rate: Share | None = Field(
         default=None, description="Share of batches sold (products only)."
     )
+    campaign: Share | None = Field(
+        default=None,
+        description="Share of the train's year used for this product (ADR 0089): its batches "
+        "per year are the train's times it.",
+    )
+    campaign_allocation: Literal["train", "share"] = Field(
+        default="train",
+        description="train: the product bears the whole train's capital and fixed cost; share: "
+        "only its campaign share of them (a multipurpose train).",
+        exclude_if=lambda value: value == "train",
+    )
     source: str = Field(min_length=3)
 
     @model_validator(mode="after")
     def _basis(self) -> Batch:
+        if self.campaign is not None and self.campaign.value <= 0:
+            raise ValueError("batch: campaign is a share of the year above 0")
+        if self.campaign is None and self.campaign_allocation != "train":
+            raise ValueError("batch: campaign_allocation needs a campaign")
         given = [n for n in ("cycle_time", "basis_hours", "batches_per_year") if getattr(self, n)]
         if self.recipe and given:
             raise ValueError(
@@ -734,7 +804,7 @@ class TeaFile(Strict):
         main = f"product:{self.basis.product}"
         if main in {f.key for f in self.free}:
             raise ValueError(f"{main} is the main product: it cannot be free")
-        reserved = {"maintenance", "labour", "insurance_tax", "overheads"}
+        reserved = {"maintenance", "labour", "insurance_tax", "overheads", "qc_qa"}
         if clash := reserved & {i.id for i in self.fixed_opex.items}:
             raise ValueError(f"opex item id {sorted(clash)[0]} is reserved")
         if self.cases is not None:

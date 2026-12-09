@@ -244,7 +244,7 @@ class Workspace:
     ) -> dict[str, Any]:
         """The engineering lists of *kinds* that exist and follow their schema, parsed; a list
         that does not parse is left out (``cheme validate`` reports it). A list written in the
-        shared format is read as cheme-as-code's model (ADR 0081, :meth:`read_lists`)."""
+        shared format is read as cheme-as-code's model (ADR 0094, :meth:`read_lists`)."""
         return {
             kind: read.model
             for kind, read in self.read_lists(kinds).items()
@@ -266,7 +266,7 @@ class Workspace:
         """The lists of *kinds* the plant has, each as a ``plant_lists.ListRead``: the model
         (None when it does not read) and the findings. The equipment, line, instrument and
         special-item lists are read together when one of them is in the shared format, since a
-        line's ends name the others' ids (ADR 0081)."""
+        line's ends name the others' ids (ADR 0094)."""
         from chemeascode.foundation.plant_lists import SHARED_KINDS, is_shared, read_lists
 
         texts = {kind: self.list_text(kind) for kind in kinds}

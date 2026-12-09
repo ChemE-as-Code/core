@@ -1,5 +1,5 @@
 """The equipment, line, instrument and special-item lists in the shared formats, as the source
-(ADR 0081).
+(ADR 0094).
 
 ``cheme migrate --to plant-formats`` rewrites each list in place, at its path, in its shared
 format (``pac/equipment-list``, ``pac/line-list``, ``pac/instrument-list``,
@@ -340,7 +340,7 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
             lines.append(f"{shared_key}: []")
         lines += tail
         after = "\n".join(lines) + "\n"
-        changes.append(Change(root / name, name, after, text, "shared list, the source (ADR 0081)"))
+        changes.append(Change(root / name, name, after, text, "shared list, the source (ADR 0094)"))
         shared_after[ALIASES[kind]] = name
     for copy_name in DERIVED_COPIES:
         path = root / copy_name

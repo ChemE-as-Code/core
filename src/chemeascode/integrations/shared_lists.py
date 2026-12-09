@@ -1,4 +1,4 @@
-"""The shared lists as cheme-as-code's lists (ADR 0081): the mapping both ways.
+"""The shared lists as cheme-as-code's lists (ADR 0094): the mapping both ways.
 
 A plant's equipment, line, instrument and special-item lists may be written in the shared formats
 (``pac/equipment-list``, ``pac/line-list``, ``pac/instrument-list``,

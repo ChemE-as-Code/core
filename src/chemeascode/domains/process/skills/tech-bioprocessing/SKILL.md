@@ -60,7 +60,9 @@ Engineering guidance only; core has no growth or product-formation kinetics. Ste
 5. **Sterilisation.** Medium by batch heating in the vessel (around 121 degC, tens of
    minutes) or continuous heat-and-hold (around 140 degC, seconds to minutes; general practice,
    ASSUMED); heat-labile media and
-   all air by 0.2 um filtration. The vessel by SIP. Count heat-up and cool-down in the cycle.
+   all air by 0.2 um filtration. The vessel by SIP. Count heat-up and cool-down in the cycle:
+   the recipe's `sterilise` operation does (jacket times with the vessel's metal, ADR 0063 and
+   0090); the kill itself (a Del factor) is not modelled, so state the hold's source.
 6. **Downstream.**
    - Cell removal: centrifuge (bulk, microbial), depth filtration or microfiltration; for
      biologics the cells are disposed of, for intracellular products they are disrupted first.
@@ -93,14 +95,79 @@ How the library's `lactic-acid-1` and `monoclonal-antibody-1` plants do it, and 
   in `reactions.yaml`, each with a `conversion` of the substrate (product, by-products, cell mass),
   the source's yields split across them, the rest of the substrate left in the broth. Neutralising
   agents (lime, ammonia, NaOH) enter the net reaction when the pH is held during the run.
-- **Biomass is a component.** A lump in `materials.yaml` with an element formula so the growth
-  reaction balances: a glucose equivalent CH2O, the conventional C5H7NO2, or a measured one such
-  as CH1.8O0.5N0.2 (Doran, Ch 4). Say which elements are not carried (N, P, ash) as a limit.
-  Medium solids, host-cell protein and DNA are further lumps with an assumed molar mass.
+- **Biomass is a component.** A lump in `materials.yaml` with an element formula per C-mol so
+  the growth reaction balances: the average CH1.8O0.5N0.2 (Roels 1983; Doran 2013, Section
+  4.6.1), the wastewater C5H7NO2 (written CH1.4O0.4N0.2), or a measured one. Fractional counts
+  are accepted only on a declared lump: give `elemental_composition: {source: ...}` (and `ash`),
+  or give its `mass_fractions` (C, H, N, O, S, P; `basis: dry`, or `wet` with `moisture`) and
+  leave `formula` out to have it derived (ADR 0081). `molar_mass` is per C-mol without ash
+  (24.63 for CH1.8O0.5N0.2); the ash and the water are components of their own, so the reaction
+  conserves mass. `validate` reports an undeclared fractional formula, a formula that disagrees
+  with the mass fractions and a molar mass that disagrees with the formula
+  (`cheme.process-lump-*`). Say which elements are not carried (P, S, ash) as a limit.
+- **Media are lumps too.** `domains/chemistry/data/biomass-and-media.yaml` lists standard lumps
+  with source and variability: biomass formulas, and the proximate composition (dry matter,
+  sugar, nitrogen, ash) of beet molasses, corn steep liquor and yeast extract as ASSUMED ranges.
+  No element formula is standard for a medium: derive one from the supplier's or a measured
+  ultimate analysis, cite it, and state the lot-to-lot variability. Host-cell protein and DNA
+  are further lumps with an assumed molar mass.
 - **Titre as a calibration.** Calibrate a product conversion to the source's titre per batch and
   record the calibration; an implied yield that is high is an open input, not a result.
 - **Batch cycle as a recipe.** The fermenters' cycle (fill, sterilise, run, harvest, CIP/SIP,
   turnaround) goes in the recipe (`cheme process recipe`); the flowsheet carries the year average.
+  The seed train is `seed_train:` on the fermenter's unit procedure, each stage a vessel counted
+  in the cycle; `sterilise`, `sip` and `cip` operations give their steam and chemicals per batch
+  (ADR 0090). Every figure below is an example, not a design value:
+
+  ```yaml
+  - id: FERM
+    unit: R-101
+    vessel: {volume: 160, metal_heat_capacity: 20000, provenance: assumed,
+             jacket: {u: 500, area: 60, heating_temperature: 413.15,
+                      coolant_temperature: 293.15, provenance: assumed}}
+    seed_train:
+      - {id: S1, volume: 1, duration: {value: 24, provenance: assumed}}
+      - {id: S2, volume: 10, inoculum_ratio: 0.1,        # checked against S1's transfer
+         vessel: {jacket: {...}, provenance: assumed},   # sized: 10 / 0.8 -> 12.5 m3
+         operations: [...]}
+    operations:
+      - {id: sterilise, kind: sterilise, sterilise: {mode: batch, volume: 110,
+         start_temperature: 298.15, end_temperature: 310.15,   # hold 121 degC by default
+         hold: {value: 30, unit: min, provenance: assumed}, provenance: assumed}}
+      - {id: inoculate, kind: inoculate, duration: {value: 1, provenance: assumed}}
+      - {id: ferment, kind: react, duration: {value: 40, provenance: assumed}}
+      - {id: harvest, kind: transfer, duration: {value: 3, provenance: assumed}}
+      - {id: cip, kind: cip, duration: {value: 3, provenance: assumed},
+         uses: [{id: caustic, solution: caustic, amount: 5, unit: m3, provenance: assumed},
+                {id: rinse, material: water, amount: 20, unit: m3, provenance: assumed}]}
+      - {id: sip, kind: sip, sterilise: {mode: vessel, start_temperature: 298.15,
+         heat_up: {value: 1, provenance: assumed},
+         hold: {value: 30, unit: min, provenance: assumed}, provenance: assumed}}
+  ```
+
+  Continuous heat-and-hold is `mode: continuous` with `flow` (m3/h) and `heat_recovery`. The
+  sterilisation's defaults (121 degC, a water-like medium, steam at 300 kPa(a)) are reported as
+  assumed; give the plant's. Media, buffers and cleaning solutions go in
+  `process/solutions.yaml` (`cheme process solutions` makes them up to kg and fractions):
+
+  ```yaml
+  schema: cheme/solutions/v1
+  kind: solutions
+  solutions:
+    - id: caustic
+      role: cleaning
+      components: [{material: NaOH, wt_percent: 2, provenance: assumed}]   # water the rest
+    - id: medium
+      role: medium
+      volume: {value: 110, unit: m3, provenance: assumed}
+      density: {value: 1030, provenance: assumed, source: ...}   # else 1000, water-like
+      components:
+        - {material: glucose, g_per_L: 40, provenance: given, source: ...}
+        - {material: NaCl, molarity: 0.1, provenance: given, source: ...}
+  ```
+
+  In `lca/lca.yaml` a consumable takes the uses with `from_recipe: ["FERM/cip/caustic/NaOH"]`
+  or `["*/steam"]` (the keys `cheme process recipe` lists) instead of a hand-typed `per_batch`.
 - **Downstream as component separators** on stated, mostly assumed, recoveries until a vendor
   or a source gives them. Broth heat capacity at water's per kg is a usual, stated assumption.
 - **Property method.** No benchmarked package covers a culture broth; mark the method a
@@ -110,7 +177,10 @@ How the library's `lactic-acid-1` and `monoclonal-antibody-1` plants do it, and 
 
 - Does the carbon balance close: substrate in = product + by-products + cell mass + CO2 + left?
   An unaccounted 10 % of carbon is often missing CO2.
-- Is productivity counted over the full cycle including turnaround and sterilisation?
+- Is productivity counted over the full cycle including turnaround and sterilisation, and is
+  the seed train in the recipe (each stage's vessel and inoculum ratio) rather than lumped?
+- Do the media and buffers close (`cheme process solutions`), and do steam, caustic, acid and
+  water per batch reach the LCA through `from_recipe`?
 - Does the cooling duty match OUR x 460 kJ/mol O2 plus agitation for an aerobic culture?
 - Is the off-gas (CO2, water, entrained aerosol) a stream with a destination and an exhaust filter?
 - Biologics: are there two orthogonal viral clearance steps, a cell inactivation and disposal
@@ -134,7 +204,13 @@ filing. This skill certifies none of them.
 ## References
 
 - Doran, P. M., *Bioprocess Engineering Principles*, 2nd ed. (Academic Press 2013): Ch 4 (biomass
-  formula, stoichiometry), Ch 5 (heat of fermentation), Ch 10 (oxygen transfer).
+  formula, stoichiometry), Ch 5 (heat of fermentation), Ch 10 (oxygen transfer), Ch 14
+  (reactor engineering, sterilisation).
+- Roels, J. A., *Energetics and Kinetics in Biotechnology* (Elsevier Biomedical 1983): the
+  average biomass composition CH1.8O0.5N0.2.
+- Hoover, S. R.; Porges, N. (1952) Assimilation of dairy wastes by activated sludge II. Sewage
+  and Industrial Wastes 24(3), 306-312: C5H7NO2.
+- ADR 0081 and `domains/chemistry/data/biomass-and-media.yaml`: lumps by elemental composition.
 - Cooney, C. L.; Wang, D. I. C.; Mateles, R. I. (1969) Measurement of heat evolution and correlation
   with oxygen consumption during microbial growth. Biotechnol. Bioeng. 11, 269-281.
 - Kelley, B. (2009) Industrialization of mAb production technology. mAbs 1(5), 443-452.

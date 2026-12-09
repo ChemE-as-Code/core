@@ -54,6 +54,16 @@ ADR 0076 adds, each only where the flowsheet asks for it:
 - **a second liquid phase** (``second_liquid:``): a filter's cake holds it at its own cake
   liquid; a crystallizer leaves it out of its mother liquor.
 
+ADR 0091 adds **a solvent mixture** (an antisolvent, drowning out): ``solubility.table`` over
+temperature and the antisolvent's mass fraction ``w`` in the solute-free solvent mixture, the
+antisolvent the crystallizer's one spectator. The solubility is per kg of that mixture, so
+``C = (S - s (W + A)) / (a - s (1 - a))`` with ``s`` read at the mother liquor's ``w = A / (W_free
++ A)`` (a hydrate takes its water from the free solvent: successive substitution). The table is
+interpolated bilinearly inside its data, or across ``w`` by the Jouyban-Acree model on its neat
+solvents' columns (``ln s_m = f1 ln s1 + f2 ln s2 + (f1 f2 / T) sum J_i (f1 - f2)^i``; Jouyban
+2008, J. Pharm. Pharm. Sci. 11(1):32-58), and refused outside it. The report gives the
+antisolvent fed per kg of product and where it leaves (the mother liquor's stream to the still).
+
 Not modelled (and so never claimed): supersaturation, nucleation and growth kinetics, crystal
 size distribution (no population balance), several crystallizing solutes, a spectator's own
 solubility limit, common-ion effects beyond the declared data, electrolyte activity models,
@@ -67,7 +77,7 @@ from __future__ import annotations
 import json
 import math
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -96,6 +106,13 @@ LIQUOR_ASSUMPTIONS = (
     "their own solubility limit is not checked",
     "the solute's solubility in the mixed liquor from data measured in it or from Setschenow "
     "salting-out coefficients on the molal scale (no electrolyte activity model)",
+)
+#: What the crystallizer assumes besides, in a solvent mixture (ADR 0091).
+MIXTURE_ASSUMPTIONS = (
+    "the antisolvent stays in the liquor (not evaporated, not in the crystals) and mixes with "
+    "the solvent; the solubility holds at the mother liquor's solute-free composition",
+    "the solubility table is interpolated bilinearly (or across the fractions by its "
+    "Jouyban-Acree constants) inside its data and refused outside",
 )
 #: What a filter or centrifuge on its own assumes.
 SEPARATION_ASSUMPTIONS = (
@@ -261,6 +278,10 @@ class Liquor:
     #: the solved mother liquor may be from them (ADR 0076); empty: not checked
     measured: dict[str, float] = field(default_factory=dict)
     tolerance: float = 0.0
+    #: a solvent mixture (ADR 0091): the antisolvent (the one spectator) and the solubility, kg
+    #: per kg of the solute-free solvent mixture, as a function of its mass fraction there
+    antisolvent: str | None = None
+    composition: Callable[[float], float] | None = field(default=None, compare=False)
 
     def dissolved(self, spectators: dict[str, float]) -> dict[str, float]:
         """The spectators dissolved in the mother liquor (not a second liquid's)."""
@@ -340,6 +361,92 @@ def solubility_at(
     return value / (1.0 - value) if spec.unit == "mass_fraction" else value
 
 
+#: How far beyond a table's edge (K, or mass fraction) a value still counts as on it.
+TABLE_EDGE = 1e-9
+
+
+def _bracket(grid: list[float], x: float, what: str, unit: str) -> tuple[int, float]:
+    """(i, u): *x* lies between ``grid[i]`` and ``grid[i + 1]``, at the share *u* of the way;
+    Unsupported outside the grid (no extrapolation)."""
+    if not grid[0] - TABLE_EDGE <= x <= grid[-1] + TABLE_EDGE:
+        raise Unsupported(
+            f"the {what} {x:.6g}{unit} is outside the solubility table ({grid[0]:g}-"
+            f"{grid[-1]:g}{unit}): no extrapolation"
+        )
+    x = min(max(x, grid[0]), grid[-1])
+    for i in range(len(grid) - 1):
+        if x <= grid[i + 1]:
+            return i, (x - grid[i]) / (grid[i + 1] - grid[i])
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _per_kg_solvent(value: float, unit: str, solute_mw: float) -> float:
+    """kg of solute per kg of (solute-free) solvent from *value* in the solubility's *unit*."""
+    if unit == "mol/kg_solvent":
+        return value * solute_mw / 1000.0
+    if unit == "mass_fraction":
+        return value / (1.0 - value)
+    return value
+
+
+def jouyban_acree(
+    s_solvent: float,
+    s_antisolvent: float,
+    fraction: float,
+    temperature: float,
+    constants: list[float],
+) -> float:
+    """The Jouyban-Acree solubility in a binary solvent mixture (Jouyban 2008, J. Pharm. Pharm.
+    Sci. 11(1):32-58): ``ln s_m = f1 ln s1 + f2 ln s2 + (f1 f2 / T) sum_i J_i (f1 -
+    f2)^i`` with ``f1`` = *fraction* (the antisolvent's), ``s1`` = *s_antisolvent*, ``s2`` =
+    *s_solvent*, *temperature* in K and *constants* ``J_i`` in K; the same unit in and out."""
+    f1, f2 = fraction, 1.0 - fraction
+    excess = sum(j * (f1 - f2) ** i for i, j in enumerate(constants))
+    return math.exp(
+        f1 * math.log(s_antisolvent) + f2 * math.log(s_solvent) + f1 * f2 / temperature * excess
+    )
+
+
+def table_value(table: Any, temperature: float, fraction: float) -> float:
+    """The value of a :class:`~.schema.SolubilityTable` in its own unit at *temperature* (K) and
+    the antisolvent's solute-free mass *fraction*: bilinear inside the data, or across the
+    fractions by its ``jouyban_acree`` on the neat solvents' columns (each linear in
+    temperature); Unsupported outside the data."""
+    i, u = _bracket(table.temperatures, temperature, "temperature", " K")
+    j, v = _bracket(table.fractions, fraction, "antisolvent mass fraction", "")
+    rows = table.values
+
+    def along_t(column: int) -> float:
+        return (1.0 - u) * rows[i][column] + u * rows[i + 1][column]
+
+    if table.jouyban_acree is not None:
+        t = min(max(temperature, table.temperatures[0]), table.temperatures[-1])
+        w = min(max(fraction, 0.0), 1.0)
+        return jouyban_acree(along_t(0), along_t(-1), w, t, table.jouyban_acree.constants)
+    return (1.0 - v) * along_t(j) + v * along_t(j + 1)
+
+
+def table_solubility(spec: Any, temperature: float, fraction: float, solute_mw: float) -> float:
+    """kg of anhydrous solute per kg of the solute-free solvent mixture from the
+    :class:`~.schema.Solubility` *spec*'s ``table`` (:func:`table_value`), converted from its
+    ``unit`` (*solute_mw* kg/kmol for a molality)."""
+    return _per_kg_solvent(table_value(spec.table, temperature, fraction), spec.unit, solute_mw)
+
+
+def jouyban_deviation(table: Any) -> float | None:
+    """The largest relative deviation of a table's Jouyban-Acree model from its own values
+    between the neat solvents (None without such values or without the model): a check on the
+    fit, reported with the solution."""
+    if table.jouyban_acree is None or len(table.fractions) < 3:
+        return None
+    worst = 0.0
+    for t, row in zip(table.temperatures, table.values, strict=True):
+        for w, value in list(zip(table.fractions, row, strict=True))[1:-1]:
+            model = jouyban_acree(row[0], row[-1], w, t, table.jouyban_acree.constants)
+            worst = max(worst, abs(model / value - 1.0))
+    return worst
+
+
 @dataclass
 class Stage:
     """One pass through evaporation and crystallization."""
@@ -398,10 +505,14 @@ def _equilibrium(
     per_liquor = liquor is not None and liquor.basis == "liquor"
     base = solvent + (sum(liquor.dissolved(spectators).values()) if per_liquor else 0.0)
     salting = liquor.salting_mass(spectators) if liquor is not None else 0.0
+    mixture = liquor.composition if liquor is not None else None
+    anti = spectators.get(liquor.antisolvent or "", 0.0) if liquor is not None else 0.0
     free = solvent
     for _ in range(SALTING_ITERATIONS):
-        if salting and free <= 0:
+        if (salting or mixture) and free <= 0:
             raise CrystallizationError("the mother liquor holds no free solvent")
+        if mixture is not None:  # ADR 0091: at the mother liquor's solute-free composition
+            solubility = mixture(anti / (free + anti))
         s = solubility * 10.0 ** (-salting / free) if salting else solubility
         denominator = a - s * (1.0 - a)
         if denominator <= 0:
@@ -410,7 +521,7 @@ def _equilibrium(
                 "cannot crystallize from it at this solubility"
             )
         crystal = (solute - s * base) / denominator
-        if not salting or a >= 1.0:
+        if not (salting or mixture) or a >= 1.0:
             return crystal, s
         new = solvent - (1.0 - a) * max(crystal, 0.0)
         if abs(new - free) <= SALTING_TOLERANCE * max(solvent, 1e-9):
@@ -435,7 +546,8 @@ def crystallize(
     by *imposed_yield* (the fraction of the entering anhydrous solute, dissolved or as crystals,
     that leaves as crystals). Both given: the yield is imposed, the solubility only compared.
     The feed's spectators pass unchanged."""
-    if solubility is None and imposed_yield is None:
+    mixture = liquor is not None and liquor.composition is not None
+    if solubility is None and imposed_yield is None and not mixture:
         raise CrystallizationError("neither a solubility nor an imposed yield")
     removed = _evaporated(feed, evaporation)
     a = form.solute_fraction
@@ -444,9 +556,9 @@ def crystallize(
     equilibrium = None
     undersaturated = False
     effective = None
-    if solubility is not None:
+    if solubility is not None or mixture:
         equilibrium, effective = _equilibrium(
-            solute, solvent, feed.spectators, a, solubility, liquor
+            solute, solvent, feed.spectators, a, solubility or 0.0, liquor
         )
         undersaturated = equilibrium < 0
         equilibrium = max(equilibrium, 0.0)
@@ -673,6 +785,9 @@ class TrainResult:
     #: One solubility point carried to the crystallizer's temperature (ADR 0076): from where,
     #: the value there, the heat of solution; None without a transfer.
     transfer: dict[str, Any] | None = None
+    #: A solvent mixture (ADR 0091): the antisolvent's composition, consumption per kg of
+    #: product and where it leaves; None without a solubility table.
+    antisolvent: dict[str, Any] | None = None
 
     def entry(self) -> dict[str, Any]:
         found = {
@@ -697,6 +812,8 @@ class TrainResult:
             found["mother_liquor"] = self.liquor
         if self.transfer is not None:
             found["solubility_transfer"] = self.transfer
+        if self.antisolvent is not None:
+            found["antisolvent"] = self.antisolvent
         return found
 
 
@@ -1062,7 +1179,7 @@ def liquor_of(process: Any, spec: Any) -> Liquor | None:
     sol = spec.solubility
     per_liquor = (
         sol is not None and sol.measured_in == "mother_liquor" and sol.unit != "kg/kg_solvent"
-    )
+    ) or (sol is not None and sol.table is not None)  # ADR 0091: per kg of the solvent mixture
     salting = sol.salting_out if sol is not None else None
     factor = 1.0 / math.log(10.0) if salting is not None and salting.log == "ln" else 1.0
     measured = sol.liquor if sol is not None else None
@@ -1074,6 +1191,7 @@ def liquor_of(process: Any, spec: Any) -> Liquor | None:
         second_liquid=tuple(spec.second_liquid.components) if spec.second_liquid else (),
         measured=dict(measured.mass_fraction) if measured is not None else {},
         tolerance=measured.tolerance if measured is not None else 0.0,
+        antisolvent=sol.table.antisolvent if sol is not None and sol.table is not None else None,
     )
 
 
@@ -1094,6 +1212,7 @@ def pure_solvent_only(spec: Any) -> bool:
         and sol is not None
         and sol.measured_in == "pure_solvent"
         and sol.salting_out is None
+        and sol.table is None
     )
 
 
@@ -1139,9 +1258,17 @@ def solve_node(process: Any, node: Any, inlet: Any, case: str) -> tuple[TrainRes
             "or salting_out: coefficients)"
         )
     masses = (form.solute_molar_mass, form.solvent_molar_mass)
+    table = spec.solubility.table if spec.solubility is not None else None
+    if table is not None and liquor is not None:  # ADR 0091: a solvent mixture
+        sol, temperature = spec.solubility, spec.temperature
+        _bracket(table.temperatures, temperature, "crystallizer's temperature", " K")
+        liquor = replace(
+            liquor,
+            composition=lambda w: table_solubility(sol, temperature, w, form.solute_molar_mass),
+        )
     solubility = (
         solubility_at(spec.solubility, spec.temperature, masses)
-        if spec.solubility is not None
+        if spec.solubility is not None and table is None
         else None
     )
     imposed = spec.yield_.value if spec.basis == "yield" and spec.yield_ else None
@@ -1160,6 +1287,8 @@ def solve_node(process: Any, node: Any, inlet: Any, case: str) -> tuple[TrainRes
     )
     if spec.solubility is not None and spec.solubility.transfer is not None:
         result.transfer = transfer_entry(spec.solubility, spec.temperature, solubility)
+    if table is not None:
+        result.antisolvent = antisolvent_entry(spec, result)
     formulas = {n: process.components()[n].formula for n in (spec.solute, spec.solvent)}
     formulas[spec.crystal] = process.components()[spec.crystal].formula
     for name in spec.spectators:  # none for one solute in one solvent: the fingerprint stays
@@ -1184,6 +1313,44 @@ def transfer_entry(spec: Any, temperature: float | None, value: float | None) ->
         "ln(x / x0) = -(dH_sol / R) (1 / T - 1 / T0) on the solute's mole fraction; not "
         "measured at the operating conditions",
     }
+
+
+def antisolvent_entry(spec: Any, result: TrainResult) -> dict[str, Any]:
+    """A solvent mixture's antisolvent (ADR 0091) as the report gives it: its solute-free mass
+    fraction in the mother liquor, how the solubility was read from the table, the antisolvent
+    fed per kg of product (the cake's crystals, else the slurry's) and the kg/h leaving by each
+    outlet role (to the still or solvent recovery downstream)."""
+    sol = spec.solubility
+    table = sol.table
+    name = table.antisolvent
+    liquor = result.streams["slurry"]
+    anti = liquor.spectators.get(name, 0.0)
+    mixture = liquor.solvent + anti
+    product = result.streams.get("cake", liquor)
+    fed = result.streams["feed"].spectators.get(name, 0.0)
+    roles = [r for r in ("mother_liquor", "cake", "slurry") if r in spec.outlets]
+    found: dict[str, Any] = {
+        "component": name,
+        "mass_fraction_solute_free": anti / mixture if mixture > 0 else None,
+        "table": {
+            "temperature_K": [table.temperatures[0], table.temperatures[-1]],
+            "mass_fraction": [table.fractions[0], table.fractions[-1]],
+            "unit": sol.unit,
+        },
+        "interpolation": "jouyban-acree" if table.jouyban_acree is not None else "bilinear",
+        "fed_kg_h": fed,
+        "product_crystals_kg_h": product.crystal,
+        "per_kg_product": fed / product.crystal if product.crystal > 0 else None,
+        "leaves_kg_h": {r: result.streams[r].spectators.get(name, 0.0) for r in roles},
+    }
+    if table.jouyban_acree is not None:
+        found["jouyban_acree"] = {
+            "constants_K": list(table.jouyban_acree.constants),
+            "provenance": table.jouyban_acree.provenance,
+            "source": table.jouyban_acree.source,
+            "max_relative_deviation_from_table": jouyban_deviation(table),
+        }
+    return found
 
 
 def node_outlets(spec: Any, result: TrainResult) -> dict[str, dict[str, float]]:
@@ -1458,6 +1625,19 @@ def rules(process: Any) -> list[Finding]:
                         "add solubility points that bracket the temperature: no extrapolation "
                         "(one point may be carried there by a stated transfer:)",
                     )
+            table = sol.table if sol is not None else None
+            if table is not None and spec.temperature is not None:  # ADR 0091
+                low, high = table.temperatures[0], table.temperatures[-1]
+                if not low <= spec.temperature <= high:
+                    add(
+                        "error",
+                        "crystallizer",
+                        f"{node.id}: temperature {spec.temperature:g} K is outside the "
+                        f"solubility table ({low:g}-{high:g} K)",
+                        [*loc, "temperature"],
+                        [node.id],
+                        "give table rows that bracket the temperature: no extrapolation",
+                    )
             parts = [
                 (part.rstrip("_"), getattr(spec, part), [*loc, part.rstrip("_")])
                 for part in (
@@ -1474,6 +1654,9 @@ def rules(process: Any) -> list[Finding]:
             for part in ("transfer", "liquor"):
                 if sol is not None and getattr(sol, part) is not None:
                     parts.append((part, getattr(sol, part), [*loc, "solubility", part]))
+            if table is not None and table.jouyban_acree is not None:
+                where = [*loc, "solubility", "table", "jouyban_acree"]
+                parts.append(("jouyban_acree", table.jouyban_acree, where))
             if spec.second_liquid is not None:
                 parts.append(("second_liquid", spec.second_liquid, [*loc, "second_liquid"]))
             for what, value, where in parts:
@@ -1676,6 +1859,25 @@ def _compare(process: Any, node: Any, case: str, ports: dict[str, dict[str, floa
     return differ
 
 
+def _destinations(
+    process: Any, node: Any, case: str, roles: dict[str, float]
+) -> dict[str, dict[str, Any]]:
+    """Outlet role -> the stream that carries it and the node it goes to (``product``: true
+    when that node is one of the flowsheet's products, the battery limit)."""
+    streams = _flowsheet_outlets(process, node, case)
+    products = {p.id for p in process.flowsheet.products}
+    found = {}
+    for role in roles:
+        stream = streams.get(node.crystallizer.outlets[role])
+        end = process.ends(stream)[1] if stream is not None else None
+        found[role] = {
+            "stream": stream.id if stream is not None else None,
+            "to": end.node if end is not None else None,
+            "product": end is not None and end.node in products,
+        }
+    return found
+
+
 def _inlet(process: Any, node: Any) -> Any:
     """The material inlet stream of a filter (one), or a crystallizer's inlet streams (a
     list, at least one)."""
@@ -1740,6 +1942,10 @@ def unit_entry(process: Any, node: Any, case: str) -> dict[str, Any]:
             result, _ = solve_node(process, node, inlet, case)
             ports = node_outlets(node.crystallizer, result)
             entry["solution"] = result.entry()
+            if result.antisolvent is not None:  # ADR 0091: where the antisolvent goes
+                result.antisolvent["destinations"] = _destinations(
+                    process, node, case, result.antisolvent["leaves_kg_h"]
+                )
             _metal_entry(process, node, case, result, entry["solution"])
         else:
             ports, _, washed = filter_node(process, node, inlet, case)
@@ -1866,6 +2072,28 @@ def crystallizer_report(root: Path, case: str | None = None) -> CrystallizerRepo
                     "measured data are found",
                 )
             )
+        if (hydrate := solution.get("hydrate")) and hydrate["below"]:  # ADR 0091
+            report.findings.append(
+                Finding(
+                    FLOWSHEET_FILE,
+                    "warning",
+                    "cheme.process-dryer-hydrate",
+                    f"{node.id} ({case}): the residual moisture "
+                    f"{hydrate['moisture_mass_fraction']:.4g} is below the "
+                    f"{hydrate['bound_water_mass_fraction']:.4g} of {hydrate['water']} that "
+                    f"{hydrate['crystal']} binds ({hydrate['water_per_formula_unit']:g} per "
+                    "formula unit): a total-water specification (loss on drying, Karl Fischer) "
+                    "this low is reached only by dehydrating the crystal (over-drying loses "
+                    "crystal water); the model keeps the crystal water in the product",
+                    line=_yaml_line(process.flowsheet_doc, [*loc, "dryer", "residual_moisture"]),
+                    ids=[node.id],
+                    hint="state the moisture as free (unbound) water and check the hydrate's "
+                    "stability at the drying temperature and pressure, or raise the moisture "
+                    "to the bound water",
+                )
+            )
+        if anti := solution.get("antisolvent"):  # ADR 0091
+            report.findings.append(_antisolvent_finding(process, node, case, loc, anti))
         composition = (solution.get("mother_liquor") or {}).get("composition") or {}
         for name in composition.get("outside", []):
             fraction = composition["mass_fraction"][name]
@@ -1899,6 +2127,36 @@ def crystallizer_report(root: Path, case: str | None = None) -> CrystallizerRepo
                 )
             )
     return report
+
+
+def _antisolvent_finding(
+    process: Any, node: Any, case: str, loc: list[Any], anti: dict[str, Any]
+) -> Finding:
+    """``cheme.process-crystallizer-antisolvent`` (info): the antisolvent per kg of product and
+    where it goes, so that its recovery (a still) and its LCA are not forgotten."""
+    per = anti["per_kg_product"]
+    parts = []
+    for role, kg in anti["leaves_kg_h"].items():
+        where = anti.get("destinations", {}).get(role, {})
+        to = where.get("to")
+        parts.append(
+            f"{kg:.6g} kg/h with the {role.replace('_', ' ')}"
+            + (f" to {to}" if to else " (no stream)")
+            + (" (a product: not recovered in the flowsheet)" if where.get("product") else "")
+        )
+    return Finding(
+        FLOWSHEET_FILE,
+        "info",
+        "cheme.process-crystallizer-antisolvent",
+        f"{node.id} ({case}): {anti['component']} "
+        + (f"{per:.4g} kg per kg of product" if per is not None else "fed, no product formed")
+        + "; "
+        + ", ".join(parts),
+        line=_yaml_line(process.flowsheet_doc, loc),
+        ids=[node.id],
+        hint="send the mother liquor to a still or solvent recovery and count the antisolvent "
+        "lost there in the LCA",
+    )
 
 
 def report_text(report: CrystallizerReport) -> str:
@@ -1980,6 +2238,13 @@ def report_text(report: CrystallizerReport) -> str:
                         " kg/h",
                         ".3g",
                     )
+                )
+            if anti := sol.get("antisolvent"):  # ADR 0091
+                lines.append(
+                    f"  antisolvent {anti['component']}: "
+                    f"{num(anti['mass_fraction_solute_free'], fmt='.4g')} of the solute-free "
+                    f"mother liquor ({anti['interpolation']}), "
+                    f"{num(anti['per_kg_product'], ' kg', '.4g')} per kg of product"
                 )
             if transfer := sol.get("solubility_transfer"):
                 lines.append(

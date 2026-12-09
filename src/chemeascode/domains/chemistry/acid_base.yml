@@ -1,0 +1,180 @@
+# Acid-base data of the aqueous speciation (domains/chemistry/speciation.py, `cheme chemistry
+# speciation`): the thermodynamic ionization constants (standard state the hypothetical ideal
+# solution of unit molality, I = 0) at 298.15 K and 0.1 MPa, with the standard enthalpy and heat
+# capacity of each ionization that carry them to another temperature (van 't Hoff with a
+# constant heat capacity change), the strong (spectator) ions, and the reagents a user adds.
+#
+# Every number has its source next to it. Values transcribed from Goldberg, Kishore and Lennen
+# (2002) are those of their Section 8 summary table (pp. 359-360), as printed; "≈" in the source
+# is kept as `approximate: true`. A value that is not transcribed from a source at hand is
+# marked ASSUMED in its `note`.
+
+meta:
+  version: 1
+  description: >-
+    pK, standard enthalpy and heat capacity of ionization at 298.15 K for the acid-base systems
+    of the screening speciation (charge balance with Davies activity coefficients).
+
+reference_temperature_K: 298.15
+# The temperature range of the claim. Goldberg et al. (2002, abstract) select their values "to
+# predict values of the ionization constant at temperatures not too far from ambient"; the
+# extrapolation with a constant heat-capacity change is claimed for 0-50 C only (ASSUMED bound,
+# about the range of the underlying measurements for most of these buffers).
+temperature_range_K: [273.15, 323.15]
+
+activity:
+  model: davies
+  # log10 gamma_z = -A z^2 (sqrt(I) / (1 + sqrt(I)) - 0.3 I); neutral species gamma = 1
+  davies_coefficient: 0.3
+  max_ionic_strength_mol_per_kg: 0.5
+  source: >-
+    C. W. Davies, Ion Association, Butterworths, London, 1962 (the equation and its 0.3 I term);
+    validity up to I = 0.5 M: W. Stumm and J. J. Morgan, Aquatic Chemistry, 3rd ed., Wiley,
+    1996, Table 3.3 (individual ion activity coefficients: Davies, "< 0.5"). The Debye-Hueckel
+    slope A is computed from CODATA 2018 constants, the dielectric constant of water of C. G.
+    Malmberg and A. A. Maryott, J. Res. Natl. Bur. Stand. 56 (1956) 1-8 (eps = 87.740 -
+    0.40008 t + 9.398e-4 t^2 - 1.410e-6 t^3, t in C), and the density of air-free water at
+    0.1 MPa of G. S. Kell, J. Chem. Eng. Data 20 (1975) 97-105 (A = 0.5108 kg^1/2 mol^-1/2 at
+    25 C; Pitzer's 3 A_phi / ln 10 = 0.5100).
+
+water:
+  id: water
+  note: "H2O = H+ + OH-; the activity of water is taken as 1 (ASSUMED: dilute solution; at I = 0.5 mol/kg of NaCl a_w = 0.984)"
+  pK: 13.995
+  pK_source: "A. V. Bandura and S. N. Lvov, The ionization constant of water over wide ranges of temperature and density, J. Phys. Chem. Ref. Data 35 (2006) 15-30, doi:10.1063/1.1928231 (pKw at 25 C and 0.1 MPa)"
+  dH_kJ_per_mol: 55.83
+  dH_source: "V. B. Parker, Thermal properties of aqueous uni-univalent electrolytes, NSRDS-NBS 2, 1965: 'best' value 13 345 cal/mol at 25 C"
+  dCp_J_per_K_mol: -224
+  dCp_source: "G. Olofsson and L. G. Hepler, J. Solution Chem. 4 (1975) 127-143 (ASSUMED: value not transcribed from the paper here; tests/test_speciation.py checks the resulting pKw at 0 and 50 C against 14.94 and 13.26 within 0.02)"
+
+goldberg_2002: &goldberg >-
+  R. N. Goldberg, N. Kishore and R. M. Lennen, Thermodynamic quantities for the ionization
+  reactions of buffers, J. Phys. Chem. Ref. Data 31 (2002) 231-370, doi:10.1063/1.1416902,
+  Section 8 (summary table, T = 298.15 K, p = 0.1 MPa)
+
+# Each system lists its forms from the most to the least protonated, with their charges; step k
+# is form k-1 = H+ + form k, with its pK = -log10 K at I = 0.
+systems:
+  - id: acetate
+    name: acetic acid / acetate
+    forms: [CH3COOH, CH3COO-]
+    charges: [0, -1]
+    steps:
+      - {pK: 4.756, dH_kJ_per_mol: -0.41, dCp_J_per_K_mol: -142}
+    source: *goldberg
+  - id: ammonia
+    name: ammonium / ammonia
+    forms: [NH4+, NH3]
+    charges: [1, 0]
+    steps:
+      - {pK: 9.245, dH_kJ_per_mol: 51.95, dCp_J_per_K_mol: 8}
+    source: *goldberg
+  - id: borate
+    name: boric acid / borate
+    forms: [B(OH)3, B(OH)4-]
+    charges: [0, -1]
+    steps:
+      - {pK: 9.237, dH_kJ_per_mol: 13.8, dCp_J_per_K_mol: -240, approximate: true}
+    source: *goldberg
+    note: "the heat capacity change is approximate (≈) in the source; no polyborates (dilute boron only)"
+  - id: carbonate
+    name: carbonic acid / bicarbonate / carbonate
+    forms: [H2CO3*, HCO3-, CO3-2]
+    charges: [0, -1, -2]
+    steps:
+      - {pK: 6.351, dH_kJ_per_mol: 9.15, dCp_J_per_K_mol: -371}
+      - {pK: 10.329, dH_kJ_per_mol: 14.70, dCp_J_per_K_mol: -249}
+    source: *goldberg
+    note: "H2CO3* is dissolved CO2 plus H2CO3; a closed system: no exchange of CO2 with a gas phase"
+  - id: citrate
+    name: citric acid / citrate
+    forms: [H3Cit, H2Cit-, HCit-2, Cit-3]
+    charges: [0, -1, -2, -3]
+    steps:
+      - {pK: 3.128, dH_kJ_per_mol: 4.07, dCp_J_per_K_mol: -131}
+      - {pK: 4.761, dH_kJ_per_mol: 2.23, dCp_J_per_K_mol: -178}
+      - {pK: 6.396, dH_kJ_per_mol: -3.38, dCp_J_per_K_mol: -254}
+    source: *goldberg
+  - id: cyanide
+    name: hydrogen cyanide / cyanide
+    forms: [HCN, CN-]
+    charges: [0, -1]
+    steps:
+      - {pK: 9.21, dH_kJ_per_mol: 43.64, dCp_J_per_K_mol: -245}
+    source: >-
+      pK: R. M. Izatt, J. J. Christensen, R. T. Pack and R. Bench, Thermodynamics of
+      metal-cyanide coordination. I. pK, dH0 and dS0 values as a function of temperature for
+      hydrocyanic acid dissociation in aqueous solution, Inorg. Chem. 1 (1962) 828-831,
+      doi:10.1021/ic50004a022 (pK 9.21 at 25 C, also the CRC Handbook value). dH: J. J.
+      Christensen, H. D. Johnston and R. M. Izatt, J. Chem. Soc. A (1970) 454: 10.43 kcal/mol
+      at 25 C; dCp from their 11.33 (10 C) and 9.57 kcal/mol (40 C), -0.0587 kcal/(K mol).
+    note: "the pK is ASSUMED as quoted by the secondary sources (CRC Handbook, the 1970 paper's abstract), not transcribed from the 1962 paper here; HCN is volatile: no gas phase is modelled"
+  - id: phosphate
+    name: phosphoric acid / phosphates
+    forms: [H3PO4, H2PO4-, HPO4-2, PO4-3]
+    charges: [0, -1, -2, -3]
+    steps:
+      - {pK: 2.148, dH_kJ_per_mol: -8.0, dCp_J_per_K_mol: -141}
+      - {pK: 7.198, dH_kJ_per_mol: 3.6, dCp_J_per_K_mol: -230}
+      - {pK: 12.35, dH_kJ_per_mol: 16.0, dCp_J_per_K_mol: -242}
+    source: *goldberg
+    note: "orthophosphate only: no polyphosphates (pyrophosphate has its own pKs), no metal-phosphate ion pairs"
+  - id: sulfate
+    name: hydrogen sulfate / sulfate
+    forms: [HSO4-, SO4-2]
+    charges: [-1, -2]
+    steps:
+      - {pK: 1.987, dH_kJ_per_mol: -22.4, dCp_J_per_K_mol: -258}
+    source: *goldberg
+    note: "the first ionization of sulfuric acid is complete (strong)"
+  - id: tris
+    name: tris(hydroxymethyl)aminomethane (Tris) / TrisH+
+    forms: [TrisH+, Tris]
+    charges: [1, 0]
+    steps:
+      - {pK: 8.072, dH_kJ_per_mol: 47.45, dCp_J_per_K_mol: -59}
+    source: *goldberg
+
+# Strong ions: fully dissociated, no acid-base reaction, no ion pairing (spectators).
+ions:
+  Na+: 1
+  K+: 1
+  Li+: 1
+  Cl-: -1
+  Br-: -1
+  NO3-: -1
+  ClO4-: -1
+
+# What a user adds. A reagent puts its system (if any) in the form `form` and its strong ions in
+# solution; the protons it releases beyond that are fixed by electroneutrality (HCl releases
+# one, NaOH takes one up). Molality in mol per kg of water.
+reagents:
+  - {id: HCl, name: hydrochloric acid, cas: 7647-01-0, ions: {Cl-: 1}}
+  - {id: HNO3, name: nitric acid, cas: 7697-37-2, ions: {NO3-: 1}}
+  - {id: H2SO4, name: sulfuric acid, cas: 7664-93-9, system: sulfate, form: HSO4-}
+  - {id: NaOH, name: sodium hydroxide, cas: 1310-73-2, ions: {Na+: 1}}
+  - {id: KOH, name: potassium hydroxide, cas: 1310-58-3, ions: {K+: 1}}
+  - {id: NaCl, name: sodium chloride, cas: 7647-14-5, ions: {Na+: 1, Cl-: 1}}
+  - {id: KCl, name: potassium chloride, cas: 7447-40-7, ions: {K+: 1, Cl-: 1}}
+  - {id: Na2SO4, name: sodium sulfate, cas: 7757-82-6, system: sulfate, form: SO4-2, ions: {Na+: 2}}
+  - {id: acetic-acid, name: acetic acid, cas: 64-19-7, system: acetate, form: CH3COOH}
+  - {id: sodium-acetate, name: sodium acetate, cas: 127-09-3, system: acetate, form: CH3COO-, ions: {Na+: 1}}
+  - {id: NH3, name: ammonia, cas: 7664-41-7, system: ammonia, form: NH3}
+  - {id: NH4Cl, name: ammonium chloride, cas: 12125-02-9, system: ammonia, form: NH4+, ions: {Cl-: 1}}
+  - {id: boric-acid, name: boric acid, cas: 10043-35-3, system: borate, form: B(OH)3}
+  - {id: CO2, name: carbon dioxide (dissolved), cas: 124-38-9, system: carbonate, form: H2CO3*}
+  - {id: NaHCO3, name: sodium bicarbonate, cas: 144-55-8, system: carbonate, form: HCO3-, ions: {Na+: 1}}
+  - {id: Na2CO3, name: sodium carbonate, cas: 497-19-8, system: carbonate, form: CO3-2, ions: {Na+: 2}}
+  - {id: citric-acid, name: citric acid, cas: 77-92-9, system: citrate, form: H3Cit}
+  - {id: trisodium-citrate, name: trisodium citrate, cas: 68-04-2, system: citrate, form: Cit-3, ions: {Na+: 3}}
+  - {id: HCN, name: hydrogen cyanide, cas: 74-90-8, system: cyanide, form: HCN}
+  - {id: NaCN, name: sodium cyanide, cas: 143-33-9, system: cyanide, form: CN-, ions: {Na+: 1}}
+  - {id: KCN, name: potassium cyanide, cas: 151-50-8, system: cyanide, form: CN-, ions: {K+: 1}}
+  - {id: H3PO4, name: phosphoric acid, cas: 7664-38-2, system: phosphate, form: H3PO4}
+  - {id: NaH2PO4, name: sodium dihydrogen phosphate, cas: 7558-80-7, system: phosphate, form: H2PO4-, ions: {Na+: 1}}
+  - {id: Na2HPO4, name: disodium hydrogen phosphate, cas: 7558-79-4, system: phosphate, form: HPO4-2, ions: {Na+: 2}}
+  - {id: Na3PO4, name: trisodium phosphate, cas: 7601-54-9, system: phosphate, form: PO4-3, ions: {Na+: 3}}
+  - {id: KH2PO4, name: potassium dihydrogen phosphate, cas: 7778-77-0, system: phosphate, form: H2PO4-, ions: {K+: 1}}
+  - {id: K2HPO4, name: dipotassium hydrogen phosphate, cas: 7758-11-4, system: phosphate, form: HPO4-2, ions: {K+: 2}}
+  - {id: Tris, name: tris(hydroxymethyl)aminomethane, cas: 77-86-1, system: tris, form: Tris}
+  - {id: Tris-HCl, name: Tris hydrochloride, cas: 1185-53-1, system: tris, form: TrisH+, ions: {Cl-: 1}}

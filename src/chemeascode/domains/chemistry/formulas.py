@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 
 #: Standard atomic weights (IUPAC 2021, abridged to four decimals), kg/kmol.
 ATOMIC_MASS = {
@@ -46,27 +47,44 @@ ATOMIC_MASS = {
     "Pt": 195.08,
 }
 
-_TOKEN = re.compile(r"([A-Z][a-z]?)(\d*)|(\()|(\))(\d*)")
+_TOKEN = re.compile(r"([A-Z][a-z]?)(\d+\.\d+|\d*)|(\()|(\))(\d*)")
+#: Hydrate dot notation (``MgSO4.7H2O``): the dot would otherwise read as a fractional count
+#: (``O4.7``). Not read, as before fractional counts existed; write ``MgSO4(H2O)7`` instead.
+_HYDRATE_DOT = re.compile(r"\.\d+H2O$")
 
 
-def parse_formula(formula: str) -> dict[str, int] | None:
+def _count(text: str) -> float:
+    """An atom count: an int when written as one (also ``2.0``), a float when fractional
+    (``1.8``)."""
+    if "." not in text:
+        return int(text or 1)
+    value = float(text)
+    return int(value) if value.is_integer() else value
+
+
+def parse_formula(formula: str) -> dict[str, float] | None:
     """Atoms per element of a molecular formula (``C2H6O``, ``Ca(OH)2``); None when the text is
-    no formula this parser reads (charges, hydrates, isotopes, an unknown element)."""
+    no formula this parser reads (charges, hydrates, isotopes, an unknown element).
+
+    A count may be fractional (``CH1.8O0.5N0.2``): the per-C-mol formula of a lump such as
+    microbial biomass, or one derived from an ultimate analysis
+    (:func:`formula_from_mass_fractions`). Whole counts stay ints. A process component with a
+    fractional formula must be declared a lump (``elemental_composition:``, ADR 0081)."""
     text = formula.replace(" ", "")
-    if not text:
+    if not text or _HYDRATE_DOT.search(text):
         return None
-    stack: list[dict[str, int]] = [{}]
+    stack: list[dict[str, float]] = [{}]
     at = 0
     while at < len(text):
         match = _TOKEN.match(text, at)
-        if match is None:
+        if match is None or match.end() == at:
             return None
         element, count, opening, closing, multiplier = match.groups()
         if element:
             if element not in ATOMIC_MASS:
                 return None
             top = stack[-1]
-            top[element] = top.get(element, 0) + int(count or 1)
+            top[element] = top.get(element, 0) + _count(count)
         elif opening:
             stack.append({})
         elif closing:
@@ -81,7 +99,52 @@ def parse_formula(formula: str) -> dict[str, int] | None:
     return stack[0]
 
 
+def is_fractional(formula: str) -> bool:
+    """Whether *formula* reads with a fractional atom count (a lump's per-C-mol formula)."""
+    atoms = parse_formula(formula)
+    return atoms is not None and any(isinstance(n, float) for n in atoms.values())
+
+
 def molar_mass(formula: str) -> float | None:
-    """kg/kmol from the formula; None when :func:`parse_formula` cannot read it."""
+    """kg/kmol from the formula; None when :func:`parse_formula` cannot read it. For a lump's
+    per-C-mol formula: kg per kmol of carbon (C-mol), ash not included."""
     atoms = parse_formula(formula)
     return sum(ATOMIC_MASS[e] * n for e, n in atoms.items()) if atoms else None
+
+
+#: Element order of a derived lump formula: C, H, O, N first (the biomass convention,
+#: CH1.8O0.5N0.2), then the rest alphabetically.
+_LUMP_ORDER = ("C", "H", "O", "N")
+
+
+def formula_from_mass_fractions(fractions: Mapping[str, float], digits: int = 3) -> str:
+    """The per-C-mol formula (``CH1.8O0.5N0.2``) of a material whose elements are given as mass
+    fractions (*fractions*, element -> kg per kg on any one basis; ash and water left out),
+    counts rounded to *digits* decimals; elements that round to 0 are dropped. Raises
+    ValueError without carbon or with an unknown element."""
+    unknown = sorted(set(fractions) - set(ATOMIC_MASS))
+    if unknown:
+        raise ValueError(f"no element: {', '.join(unknown)}")
+    if fractions.get("C", 0.0) <= 0:
+        raise ValueError("no carbon: a per-C-mol formula needs a carbon mass fraction")
+    per_c = fractions["C"] / ATOMIC_MASS["C"]
+    order = [*_LUMP_ORDER, *sorted(set(fractions) - set(_LUMP_ORDER))]
+    text = ""
+    for element in order:
+        if element not in fractions:
+            continue
+        n = round(fractions[element] / ATOMIC_MASS[element] / per_c, digits)
+        if n <= 0:
+            continue
+        written = f"{n:.{digits}f}".rstrip("0").rstrip(".")
+        text += element + ("" if written == "1" else written)
+    return text
+
+
+def mass_fractions(formula: str, ash: float = 0.0) -> dict[str, float] | None:
+    """kg of each element per kg of a material of *formula* that holds *ash* kg of ash per kg
+    (mass in no element of the formula); None when the formula is unreadable."""
+    atoms, mass = parse_formula(formula), molar_mass(formula)
+    if not atoms or not mass:
+        return None
+    return {e: n * ATOMIC_MASS[e] / mass * (1.0 - ash) for e, n in atoms.items()}

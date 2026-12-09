@@ -179,12 +179,12 @@ def test_initial_composition_and_its_refusals():
 
 def test_the_nacl_route_does_not_list_or_run_koh_or_carbonate():
     """The KOH/carbonate anolyte lives in this model only: the qualified electrolyte route
-    (electrolytes.yml) runs NaCl-H2O alone, lists KOH and the carbonates as apparent
+    (electrolytes.yml) runs NaCl-H2O and HCl-H2O only, lists KOH and the carbonates as apparent
     electrolytes it refuses, and has no system with potassium or carbon."""
     from chemeascode.domains.process.thermodynamics import electrolytes as el
 
     table = el.electrolyte_table()
-    assert [s.id for s in table.systems] == ["NaCl-H2O"]
+    assert [s.id for s in table.systems] == ["NaCl-H2O", "HCl-H2O"]
     for system in table.systems:
         elements = {e for sp in system.species for e in system.species_elements(sp.id)}
         assert not elements & {"K", "C"}

@@ -128,4 +128,16 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0078](0078-batch-still-jacket-boilup-and-activity-coefficients.md) | Batch still: a jacket's boil-up and UNIFAC activity coefficients; no reaction in a still | Proposed | 2026-11-19 |
 | [0079](0079-activated-sludge-snapshot-review.md) | Read-only activated-sludge snapshot review with partial inputs | Proposed | 2026-11-19 |
 | [0080](0080-shared-plant-formats-adapter.md) | The shared plant formats: plant-formats' checks first, a migration, and P&IDs in pyDEXPI's YAML notation | Proposed | 2026-12-06 |
-| [0081](0081-shared-lists-are-the-source.md) | The shared lists are the source: one loader for every list reader | Proposed | 2026-12-09 |
+| [0081](0081-lumps-by-elemental-composition.md) | Lumps by elemental composition: fractional per-C-mol formulas for biomass and media | Accepted | 2026-12-09 |
+| [0083](0083-chromatography-and-ion-exchange-column-step.md) | A chromatography and ion-exchange `column:` step from capacity, column volumes and step yields | Accepted | 2026-12-09 |
+| [0084](0084-aqueous-speciation-and-component-charge.md) | Aqueous acid-base speciation (pK, charge balance, Davies), a qualified HCl-H2O system and a component's charge | Accepted | 2026-12-09 |
+| [0085](0085-tier-1b-lab-recipe-scale-up.md) | Tier 1b: a lab or patent recipe scaled up to an industrial LCI (Piccinno et al. 2016) | Accepted | 2026-12-09 |
+| [0086](0086-green-chemistry-metrics.md) | Green chemistry metrics (PMI, E-factors, atom economy, RME) from the flowsheet, with declared component classes | Accepted | 2026-12-09 |
+| [0087](0087-gas-fed-on-demand-with-kla-limited-uptake.md) | A gas fed on demand at constant pressure, its uptake limited by kLa | Accepted | 2026-12-09 |
+| [0088](0088-td24-from-decomposition-kinetics-and-energetic-group-screen.md) | TD24 from measured decomposition kinetics, and an energetic-group screen | Accepted | 2026-12-09 |
+| [0089](0089-batch-plant-cost-classes-labour-qc-and-campaign.md) | Batch plant TEA: cross-checked cost classes, labour per batch, QC/QA share and the campaign | Accepted | 2026-12-09 |
+| [0090](0090-bioprocess-recipe-seed-train-sterilisation-and-solutions.md) | Bioprocess recipe: seed train, sterilisation, CIP/SIP uses and solutions | Accepted | 2026-12-09 |
+| [0091](0091-antisolvent-solubility-tables-and-hydrate-water.md) | Antisolvent solubility tables over temperature and solvent fraction, and a hydrate's bound water at the dryer | Accepted | 2026-12-09 |
+| [0092](0092-estimated-properties-and-a-dilute-aqueous-package.md) | Estimated properties with range-limited methods (Joback, Lastovka), and a dilute-aqueous property package | Accepted | 2026-12-09 |
+| [0093](0093-gmp-facility-utilities.md) | GMP facility utilities: cleanroom grades in the layout, their energy in assessment | Accepted | 2026-12-09 |
+| [0094](0094-shared-lists-are-the-source.md) | The shared lists are the source: one loader for every list reader | Proposed | 2026-12-09 |

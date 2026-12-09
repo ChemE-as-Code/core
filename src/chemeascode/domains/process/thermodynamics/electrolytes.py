@@ -5,9 +5,10 @@ contract of the electrolyte route: per system, the apparent components and the s
 dissociate into, the composition, speciation and activity basis, the model (Cantera's
 ``HMW-electrolyte`` phase, Pitzer's equations) with its parameters and their source, the
 application range, the properties claimed in it with their tolerances, the benchmark and what
-is not claimed. Today one system: ``NaCl-H2O`` (273.15-373.15 K, up to 1000 kPa(a) and 6 mol/kg;
-the relative enthalpy from 313.15 K), benchmarked in ``tests/test_electrolytes.py`` against
-Hamer and Wu (1972) and Pitzer, Peiper and Busey (1984).
+is not claimed. Today two systems: ``NaCl-H2O`` (273.15-373.15 K, up to 1000 kPa(a) and 6
+mol/kg; the relative enthalpy from 313.15 K), benchmarked in ``tests/test_electrolytes.py``
+against Hamer and Wu (1972) and Pitzer, Peiper and Busey (1984); and ``HCl-H2O`` (298.15 K only,
+up to 200 kPa(a) and 5 mol/kg, no enthalpy), against Hamer and Wu (1972).
 
 :func:`electrolyte_state` converts the composition to species, checks the charge and the
 element closure, and returns the mean ionic activity coefficient, the osmotic coefficient, the
@@ -88,7 +89,9 @@ class ApplicationRange(_Model):
     temperature_K: tuple[float, float]
     pressure_kPa: tuple[float | None, float]
     molality_mol_per_kg: tuple[float, float]
-    enthalpy_temperature_K: tuple[float, float]
+    enthalpy_temperature_K: tuple[float, float] | None = Field(
+        default=None, description="The relative enthalpy's temperature range; None: not claimed"
+    )
 
 
 class Benchmark(_Model):
@@ -470,9 +473,13 @@ def electrolyte_state(
         )
     relative = state["relative_enthalpies"]
     phi_l = sum(relative[s] * n for s, n in state["amounts"].items()) / m
-    e_lo, e_hi = sys_.application_range.enthalpy_temperature_K
+    enthalpy_range = sys_.application_range.enthalpy_temperature_K
     notes = []
-    if not e_lo <= temperature_K <= e_hi:
+    if enthalpy_range is None:
+        phi_l_out = None
+        notes.append(f"relative apparent molar enthalpy not claimed for {sys_.id}")
+    elif not enthalpy_range[0] <= temperature_K <= enthalpy_range[1]:
+        e_lo, e_hi = enthalpy_range
         phi_l_out = None
         notes.append(
             f"relative apparent molar enthalpy not claimed at {temperature_K:.6g} K (claimed "

@@ -316,7 +316,7 @@ def test_the_derived_documents_pass_plant_formats_strict(library: Path):
     assert not migration.refused
     before = {k: v.model_dump() for k, v in Workspace(library).parsed_lists().items()}
     migration.write()
-    # the lists are the shared source now, and cheme-as-code reads them as before (ADR 0081)
+    # the lists are the shared source now, and cheme-as-code reads them as before (ADR 0094)
     after = {k: v.model_dump() for k, v in Workspace(library).parsed_lists().items()}
     assert after == before
     assert strict_findings(library / "plant.pac.yaml") == []

@@ -52,6 +52,11 @@ ADR 0076 adds, each only where the dryer asks for it:
   the drying temperature's latent heat, all of the vapour cooled as liquid, what passes
   re-evaporated at the same latent heat, as a vent condenser's, ADR 0062).
 
+ADR 0091 adds **a hydrate's bound water** (``hydrate:``): the crystal's water of
+crystallisation, n per formula unit from the formulas, stays in the product (the crystal is not
+a volatile); its mass fraction there is reported, and a residual moisture below it is a warning
+(a total-water specification that low is met only by dehydrating the crystal).
+
 Not modelled (and so never claimed): drying curves (no falling-rate period: the rate is a
 mean over the drying), the moisture's equilibrium with the solid (no sorption isotherm), a
 non-ideal cake liquid, the vacuum's boiling point, leaked air in the condenser, a sublimate's
@@ -752,6 +757,9 @@ def dryer_entry(
     result, _ = solve_node(process, node, inlet, case, _recipe_hours(process, case))
     differ = []
     spec = node.dryer
+    solution = result.entry()
+    if spec.hydrate is not None:  # ADR 0091
+        solution["hydrate"] = hydrate_entry(process, spec.hydrate, result)
     tol = process.flowsheet.tolerance
     # the heat in (energy.port), and (ADR 0076) the cooling's and the condenser's heat out
     for data, part, out in (
@@ -767,7 +775,49 @@ def dryer_entry(
             abs(given[1]), abs(duty)
         ):
             differ.append(f"{given[0]} duty: {given[1]:.6g} kW written, {duty:.6g} model")
-    return node_outlets(spec, result), result.entry(), differ
+    return node_outlets(spec, result), solution, differ
+
+
+def hydrate_form(process: Any, hydrate: Any) -> Any:
+    """The :class:`~.crystallization.CrystalForm` of a dryer's ``hydrate:`` (ADR 0091);
+    DryerError unless its crystal is its anhydrous component plus n > 0 of its water."""
+    from chemeascode.domains.process.crystallization import CrystallizationError, crystal_form
+
+    comps = process.components()
+    names = (hydrate.anhydrous, hydrate.water, hydrate.crystal)
+    if lacking := [n for n in names if n not in comps or not comps[n].formula]:
+        raise DryerError("dryer hydrate: no component with a formula " + ", ".join(lacking))
+    try:
+        form = crystal_form(*(comps[n].formula for n in names))
+    except CrystallizationError as failure:
+        raise DryerError(f"dryer hydrate: {failure}") from failure
+    if form.hydrate <= 0:
+        raise DryerError(f"dryer hydrate: {hydrate.crystal} binds no {hydrate.water}")
+    return form
+
+
+def hydrate_entry(process: Any, hydrate: Any, result: DryerResult) -> dict[str, Any]:
+    """The water a hydrate in the product binds (ADR 0091) against the residual moisture: n
+    per formula unit, ``1 - a`` kg per kg of crystal (a the anhydrous share), its kg/h and mass
+    fraction in the product, and whether the moisture (the free volatiles' mass fraction) is
+    below it (``below``): a total-water specification that low is met only by dehydrating the
+    crystal."""
+    form = hydrate_form(process, hydrate)
+    bound_per_kg = 1.0 - form.solute_fraction
+    crystal = result.product.get(hydrate.crystal, 0.0)
+    total = sum(result.product.values())
+    bound = crystal * bound_per_kg
+    fraction = bound / total if total > 0 else 0.0
+    return {
+        "crystal": hydrate.crystal,
+        "water": hydrate.water,
+        "water_per_formula_unit": form.hydrate,
+        "bound_water_per_kg_crystal": bound_per_kg,
+        "bound_water_kg_h": bound,
+        "bound_water_mass_fraction": fraction,
+        "moisture_mass_fraction": result.moisture,
+        "below": result.moisture < fraction,
+    }
 
 
 def solution_lines(sol: dict[str, Any]) -> list[str]:
@@ -812,6 +862,13 @@ def solution_lines(sol: dict[str, Any]) -> list[str]:
                 if condenser["duty_kW"] is not None
                 else "? (" + "; ".join(condenser["missing"]) + ")"
             )
+        )
+    if hydrate := sol.get("hydrate"):  # ADR 0091
+        lines.append(
+            f"  hydrate {hydrate['crystal']}: {hydrate['water_per_formula_unit']:g} "
+            f"{hydrate['water']} per formula unit, bound water "
+            f"{hydrate['bound_water_mass_fraction']:.4g} of the product"
+            + (" (above the residual moisture)" if hydrate["below"] else "")
         )
     for note in sol.get("notes", []):
         lines.append(f"  note: {note}")
@@ -1011,6 +1068,26 @@ def rules(process: Any) -> list[Finding]:
                     if direction == "in"
                     else "name the port the heat removed leaves by (cooling water, brine)",
                 )
+        hydrate = spec.hydrate
+        if hydrate is not None:  # ADR 0091
+            if hydrate.crystal not in solids:
+                add(
+                    "error",
+                    f"dryer hydrate.crystal {hydrate.crystal!r} is not a solid component",
+                    [*loc, "hydrate", "crystal"],
+                    "name the hydrate's phase: solid component",
+                )
+            else:
+                try:
+                    hydrate_form(process, hydrate)
+                except DryerError as failure:
+                    add(
+                        "error",
+                        str(failure),
+                        [*loc, "hydrate"],
+                        "the crystal's formula is the anhydrous one's plus n water, e.g. "
+                        "MgSO4(H2O)7",
+                    )
         parts = (
             "residual_moisture",
             "energy",
