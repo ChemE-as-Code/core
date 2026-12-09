@@ -48,6 +48,22 @@ results = retriever.get_many("64-17-5", ["smiles", "temperature_boil"], 343.15, 
 alpha = retriever.mixture("benzene", "toluene", "relative_volatility", temperature_K=363.15)
 ```
 
+When no source has a value (a new molecule, a fine chemical, an API), an estimate is the last
+resort, offline, from the SMILES (extras `props` and `chemistry`, ADR 0092):
+
+```bash
+cheme chemistry estimate "CC(C)=O" -p temperature_boil -p cp_ideal_gas --temperature 350
+cheme chemistry estimate "c1ccc2ccccc2c1" -p cp_solid --temperature 300 --melting-point 353.4
+```
+
+Joback and Reid 1987 gives `temperature_boil`, `temperature_critical`, `pressure_critical`,
+`volume_critical`, `enthalpy_formation_gas` and `cp_ideal_gas` (298.15-1000 K); pass a measured
+`--tb` for a better Tc. Lastovka et al. 2008 gives `cp_solid` (needs `--melting-point`). Each
+method refuses a molecule outside its stated range (Joback: an unassigned atom, a charged or
+multi-fragment species, more than 20 heavy atoms or 3 O/N/S groups; Lastovka: outside its
+training set's composition and molar mass). A refusal is final: report the value as missing,
+do not estimate it another way.
+
 Each property has a source order: identifiers PubChem first, thermochemistry NIST first, then
 thermo, GRAPPA last. Hazard data come from OSHA (`chemeascode.domains.safety.hazard_data` gives
 them in SI units), searched by CAS number: a name is resolved to its CAS number through PubChem
@@ -84,7 +100,20 @@ multiplied by 1000 to give `heat_of_vaporization` in kJ/kmol; note its temperatu
 schema wants it near the still's temperature or the normal boiling point). Henry constants
 (`vent.vapour.henry`) are not available here: source them.
 
+An estimate is labelled `provenance: estimated`, `assumed: true`, with its method, citation and
+the method's reported accuracy. In `process/materials.yaml` the schema has no `estimated`
+provenance: write it as `provenance: assumed` with the estimate's `source` (it starts
+`estimated (ASSUMED):`), and name it among the design's assumptions.
+
+For stream properties of broths, buffers and mother liquors (water with up to 5 wt% dissolved
+solutes, liquid), record `property_method.package: dilute-aqueous-iapws-liquid` in
+`process/materials.yaml`; `cheme process props --fill` then writes density and enthalpy (never
+chosen automatically; every solute needs a `molar_mass`).
+
 ## Required human judgments
+
+- Whether an estimate may be used at all for the decision at hand, and when it must be replaced
+  by a measurement.
 
 - Whether a database value applies to the case (purity, phase, temperature range).
 - Whether a GRAPPA or HANNA prediction may be used at all for the decision at hand.
@@ -92,6 +121,8 @@ schema wants it near the still's temperature or the normal boiling point). Henry
 
 ## References
 
+- `chemeascode.domains.chemistry.estimates` (methods, ranges, citations),
+  `chemeascode.domains.process.property_packages` (`DILUTE_AQUEOUS`), ADR 0092.
 - `chemeascode.domains.chemistry.properties`, `chemeascode.integrations` (adapters:
   `pubchem`, `nist_webbook`, `osha`, `thermo`, `unifac`, `cactus`, `rdkit`,
   `prediction_services`).

@@ -89,6 +89,69 @@ def props(
         raise typer.Exit(1)
 
 
+@chemistry_app.command("estimate")
+def estimate(
+    smiles: Annotated[str, typer.Argument(help="SMILES of one neutral molecule.")],
+    prop: Annotated[
+        list[str],
+        typer.Option("--property", "-p", help="Property to estimate (repeat for several)."),
+    ],
+    temperature: Annotated[float, typer.Option(help="K, for cp_ideal_gas and cp_solid.")] = 298.15,
+    tb: Annotated[
+        float | None, typer.Option(help="Measured normal boiling point, K (Joback's Tc).")
+    ] = None,
+    melting_point: Annotated[
+        float | None, typer.Option(help="Melting point, K (needed for cp_solid).")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Results as JSON.")] = False,
+) -> None:
+    """Estimate properties of a molecule no database holds (extras props and chemistry, offline).
+
+    Joback and Reid 1987 (Tb, Tc, Pc, Vc, ideal-gas dHf and Cp) and Lastovka et al. 2008 (solid
+    Cp). Every value is labelled estimated (ASSUMED) with its method; a molecule or temperature
+    outside a method's stated range is refused with the reason. Exits 1 when any property was
+    refused, 2 on an unknown property or an unreadable SMILES.
+    """
+    from chemeascode.domains.chemistry.estimates import PROPERTIES
+    from chemeascode.domains.chemistry.estimates import estimate as run_estimate
+    from chemeascode.integrations.group_contribution import EstimationError, installed
+
+    missing = installed()
+    if missing:
+        typer.echo(
+            f"not installed: {', '.join(missing)} (uv tool install 'cheme-as-code[props,"
+            "chemistry]')",
+            err=True,
+        )
+        raise typer.Exit(2)
+    unknown = [p for p in prop if p not in PROPERTIES]
+    if unknown:
+        typer.echo(f"unknown property: {', '.join(unknown)}", err=True)
+        typer.echo(f"known: {', '.join(PROPERTIES)}", err=True)
+        raise typer.Exit(2)
+    try:
+        results = run_estimate(smiles, prop, temperature, tb=tb, melting_point=melting_point)
+    except EstimationError as failure:
+        typer.echo(str(failure), err=True)
+        raise typer.Exit(2) from failure
+    if as_json:
+        typer.echo(json.dumps([r.to_dict() for r in results], indent=2, ensure_ascii=False))
+    else:
+        for r in results:
+            if r.ok:
+                at = f" at {r.temperature:g} K" if r.temperature is not None else ""
+                typer.echo(
+                    f"{r.property}: {r.value:.6g} {r.units}{at} [estimated, ASSUMED: {r.method}]"
+                )
+            else:
+                typer.echo(f"{r.property}: refused ({r.method}: {r.refused})")
+        cited = {r.method: r.citation for r in results}
+        for method, citation in cited.items():
+            typer.echo(f"  {method}: {citation}")
+    if not all(r.ok for r in results):
+        raise typer.Exit(1)
+
+
 @chemistry_app.command("thermo")
 def thermo(
     components: Annotated[list[str], typer.Argument(help="Names or CAS numbers.")],
