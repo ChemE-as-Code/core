@@ -596,6 +596,7 @@
   },
   "process-design": {
    "SKILL.md": [
+    "1aaa5e809f939a41e8bf4fb1334f53597cc898eeb7bc773821efaafd52936ee3",
     "b0e3c8efcc877e6a50e5bf038c80f0787d7992ed9d5982e53c9cf16b7cb187b4",
     "963349ee9a1d69bd4ae5483d0003627c3b591d05aa012b619e4244ac76aa21f6",
     "b5d2ea196d51adbf8356e43755d44ed4d9ced1524f0d3550a68b8695a2644633",
@@ -910,6 +911,11 @@
    "SKILL.md": [
     "7b70d8294e1704dd34310f6a93d1a77ea5a8b8d1242df7bc22c3fe1f690059c9",
     "8f13cb4130cab716026339559049c9612bde87885ee989fe8b2be4f843b3ffbf"
+   ]
+  },
+  "tech-fine-chemicals-and-api": {
+   "SKILL.md": [
+    "eb194bdbfecd84817c0586ffb5ab91646fa1ab6829ded47744ef10a67ec05c69"
    ]
   },
   "tech-gas-acid-gas-removal": {

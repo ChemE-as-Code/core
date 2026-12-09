@@ -58,6 +58,14 @@
 - Skill `utility-steam-and-condensate`: trap failure rates and a pressure-graded test interval,
   flash-steam recovery and the energy left in returned condensate, from the US DOE AMO steam
   tip sheets #1, #8 and #12 (2012), restated in our own words with the source cited.
+- Skill `tech-fine-chemicals-and-api` (domains/process, core#461): batch fine chemicals and
+  APIs on multipurpose or GMP trains - step structure (reaction, work-up, isolation, salt
+  formation, polishing crystallisation, drying, milling), solvent selection with the CHEM21
+  and GSK guides and ICH Q3C, solvent recovery versus incineration, batch sizing and
+  campaigning, the GMP boundary from the regulatory starting material, impurity purge, salts,
+  hydrates and polymorphs, and the concept-stage model (semi-batch dosing, reactor-hazards,
+  stills, crystallisers, filter-dryers, recipe) with the library's batch API plants. Linked
+  from `process-design`.
 
 ### Fixed
 

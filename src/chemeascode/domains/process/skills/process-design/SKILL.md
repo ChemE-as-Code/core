@@ -30,6 +30,8 @@ chosen. Skill `reaction-evidence-search` gathers what papers and patents report 
 `process/reaction-evidence.yaml`. Skill `route-selection` compares the routes, records the
 model basis and writes `process/reactions.yaml` from it. The reactor itself then follows
 skill `reactions`.
+A batch fine-chemical or API process (semi-batch steps, work-up, isolation, solvent
+recovery, GMP boundary) also follows skill `tech-fine-chemicals-and-api`.
 
 ## Workflow and tools
 
