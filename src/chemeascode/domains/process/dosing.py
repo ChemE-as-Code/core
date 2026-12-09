@@ -369,17 +369,17 @@ def _on_demand_rules(process: Any, add: Callable) -> None:
             continue
         k, dose = found[0]
         inlets = [
-            s
-            for s in fs.streams
-            if (end := process.ends(s)[1]) is not None and end.node == node.id
+            s for s in fs.streams if (end := process.ends(s)[1]) is not None and end.node == node.id
         ]
         try:
             solved, _ = solve_node(process, node, tank_inlet(node, inlets), case)
         except TankError:
             continue  # the model's own findings say why
         gas = solved.on_demand
-        if not gas or abs(gas["supply_kmol_h"] - gas["drawn_kmol_h"]) <= SUPPLY_TOLERANCE * (
-            gas["supply_kmol_h"]
+        if (
+            not gas
+            or abs(gas["supply_kmol_h"] - gas["drawn_kmol_h"])
+            <= SUPPLY_TOLERANCE * (gas["supply_kmol_h"])
         ):
             continue
         add(

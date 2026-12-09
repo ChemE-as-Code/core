@@ -138,6 +138,16 @@
   7, cement-clinker-1 and vcm-1 5 each, fcc-1 and tert-butanol-1 4 each, bio-ethylene-1 3,
   hydrocracking-1 2; dmf-1 and urea-1 none).
 
+- A gas fed on demand at constant pressure (ADR 0087, core#454): a `batch.dosing` entry
+  `{stream, on_demand: {gas, pressure, kla, henry}}` draws what the liquid takes up,
+  `min(kinetic demand, kLa (c* - c_L))` with `c*` from Henry's law; `process reactors`
+  gives the gas drawn per hour of charge, its peak rate and the share of the batch the transfer
+  limits (`feed_limited_by`); `reactor-hazards` warns `cheme.reactor-hazard-gas-limited`
+  and keeps the gas's supply open in the cooling-failure potential; `cheme.process-reactor`
+  warns where the stream's flow is not what the batch draws. New example
+  `examples/process-hydrogenation` (FIXTURE data). A dose without `on_demand` solves and
+  fingerprints as before.
+
 ## 1.13.0 (2026-11-19)
 
 Minor release for batch processes. Semi-batch reactors time a dose against the jacket's cooling

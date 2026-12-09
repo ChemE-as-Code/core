@@ -1225,7 +1225,7 @@ def _solve_batch(
         if batch.target is not None and batch.target.key == gas:
             raise TankError(f"the target's key is {gas}, the gas fed on demand: name a reactant")
         gas_i = names.index(gas)
-    dose_moles =[[max(d.moles.get(n, 0.0), 0.0) for n in names] for d in doses]
+    dose_moles = [[max(d.moles.get(n, 0.0), 0.0) for n in names] for d in doses]
     dosed = [sum(d[i] for d in dose_moles) for i in range(len(names))]
     vented = [names.index(n) for n in shares]  # the vent's components, in the state's order
     vent_share = [shares[names[i]] for i in vented]
@@ -1583,7 +1583,11 @@ def _solve_batch(
             if heats[j] < 0:
                 # a gas fed on demand is no limit: its supply stays open (ADR 0087)
                 extent = min(
-                    (moles[i] / -nu[i][j] for i in range(len(names)) if nu[i][j] < 0 and i != gas_i),
+                    (
+                        moles[i] / -nu[i][j]
+                        for i in range(len(names))
+                        if nu[i][j] < 0 and i != gas_i
+                    ),
                     default=0.0,
                 )
                 found.append(-heats[j] * extent / capacity)
@@ -1681,8 +1685,7 @@ def _solve_batch(
             rates, held = mix.batch_rates(rated, t, pressure_of(moles, t), mult, supplied)
             extent = [mult[j] * rates[j] for j in range(m)]
             dn = [
-                sum(nu[i][j] * extent[j] for j in range(m)) + supplied[i]
-                for i in range(len(names))
+                sum(nu[i][j] * extent[j] for j in range(m)) + supplied[i] for i in range(len(names))
             ]
             for i in held:  # used up, consumed as fast as it comes: none of it, not round-off
                 dn[i] = 0.0

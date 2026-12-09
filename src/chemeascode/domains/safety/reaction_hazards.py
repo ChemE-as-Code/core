@@ -2452,7 +2452,11 @@ def hazard_text(report: HazardReport) -> str:
             lines.append(
                 f"  {gas['gas']} on demand: the transfer limits {gas['gas_limited_fraction']:.3g} "
                 "of the batch time"
-                + (f" (feed_limited_by: {gas['feed_limited_by']})" if gas["feed_limited_by"] else "")
+                + (
+                    f" (feed_limited_by: {gas['feed_limited_by']})"
+                    if gas["feed_limited_by"]
+                    else ""
+                )
             )
         if (bubble := e.bubble_point) is not None:
             lines.append(

@@ -1060,9 +1060,9 @@ class Batch(Strict):
         on_demand = [d for d in self.dosing if d.on_demand is not None]
         if len(on_demand) > 1:
             raise ValueError("dosing.on_demand: one gas fed on demand (ADR 0087)")
-        if on_demand and len(on_demand) == len(self.dosing) and self.time is None:
-            if self.target is None:
-                raise ValueError("a gas fed on demand alone: give time or target, one of them")
+        alone = on_demand and len(on_demand) == len(self.dosing)
+        if alone and self.time is None and self.target is None:
+            raise ValueError("a gas fed on demand alone: give time or target, one of them")
         if on_demand and self.heat != "isothermal":
             raise ValueError("dosing.on_demand: an isothermal batch (ADR 0087)")
         return self

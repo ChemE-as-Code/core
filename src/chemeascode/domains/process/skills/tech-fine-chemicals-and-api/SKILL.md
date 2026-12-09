@@ -149,8 +149,12 @@ has `process/flowsheet.yaml`, `reactions.yaml`, `materials.yaml` and `recipe.yam
   With `vessel.jacket.shortest_dosing: true` in the recipe, `cheme process recipe` reports the
   shortest dosing the jacket can cool; write it into `batch.dosing` yourself with that source.
   A step with only a sourced yield is `reactor: conversion`, a closed batch `reactor: batch`.
-  Hydrogen fed on demand as it is consumed is not modelled until core#454 lands; until then dose it
-  on a stated schedule as `4-aminophenol-1` does.
+  Hydrogen fed on demand at constant pressure is a dose `{stream, on_demand: {gas: H2, pressure,
+  kla, henry}}` (ADR 0087, `examples/process-hydrogenation`): the uptake is min(kinetics, kLa
+  (c* - c_L)); `process reactors` gives the H2 drawn, its peak rate (regulator, compressor) and
+  the share of the batch the transfer limits; reactor-hazards warns `gas-limited` where the
+  nitro compound accumulates. Give a measured or sourced kLa and a Henry constant for the batch's
+  solvent (water's, Sander 2023, does not hold in an organic one); never invent either.
 - **Thermal screening per step.** `cheme process reactor-hazards` gives dT_ad, the MTSR (over
   the dosing for a semi-batch), the MTT and Stoessel's criticality class. Give `hazard: {td24,
   provenance, source}` from DSC or ARC data and `hazard.mtt` or `hazard.mtt_from` where the
@@ -253,7 +257,7 @@ the process safety assessment, and the regulatory filing. This skill certifies n
   `processes/paracetamol-1`, `processes/acetylsalicylic-acid-1`, `processes/4-aminophenol-1`.
 - Core issues for capabilities not yet on main: core#166 (campaigns on a multipurpose train),
   core#450 (column steps), core#451 (aqueous speciation), core#453 (assess metrics, PMI),
-  core#454 (hydrogenation on demand), core#455 (decomposition kinetics, TD24), core#458
+  core#455 (decomposition kinetics, TD24), core#458
   (antisolvent crystallisation).
 - General practice, ASSUMED: solvent volumes per kg, fill fractions, mother-liquor losses per
   isolation, the volume above which a dedicated train pays. Verify before use.
