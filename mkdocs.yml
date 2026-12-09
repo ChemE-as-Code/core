@@ -231,4 +231,5 @@ nav:
       - "0089 Batch plant TEA: cost classes, labour, QC/QA, campaign": adr/0089-batch-plant-cost-classes-labour-qc-and-campaign.md
       - "0090 Bioprocess recipe: seed train, sterilisation, solutions": adr/0090-bioprocess-recipe-seed-train-sterilisation-and-solutions.md
       - "0092 Estimated properties and a dilute-aqueous package": adr/0092-estimated-properties-and-a-dilute-aqueous-package.md
+      - "0093 GMP facility utilities": adr/0093-gmp-facility-utilities.md
       - Template: adr/template.md

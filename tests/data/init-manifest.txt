@@ -38,6 +38,7 @@ a072007f138482ba230e537ce51d65e9e10a17829dfc4e4029f86fb746c0075e  .claude/skills
 dc52893e4f61a9a2b14c16b47840194fdd97061361036247ee5d71443c5134ab  .claude/skills/flowsheet-diagram-types/SKILL.md
 4f75c008c1081307497fac88b50249d668537891186465f73a212874f84a2352  .claude/skills/flowsheet-process-model-vocabulary/SKILL.md
 a67458504eaf415620f4fb42b6bec5d2268d73a55313506bf859036927355d83  .claude/skills/flowsheet-stream-data/SKILL.md
+857f7b64f8478c634398e28453f81f72fac924999be89b9046423009c311afbc  .claude/skills/gmp-facility-utilities/SKILL.md
 12cc0783c0a03e7e86c7932bd845677b0cf83b63770ebbc2e11896ae66ebda60  .claude/skills/hazop-assessment/SKILL.md
 ee62d07aff399d88982af65c0f3f9c8eb4e6fd64f0db252af7382818f30306b1  .claude/skills/hazop-equipment-causes/SKILL.md
 d779d298ece32016846565eb9b469d8305c1d904fbf7ce4003140e8f3e6ac7a7  .claude/skills/hazop-review/SKILL.md

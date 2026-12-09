@@ -138,3 +138,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0089](0089-batch-plant-cost-classes-labour-qc-and-campaign.md) | Batch plant TEA: cross-checked cost classes, labour per batch, QC/QA share and the campaign | Accepted | 2026-12-09 |
 | [0090](0090-bioprocess-recipe-seed-train-sterilisation-and-solutions.md) | Bioprocess recipe: seed train, sterilisation, CIP/SIP uses and solutions | Accepted | 2026-12-09 |
 | [0092](0092-estimated-properties-and-a-dilute-aqueous-package.md) | Estimated properties with range-limited methods (Joback, Lastovka), and a dilute-aqueous property package | Accepted | 2026-12-09 |
+| [0093](0093-gmp-facility-utilities.md) | GMP facility utilities: cleanroom grades in the layout, their energy in assessment | Accepted | 2026-12-09 |

@@ -400,7 +400,12 @@ build ventilates the buildings: terminals in each room, supply and extract ducts
 routed inside the building, the intake and exhaust to their louvres, each duct sized within
 its velocity limit (findings `layout-hvac-capacity`, `-duct-unrouted`, `-clash-duct`; skill
 `hvac-ducts`). The sections and rules:
-[docs/framework/layout-model.md](docs/framework/layout-model.md).
+[docs/framework/layout-model.md](docs/framework/layout-model.md). A room may name its EU GMP
+Annex 1 `grade` or ISO 14644-1 `iso_class` (default air changes ASSUMED, finding
+`layout-hvac-grade-air-changes`); `cheme assess facility-utilities` counts the fans, the
+heating, cooling and humidification of the outdoor air, WFI and clean steam per year or batch
+from `lca/facility-utilities.yaml` and prints them as `consumables:` for `lca/lca.yaml`
+(`--lca`; skill `gmp-facility-utilities`, ADR 0093).
 
 **Access and lifting.** The rules on the model check headroom over every walking surface
 (stairs, landings, platforms, structure floors), a free standing space in front of valves,
