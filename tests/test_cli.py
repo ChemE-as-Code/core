@@ -368,6 +368,7 @@ def test_schema_lists_kinds(plant: Path, monkeypatch):
         "process-reactions",
         "process-catalysts",
         "process-recipe",
+        "process-solutions",
         "process-assays",
         "process-cells",
         "process-duties",
@@ -390,6 +391,7 @@ def test_schema_lists_kinds(plant: Path, monkeypatch):
         "control_philosophy",
         "process-run",
         "lab_recipe",
+        "facility-utilities",
     ]
     placement = json.loads(runner.invoke(app, ["schema", "placement"]).stdout)
     assert "position" in placement["$defs"]["Placement"]["properties"]

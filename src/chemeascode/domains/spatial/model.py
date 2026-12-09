@@ -55,6 +55,7 @@ GENERATOR_MODULES = (
     "floors.py",
     "geometry3d.py",
     "hvac.py",
+    "data/cleanroom-air.yaml",
     "data/duct-sizing.yaml",
     "layout_distances.py",
     "layout_validate.py",

@@ -160,6 +160,11 @@ ed., 2018, Appendix A (CAPCOST). The package data `domains/assessment/data/turto
 holds the rows used, each with its table (A.1 to A.4, Figure A.19) and the second
 transcription it was cross-checked against; factors whose transcriptions disagree are left out
 on purpose, so the project supplies them with their source or the item stays partly costed.
+ADR 0089 adds Turton's jacketed agitated and non-agitated reactors, autoclave, batch
+crystallizer, tray dryer, plate and frame and leaf filters (purchased cost only); a
+glass-lined vessel, a fermenter, a Nutsche filter-dryer, a centrifuge, a chromatography skid
+or a vacuum dryer has no row and is not covered (never a plain vessel) until its quotation is
+given.
 
 | step | how |
 |---|---|

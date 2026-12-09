@@ -1147,3 +1147,48 @@ def metrics(
     if _write_or_check(workspace, outputs(report), write, check, "metrics"):
         return
     typer.echo(report.to_json() if as_json else text(report, by_step=by_step), nl=False)
+
+
+@assess_app.command("facility-utilities")
+def facility_utilities(
+    as_json: Annotated[
+        bool, typer.Option("--json", help="Rooms, units, water, totals, findings as JSON.")
+    ] = False,
+    lca: Annotated[
+        bool,
+        typer.Option("--lca", help="The totals as consumables: entries for lca/lca.yaml (YAML)."),
+    ] = False,
+    basis: Annotated[
+        str, typer.Option("--basis", help="year or batch: the basis of the --lca entries.")
+    ] = "year",
+) -> None:
+    """The GMP facility utilities as an LCA overhead: fan power (specific fan power) and the
+    heating, cooling and humidification of the outdoor air of the clean-room air handling units
+    of layout/plant-model.yaml, and the energy of WFI and clean steam, from
+    lca/facility-utilities.yaml. kWh per year (and per batch); Markdown by default."""
+    import yaml
+
+    from chemeascode.domains.assessment.facility_utilities import facility_utilities_report
+
+    if basis not in ("year", "batch"):
+        typer.echo(f"--basis {basis}: year or batch", err=True)
+        raise typer.Exit(2)
+    workspace = _workspace()
+    report = facility_utilities_report(workspace.root)
+    for finding in report.findings:
+        typer.echo(finding.format(), err=True)
+    if not report.loaded:
+        raise typer.Exit(1)
+    if as_json:
+        typer.echo(report.to_json())
+    elif lca:
+        try:
+            entries = report.lca_consumables(basis)  # type: ignore[arg-type]
+        except ValueError as failure:
+            typer.echo(str(failure), err=True)
+            raise typer.Exit(1) from failure
+        typer.echo(yaml.safe_dump({"consumables": entries}, sort_keys=False, width=100), nl=False)
+    else:
+        typer.echo(report.markdown(), nl=False)
+    if any(f.level == "error" for f in report.findings):
+        raise typer.Exit(1)

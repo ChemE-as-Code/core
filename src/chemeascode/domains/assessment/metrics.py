@@ -604,7 +604,7 @@ def _consumables(process: Process, lca: dict[str, Any], case: str, report: Metri
 
     model = lca["model"]
     operation = model.operation
-    batches: tuple[float, float] | None = None
+    batches: tuple[float, float, list[Any]] | None = None
     for item in model.consumables:
         line = _line(lca.get("doc"), "consumables", item.id, model.consumables)
         kind, factor = LCI_UNITS.get(item.unit, (None, 1.0))
@@ -644,6 +644,36 @@ def _consumables(process: Process, lca: dict[str, Any], case: str, report: Metri
                     )
                 )
                 continue
+        elif item.from_recipe is not None:  # ADR 0090: the recipe's uses, as the LCA counts them
+            from chemeascode.domains.assessment.lca.inventory import _matches
+
+            batches = batches or _batches(process, case)
+            uses = batches[2] if batches is not None else []
+            matched = [u for u in uses if _matches(u.key, item.from_recipe)]
+            wrong = [u.key for u in matched if u.unit != "kg"]
+            if batches is None or not matched or wrong:
+                report.findings.append(
+                    Finding(
+                        LCA_FILE,
+                        "warning",
+                        "cheme.metrics-consumable",
+                        f"consumable {item.id}: from_recipe "
+                        + (
+                            f"but {RECIPE_FILE} gives no batches per year"
+                            if batches is None
+                            else f"matches {', '.join(wrong)}, not in kg"
+                            if wrong
+                            else f"{', '.join(item.from_recipe)} matches no use of {RECIPE_FILE}"
+                        )
+                        + ": not counted in the PMI",
+                        line=line,
+                        ids=[item.id],
+                        hint="cheme process recipe lists the uses' keys and units; match uses "
+                        "in kg",
+                    )
+                )
+                continue
+            per_hour = sum(u.amount for u in matched) * batches[0] / batches[1]
         elif item.per_batch is not None:
             batches = batches or _batches(process, case)
             if batches is None:
@@ -674,7 +704,8 @@ def _consumables(process: Process, lca: dict[str, Any], case: str, report: Metri
         report.inputs_kg_h["consumables"] += per_hour
 
 
-def _batches(process: Process, case: str) -> tuple[float, float] | None:
+def _batches(process: Process, case: str) -> tuple[float, float, list[Any]] | None:
+    """(batches per year, hours per year, the uses per batch) of process/recipe.yaml, or None."""
     from chemeascode.domains.process.recipe import evaluate, load_recipe
 
     recipe, doc, _ = load_recipe(process.root)
@@ -683,7 +714,7 @@ def _batches(process: Process, case: str) -> tuple[float, float] | None:
     result = evaluate(process, recipe, doc, case)
     if result is None or not result.batches_per_year:
         return None
-    return result.batches_per_year, result.hours_per_year
+    return result.batches_per_year, result.hours_per_year, result.uses
 
 
 def _fate(process: Process, terminal_id: str, lca: dict[str, Any] | None) -> str:

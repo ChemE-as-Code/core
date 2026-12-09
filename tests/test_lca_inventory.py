@@ -295,3 +295,81 @@ def test_a_consumable_per_batch_follows_the_recipe(plant: Path) -> None:
         LcaFile.model_validate(
             {**scope, "consumables": [{**scope["consumables"][-1], "per_year": 1}]}
         )
+
+
+def uses_recipe(plant: Path) -> dict:
+    """A recipe whose cip uses 50 kg of NaOH and whose sip takes steam per batch, and the
+    lca.yaml with consumables caustic and steam from it (the scope written, returned)."""
+    hours = {"provenance": "assumed"}
+    recipe = {
+        "schema": "cheme/recipe/v1",
+        "kind": "recipe",
+        "batch_size": {"value": 3200, "unit": "kg", "stream": "S3", **hours},
+        "hours_per_year": {"value": 8000, **hours},
+        "unit_procedures": [
+            {
+                "id": "SEPARATE",
+                "unit": "SEP",
+                "vessel": {"volume": 1, "metal_heat_capacity": 1000, **hours},
+                "operations": [
+                    {"id": "run", "kind": "other", "duration": {"value": 5, **hours}},
+                    {
+                        "id": "cip",
+                        "kind": "cip",
+                        "duration": {"value": 2, **hours},
+                        "uses": [{"id": "caustic", "material": "NaOH", "amount": 50, **hours}],
+                    },
+                    {
+                        "id": "sip",
+                        "kind": "sip",
+                        "sterilise": {
+                            "mode": "vessel",
+                            "start_temperature": 298.15,
+                            "heat_up": {"value": 0.5, **hours},
+                            "hold": {"value": 0.5, **hours},
+                            **hours,
+                        },
+                    },
+                ],
+            }
+        ],
+    }
+    (plant / "process" / "recipe.yaml").write_text(yaml.safe_dump(recipe, sort_keys=False))
+    scope = {**SCOPE, "consumables": [*SCOPE["consumables"]]}
+    for item, keys in (("caustic", ["SEPARATE/cip/caustic"]), ("steam", ["*/steam"])):
+        scope["consumables"].append(
+            {"id": item, "unit": "kg", "from_recipe": keys, "factor": "sieve", "source": "fixture"}
+        )
+    _write(plant, scope)
+    return scope
+
+
+def test_a_consumable_from_the_recipe_takes_its_uses_per_batch(plant: Path) -> None:
+    """ADR 0090: 50 kg of NaOH a cip uses and the steam a sip takes per batch (1000 kJ/K of
+    metal heated 96 K over 2163.5 kJ/kg), 1000 batches of 8 h in 8000 h: per batch x 1/8 h.
+    Fixture figures."""
+    scope = uses_recipe(plant)
+    report = lca_report(plant)
+    assert report.loaded, [f.format() for f in report.findings]
+    assert not [f for f in report.findings if f.rule == "cheme.lca-per-batch"]
+    rows = {r.key: r for r in report.inventory.rows}
+    assert rows["consumable:caustic"].quantity == pytest.approx(50 / 8 * 2.5)
+    steam = 1000 * 96 / 2163.5
+    assert rows["consumable:steam"].quantity == pytest.approx(steam / 8 * 2.5)
+    # a glob that matches nothing is an error, not a silent zero
+    scope["consumables"][-1]["from_recipe"] = ["*/nothing"]
+    _write(plant, scope)
+    report = lca_report(plant)
+    (finding,) = [f for f in report.findings if f.rule == "cheme.lca-per-batch"]
+    assert "matches no use" in finding.message
+
+
+def test_a_consumable_from_the_recipe_counts_its_initial_charge(plant: Path) -> None:
+    # review of #483: the initial charge over the life, as for a consumable per batch
+    scope = uses_recipe(plant)
+    scope["consumables"][-2]["initial_charge"] = 400  # kg of caustic, over 20 a of 8000 h
+    _write(plant, scope)
+    report = lca_report(plant)
+    rows = {r.key: r for r in report.inventory.rows}
+    expected = (50 / 8 + 400 / 20 / 8000) * 2.5
+    assert rows["consumable:caustic"].quantity == pytest.approx(expected)

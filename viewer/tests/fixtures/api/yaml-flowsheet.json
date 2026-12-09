@@ -2497,7 +2497,7 @@
       },
       "Dosing": {
         "additionalProperties": false,
-        "description": "A feed dosed into a semi-batch (``reactor: semibatch``): an inlet stream of the step,\nits flow the amount dosed per hour of charge, fed from ``start`` at a constant rate over\n``time``, or in the ``profile``'s segments one after the other.",
+        "description": "A feed dosed into a semi-batch (``reactor: semibatch``): an inlet stream of the step,\nits flow the amount dosed per hour of charge, fed from ``start`` at a constant rate over\n``time``, or in the ``profile``'s segments one after the other; or a gas fed ``on_demand``\nat constant pressure (ADR 0087), at the rate the liquid takes it up.",
         "properties": {
           "stream": {
             "description": "The inlet stream dosed (the step's other inlets: the charge).",
@@ -2575,6 +2575,18 @@
             ],
             "default": null,
             "description": "The heat its components release (or take up) as they mix into the liquid, released at the dose's rate: in the semi-batch's heat, duty, peak cooling duty and dT_ad, not in the MTSR (ADR 0063)."
+          },
+          "on_demand": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/OnDemandGas"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A gas fed on demand at constant pressure, kLa-limited (ADR 0087): {gas, pressure kPa(a), kla 1/s, henry}; instead of time or profile."
           }
         },
         "required": [
@@ -4396,6 +4408,56 @@
           "pressure"
         ],
         "title": "NormalConditions",
+        "type": "object"
+      },
+      "OnDemandGas": {
+        "additionalProperties": false,
+        "description": "A gas fed on demand at constant pressure (ADR 0087; a hydrogenator on its pressure\nregulator): the liquid takes up ``min(kinetic demand, kLa (c* - c_L))``, ``c*`` from\nHenry's law at the gas's partial ``pressure`` (``x* = p / H``), and the regulator supplies\nwhat the liquid takes up. The dose's stream is the supply: its flow the most the batch may\ndraw (per hour of charge).",
+        "properties": {
+          "gas": {
+            "description": "The component fed on demand (the dose's stream carries only it).",
+            "title": "Gas",
+            "type": "string"
+          },
+          "pressure": {
+            "description": "kPa(a): the gas's partial pressure over the liquid, held constant.",
+            "exclusiveMinimum": 0,
+            "title": "Pressure",
+            "type": "number"
+          },
+          "kla": {
+            "description": "1/s: the volumetric gas-liquid mass-transfer coefficient on the liquid's volume, from a measurement or a source for this vessel, agitation and liquid.",
+            "exclusiveMinimum": 0,
+            "title": "Kla",
+            "type": "number"
+          },
+          "henry": {
+            "$ref": "#/$defs/HenryConstant",
+            "description": "The gas's Henry's-law constant in the batch's liquid (kPa per mole fraction), with its source: a value for water does not hold in an organic solvent."
+          },
+          "provenance": {
+            "enum": [
+              "given",
+              "assumed",
+              "calculated"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gas",
+          "pressure",
+          "kla",
+          "henry",
+          "provenance"
+        ],
+        "title": "OnDemandGas",
         "type": "object"
       },
       "PhaseValue": {

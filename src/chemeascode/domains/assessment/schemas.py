@@ -228,3 +228,144 @@ class CostBasis(Strict, optional_schema("cost_basis")):
         if len(set(tags)) != len(tags):
             raise ValueError("a tag appears twice in items")
         return self
+
+
+# ---------------------------------------------------------------------------
+# lca/facility-utilities.yaml (cheme assess facility-utilities)
+# ---------------------------------------------------------------------------
+
+WfiRoute = Literal["med", "vapour_compression", "membrane"]
+
+
+class FacilityClimate(Strict):
+    """The outdoor air the air handling units treat: an hourly ``file`` (CSV with a header,
+    column ``t_c`` dry bulb in C and optionally ``x_g_kg`` humidity ratio in g/kg; one row per
+    hour of operation or of a year) or the degree-hours themselves, already for the setpoints of
+    the file and the hours of operation. cheme-as-code ships no climate data."""
+
+    file: str | None = Field(default=None, description="CSV from the repository root.")
+    heating_degree_hours_kh: float | None = Field(
+        default=None, ge=0, description="Sum over the hours of (heat_to_c - outdoor), K h/a."
+    )
+    cooling_degree_hours_kh: float | None = Field(
+        default=None, ge=0, description="Sum over the hours of (outdoor - cool_to_c), K h/a."
+    )
+    humidification_g_kg_h: float | None = Field(
+        default=None, ge=0, description="Sum of (humidity_min - outdoor) g/kg x h per year."
+    )
+    dehumidification_g_kg_h: float | None = Field(
+        default=None, ge=0, description="Sum of (outdoor - humidity_max) g/kg x h per year."
+    )
+    source: str = Field(min_length=3, description="Weather station, year or design data.")
+
+    @model_validator(mode="after")
+    def _one(self) -> FacilityClimate:
+        sums = (
+            self.heating_degree_hours_kh,
+            self.cooling_degree_hours_kh,
+            self.humidification_g_kg_h,
+            self.dehumidification_g_kg_h,
+        )
+        if self.file is not None and any(s is not None for s in sums):
+            raise ValueError("climate: give file or the degree-hours, not both")
+        if self.file is None and None in sums[:2]:
+            raise ValueError(
+                "climate: give file, or heating_degree_hours_kh and cooling_degree_hours_kh"
+            )
+        return self
+
+
+class WfiDemand(Strict):
+    """Water for injections a plant draws, by the route that makes it. Parameters left out take
+    the ASSUMED defaults of the package table ``data/gmp-utilities.yaml``."""
+
+    id: str = Field(pattern=r"^[A-Za-z0-9_.\-]+$")
+    route: WfiRoute
+    m3_per_year: float | None = Field(default=None, ge=0)
+    m3_per_batch: float | None = Field(default=None, ge=0)
+    feed_c: float | None = Field(default=None, description="Feed water temperature, C.")
+    effects: int | None = Field(default=None, description="med: number of effects.")
+    steam_bar_g: float | None = Field(default=None, description="med: heating steam, bar(g).")
+    lift_k: float | None = Field(default=None, description="vapour_compression: lift, K.")
+    compressor_efficiency: float | None = Field(default=None, description="vapour_compression.")
+    pressure_bar: float | None = Field(default=None, description="membrane: RO feed, bar.")
+    pump_efficiency: float | None = Field(default=None, description="membrane.")
+    recovery: float | None = Field(default=None, description="membrane: permeate over feed.")
+    ancillary_kwh_per_m3: float | None = Field(
+        default=None, description="membrane: EDI, UF, UV and controls, kWh/m3."
+    )
+    source: str = Field(default="", description="Where the demand and parameters come from.")
+
+    @model_validator(mode="after")
+    def _amount(self) -> WfiDemand:
+        if (self.m3_per_year is None) == (self.m3_per_batch is None):
+            raise ValueError(f"{self.id}: give m3_per_year or m3_per_batch")
+        return self
+
+
+class CleanSteamDemand(Strict):
+    """Clean steam (SIP, humidification of classified areas) a plant draws."""
+
+    id: str = Field(pattern=r"^[A-Za-z0-9_.\-]+$")
+    kg_per_year: float | None = Field(default=None, ge=0)
+    kg_per_batch: float | None = Field(default=None, ge=0)
+    pressure_bar_g: float | None = Field(default=None, description="bar(g).")
+    feed_c: float | None = Field(default=None, description="Feed water temperature, C.")
+    efficiency: float | None = Field(default=None, description="Of the generator.")
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _amount(self) -> CleanSteamDemand:
+        if (self.kg_per_year is None) == (self.kg_per_batch is None):
+            raise ValueError(f"{self.id}: give kg_per_year or kg_per_batch")
+        return self
+
+
+class FacilityUtilities(Strict):
+    """``lca/facility-utilities.yaml``: what ``cheme assess facility-utilities`` needs besides
+    the HVAC rooms and units of the layout model: the climate, the setpoints of the outdoor air,
+    the hours of operation and the batches, and the WFI and clean steam drawn. The battery-limit
+    decision (whether these overheads are in the study) is the plant's: record it in
+    DESIGN.md."""
+
+    climate: FacilityClimate | None = Field(
+        default=None, description="Without it only the fans and the water are counted."
+    )
+    hours_per_year: float | None = Field(
+        default=None, description="Hours the air handling units run (default 8760, ASSUMED)."
+    )
+    batches_per_year: float | None = Field(
+        default=None, gt=0, description="To express the year as per batch, and back."
+    )
+    heat_to_c: float = Field(default=18.0, description="Outdoor air heated to, C (ASSUMED).")
+    cool_to_c: float = Field(default=20.0, description="Outdoor air cooled to, C (ASSUMED).")
+    humidity_min_g_kg: float | None = Field(
+        default=None, description="Humidified up to, g/kg (none: no humidification)."
+    )
+    humidity_max_g_kg: float | None = Field(
+        default=None, description="Dehumidified down to, g/kg (none: no dehumidification)."
+    )
+    cooling_cop: float | None = Field(
+        default=None,
+        description="Of the chillers: cooling as electricity (none: reported as cooling).",
+    )
+    units: list[str] = Field(
+        default_factory=list, description="Air handling units counted (default: all)."
+    )
+    wfi: list[WfiDemand] = Field(default_factory=list)
+    clean_steam: list[CleanSteamDemand] = Field(default_factory=list)
+    notes: str = ""
+
+    @model_validator(mode="after")
+    def _check(self) -> FacilityUtilities:
+        if self.cool_to_c < self.heat_to_c:
+            raise ValueError("cool_to_c must not be below heat_to_c")
+        ids = [d.id for d in (*self.wfi, *self.clean_steam)]
+        if len(set(ids)) != len(ids):
+            raise ValueError("an id appears twice in wfi and clean_steam")
+        per_batch = any(d.m3_per_batch is not None for d in self.wfi) or any(
+            d.kg_per_batch is not None for d in self.clean_steam
+        )
+        if per_batch and self.batches_per_year is None:
+            raise ValueError("a per-batch demand needs batches_per_year")
+        return self

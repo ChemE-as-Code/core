@@ -259,6 +259,63 @@
   25, 1-4-butanediol-1 and acrylic-acid-1 11 each, plastic-pyrolysis-1 9, hydrogen-fluoride-1
   7, cement-clinker-1 and vcm-1 5 each, fcc-1 and tert-butanol-1 4 each, bio-ethylene-1 3,
   hydrocracking-1 2; dmf-1 and urea-1 none).
+- **TEA for low-volume batch products** (core#456, ADR 0089). The equipment estimate gains
+  seven Turton Table A.1 rows, each cross-checked against two open transcriptions: jacketed
+  agitated and non-agitated reactors, autoclave, batch crystallizer, tray dryer, plate and
+  frame and leaf filters (purchased cost only, refused outside their range). Glass-lined
+  vessels, fermenters, Nutsche filter-dryers, centrifuges, chromatography skids and vacuum
+  dryers are no longer costed as a plain vessel: they stay uncovered until their quotation is
+  given in `estimate/cost-basis.yaml`. A recipe operation may give `operators`; `cheme process
+  recipe` reports the operator-hours per batch, and `fixed_opex.labour_per_batch` costs labour
+  from them (or given operator-hours) x batches x cost per hour. `fixed_opex.qc_qa` adds QC/QA
+  as a share of the operating labour by facility class (chemical: 0.15 ASSUMED from Peters,
+  Timmerhaus and West 2003; pharma and biopharma: given with a source). `operation.batch.campaign`
+  gives the cost per kg at the product's share of the train's year, bearing the whole train or
+  (`campaign_allocation: share`) its share of it.
+- **Bioprocess recipe and solutions** (core#457, ADR 0090): a unit procedure's `seed_train:`
+  (stages by volume or inoculum ratio, each a sized vessel and a unit of the cycle, inoculating
+  the next at its transfer); operations `sterilise` (`sterilise:` in situ on the jacket with the
+  vessel's metal, or continuous heat-and-hold; default 121 degC, assumed), `sip` (the empty
+  vessel's metal with live steam), `cip` and `inoculate`, with their steam per batch; any
+  operation's `uses:` (materials, or solutions made up per batch); `process/solutions.yaml`
+  (`cheme/solutions/v1`) and **`cheme process solutions [--json]`**: media, buffers and cleaning
+  solutions by molarity, g/L or wt%, expanded to kg and mass and mole fractions
+  (`cheme.solutions-*`); LCA consumables' `from_recipe:` globs take the recipe's uses per batch.
+- `cheme chemistry estimate SMILES -p ...` (domains/chemistry/estimates.py, ADR 0092): estimated
+  properties for molecules no database holds, through thermo and chemicals (extras props and
+  chemistry): Joback and Reid 1987 (Tb, Tc, Pc, Vc, ideal-gas dHf and Cp at 298.15-1000 K) and
+  Lastovka et al. 2008 (solid Cp). Every value is labelled estimated (ASSUMED) with its method,
+  citation and reported accuracy; a molecule outside a method's range is refused (Joback: an
+  unassigned atom, a charged or multi-fragment species, more than 20 heavy atoms or 3 O/N/S
+  groups, both limits ASSUMED; Lastovka: outside its training set or at or above the melting
+  point). Skill `property-retrieval` says when and how to use it.
+- Property package `dilute-aqueous-iapws-liquid` (ADR 0092): IAPWS-95 water plus a generic
+  solute (ASSUMED additive volume and heat capacity) up to 5 wt% dissolved solutes, liquid only,
+  273.16-373.15 K, so `cheme process props --fill` writes density and enthalpy of broths,
+  buffers and mother liquors. Benchmarked against IAPWS-95 and Melinder's 13 aqueous solutions
+  (density within 4 %, heat capacity within 6 %); used only when `property_method.package`
+  names it. New optional field `application_range.max_solute_mass_fraction`; recorded methods
+  keep their fingerprints.
+- GMP facility utilities (core#460, ADR 0093): `layout/hvac.yaml` rooms take an optional EU GMP
+  Annex 1 `grade` or ISO 14644-1 `iso_class` (default air changes from the ASSUMED table
+  `data/cleanroom-air.yaml`; grade A gives `flow_m3h`), units an optional
+  `outdoor_air_fraction`, `sfp_w_per_m3s` or EN 16798-3 `sfp_category` and `heat_recovery`; new
+  model rule `layout-hvac-grade-air-changes`. New `cheme assess facility-utilities` (input
+  `lca/facility-utilities.yaml`): fan energy, heating, cooling and humidification of the outdoor
+  air from a climate file or degree-hours, WFI (distillation, vapour compression, membranes) and
+  clean steam energy, per year and per batch, refused outside the validity ranges
+  (`cheme.facility-out-of-range`); `--lca` prints `consumables:` entries for `lca/lca.yaml`. New
+  skill `gmp-facility-utilities`.
+
+- A gas fed on demand at constant pressure (ADR 0087, core#454): a `batch.dosing` entry
+  `{stream, on_demand: {gas, pressure, kla, henry}}` draws what the liquid takes up,
+  `min(kinetic demand, kLa (c* - c_L))` with `c*` from Henry's law; `process reactors`
+  gives the gas drawn per hour of charge, its peak rate and the share of the batch the transfer
+  limits (`feed_limited_by`); `reactor-hazards` warns `cheme.reactor-hazard-gas-limited`
+  and keeps the gas's supply open in the cooling-failure potential; `cheme.process-reactor`
+  warns where the stream's flow is not what the batch draws. New example
+  `examples/process-hydrogenation` (FIXTURE data). A dose without `on_demand` solves and
+  fingerprints as before.
 
 ## 1.13.0 (2026-11-19)
 

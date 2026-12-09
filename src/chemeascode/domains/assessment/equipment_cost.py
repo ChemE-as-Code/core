@@ -9,7 +9,12 @@ row:
    says reciprocating or positive displacement; a shell and tube exchanger: fixed tube sheet
    unless the class says U-tube, floating head or kettle; a vessel vertical unless the list
    gives a length and no height; a column: a tower shell; ...), or named by the project
-   (``estimate/cost-basis.yaml`` items). The choice is stated per item;
+   (``estimate/cost-basis.yaml`` items). The choice is stated per item. Batch plant classes
+   (ADR 0089): an autoclave, a jacketed (non-)agitated reactor, a batch crystallizer, a tray
+   dryer, a plate and frame or leaf filter have their Turton rows (purchased cost only: no
+   bare module factor is cross-checked); a glass-lined vessel, a fermenter, a Nutsche
+   filter-dryer, a centrifuge, a chromatography skid and a vacuum dryer have none and stay
+   uncovered (never a plain vessel) until the project gives their quotation;
 2. **size** A (volume m3, area m2, shaft or fluid power kW, gas flow m3/s, duty kW): from the
    project (``size``, with its source), else the item's datasheet (``type_specific``,
    ``operating`` or ``design``: ``volume_m3``, ``area_m2`` or ``heat_transfer_area_m2``,
@@ -137,6 +142,9 @@ def pressure_factor(c: list[float], p_barg: float) -> float:
 def choose(type_: str, dimensions: Any) -> tuple[str | None, str]:
     """The correlation for a DEXPI class, and why (see the module text)."""
     t = (type_ or "").lower()
+    batch = _batch_class(t)
+    if batch is not None:
+        return batch
     if "pump" in t:
         if "reciprocating" in t or "piston" in t or "plunger" in t:
             return "pump_reciprocating", "reciprocating pump by its class"
@@ -190,6 +198,55 @@ def choose(type_: str, dimensions: Any) -> tuple[str | None, str]:
     if "vessel" in t or "drum" in t or "separator" in t:
         return _vessel(dimensions, "")
     return None, f"no correlation of the package data for the class {type_ or '(none)'}"
+
+
+#: Batch and bio plant classes the package holds no cross-checked correlation for (ADR 0089):
+#: words of the class, and what it is. Costing them as a pressure vessel (or a plain filter)
+#: would understate them, so they stay uncovered until the project gives a quotation.
+UNCOSTED_BATCH = (
+    (("glasslined", "glass-lined", "enamel"), "a glass-lined vessel"),
+    (("fermenter", "fermentor", "bioreactor"), "a fermenter"),
+    (("nutsche", "filterdryer", "filter-dryer"), "a Nutsche filter-dryer"),
+    (("centrifuge", "discstack", "diskstack"), "a centrifuge"),
+    (("chromatograph", "resin"), "a chromatography skid or its resin"),
+    (
+        ("vacuumdryer", "paddledryer", "agitateddryer", "conicaldryer", "vacuumtray"),
+        "a vacuum dryer",
+    ),
+)
+
+
+def _batch_class(t: str) -> tuple[str | None, str] | None:
+    """The correlation (or none, and why) of a batch or bio plant class, from the lower-case
+    class *t*; None when the class is not one (see :data:`UNCOSTED_BATCH`)."""
+    compact = t.replace("_", "").replace(" ", "")
+    for words, what in UNCOSTED_BATCH:
+        if any(w in compact for w in words):
+            return None, (
+                f"{what}: the package holds no cross-checked correlation for it (ADR 0089), "
+                "and costing it as a plain vessel would understate it"
+            )
+    if "autoclave" in compact:
+        return "reactor_autoclave", "autoclave by its class (Turton Table A.1)"
+    if "jacketed" in compact and ("reactor" in compact or "vessel" in compact):
+        if "nonagitated" in compact or "unagitated" in compact:
+            return "reactor_jacketed_nonagitated", "jacketed non-agitated reactor by its class"
+        if "agitated" in compact or "stirred" in compact:
+            return "reactor_jacketed_agitated", "jacketed agitated reactor by its class"
+    if "crystalli" in compact:
+        if "batch" in compact:
+            return "crystallizer_batch", "batch crystallizer by its class"
+        return None, (
+            "a crystallizer whose class does not say batch: the package's crystallizer row is "
+            "Turton's batch crystallizer"
+        )
+    if "traydryer" in compact:
+        return "dryer_tray", "tray dryer by its class (atmospheric; not a vacuum dryer)"
+    if "filterpress" in compact or "plateandframe" in compact or "plateframe" in compact:
+        return "filter_plate_frame", "plate and frame filter by its class"
+    if "leaffilter" in compact:
+        return "filter_leaf", "leaf filter by its class"
+    return None
 
 
 def _vessel(dims: Any, what: str) -> tuple[str, str]:

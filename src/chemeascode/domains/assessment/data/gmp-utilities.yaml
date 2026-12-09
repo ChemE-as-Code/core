@@ -1,0 +1,106 @@
+# Constants and defaults of the GMP facility utilities (chemeascode.domains.assessment.
+# facility_utilities, `cheme assess facility-utilities`): the energy of the clean-room air
+# handling, of water for injections (WFI) and of clean steam, as an LCA overhead per year or per
+# batch. Every default carries its basis; ASSUMED marks a rule of thumb or an engineering
+# estimate that a plant replaces with its design or vendor data. `validity` is the range a value
+# (default or given) must lie in: outside it the calculation is refused (finding
+# cheme.facility-out-of-range), not extrapolated.
+schema: cheme/gmp-utilities/v1
+
+air:
+  # Ventilation loads of standard air, SI: q_s = 1.23 Q dt, q_l = 3010 Q dW (Q in L/s, dt in K,
+  # dW in kg/kg, q in W): ASHRAE Handbook - Fundamentals (2021), ch. 18 (nonresidential
+  # cooling and heating load calculations), ventilation and infiltration air. Here per m3:
+  sensible_kj_per_m3_k: 1.23
+  latent_kj_per_m3_per_g_kg: 3.01
+  density_kg_m3: 1.2
+  source: "ASHRAE Handbook - Fundamentals (2021), ch. 18: q_s = 1.23 Q dt, q_l = 3010 Q dW
+    (standard air, density about 1.2 kg/m3)."
+  validity:
+    outdoor_c: [-50, 55]
+    humidity_g_kg: [0, 40]
+    heat_to_c: [10, 30]
+    cool_to_c: [10, 30]
+    hours_per_year: [1, 8784]
+
+fans:
+  # Specific fan power categories of EN 16798-3:2017 (ventilation for non-residential
+  # buildings), per fan, W/(m3/s): the upper limit of each category. SFP 7 (> 4500) has no
+  # upper limit and is refused; give sfp_w_per_m3s.
+  sfp_categories: {0: 300, 1: 500, 2: 750, 3: 1250, 4: 2000, 5: 3000, 6: 4500}
+  default_category: 4
+  default_basis: "SFP 4 (2000 W/(m3/s) per fan) when a unit gives neither sfp_w_per_m3s nor
+    sfp_category: ASSUMED for an air handling unit with HEPA terminal filters; replace with the
+    vendor's fan data."
+  source: "EN 16798-3:2017, Energy performance of buildings - Ventilation for buildings - Part
+    3: For non-residential buildings, SFP categories (upper limits)."
+  validity:
+    sfp_w_per_m3s: [200, 6000]
+  default_hours_per_year: 8760
+  hours_basis: "Classified areas are ventilated around the clock (no setback): ASSUMED; give
+    hours_per_year for a setback or shut-down regime."
+
+cooling:
+  validity:
+    cop: [1.0, 10.0]
+
+water:
+  # Saturated steam, IAPWS-95 (Wagner and Pruss, J. Phys. Chem. Ref. Data 31 (2002) 387-535),
+  # evaluated with CoolProp 6 (Bell et al., Ind. Eng. Chem. Res. 53 (2014) 2498-2508) at
+  # p = gauge + 1.01325 bar: enthalpy of the saturated vapour and the latent heat, kJ/kg.
+  steam_bar_g: [0.5, 1, 2, 3, 4, 5, 6]
+  steam_h_vapour_kj_kg: [2693.5, 2706.5, 2725.1, 2738.2, 2748.2, 2756.2, 2762.8]
+  steam_h_latent_kj_kg: [2225.3, 2200.9, 2163.0, 2133.0, 2107.7, 2085.5, 2065.5]
+  # Compressed liquid water at 3 bar(a), same source, kJ/kg (feed water of a still or a clean
+  # steam generator).
+  feed_c: [5, 20, 50, 80, 90]
+  feed_h_kj_kg: [21.3, 84.2, 209.6, 335.2, 377.2]
+  latent_100c_kj_kg: 2256.4
+  vapour_100c_kj_kg: 2675.6
+  source: "IAPWS-95 (Wagner and Pruss 2002) via CoolProp (Bell et al. 2014)."
+  validity:
+    feed_c: [5, 90]
+    steam_bar_g: [0.5, 6]
+
+wfi:
+  # Water for injections: distillation (multiple-effect, vapour compression) or, since the
+  # Ph. Eur. monograph 0169 revision of 2017, reverse osmosis with further techniques (EDI,
+  # ultrafiltration). The energy figures are first-principles ESTIMATES, ASSUMED, not values
+  # read from ISPE Baseline Guide Vol. 4 (Water and Steam Systems, 3rd ed., 2019) or from vendor
+  # data: replace them with the still's or the membrane plant's data sheet. Battery limit: the
+  # generator only; the pretreatment to purified water, the hot storage and the loop's heat
+  # losses are separate entries.
+  med:
+    effects: {default: 6, validity: [2, 8], basis: "Six effects (columns): ASSUMED, a common
+      size of multiple-effect WFI stills."}
+    steam_bar_g: {default: 3, validity: [0.5, 6], basis: "Plant steam at 3 bar(g): ASSUMED."}
+    method: "Heating steam per kg WFI = (h(100 C sat. vapour) - h(feed)) / (effects x latent
+      heat of the heating steam): each effect evaporates as much as the vapour of the one
+      before condenses; heat losses, blow-down and the feed preheat from the distillate are not
+      credited (ASSUMED). Reported as heat (kWh) and as steam (kg); the cooling water of the
+      final condenser is not counted."
+  vapour_compression:
+    lift_k: {default: 8, validity: [3, 15], basis: "Temperature lift of the compressor across
+      the evaporator: ASSUMED 8 K."}
+    compressor_efficiency: {default: 0.6, validity: [0.4, 0.85], basis: "Overall (isentropic x
+      motor) efficiency: ASSUMED 0.6."}
+    method: "Electricity per kg WFI = latent heat at 100 C x lift / T_sat(373.15 K) /
+      efficiency (the Carnot work of a heat pump lifting the latent heat; ASSUMED); start-up
+      heaters and heat losses are not counted."
+  membrane:
+    pressure_bar: {default: 15, validity: [5, 40], basis: "RO feed pressure: ASSUMED 15 bar."}
+    pump_efficiency: {default: 0.7, validity: [0.4, 0.9], basis: "Pump and motor: ASSUMED 0.7."}
+    recovery: {default: 0.75, validity: [0.5, 0.95], basis: "Permeate over feed: ASSUMED 0.75."}
+    ancillary_kwh_per_m3: {default: 0.3, validity: [0, 2], basis: "EDI, UF, UV and controls:
+      ASSUMED 0.3 kWh/m3, NOT sourced."}
+    method: "Electricity per m3 WFI = feed pressure / (pump efficiency x recovery) + ancillary
+      (hydraulic work of the RO pump, ASSUMED)."
+
+clean_steam:
+  pressure_bar_g: {default: 3, validity: [0.5, 6], basis: "Clean steam at 3 bar(g) for SIP:
+    ASSUMED."}
+  feed_c: {default: 20, validity: [5, 90], basis: "Purified water feed at 20 C: ASSUMED."}
+  efficiency: {default: 0.95, validity: [0.5, 1.0], basis: "Plant-steam-heated generator,
+    heat losses and blow-down: ASSUMED 0.95."}
+  method: "Heat per kg clean steam = (h(saturated vapour at the pressure) - h(feed)) /
+    efficiency (IAPWS-95 enthalpies above)."

@@ -285,6 +285,27 @@ def test_a_consumable_not_in_a_mass_unit_is_not_counted(route: Path) -> None:
     assert "cheme.metrics-consumable" in _rules(report)
 
 
+def test_a_consumable_from_the_recipe_counts_its_uses_as_the_lca(tmp_path: Path) -> None:
+    # review of #483: from_recipe was counted 0 kg/h without a finding
+    from tests.test_lca_inventory import EXAMPLE as BLOCKS
+    from tests.test_lca_inventory import _write, uses_recipe
+
+    root = tmp_path / "plant"
+    shutil.copytree(BLOCKS, root)
+    scope = uses_recipe(root)
+    report = metrics_report(root)
+    # 50 kg of NaOH per batch, 1000 batches in 8000 h; the sip's steam per batch likewise
+    assert report.consumables_kg_h["caustic"] == pytest.approx(50 / 8)
+    assert report.consumables_kg_h["steam"] == pytest.approx(1000 * 96 / 2163.5 / 8, rel=1e-3)
+    assert "cheme.metrics-consumable" not in _rules(report)
+    scope["consumables"][-1]["from_recipe"] = ["*/nothing"]
+    _write(root, scope)
+    report = metrics_report(root)
+    (found,) = [f for f in report.findings if f.rule == "cheme.metrics-consumable"]
+    assert found.level == "warning" and found.line and "matches no use" in found.message
+    assert "steam" not in report.consumables_kg_h
+
+
 def test_without_lca_the_product_is_the_one_of_category_product(route: Path) -> None:
     (route / "lca" / "lca.yaml").unlink()
     report = metrics_report(route)

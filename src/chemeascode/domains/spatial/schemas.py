@@ -1637,6 +1637,26 @@ class HvacUnit(LayoutModel):
     exhaust: Id | None = Field(
         default=None, description="Opening id of its building that the extract air leaves by."
     )
+    outdoor_air_fraction: float | None = Field(
+        default=None,
+        description="Outdoor air over supply air, 0 < f <= 1 (default 1: once-through, as the "
+        "ducts are sized); below 1 the rest is recirculated. Read by cheme assess "
+        "facility-utilities for the thermal load.",
+    )
+    sfp_w_per_m3s: float | None = Field(
+        default=None,
+        description="Specific fan power of each fan (supply, extract), W/(m3/s) (vendor data).",
+    )
+    sfp_category: Literal[0, 1, 2, 3, 4, 5, 6] | None = Field(
+        default=None,
+        description="EN 16798-3 SFP category of each fan, instead of sfp_w_per_m3s (its upper "
+        "limit is used).",
+    )
+    heat_recovery: float | None = Field(
+        default=None,
+        description="Temperature efficiency of the heat recovery between exhaust and outdoor "
+        "air, 0 .. 0.9 (default 0: none, usual where cross-contamination rules it out).",
+    )
     notes: str = ""
 
     @model_validator(mode="after")
@@ -1645,6 +1665,16 @@ class HvacUnit(LayoutModel):
             _positive(name, value)
         if self.capacity_m3h is not None:
             _positive("capacity_m3h", self.capacity_m3h)
+        if self.outdoor_air_fraction is not None and not 0 < self.outdoor_air_fraction <= 1:
+            raise ValueError(
+                f"outdoor_air_fraction must be in (0, 1], not {self.outdoor_air_fraction:g}"
+            )
+        if self.sfp_w_per_m3s is not None and self.sfp_category is not None:
+            raise ValueError("give sfp_w_per_m3s or sfp_category, not both")
+        if self.sfp_w_per_m3s is not None:
+            _positive("sfp_w_per_m3s", self.sfp_w_per_m3s)
+        if self.heat_recovery is not None and not 0 <= self.heat_recovery <= 0.9:
+            raise ValueError(f"heat_recovery must be 0 .. 0.9, not {self.heat_recovery:g}")
         return self
 
 
@@ -1690,12 +1720,38 @@ class HvacRoom(LayoutModel):
         "spacing.",
     )
     basis: str = Field(default="", description="Why these air changes (heat load, gas, code).")
+    grade: Literal["A", "B", "C", "D"] | None = Field(
+        default=None,
+        description="EU GMP Annex 1 cleanroom grade. Without air_changes_per_h or flow_m3h the "
+        "room takes the default air changes of its grade (data/cleanroom-air.yaml, ASSUMED); "
+        "grade A is unidirectional and gives flow_m3h.",
+    )
+    iso_class: Literal[5, 6, 7, 8] | None = Field(
+        default=None,
+        description="ISO 14644-1 cleanliness class (at rest); with a grade, the grade's class "
+        "at rest.",
+    )
     notes: str = ""
 
     @model_validator(mode="after")
     def _check(self) -> "HvacRoom":
-        if (self.air_changes_per_h is None) == (self.flow_m3h is None):
+        if self.air_changes_per_h is not None and self.flow_m3h is not None:
             raise ValueError("give either air_changes_per_h or flow_m3h")
+        if self.air_changes_per_h is None and self.flow_m3h is None:
+            if self.grade is None and self.iso_class is None:
+                raise ValueError("give either air_changes_per_h or flow_m3h (or a grade)")
+            if self.grade == "A" or self.iso_class == 5:
+                raise ValueError(
+                    "grade A / ISO 5 is unidirectional airflow: give flow_m3h (face area x "
+                    "0.36-0.54 m/s, EU GMP Annex 1 guidance value)"
+                )
+        if self.grade is not None and self.iso_class is not None:
+            at_rest = {"A": 5, "B": 5, "C": 7, "D": 8}[self.grade]
+            if self.iso_class != at_rest:
+                raise ValueError(
+                    f"grade {self.grade} is ISO {at_rest} at rest (EU GMP Annex 1 Table 1), "
+                    f"not ISO {self.iso_class}"
+                )
         for name in ("air_changes_per_h", "flow_m3h", "height"):
             value = getattr(self, name)
             if value is not None:
@@ -2333,6 +2389,12 @@ class ModelHvacUnit(ModelObject):
     extract_m3h: float = Field(description="Extract air of the rooms it serves, m3/h.")
     intake: str | None = Field(default=None, description="The opening outdoor air comes in by.")
     exhaust: str | None = Field(default=None, description="The opening extract air leaves by.")
+    outdoor_air_fraction: float | None = Field(
+        default=None, description="As declared (absent: once-through, 1)."
+    )
+    sfp_w_per_m3s: float | None = Field(default=None, description="As declared, per fan.")
+    sfp_category: int | None = Field(default=None, description="As declared (EN 16798-3).")
+    heat_recovery: float | None = Field(default=None, description="As declared.")
     ports: dict[str, Vec3] = Field(
         default_factory=dict, description="outdoor, exhaust, return, supply: top of each port."
     )
@@ -2366,6 +2428,14 @@ class ModelHvacRoom(ModelObject):
     supply_m3h: float
     extract_m3h: float
     basis: str | None = None
+    grade: Literal["A", "B", "C", "D"] | None = Field(
+        default=None, description="EU GMP Annex 1 grade, when declared."
+    )
+    iso_class: int | None = Field(default=None, description="ISO 14644-1 class, when known.")
+    air_changes_source: Literal["given", "assumed"] | None = Field(
+        default=None,
+        description="assumed: the default air changes of its grade or class (ASSUMED table).",
+    )
     terminals: list[ModelTerminal] = Field(default_factory=list)
 
 
