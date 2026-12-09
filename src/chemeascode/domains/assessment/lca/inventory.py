@@ -1496,6 +1496,29 @@ def _batches(process: Process | None, problem, case: str) -> tuple[float, float,
     return result.batches_per_year, result.hours_per_year, note
 
 
+def _resin(process: Process | None, item, problem, case: str | None) -> tuple[float, str] | None:
+    """(kg per hour of the flowsheet's flows, a note) of the resin of consumable *item*'s
+    ``column:`` step (ADR 0083), or None with an error when the column does not give it."""
+    from chemeascode.domains.process.columns import ColumnError, resin_per_hour
+
+    if process is None:
+        why = "no process loads"
+    else:
+        try:
+            return resin_per_hour(process, item.column, case or process.flowsheet.default_case())
+        except ColumnError as failure:
+            why = str(failure)
+    problem(
+        "error",
+        "cheme.lca-column",
+        f"consumable {item.id}: no resin use from column {item.column}: {why}",
+        f"id: {item.id}",
+        "name a column step whose load is known and whose resin gives bulk_density "
+        "(cheme process columns)",
+    )
+    return None
+
+
 def _supplies(
     scope,
     exchanges: list[DatasetExchange],
@@ -1518,7 +1541,13 @@ def _supplies(
     for item in scope.consumables:
         kind, per = FACTOR_UNITS[item.unit]
         source = item.source
-        if item.per_batch is not None:
+        if item.column is not None:
+            found_resin = _resin(process, item, problem, case)
+            if found_resin is None:
+                continue
+            per_hour, note = found_resin
+            source = "; ".join(s for s in (item.source, note) if s)
+        elif item.per_batch is not None:
             if batches is None:
                 continue
             per_hour = item.per_batch * per * batches[0] / batches[1]

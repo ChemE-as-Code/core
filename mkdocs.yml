@@ -223,4 +223,5 @@ nav:
       - "0085 Tier 1b lab-recipe scale-up": adr/0085-tier-1b-lab-recipe-scale-up.md
       - "0084 Aqueous speciation and component charge": adr/0084-aqueous-speciation-and-component-charge.md
       - "0091 Antisolvent solubility tables and hydrate water": adr/0091-antisolvent-solubility-tables-and-hydrate-water.md
+      - "0083 Chromatography and ion-exchange column step": adr/0083-chromatography-and-ion-exchange-column-step.md
       - Template: adr/template.md

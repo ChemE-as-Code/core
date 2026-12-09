@@ -130,3 +130,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0085](0085-tier-1b-lab-recipe-scale-up.md) | Tier 1b: a lab or patent recipe scaled up to an industrial LCI (Piccinno et al. 2016) | Accepted | 2026-12-09 |
 | [0084](0084-aqueous-speciation-and-component-charge.md) | Aqueous acid-base speciation (pK, charge balance, Davies), a qualified HCl-H2O system and a component's charge | Accepted | 2026-12-09 |
 | [0091](0091-antisolvent-solubility-tables-and-hydrate-water.md) | Antisolvent solubility tables over temperature and solvent fraction, and a hydrate's bound water at the dryer | Accepted | 2026-12-09 |
+| [0083](0083-chromatography-and-ion-exchange-column-step.md) | A chromatography and ion-exchange `column:` step from capacity, column volumes and step yields | Accepted | 2026-12-09 |

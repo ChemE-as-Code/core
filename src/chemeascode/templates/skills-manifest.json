@@ -856,6 +856,7 @@
   },
   "separation-method-selection": {
    "SKILL.md": [
+    "5e3621de18ea20842ce11f2d4b64e17612b5df5b24b52819eea82b272ae7ffa7",
     "a0c42b1b924ac3b524e1db22e62e46deb4107f9d0a5bd206c96a3ceeb43dcd65",
     "7dc3a93a8afbc8fe8999540530b6c1bdc2f3b16220b92e048d1e05ec3711c6b7",
     "8a99a40a1206f787e8942967210115855bee9a4fd2941ff591c52a453bb23e05",
@@ -1110,6 +1111,7 @@
   },
   "unit-operations": {
    "SKILL.md": [
+    "ce5246c1cdcd0d2f586cd045d2f3ec7725268c2ece8e04c246af1805614b02d5",
     "243e4c4d95648334024a95832098b499cfa5a7f690adcf771a111932a74635a6",
     "01b7b14716c64860e4b2a97ea86c3293e3f78334fe9c1e7de3234b547d0bfd44",
     "c665dc287bb5fde37befdce4bca91cea111d0817f9fff8b13602e5d0fbffb6d0",
@@ -1128,6 +1130,11 @@
     "b885872f38133a679df7562fc3c4875a4016e076236bfe934010d5d4e3f727ff",
     "db611618fc47dd31eb9cbb8b6b3b2d4feb60b699429bd4fafd8d5320cd2d33df",
     "17ec8c559790060cf158172543c5f2af35c930c902d74b37acbb62824258806d"
+   ]
+  },
+  "unit-ops-chromatography-and-ion-exchange": {
+   "SKILL.md": [
+    "ad620f9ab3ac2571f77f104a663396d0627a7a33d8402754dc1fd14d19f1f1fd"
    ]
   },
   "unit-ops-crystallisation-and-solids": {

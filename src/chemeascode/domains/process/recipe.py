@@ -11,12 +11,14 @@ that rests on:
 - the unit procedures (ISA-88 names only, no S88 model): per unit (a flowsheet block or step,
   or ``units:`` several steps that run in one vessel, a filter-dryer's filter, wash and dry,
   whose occupancy is counted once), how many run in parallel and its ordered operations
-  (charge, heat, dose, react, cool, transfer, distil, filter, dry, clean, hold, other), each
-  with its ``duration`` or, for ``dose`` and ``react``, ``from:`` the step's batch or
+  (charge, heat, dose, react, cool, transfer, distil, filter, dry, column, clean, hold,
+  other), each with its ``duration`` or, for ``dose`` and ``react``, ``from:`` the step's batch or
   semi-batch model (its dosing time, its reaction time; :mod:`.stirred_tank`), for ``distil``
   ``from:`` a still step (its boil-up time; :mod:`.batch_still`), for ``dry`` ``from:`` a dryer
   (one batch's vapour over its drying rate times the vessel's heated area, or its drying time)
-  and for ``filter`` ``from:`` a filter with ``filtration:`` (Ruth's time; :mod:`.dryer`).
+  and for ``filter`` ``from:`` a filter with ``filtration:`` (Ruth's time; :mod:`.dryer`),
+  for ``column`` ``from:`` a chromatography or ion-exchange column (its cycles per batch times
+  its cycle; :mod:`.columns`, ADR 0083).
   A filter-dryer's vessel is the dryer's wet cake over its cake density, rounded up like a
   reactor's (ADR 0057).
 
@@ -119,7 +121,7 @@ TOLERANCE = 0.01
 #: Hours per unit of a duration.
 HOURS = {"h": 1.0, "min": 1 / 60, "s": 1 / 3600}
 #: The operations whose duration may come ``from:`` a step's model.
-FROM_KINDS = ("dose", "react", "distil", "filter", "dry", "transfer")
+FROM_KINDS = ("dose", "react", "distil", "filter", "dry", "transfer", "column")
 OPERATIONS = (
     "charge",
     "heat",
@@ -130,6 +132,7 @@ OPERATIONS = (
     "distil",
     "filter",
     "dry",
+    "column",
     "clean",
     "hold",
     "other",
@@ -160,6 +163,7 @@ class Operation(Strict):
         "distil",
         "filter",
         "dry",
+        "column",
         "clean",
         "hold",
         "other",
@@ -175,7 +179,8 @@ class Operation(Strict):
         "heat_up_time, the heat-up's time too, ADR 0068); "
         "dry: a dryer step (its drying time); filter: a solid_separation step with "
         "filtration (Ruth's filtration time); transfer: the semibatch step whose dose takes "
-        "what this unit makes (that dose's time, ADR 0073).",
+        "what this unit makes (that dose's time, ADR 0073); column: a column step (its cycles "
+        "per batch times its cycle time, ADR 0083).",
     )
     temperatures: tuple[float, float] | None = Field(
         default=None,
@@ -1382,6 +1387,17 @@ def load_recipe(root: Path) -> tuple[Recipe | None, Any, list[Finding]]:
     return _load_optional(root, RECIPE_FILE, Recipe, SCHEMA, "cheme.recipe-schema", "recipe")
 
 
+def _column_time(process: Any, step_id: str, case: str) -> float:
+    """h: the step time of column *step_id* per batch, its cycles times its cycle (ADR 0083).
+    Raises _Reference, or ValueError (ColumnError) when the column does not solve."""
+    from chemeascode.domains.process.columns import solve_node
+
+    node = process.nodes.get(step_id)
+    if getattr(node, "column", None) is None:
+        raise _Reference(f"{step_id} is no column (column:)")
+    return solve_node(process, node, case).step_hours
+
+
 class _Reference(ValueError):
     """A ``from:`` that names no step whose model gives the duration."""
 
@@ -1749,6 +1765,8 @@ def evaluate(
                     hours = _solids_time(process, recipe, op, solids_vessel, case)
                 elif op.kind == "transfer":
                     hours = _transfer_time(process, up, op.from_ or "")
+                elif op.kind == "column":
+                    hours = _column_time(process, op.from_ or "", case)
                 else:
                     hours = _duration_from(process, op.from_ or "", op.kind, case)
             except ValueError as failure:
@@ -1767,6 +1785,9 @@ def evaluate(
                     else "from: names the semibatch step whose dose takes what this unit makes; "
                     "else give the duration"
                     if op.kind == "transfer"
+                    else "from: names a column step (column:) whose load is known; else give the "
+                    "duration"
+                    if op.kind == "column"
                     else "from: names a batch or semibatch step (a dose: a semibatch; a distil: a "
                     "still); else give the duration",
                     [up.id],
@@ -2485,6 +2506,7 @@ _KINDS = {
     "distil": ("#2f7f8a", "#5ab0bb"),
     "filter": ("#4b8a5c", "#73b384"),
     "dry": ("#a38a3a", "#cdb25e"),
+    "column": ("#3f6f9a", "#6f9fca"),
     "clean": ("#8a6fa8", "#b29ad0"),
     "hold": ("#b5b3ab", "#5a5954"),
     "other": ("#9a9890", "#77766f"),

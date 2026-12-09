@@ -36,6 +36,9 @@ ones and never promote either on convergence alone:
   as above, with the reason listed as a limitation;
 - a fixed bed or stirred tank counts as simulated only when the run record shows it coupled to
   the DWSIM solve as an external unit with a converged outer loop (:mod:`.simulation.coupling`);
+- a chromatography or ion-exchange column (``column:``; :mod:`.columns`, ADR 0083):
+  ``step-yields`` (specified: the binding capacity, column volumes, step yields and cuts are
+  given), solved by ``cheme process propagate``, never simulated;
 - an electrochemical cell (a step a cell of ``process/cells.yaml`` names,
   :mod:`.electrochemical_cell`): ``electrochemical-cell``, specified (the voltage and current
   efficiency are given; the Faraday balance follows from them), never predictive;
@@ -115,6 +118,36 @@ class UnitBasis:
             "limitations": self.limitations,
             "evidence": self.evidence,
         }
+
+
+def column_basis(node: Any) -> UnitBasis:
+    """The basis of column *node* (ADR 0083): its step yields and cuts, specified."""
+    from chemeascode.domains.process.columns import ASSUMPTIONS as COLUMN_ASSUMPTIONS
+
+    spec = node.column
+    parts = [spec, spec.capacity, spec.resin]
+    sources = [p.source for p in parts if p.source]
+    sourced = all(_sourced(p) for p in parts)
+    cap = spec.capacity
+    detail = (
+        f"column: {cap.value:g} g/L of {cap.component} x load ratio {spec.load_ratio:g}, "
+        f"{len(spec.phases)} phases, {spec.cycles} cycle(s) per batch"
+        + ("" if sourced else " (capacity, resin or yields assumed or without a source)")
+    )
+    return UnitBasis(
+        node.id,
+        "separator",
+        "step-yields",
+        False,
+        sourced,
+        detail=detail,
+        sources=sources,
+        assumptions=[COLUMN_ASSUMPTIONS],
+        limitations=[
+            "not part of a converged simulation: solved by cheme process propagate",
+            "no isotherm or breakthrough model: the capacity and step yields are stated",
+        ],
+    )
 
 
 def _is_separator(process: Process, node: Any) -> bool:
@@ -1163,6 +1196,8 @@ def model_bases(
             unit = cells[node.id]
         elif node.still is not None:
             unit = still_basis(process, node)
+        elif getattr(node, "column", None) is not None:
+            unit = column_basis(node)
         elif (
             node.crystallizer is not None
             or node.solid_separation is not None

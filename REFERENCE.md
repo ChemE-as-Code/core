@@ -120,6 +120,7 @@ cheme process propagate --fill                # compositions/flows through mixer
 cheme process reactors                        # per reactor: extents, heats of reaction, ln(Q/K), duty
 cheme process crystallizers                   # per crystallizer/filter/dryer: basis, crystals, recovery, dry solid, moisture, duty
 cheme process stills                          # per batch still/solvent swap/column: cuts, residue, purity, recovery, reflux, boil-up time, duty per batch
+cheme process columns                         # per chromatography/ion-exchange column: buffers, eluate, CV, cycle and step time, bed and resin per batch
 cheme process energy                          # energy balances, simulation energy audit, boundary gaps
 cheme process pinch --dt-min 10               # pinch targets of the recorded simulation run
 cheme process furnace [K-101]                 # lime kiln: elements, off-gas, furnace energy closure (extra cantera)
@@ -1126,10 +1127,10 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   `process/recipe.yaml` (`cheme/recipe/v1`, ADR 0051): the `batch_size` (kg, t or m3 of one
   stream per batch), the `hours_per_year`, and the `unit_procedures` (ISA-88 names: a unit, its
   `parallel` units, its ordered operations charge, heat, dose, react, cool, transfer, distil,
-  filter, dry, clean, hold or other, each with a `duration` or, for dose and react, `from:` a
+  filter, dry, column, clean, hold or other, each with a `duration` or, for dose and react, `from:` a
   batch or semi-batch step's model; for distil, `from:` a still step's boil-up time (ADR 0055);
   for dry and filter, `from:` a dryer or a filter with `filtration:` (ADR 0057); for transfer,
-  `from:` the semi-batch whose dose takes what the unit makes, that dose's time (ADR 0073); a
+  `from:` the semi-batch whose dose takes what the unit makes, that dose's time (ADR 0073); for column, `from:` a `column:` step's cycles x cycle time (ADR 0083); a
   unit procedure gives `unit:` or `units:`, several steps in one vessel). It gives each unit's
   occupancy, the cycle time (the bottleneck), the batches per year, one batch's timeline (a unit starts at the previous one's `transfer`, or at
   its `start`) and the batch-size stream's year-average rate; `--svg` draws one batch as a
@@ -1773,6 +1774,31 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
     the still's at the end of the cut where it rises (there the distillate's is no bound).
     Worked example `examples/process-batch-rectification`. One reflux policy for all cuts; the
     column and its condenser are not sized.
+- **Chromatography and ion-exchange columns** (ADR 0083, `domains/process/columns.py`): a step
+  (or a block without steps) with `column:` is a packed resin bed run in bind-and-elute cycles.
+  It gives the dynamic binding `capacity` (`component`, g/L of bed, optionally the
+  `residence_time` in min it was measured at), the `load_ratio`, `cycles` per batch,
+  `bed_height` (cm), `velocity` (cm/h), the `resin` (`lifetime` in cycles, `bulk_density` kg/L)
+  and the `phases` in order (`equilibrate`, `load`, `wash`, `elute`, `strip`, `regenerate`,
+  `cip`, `other`): each names its material `inlet` and `outlet` port; a buffer gives `volumes`
+  (CV), `composition` (mass fractions) and `density`; `yields` (component -> fraction of its
+  load) and `cuts` (`outlet`, `start` and `end` in CV of the phase, `yields`) say where the load
+  components go; what none takes leaves with the load's flow-through. The bed loaded per hour
+  is `1000 m_bound / (capacity x load_ratio)` L, every buffer CV of it; the balance closes by
+  construction. No isotherm or breakthrough curve (stated capacity and yields).
+  - `process propagate --fill` writes the buffer inlets and every outlet (rule `column`).
+  - **`cheme process columns [--case C] [--json]`** reports the bed loaded per hour, each
+    phase's CV, time, volume and mass, the outlets with the bound component's concentration,
+    the yields, the balance, the cycle and step time, the resin used, and per batch of
+    `process/recipe.yaml` the bed volume and diameter and the buffers
+    (`cheme.process-column-unsolved`, `-outlet`, `-batch`, `-note`).
+  - `validate` reports `cheme.process-column`: a column beside another model, ports no phase
+    names or that are not the node's, the load's inlet shared with a buffer, undeclared
+    components, yields beyond 1, and a load whose residence time is shorter than the
+    capacity's (refused, not extrapolated).
+  - A recipe operation `kind: column` takes `from:` the column its step time (cycles x cycle).
+    An LCA consumable with `column: <step>` (a mass unit) takes the resin used up, the bed
+    loaded over the lifetime times the bulk density, with its `disposal:`.
 - **Model duties on energy streams** (ADR 0059, `domains/process/duties.py`): an isothermal
   `reactor: batch` or `semibatch`, a `still:`, a `crystallizer:` with `energy:` and a
   conversion step (`reactions:` with conversions or a `selectivity:`) give the heat they

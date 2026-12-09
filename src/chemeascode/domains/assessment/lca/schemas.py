@@ -689,6 +689,8 @@ class Consumable(Background):
     spread over the plant's life (a catalyst's first fill). A batch plant's per-batch use
     (cleaning solvent, rinse water, a nitrogen purge) is ``per_batch``: times the batches per
     year over the hours of ``process/recipe.yaml``, the basis of the flowsheet's year averages.
+    A chromatography or ion-exchange resin names its ``column:`` step instead (ADR 0083): its use
+    follows from the column, per hour of the same year-average flows.
 
     ``disposal:`` says what leaves the plant of it (spent adsorbent to landfill, waste oil to
     incineration, spent catalyst to metal recovery): the matching output exchange, so that what
@@ -709,6 +711,13 @@ class Consumable(Background):
         exclude_if=lambda value: value is None,
     )
     every_years: FiniteFloat | None = Field(default=None, gt=0)
+    column: str | None = Field(
+        default=None,
+        description="A column step of the flowsheet (column:, ADR 0083) whose resin this is: "
+        "its use, the bed loaded per batch over the resin's lifetime in cycles times its bulk "
+        "density (cheme process columns), counted per batch as per_batch is; a mass unit.",
+        exclude_if=lambda value: value is None,
+    )
     initial_charge: FiniteFloat | None = Field(
         default=None, ge=0, description="The first fill, spread over operation.life_years."
     )
@@ -730,6 +739,15 @@ class Consumable(Background):
         by_year = self.per_year is not None
         by_replacement = self.per_replacement is not None or self.every_years is not None
         by_batch = self.per_batch is not None
+        if self.column is not None:
+            if by_year or by_replacement or by_batch or self.initial_charge:
+                raise ValueError(
+                    f"{self.id}: column: gives the resin's use; give no per_year, "
+                    "per_replacement, per_batch or initial_charge with it"
+                )
+            if FACTOR_UNITS.get(self.unit, ("",))[0] != "mass":
+                raise ValueError(f"{self.id}: column: a resin in a mass unit (kg, t)")
+            by_batch = True
         if by_year + by_replacement + by_batch > 1 or not (
             by_year or by_replacement or by_batch or self.initial_charge
         ):
