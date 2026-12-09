@@ -1180,7 +1180,7 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   `process/recipe.yaml` (`cheme/recipe/v1`, ADR 0051): the `batch_size` (kg, t or m3 of one
   stream per batch), the `hours_per_year`, and the `unit_procedures` (ISA-88 names: a unit, its
   `parallel` units, its ordered operations charge, heat, dose, react, cool, transfer, distil,
-  filter, dry, column, clean, hold or other, each with a `duration` or, for dose and react, `from:` a
+  filter, dry, column, clean, hold, sterilise, cip, sip, inoculate or other, each with a `duration` or, for dose and react, `from:` a
   batch or semi-batch step's model; for distil, `from:` a still step's boil-up time (ADR 0055);
   for dry and filter, `from:` a dryer or a filter with `filtration:` (ADR 0057); for transfer,
   `from:` the semi-batch whose dose takes what the unit makes, that dose's time (ADR 0073); for column, `from:` a `column:` step's cycles x cycle time (ADR 0083); a

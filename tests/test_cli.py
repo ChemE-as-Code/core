@@ -368,6 +368,7 @@ def test_schema_lists_kinds(plant: Path, monkeypatch):
         "process-reactions",
         "process-catalysts",
         "process-recipe",
+        "process-solutions",
         "process-assays",
         "process-cells",
         "process-duties",

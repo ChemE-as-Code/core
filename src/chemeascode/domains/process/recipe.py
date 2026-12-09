@@ -155,11 +155,11 @@ OPERATIONS = (
     "column",
     "clean",
     "hold",
-    "other",
     "sterilise",
     "cip",
     "sip",
     "inoculate",
+    "other",
 )
 #: kg or m3 per unit of a use's amount (ADR 0090).
 USE_UNITS = {"kg": ("kg", 1.0), "t": ("kg", 1000.0), "m3": ("m3", 1.0), "L": ("m3", 0.001)}
