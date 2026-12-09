@@ -20,6 +20,7 @@ re-exports them (the same objects).
 
 from chemeascode.domains.assessment.lca.schemas import (
     FactorFile,
+    LabRecipe,
     LcaFile,
     LciDataset,
     LciEstimate,
@@ -140,6 +141,7 @@ OTHER_SCHEMAS = {
     "narrative": (Narrative, "process/narrative.md (front matter)"),
     "control_philosophy": (Philosophy, "control/philosophy.md (front matter)"),
     "process-run": (RunRecord, "runs/<run-id>/run.yaml"),
+    "lab_recipe": (LabRecipe, "lca/lab-recipe.yaml"),
 }
 
 __all__ = [
@@ -169,6 +171,7 @@ __all__ = [
     "InstrumentList",
     "Interlock",
     "LayoutModelFile",
+    "LabRecipe",
     "LcaFile",
     "LciDataset",
     "LciEstimate",

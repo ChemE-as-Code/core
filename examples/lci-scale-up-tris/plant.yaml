@@ -1,0 +1,4 @@
+name: lci-scale-up-tris
+description: Tier 1b LCI of Tris(hydroxymethyl)aminomethane from a patent example (CN113200877A, Example 1), scaled up after Piccinno et al. 2016 (cheme assess lci-estimate --method piccinno)
+stage: concept
+sheets: []

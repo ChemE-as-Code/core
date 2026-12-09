@@ -85,6 +85,79 @@
   hydrates and polymorphs, and the concept-stage model (semi-batch dosing, reactor-hazards,
   stills, crystallisers, filter-dryers, recipe) with the library's batch API plants. Linked
   from `process-design`.
+- `cheme assess lci-estimate --method piccinno` (Tier 1b, ADR 0085, #452): a lab or patent
+  recipe (`lca/lab-recipe.yaml`, `cheme schema lab_recipe`: masses or volumes, temperatures,
+  times, vacuum pressures, isolated yield) scaled up to an industrial inventory per kg after
+  the framework of Piccinno et al. (2016): heating with vessel heat loss and a heating
+  efficiency, refrigeration, stirring, vacuum, drying, filtration, solvent recovery by
+  distillation or incineration, and the fates of unconverted reactants and spent catalysts.
+  Its defaults are a separate versioned file (`data/scale-up-defaults.yaml`), each sourced or
+  marked ASSUMED; the dataset is labelled `generation.tier_label: 1b` (new optional field) with
+  Tier 1's caps; temperatures and vacuum outside the validity range are refused. Worked example
+  `examples/lci-scale-up-tris` (CN113200877A, Example 1); skill `lci-estimate` extended.
+- `cheme chemistry speciation` (ADR 0084, #451): screening aqueous acid-base speciation from the
+  charge balance with sourced pK data (`domains/chemistry/acid_base.yml`: Goldberg et al. 2002,
+  HCN Izatt et al. 1962) and Davies activities: pH, species fractions, apparent pK', buffer
+  capacity, and the acid or base demand of a target pH or a salt formation with its end-point pH
+  (Tris to Tris·HCl). Refused above I = 0.5 mol/kg and outside 0-50 C. Skill `aqueous-speciation`.
+- Electrolyte system `HCl-H2O` (`cheme process electrolyte --system HCl-H2O`): Pitzer and Mayorga
+  (1973) at 298.15 K, up to 5 mol/kg, benchmarked against Hamer and Wu (1972).
+- `charge:` of a component in `process/materials.yaml` (optional): `cheme.reaction-charge-balance`
+  and the charge balance of reactive blocks and steps. Every BFD/PFD needs `cheme process build`
+  once (only `generator_sha256` changes).
+- Crystallizer: antisolvent (drowning-out) crystallization with `solubility.table` over
+  temperature and the antisolvent's solute-free mass fraction, bilinear inside the data or
+  Jouyban-Acree across it, refused outside; the antisolvent per kg of product and its
+  destination in the report (`cheme.process-crystallizer-antisolvent`). Dryer: `hydrate:` with
+  the product's bound water and `cheme.process-dryer-hydrate` when the residual moisture is below
+  it. Tests reproduce Schindler, Robinson and Bates (1968) for Tris in water-methanol (ADR 0091,
+  core#458).
+- Chromatography and ion-exchange columns (ADR 0083, core#450): an optional `column:` on a step
+  (or a block without steps) runs a packed resin bed in bind-and-elute cycles from its dynamic
+  binding capacity, load ratio, cycles per batch, bed height, velocity, column volumes and
+  composition per phase, step yields and fraction cuts. `cheme process propagate --fill` writes
+  the buffer inlets, the eluate cuts, the flow-through and the waste (the balance closes by
+  construction); the new **`cheme process columns [--case] [--json]`** reports the bed, each
+  phase's volume and time, the eluate concentration, the cycle and step time, the resin used and,
+  per batch of the recipe, the bed volume and diameter. A recipe operation `kind: column` takes
+  its time `from:` the column; an LCA consumable `column: <step>` takes the resin used up (bed
+  over lifetime x bulk density) with its disposal. `cheme validate` reports
+  `cheme.process-column`; a load faster than the capacity's residence time is refused. No
+  isotherm or breakthrough model yet. Every BFD/PFD needs `cheme process build` once (only
+  `generator_sha256` changes).
+- Skill `unit-ops-chromatography-and-ion-exchange` (domains/process): resin selection, DBC and
+  load ratio, column volumes per phase, fraction cuts, regeneration and CIP chemicals, resin
+  lifetime, scale-up at constant bed height and residence time, and the `column:` step; listed
+  in `unit-operations`, and the chromatography row in `separation-method-selection`.
+- Lumps by elemental composition (#448, ADR 0081): the formula parser reads fractional atom
+  counts (`CH1.8O0.5N0.2`), and a component may declare `elemental_composition:` (mass
+  fractions of C, H, N, O, S, P, ..., ash, basis dry or wet with moisture, source), from which
+  its per-C-mol formula is derived. The element gate, reactive balances, `cheme process
+  propagate`'s conversion reactor, the screening balance and the LCA carbon content and
+  composition read it. New findings `cheme.process-lump-formula` (a fractional formula on an
+  undeclared component), `cheme.process-lump-composition` and `cheme.process-lump-molar-mass`.
+  Standard lumps with sources and variability in `domains/chemistry/data/biomass-and-media.yaml`
+  (`chemeascode.domains.chemistry.lumps`); the `tech-bioprocessing` skill says how to use them.
+- `cheme process reactor-hazards` calculates TD24 from measured decomposition kinetics,
+  `hazard.decomposition: {onset, dH_d, Ea, A | q_ref at T_ref, cp, ...}` (DSC/ARC): TMRad =
+  cp R T^2 / (q(T) Ea) (Townsend and Tou 1980), adiabatic and zero order, refused on
+  incomplete or inconsistent kinetics; a given `hazard.td24` takes precedence and a
+  disagreement is reported (`cheme.reactor-hazard-decomposition`). An RDKit screen of the
+  components' SMILES for energetic groups (UN Manual of Tests and Criteria Appendix 6,
+  Bretherick) with their oxygen balance asks for calorimetry (`cheme.reactor-hazard-energetic`);
+  a cyanide is flagged as a toxic release (`cheme.reactor-hazard-toxic`). New skill
+  `reaction-calorimetry-and-energetic-materials` (ADR 0088, core#455).
+- `cheme assess metrics [--json] [--by-step] [--write | --check]` (ADR 0086,
+  `domains/assessment/metrics.py`): green chemistry metrics per kg of product from the
+  flowsheet's feeds and products and `lca/lca.yaml`'s consumables: PMI in total and by class
+  (reagents, solvents, water, consumables; ACS GCI Pharmaceutical Roundtable), per top-level
+  block and cumulative for convergent routes, complete and simple E-factors (Roschangar et al.
+  2015), solvent and water intensity, solvent recovered vs incinerated, atom economy (Trost
+  1991) and reaction mass efficiency (Constable et al. 2002). `--write` puts
+  `checks/metrics.json` and `checks/metrics.md` beside the other checks. Findings
+  `cheme.metrics-*`. New optional component field `pmi_class: reagent | solvent | water` in
+  `process/materials.yaml`; without it, H2O is water and a reactant a reagent, anything else a
+  finding. Skill `pharma-green-metrics` (domains/assessment).
 
 ### Changed
 

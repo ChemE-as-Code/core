@@ -44,7 +44,8 @@ class Chemistry:
     findings: list[Finding] = field(default_factory=list)
 
     def formulas(self) -> dict[str, str]:
-        return {c.id: c.formula for c in self.components.values() if c.formula}
+        found = {c.id: c.balance_formula() for c in self.components.values()}
+        return {n: f for n, f in found.items() if f}
 
 
 def load_chemistry(root: Path) -> Chemistry:

@@ -326,10 +326,14 @@ each value taken from the evidence cites its observation in `source`.
    temperature) and a `vent.vapour.henry` gas whatever its share (ADR 0071) are left out with a
    note (`mtt_left_out`), and
    with nothing else left set `hazard.mtt`; a solvent at reflux sets it, at or below the
-   process temperature) and, with `hazard: {td24: K, provenance, source}` from calorimetry,
-   Stoessel's criticality class (classes 3 to 5 are warnings); for a cooled bed, the hot spot's
-   sensitivity to the coolant temperature. Never estimate a TD24: without one the class stays
-   open (`cheme.reactor-hazard-missing`). With several reactions the output gives each one's
+   process temperature) and, with `hazard: {td24: K, provenance, source}` from calorimetry or
+   `hazard.decomposition` (measured DSC/ARC kinetics: onset, dH_d, Ea, A or q_ref at T_ref, cp;
+   TD24 calculated from TMRad, Townsend-Tou, ADR 0088), Stoessel's criticality class (classes
+   3 to 5 are warnings); for a cooled bed, the hot spot's sensitivity to the coolant
+   temperature. Never estimate a TD24 from a rule of thumb: without measured data the class
+   stays open (`cheme.reactor-hazard-missing`); a component with an energetic group (nitro,
+   peroxide, azide, ...) is flagged (`cheme.reactor-hazard-energetic`): see the
+   `reaction-calorimetry-and-energetic-materials` skill. With several reactions the output gives each one's
    dT_ad and MTSR; where a slow side reaction sets the MTSR and the main reaction is what you
    screen, say so with `hazard.reactions: [MAIN]` and give the reason in `source` (the side
    reaction's value stays in the output). A semi-batch prints its MTSR over the batch (an

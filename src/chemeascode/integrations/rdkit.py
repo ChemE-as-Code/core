@@ -62,3 +62,22 @@ def smiles_identity(smiles: str) -> tuple[str, str]:
         if mol is None:
             raise ValueError(f"Invalid SMILES: {smiles}")
         return Chem.MolToInchiKey(mol), CalcMolFormula(mol)
+
+
+def substructure_matches(smiles: str, patterns: dict[str, str]) -> list[str]:
+    """The ids of *patterns* (id -> SMARTS) that match *smiles*, in their order; ``ValueError``
+    if the SMILES or a SMARTS does not parse."""
+    from rdkit import Chem, rdBase
+
+    with rdBase.BlockLogs():
+        mol = Chem.MolFromSmiles(smiles)
+        if mol is None:
+            raise ValueError(f"Invalid SMILES: {smiles}")
+        found = []
+        for name, smarts in patterns.items():
+            query = Chem.MolFromSmarts(smarts)
+            if query is None:
+                raise ValueError(f"Invalid SMARTS of {name}: {smarts}")
+            if mol.HasSubstructMatch(query):
+                found.append(name)
+    return found

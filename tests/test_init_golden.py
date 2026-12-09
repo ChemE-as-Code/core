@@ -70,7 +70,9 @@ def test_init_installs_skills_under_dot_claude(tmp_path):
         "materials",
         "reactions",
         "reaction-evidence-search",
+        "reaction-calorimetry-and-energetic-materials",
         "route-selection",
+        "aqueous-speciation",
         "review",
         "mto-estimate",
         "lca",
@@ -135,6 +137,7 @@ def test_init_installs_skills_under_dot_claude(tmp_path):
         "unit-operations",
         "unit-ops-absorption-and-stripping",
         "unit-ops-adsorption-and-drying",
+        "unit-ops-chromatography-and-ion-exchange",
         "unit-ops-crystallisation-and-solids",
         "unit-ops-distillation",
         "unit-ops-evaporation",
@@ -171,6 +174,7 @@ def test_init_installs_skills_under_dot_claude(tmp_path):
         "process-safety-lopa-and-sil",
         "relief-scenarios",
         "safeguard-crediting",
+        "pharma-green-metrics",
     }
     assert all(f".claude/skills/{s}/SKILL.md" in names for s in skills)
 
@@ -205,6 +209,7 @@ def test_bundled_skills_live_with_their_owners():
         "reactions": "chemistry",
         "reaction-evidence-search": "chemistry",
         "route-selection": "chemistry",
+        "aqueous-speciation": "chemistry",
         "review": "project",
         "mto-estimate": "assessment",
         "lca": "assessment",
@@ -269,6 +274,7 @@ def test_bundled_skills_live_with_their_owners():
         "unit-operations": "process",
         "unit-ops-absorption-and-stripping": "process",
         "unit-ops-adsorption-and-drying": "process",
+        "unit-ops-chromatography-and-ion-exchange": "process",
         "unit-ops-crystallisation-and-solids": "process",
         "unit-ops-distillation": "process",
         "unit-ops-evaporation": "process",
@@ -304,7 +310,9 @@ def test_bundled_skills_live_with_their_owners():
         "process-safety": "safety",
         "process-safety-lopa-and-sil": "safety",
         "relief-scenarios": "safety",
+        "reaction-calorimetry-and-energetic-materials": "safety",
         "safeguard-crediting": "safety",
+        "pharma-green-metrics": "assessment",
     }
 
 

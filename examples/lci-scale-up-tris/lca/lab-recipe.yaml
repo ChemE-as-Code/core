@@ -1,0 +1,68 @@
+# A lab recipe (schema cheme/lab_recipe/v1) for cheme assess lci-estimate --method piccinno:
+# Example 1 of patent CN113200877A, read on 2026-12-09 in the English machine translation on
+# Google Patents (https://patents.google.com/patent/CN113200877A/en). The masses, temperatures,
+# times and the pressure are the patent's; where the patent gives a range, the midpoint is
+# taken. What the patent does not give is stated in the notes and comes from the scale-up
+# defaults (marked assumed in the dataset).
+schema: cheme/lab_recipe/v1
+kind: lab_recipe
+id: tris-cn113200877-ex1
+title: Tris(hydroxymethyl)aminomethane, Tier 1b from CN113200877A Example 1
+source:
+  source: "CN113200877A, Example 1 (Google Patents machine translation, read 2026-12-09)"
+product: TRIS
+isolated: 151.8          # g, 90 % molar yield on nitromethane per the patent
+purity: 0.9999
+reactions: [NITROALDOL, HYDROGENATION]
+key: CH3NO2
+selectivity: {TRIS: 1}
+selectivity_source:
+  source: >-
+    the overall molar yield of 90 % on nitromethane (CN113200877A, Example 1); the 10 % loss is
+    booked as unconverted reactant, no by-product is named by the patent
+byproducts:
+  H2O: {fate: wastewater, reason: "water of the hydrogenation leaves with the aqueous and methanolic mother liquors"}
+omitted:
+  - oxalic acid to adjust the pH to 8.5 (step A)
+  - activated carbon for decolourising (step B)
+steps:
+  - id: A
+    title: Condensation of nitromethane with paraformaldehyde in methanol
+    charge:
+      - {component: CH3OH, role: solvent, mass: 153}
+      - {component: CH2O, role: reactant, mass: 149.6, note: "paraformaldehyde, degree of polymerisation 7-8"}
+      - {component: KOH, role: catalyst, mass: 0.51}
+      - {component: TEA, role: catalyst, mass: 0.11}
+      - {component: CH3NO2, role: reactant, mass: 85, note: "added over 1.2 h"}
+    operations:
+      - {type: hold, temperature: 25, time: 0.5, note: "stirred 30 min until clear; temperature not given, ambient"}
+      - {type: heat, temperature: 35}
+      - {type: hold, temperature: 35, time: 6.2, note: "1.2 h addition and 5 h reaction at 30-40 degC"}
+  - id: B
+    title: Hydrogenation over Raney nickel, decolourising and crystallisation of the crude product
+    carry: all
+    charge:
+      - {component: CH3OH, role: solvent, mass: 750}
+      - {component: NI, role: catalyst, mass: 10.2, note: "Raney nickel; its reuse is not stated"}
+      - {component: H2, role: reactant, stoichiometric: true, note: "1.3 MPa; amount not given"}
+    operations:
+      - {type: hold, temperature: 35, time: 2.5, pressure: 1400, note: "1.3 MPa (taken as gauge) at 30-40 degC"}
+      - {type: heat, temperature: 55, note: "decolourising at 50-60 degC; carbon filtered off, its time not given"}
+      - {type: filter, note: "the activated carbon and the catalyst"}
+      - {type: cool, temperature: 1, note: "crystallisation at 0-2 degC; hold time not given"}
+      - {type: filter, note: "the crude product"}
+  - id: C
+    title: Recrystallisation from acetone, methanol and water
+    carry: product
+    charge:
+      - {component: ACETONE, role: solvent, mass: 190}
+      - {component: CH3OH, role: solvent, mass: 95}
+      - {component: H2O, role: solvent, mass: 395}
+    operations:
+      - {type: heat, temperature: 80}
+      - {type: hold, temperature: 80, time: 0.8, note: "78-82 degC"}
+      - {type: cool, temperature: 1, note: "0-2 degC"}
+      - {type: filter}
+      - {type: dry, temperature: 60, note: "drying conditions not given: 60 degC and the default cake liquid are assumptions"}
+location: CN
+year: 2026

@@ -671,8 +671,21 @@ def lca_cases(
 @assess_app.command("lci-estimate")
 def lci_estimate(
     spec: Annotated[
-        str, typer.Argument(help="The estimate (kind lci_estimate), from the repository root.")
-    ] = "lca/estimate.yaml",
+        str | None,
+        typer.Argument(
+            help="The estimate (kind lci_estimate; default lca/estimate.yaml) or, with --method "
+            "piccinno, the lab recipe (kind lab_recipe; default lca/lab-recipe.yaml), from the "
+            "repository root."
+        ),
+    ] = None,
+    method: Annotated[
+        str,
+        typer.Option(
+            "--method",
+            help="stoichiometric: Tier 0 or 1 from an estimate; piccinno: Tier 1b, a lab or "
+            "patent recipe scaled up to an industrial batch (Piccinno et al. 2016).",
+        ),
+    ] = "stoichiometric",
     write: Annotated[
         bool,
         typer.Option("--write", help="Write the dataset (default lca/datasets/<id>.yaml)."),
@@ -698,16 +711,25 @@ def lci_estimate(
     """A Tier 0 (stoichiometric) or Tier 1 (sourced conceptual) LCI dataset for a process
     without a flowsheet (YAML by default): from the reactions of process/reactions.yaml, the
     formulas of process/materials.yaml and the estimate's yield and selectivity, with every
-    default exchange marked assumed and its rule cited. Refuses a dataset whose element balance
-    does not close."""
+    default exchange marked assumed and its rule cited. With --method piccinno, a Tier 1b
+    dataset from a lab or patent recipe (lca/lab-recipe.yaml): heating with heat loss, cooling,
+    stirring, vacuum, drying, solvent recovery and waste fates from sourced or ASSUMED scale-up
+    defaults. Refuses a dataset whose element balance does not close."""
     from chemeascode.domains.assessment.lca.estimate import (
         compare_with_design,
         estimate_yaml,
     )
     from chemeascode.domains.assessment.lca.estimate import lci_estimate as estimate
+    from chemeascode.domains.assessment.lca.scale_up import RECIPE_FILE, lci_scale_up
 
+    if method not in ("stoichiometric", "piccinno"):
+        typer.echo(f"unknown --method {method}: stoichiometric or piccinno", err=True)
+        raise typer.Exit(2)
     workspace = _workspace()
-    result = estimate(workspace.root, spec)
+    if method == "piccinno":
+        result = lci_scale_up(workspace.root, spec or RECIPE_FILE)
+    else:
+        result = estimate(workspace.root, spec or "lca/estimate.yaml")
     for finding in result.findings:
         typer.echo(finding.format(), err=True)
     if not result.loaded:
@@ -1059,3 +1081,69 @@ def lca_map(
     for line in applied:
         typer.echo(f"mapped {line}")
     typer.echo(f"wrote {LCA_FILE}; review the diff, then cheme assess lca --write")
+
+
+@assess_app.command("metrics")
+def metrics(
+    as_json: Annotated[bool, typer.Option("--json", help="The metrics as JSON.")] = False,
+    by_step: Annotated[
+        bool,
+        typer.Option(
+            "--by-step",
+            help="Each top-level block's own PMI per kg of the final product and its "
+            "cumulative PMI (its own and every block upstream: convergent routes).",
+        ),
+    ] = False,
+    product: Annotated[
+        str | None,
+        typer.Option(
+            "--product",
+            help="The reference product (a product id of process/flowsheet.yaml); default: "
+            "the functional unit's of lca/lca.yaml, else the one product of category product.",
+        ),
+    ] = None,
+    component: Annotated[
+        str | None,
+        typer.Option(
+            "--component",
+            help="Per kg of this component of the product's streams (the isolated product), "
+            "not of the whole stream.",
+        ),
+    ] = None,
+    case: Annotated[
+        str | None, typer.Option("--case", help="Flowsheet case; default lca/lca.yaml's.")
+    ] = None,
+    write: Annotated[
+        bool, typer.Option("--write", help="Write checks/metrics.json and checks/metrics.md.")
+    ] = False,
+    check: Annotated[
+        bool, typer.Option("--check", help="Exit 1 when checks/metrics.* are not current.")
+    ] = False,
+) -> None:
+    """Green chemistry metrics per kg of product (Markdown by default): the process mass
+    intensity in total and by class (reagents, solvents, water, consumables; ACS GCI
+    Pharmaceutical Roundtable), the complete and simple E-factors, solvent and water intensity,
+    what becomes of the solvents, and the atom economy and reaction mass efficiency of the
+    reactions. A component's class is declared (pmi_class in process/materials.yaml) or follows
+    a stated rule (H2O is water, a reactant a reagent); anything else is a finding."""
+    from chemeascode.domains.assessment.metrics import (
+        UnknownCase,
+        UnknownProduct,
+        metrics_report,
+        outputs,
+        text,
+    )
+
+    workspace = _workspace()
+    try:
+        report = metrics_report(workspace.root, case=case, product=product, component=component)
+    except (UnknownCase, UnknownProduct) as failure:
+        typer.echo(str(failure), err=True)
+        raise typer.Exit(2) from failure
+    for finding in report.findings:
+        typer.echo(finding.format(), err=True)
+    if not report.loaded:
+        raise typer.Exit(1)
+    if _write_or_check(workspace, outputs(report), write, check, "metrics"):
+        return
+    typer.echo(report.to_json() if as_json else text(report, by_step=by_step), nl=False)

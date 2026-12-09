@@ -205,6 +205,36 @@ def stills(
         raise typer.Exit(1)
 
 
+@process_app.command("columns")
+def columns(
+    case: Annotated[str | None, typer.Option(help="Case id (default: the default case).")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="As JSON.")] = False,
+) -> None:
+    """Each chromatography, ion-exchange or resin-adsorption column (column:, ADR 0083): the
+    bed loaded per hour from the binding capacity and load ratio, each phase's column volumes,
+    time, buffer volume and mass, the outlets with the bound component's concentration, the
+    step yields, the component balance, the cycle and step time and the resin used; per batch
+    (process/recipe.yaml) the bed volume and diameter and the buffers. Exit 1 on an error
+    finding."""
+    from chemeascode.domains.process.columns import UnknownCase, column_report, report_text
+
+    workspace = _workspace()
+    try:
+        report = column_report(workspace.root, case)
+    except UnknownCase as failure:
+        typer.echo(str(failure), err=True)
+        raise typer.Exit(2) from failure
+    loading = [f for f in report.findings if not f.rule.startswith("cheme.process-column")]
+    _refuse_unloaded(report.process, loading)
+    typer.echo(report.to_json() if as_json else report_text(report))
+    if not as_json:
+        for finding in report.findings:
+            if finding.rule.startswith("cheme.process-column"):
+                typer.echo(finding.format())
+    if any(f.level == "error" for f in report.findings):
+        raise typer.Exit(1)
+
+
 @process_app.command("reactor-uncertainty")
 def reactor_uncertainty(
     node: Annotated[str, typer.Argument(help="The reactor block or step.")],
@@ -1168,7 +1198,8 @@ def electrolyte(
 ) -> None:
     """Mean ionic activity coefficient, osmotic coefficient, water activity and vapour
     pressure, and relative enthalpy of a qualified aqueous electrolyte system (electrolytes.yml;
-    today NaCl-H2O) through Pitzer's equations in Cantera (extras `cantera` and `props`).
+    today NaCl-H2O and HCl-H2O) through Pitzer's equations in Cantera (extras `cantera`,
+    `props`).
 
     Inside the claimed range only: anything else (another salt or ion, a charge imbalance, a
     state outside the range, a boiling solution) is refused with exit code 3. Exit 2 on invalid
