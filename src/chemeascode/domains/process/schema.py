@@ -225,6 +225,14 @@ class ApplicationRange(Strict):
         description="Pair ('CAS&CAS') -> CAS number -> the largest mole fraction of that "
         "component in a mixture holding both at which the pair is claimed. None: no limits.",
     )
+    max_solute_mass_fraction: float | None = Field(
+        default=None,
+        gt=0.0,
+        lt=1.0,
+        description="A solvent package (dilute-aqueous): any component besides the listed "
+        "solvent counts as a solute, and a liquid is claimed only while the solutes' total mass "
+        "fraction is at most this. None: no solutes beyond the listed components (ADR 0092).",
+    )
 
 
 class Benchmark(Strict):

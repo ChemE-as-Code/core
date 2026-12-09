@@ -514,7 +514,8 @@ def _adapter_result(
 
     from chemeascode.foundation.provenance import source_revision
 
-    name = "feos" if package is not None and package.adapter == "feos" else "thermo"
+    adapter = package.adapter if package is not None else "thermo"
+    name = {"feos": "feos", "iapws": "chemicals"}.get(adapter, "thermo")
     try:
         version = versions(package)[name]
     except PackageNotFoundError:  # not installed: the run was refused
