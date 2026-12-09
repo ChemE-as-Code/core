@@ -698,3 +698,49 @@ def test_a_reference_plant_formats_refuses_leaves_the_list_unread():
     )
     read = read_lists({"instruments": ("control/instrument-list.yaml", text)})["instruments"]
     assert read.model is None and [f.rule for f in read.findings] == [UNREAD_RULE]
+
+
+# ---- ADR 0080's derived copies ----------------------------------------------------------------
+
+
+def _copy(root: Path, pressure: float) -> Path:
+    from chemeascode.foundation.provenance import file_fingerprint
+
+    source = root / "control/instrument-list.yaml"
+    write(root, "control/instrument-list.yaml", INSTRUMENTS)
+    return write(
+        root,
+        "pac/instrument-list.yaml",
+        f"# cheme-derived-from: control/instrument-list.yaml {file_fingerprint(source)}\n"
+        "schema: pac/instrument-list/0.1\ninstruments:\n"
+        f"  - {{id: in_pic_1101, tag: PIC-1101, service: {pressure}, sheet: P-01, note: Override.}}\n"
+        "  - {id: in_lt_1102, tag: LT-1102}\n",
+    )
+
+
+def test_a_derived_copy_edited_by_hand_is_not_removed(lists: Path):
+    _copy(lists, 7.5)  # the list says "Drum pressure": an edit since the copy was derived
+    migration = plan_migration(lists)
+    assert migration.refused
+    (error,) = [f for f in migration.findings if f.level == "error"]
+    assert error.file == "pac/instrument-list.yaml" and "PIC-1101 service" in error.message
+    assert not any(c.removes for c in migration.changes)
+
+
+def test_a_derived_copy_as_derived_is_removed_quietly(lists: Path):
+    copy = _copy(lists, 0)
+    copy.write_text(copy.read_text().replace("service: 0", "service: Drum pressure"))
+    migration = plan_migration(lists)
+    assert not migration.refused
+    assert [c.name for c in migration.changes if c.removes] == ["pac/instrument-list.yaml"]
+    assert not [f for f in migration.findings if f.file == "pac/instrument-list.yaml"]
+
+
+def test_a_stale_derived_copy_is_removed_with_a_warning(lists: Path):
+    copy = _copy(lists, 7.5)
+    write(lists, "control/instrument-list.yaml", INSTRUMENTS + "  - {tag: TI-1}\n")
+    migration = plan_migration(lists)
+    assert not migration.refused
+    assert copy.name in {Path(c.name).name for c in migration.changes if c.removes}
+    (warning,) = [f for f in migration.findings if f.file == "pac/instrument-list.yaml"]
+    assert warning.level == "warning" and "changed since it was derived" in warning.message

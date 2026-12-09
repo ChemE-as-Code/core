@@ -411,6 +411,14 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
         after = "\n".join(lines) + "\n"
         changes.append(Change(root / name, name, after, text, "shared list, the source (ADR 0094)"))
         shared_after[ALIASES[kind]] = name
+    copies = {}  # every derived copy's data, whose line ends name the others' ids
+    for copy_name, kind in DERIVED_COPIES.items():
+        try:
+            data = _safe_load((root / copy_name).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            continue
+        if isinstance(data, dict):
+            copies[kind] = data
     for copy_name in DERIVED_COPIES:
         path = root / copy_name
         if path.is_file() and DERIVED_COPIES[copy_name] in (
@@ -421,11 +429,127 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
                 before = path.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 continue
-            if "# cheme-derived-from:" in before:
-                changes.append(
-                    Change(path, copy_name, None, before, "derived copy, the list is the source")
+            if "# cheme-derived-from:" not in before:
+                continue
+            kind = DERIVED_COPIES[copy_name]
+            stale, edited = _copy_state(root, kind, before, texts.get(kind), copies)
+            if edited:
+                # the copy says what the list does not, and its source has not changed since it
+                # was derived: a hand edit, which removing it would lose
+                findings.append(
+                    finding(
+                        copy_name,
+                        "error",
+                        UNCONVERTED,
+                        f"edited by hand since it was derived: {'; '.join(edited[:3])}"
+                        + (f" (and {len(edited) - 3} more)" if len(edited) > 3 else "")
+                        + "; it is not removed",
+                        line=1,
+                        hint=f"carry the edits into {LIST_FILES[kind]} (or drop them), remove "
+                        "the copy, then migrate again; nothing is written until then",
+                    )
                 )
+                continue
+            if stale:
+                findings.append(
+                    finding(
+                        copy_name,
+                        "warning",
+                        UNCONVERTED,
+                        f"removed, though its source changed since it was derived "
+                        f"({LIST_FILES[kind]} is the source now); an edit made to the copy "
+                        "since is in git's history",
+                        line=1,
+                        hint="compare it with the list before committing the migration",
+                    )
+                )
+            changes.append(
+                Change(path, copy_name, None, before, "derived copy, the list is the source")
+            )
     return changes, findings, shared_after
+
+
+#: The shared field of a derived copy -> cheme-as-code's field it was derived from, by kind.
+_COPY_FIELDS = {
+    "equipment": {
+        "TagName": "tag",
+        "type": "type",
+        "EquipmentDescription": "service",
+        "sheet": "sheet",
+        "UpperLimitDesignPressure": "design_pressure_barg",
+        "UpperLimitDesignTemperature": "design_temperature_degc",
+        "MaterialOfConstructionCode": "material",
+        "note": "notes",
+    },
+    "lines": {
+        "LineNumber": "number",
+        "from": "from",
+        "to": "to",
+        "NominalDiameterRepresentation": "nominal_diameter",
+        "PipingClassCode": "pressure_class",
+        "InsulationType": "insulation",
+        "sheet": "sheet",
+        "service": "fluid",
+        "note": "notes",
+    },
+    "instruments": {"tag": "tag", "service": "service", "sheet": "sheet", "note": "notes"},
+}
+
+
+def _copy_state(
+    root: Path, kind: str, copy_text: str, list_text: str | None, copies: Mapping[str, Any]
+) -> tuple[bool, list[str]]:
+    """``(stale, edited)`` of an ADR 0080 derived copy of the list of *kind*: whether a source
+    it records changed since, and, when none did, each value of the copy that is not what the
+    list says (a hand edit). A copy that does not read is taken as edited."""
+    from chemeascode.foundation.provenance import file_fingerprint
+    from chemeascode.integrations.shared_lists import _Reader
+    from chemeascode.project.shared_formats import derived_sources
+    from chemeascode.schemas import LIST_SCHEMAS
+
+    for source, recorded, _ in derived_sources(copy_text):
+        path = root / source
+        if not path.is_file() or file_fingerprint(path) != recorded:
+            return True, []
+    data, own = _safe_load(copy_text), _safe_load(list_text or "")
+    key = SHARED_FORMATS[kind][1]
+    if not isinstance(data, dict) or not isinstance(own, dict):
+        return False, ["it does not read"]
+    try:
+        listed = LIST_SCHEMAS[kind].model_validate(own).model_dump(by_alias=True)[kind]
+    except Exception:  # noqa: BLE001 - a list that does not read was refused before
+        return False, []
+    tag_field = "number" if kind == "lines" else "tag"
+    by_tag = {_as_text(item[tag_field]): item for item in listed}
+    reader = _Reader(dict(copies), lambda text: {"ref": text})
+    edited: list[str] = []
+    seen: set[str] = set()
+    for i, entry in enumerate(data.get(key) or []):
+        if not isinstance(entry, Mapping):
+            continue
+        convert = {"equipment": reader.equipment, "lines": reader.line}.get(kind, reader.instrument)
+        read = convert(entry, i)
+        tag = _as_text(read.get(tag_field))
+        seen.add(tag)
+        item = by_tag.get(tag)
+        if item is None:
+            edited.append(f"{tag} is not in the list")
+            continue
+        for shared, cheme in _COPY_FIELDS[kind].items():
+            if shared not in entry:
+                continue
+            ours, theirs = read.get(cheme), item.get(cheme)
+            if not _same(reader, cheme, ours, theirs):
+                edited.append(f"{tag} {shared} {ours!r} (the list: {theirs!r})")
+    return False, edited
+
+
+def _same(reader: Any, key: str, ours: Any, theirs: Any) -> bool:
+    if ours in (None, "") and theirs in (None, ""):
+        return True
+    if isinstance(ours, (int, float)) and isinstance(theirs, (int, float)):
+        return abs(float(ours) - float(theirs)) <= 1e-9 * max(1.0, abs(float(theirs)))
+    return reader.canon(key, ours) == reader.canon(key, theirs)
 
 
 def shared_after_kinds(shared_after: Mapping[str, str]) -> list[str]:
