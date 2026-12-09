@@ -400,7 +400,12 @@ build ventilates the buildings: terminals in each room, supply and extract ducts
 routed inside the building, the intake and exhaust to their louvres, each duct sized within
 its velocity limit (findings `layout-hvac-capacity`, `-duct-unrouted`, `-clash-duct`; skill
 `hvac-ducts`). The sections and rules:
-[docs/framework/layout-model.md](docs/framework/layout-model.md).
+[docs/framework/layout-model.md](docs/framework/layout-model.md). A room may name its EU GMP
+Annex 1 `grade` or ISO 14644-1 `iso_class` (default air changes ASSUMED, finding
+`layout-hvac-grade-air-changes`); `cheme assess facility-utilities` counts the fans, the
+heating, cooling and humidification of the outdoor air, WFI and clean steam per year or batch
+from `lca/facility-utilities.yaml` and prints them as `consumables:` for `lca/lca.yaml`
+(`--lca`; skill `gmp-facility-utilities`, ADR 0093).
 
 **Access and lifting.** The rules on the model check headroom over every walking surface
 (stairs, landings, platforms, structure floors), a free standing space in front of valves,
@@ -1160,11 +1165,22 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   conversion, products: {id: S}}` (kmol formed per kmol of the key converted); `process
   propagate` solves the extents of its parallel and series reactions
   (`chemistry.reactions.selectivity_extents`), refusing selectivities the reactions cannot give.
+- **Bioprocess recipe** (ADR 0090): a unit procedure's `seed_train: [{id, volume |
+  inoculum_ratio, transfer_fraction, parallel, duration | operations, vessel}]` sizes each stage's
+  vessel and counts it in the cycle (`<procedure>/<stage>`); a `sterilise` operation's
+  `sterilise: {mode: batch | continuous, hold_temperature (default 394.15 K), hold,
+  start_temperature, end_temperature, volume, density, heat_capacity, steam_latent_heat, flow,
+  heat_recovery}` and a `sip`'s `{mode: vessel, heat_up, hold}` give their time and steam per
+  batch; `uses: [{id, material | solution, amount, unit}]` on any operation lists what it uses
+  per batch (keys `<procedure>/<operation>/<use>[/<component>]`), which an LCA consumable takes
+  with `from_recipe: [glob]`. **`cheme process solutions [--json]`** makes up
+  `process/solutions.yaml` (`cheme/solutions/v1`: components by `molarity`, `g_per_L` or
+  `wt_percent`, the `solvent` the rest of `density` x `volume`).
 - **Batch recipe**: **`cheme process recipe [--case C] [--svg FILE] [--json]`** reads
   `process/recipe.yaml` (`cheme/recipe/v1`, ADR 0051): the `batch_size` (kg, t or m3 of one
   stream per batch), the `hours_per_year`, and the `unit_procedures` (ISA-88 names: a unit, its
   `parallel` units, its ordered operations charge, heat, dose, react, cool, transfer, distil,
-  filter, dry, column, clean, hold or other, each with a `duration` or, for dose and react, `from:` a
+  filter, dry, column, clean, hold, sterilise, cip, sip, inoculate or other, each with a `duration` or, for dose and react, `from:` a
   batch or semi-batch step's model; for distil, `from:` a still step's boil-up time (ADR 0055);
   for dry and filter, `from:` a dryer or a filter with `filtration:` (ADR 0057); for transfer,
   `from:` the semi-batch whose dose takes what the unit makes, that dose's time (ADR 0073); for column, `from:` a `column:` step's cycles x cycle time (ADR 0083); a
@@ -1446,6 +1462,22 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   solid`), a surface rate's solid not in `batch.solids`, a photochemical rate law without
   `batch.light` ((warning) a light without one), an undeclared absorber, reflux, solids or a
   light on reactions not all liquid-phase.
+  A gas fed on demand at constant pressure (ADR 0087): a `batch.dosing` entry `{stream,
+  on_demand: {gas, pressure, kla, henry: {points, provenance, source}, provenance, source}}`
+  (no `time` or `profile`; one per batch; isothermal) whose stream carries only the gas, its
+  flow the most the batch may draw. The liquid takes up `min(kinetic demand, kLa (c* - c_L))`
+  with `x* = pressure / H(T)` (Henry's law on the liquid's moles, `kla` 1/s on the liquid's
+  volume), the dissolved gas quasi-steady; a batch drawing more than its stream supplies is
+  refused (the message gives what it draws), what it does not draw leaves by the vent, else with
+  the liquid (a note). `process reactors` gives `on_demand` (`drawn_kmol_h`, `drawn_kg_h`,
+  `peak_kmol_s`, `peak_kg_h`, `peak_kmol_s_m3`, `peak_time_s`, `gas_limited_s`,
+  `gas_limited_fraction`, `feed_limited_by`, `profile`), the amounts and the peak per hour of
+  charge; `process recipe` gives them per batch (`gases`: `peak_rate` kmol/s, `peak_kg_h`,
+  `peak_time`, `kmol`, `kg`), as its vents; the cooling-failure potential leaves
+  the gas's supply open (it never limits an extent). `reactor-hazards` gives `on_demand` and
+  `cheme.reactor-hazard-gas-limited` (warning: the transfer limits the reaction for part of the
+  batch, the dosed reactant accumulating); `cheme.process-reactor` (warning) where the stream's
+  flow is not what the batch draws.
 - **Liquid-phase reactions**: a reaction with `phase: liquid` takes its `equilibrium_constant`
   on `basis: mole_fraction`, `activity` (UNIFAC from the components' CAS numbers, extra
   `props`; `activity_model: ideal` in `reactions.yaml` for activity coefficients of 1) or

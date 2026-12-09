@@ -1,0 +1,116 @@
+# A semi-batch hydrogenation (ADR 0087): water and the slurry nickel catalyst are charged, an
+# aqueous solution of tris(hydroxymethyl)nitromethane is dosed over 2 h at 50 C, then 1 h of
+# post-reaction; hydrogen is fed on demand at 10 bar(a) (dosing.on_demand): the liquid takes up
+# min(kinetic demand, kLa (c* - c_L)), c* from Henry's law. The dosing of the nitro compound is
+# the safety basis: where the hydrogen transfer limits the reaction, the nitro compound
+# accumulates. `cheme process reactors` gives the hydrogen drawn per hour of charge, its peak
+# rate (the regulator's and compressor's sizing) and the share of the batch the transfer limited;
+# `cheme process reactor-hazards` flags feed_limited_by: H2. Lower kla to 0.05 1/s and the
+# transfer limits the reaction while the nitro compound is dosed. The flows are per hour of
+# charge (one batch here); the catalyst NI leaves with the product to the catalyst filter
+# (batch.solids). Every rate, kLa and liquid datum here is a FIXTURE (illustrative); the Henry
+# constant of hydrogen is water's (Sander 2023), which an organic solvent does not share.
+# Regenerate the sheets with `cheme process build`.
+schema: cheme/process/v1
+kind: flowsheet
+title: Semi-batch nitro hydrogenation
+units: {pressure: kPa(a), temperature: K, flow: kmol/h, duty: kW, enthalpy: kJ/kmol}
+cases:
+  - {id: design, description: Design case, default: true}
+tolerance: {abs: 1.0, rel: 0.005}
+
+feeds:
+  - {id: WATER, title: Water and catalyst, ports: [{id: out, direction: out}]}
+  - {id: NITRO_FEED, title: Nitro compound solution, ports: [{id: out, direction: out}]}
+  - {id: HYDROGEN, title: Hydrogen header, ports: [{id: out, direction: out}]}
+products:
+  - {id: PRODUCT, title: To the catalyst filter, ports: [{id: in, direction: in}]}
+
+blocks:
+  - id: HYDROGENATION
+    title: Hydrogenation
+    class: ReactingChemicals
+    ports:
+      - {id: in, direction: in}
+      - {id: dose, direction: in}
+      - {id: gas, direction: in}
+      - {id: out, direction: out}
+
+steps:
+  - id: R1
+    block: HYDROGENATION
+    title: Hydrogenator
+    class: ReactingChemicals
+    reactions: [HYD]
+    reactor: semibatch
+    batch:
+      dosing:
+        - {stream: S2, time: 7200}
+        - stream: S3
+          on_demand:
+            gas: H2
+            pressure: 1000
+            kla: 1.0
+            henry:
+              points: [[298.15, 7.0949e6], [348.15, 9.1584e6]]
+              provenance: given
+              source: "Sander, R. (2023) Atmos. Chem. Phys. 23:10901-12440 (version 5.0.0 of the compilation; 2015 version 4.0, ACP 15:4399): H2 in water Hscp 7.8e-6 mol/(m3 Pa) at 298.15 K, d ln Hscp/d(1/T) 530 K (Fernandez-Prini et al. 2003); as kPa per mole fraction with water's molar volume 1.807e-5 m3/mol at both temperatures (ASSUMED). Water only: an organic solvent needs its own"
+            provenance: assumed
+            source: "kla 1 1/s: a well-agitated hydrogenator, FIXTURE; give the vessel's measured kLa"
+      time: 3600
+      heat: isothermal
+      solids:
+        NI: {density: 8900, provenance: assumed, source: "nickel's density; the slurry catalyst carried to the filter"}
+      provenance: assumed
+      source: "dosing over 2 h, 1 h post-reaction: illustrative"
+    ports:
+      - {id: in, direction: in, delegates: in}
+      - {id: dose, direction: in, delegates: dose}
+      - {id: gas, direction: in, delegates: gas}
+      - {id: out, direction: out, delegates: out}
+
+streams:
+  - id: S1
+    title: Water and catalyst charge
+    from: WATER.out
+    to: R1.in
+    template: liquid
+    state:
+      design:
+        pressure: {value: 1000, provenance: given, source: basis of design}
+        temperature: {value: 323.15, provenance: given, source: basis of design}
+        flow: {value: 30.17, basis: mole, provenance: given, source: basis of design}
+        composition: {basis: mole_fraction, values: {H2O: 0.994365, NI: 0.005635}, provenance: given, source: "30 kmol water, 0.17 kmol (10 kg) catalyst"}
+  - id: S2
+    title: Nitro compound solution
+    from: NITRO_FEED.out
+    to: R1.dose
+    template: liquid
+    state:
+      design:
+        pressure: {value: 1000, provenance: given, source: basis of design}
+        temperature: {value: 323.15, provenance: given, source: basis of design}
+        flow: {value: 17, basis: mole, provenance: given, source: basis of design}
+        composition: {basis: mole_fraction, values: {NITRO: 0.117647, H2O: 0.882353}, provenance: given, source: "2 kmol nitro compound in 15 kmol water"}
+  - id: S3
+    title: Hydrogen on demand
+    from: HYDROGEN.out
+    to: R1.gas
+    template: gas
+    state:
+      design:
+        pressure: {value: 1000, provenance: given, source: basis of design}
+        temperature: {value: 323.15, provenance: given, source: basis of design}
+        flow: {value: 6.0, basis: mole, provenance: given, source: "what the batch draws (cheme process reactors)"}
+        composition: {basis: mole_fraction, values: {H2: 1.0}, provenance: given, source: basis of design}
+  - id: S4
+    title: Hydrogenated slurry
+    from: R1.out
+    to: PRODUCT.in
+    template: product
+    state:
+      design:
+        composition: {basis: mole_fraction, values: {H2O: 0.957592, NITRO: 2.00261e-13, TRIS: 0.0390854, NI: 0.00332241, H2: 0.0}, provenance: calculated, source: 'cheme process propagate: reactor R1 from S1 S2 S3', fingerprint: 570d79b9b20c1fa7}
+        flow: {value: 1134.99, unit: kg/h, provenance: calculated, source: 'cheme process propagate: reactor R1 from S1 S2 S3', fingerprint: 95f007f85a08a09f}
+        temperature: {value: 323.15, provenance: calculated, source: 'cheme process propagate: reactor R1 from S1 S2 S3', fingerprint: 570d79b9b20c1fa7}
+        pressure: {value: 1000.0, provenance: calculated, source: 'cheme process propagate: reactor R1 from S1 S2 S3', fingerprint: 570d79b9b20c1fa7}

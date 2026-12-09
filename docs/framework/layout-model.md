@@ -646,6 +646,7 @@ tray tier within `support_reach_m`, 1 m), `-cable-missing`, `-cable-unrouted` (w
 | rule | level | finding |
 |---|---|---|
 | `-hvac-capacity` | warning | a duct above the velocity limit of its kind at the largest standard size (key: the duct id; names the rooms that cannot get their air changes), a louvre whose free area passes its air above the louvre limit (key `<building>/<opening>`), a unit supplying more than its `capacity_m3h` (key: the unit), a room or unit without its air path (`hvac.missing`: a unit in another building, no intake; no exhaust opening is `info`) |
+| `-hvac-grade-air-changes` | error (warning with a `basis`) | a room with an EU GMP Annex 1 `grade` or ISO 14644-1 `iso_class` whose given air changes lie outside the range of its class in `data/cleanroom-air.yaml` (ASSUMED; key: the room) |
 | `-duct-unrouted` | warning | a duct the router could not fit inside its building (`method: direct`) |
 | `-clash-duct` | warning | a duct through an item, steel, a pipe, a tray, a unit or another system's duct (LOD 1 envelopes; its own unit at its port ends excepted), or a unit standing in an item, steel, a pipe or a tray (key `<duct or unit>+<other>`) |
 

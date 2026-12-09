@@ -646,7 +646,7 @@ def kinetics_entry(solved: Any) -> dict[str, Any]:
     where declared: ``initiation`` (with the uninitiated scenario), ``solids``, ``light`` and
     ``temperatures`` (a programme's or a reflux's)."""
     found: dict[str, Any] = {}
-    for key in ("initiation", "solids", "light", "temperatures"):
+    for key in ("initiation", "solids", "light", "temperatures", "on_demand"):
         if value := getattr(solved, key, None):
             found[key] = value
     return found
@@ -690,6 +690,18 @@ def kinetics_lines(tank: dict[str, Any]) -> list[str]:
         lines.append(
             f"    {temps['mode']}: {temps['start_K']:.6g} K at the start, {temps['end_K']:.6g} K "
             f"at the end (at most {temps['max_K']:.6g} K)"
+        )
+    if gas := tank.get("on_demand"):  # ADR 0087
+        kg = f" ({gas['drawn_kg_h']:.4g} kg)" if gas.get("drawn_kg_h") is not None else ""
+        peak = f" ({gas['peak_kg_h']:.4g} kg/h)" if gas.get("peak_kg_h") is not None else ""
+        lines.append(
+            f"    {gas['gas']} on demand at {gas['pressure_kPa']:.4g} kPa(a), kLa "
+            f"{gas['kla_1_s']:.4g} 1/s (x* {gas['solubility_mole_fraction']:.3g}): drawn "
+            f"{gas['drawn_kmol_h']:.4g} kmol{kg} per hour of charge, peak "
+            f"{gas['peak_kmol_s']:.4g} kmol/s{peak} per hour of charge at "
+            f"{gas['peak_time_s']:.6g} s (cheme process recipe: per batch); the "
+            f"gas-liquid transfer limits {gas['gas_limited_fraction']:.3g} of the batch time"
+            + (f" (feed_limited_by: {gas['feed_limited_by']})" if gas["feed_limited_by"] else "")
         )
     return lines
 

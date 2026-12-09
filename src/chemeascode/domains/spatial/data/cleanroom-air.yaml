@@ -1,0 +1,61 @@
+# Cleanroom grades and the air changes of non-unidirectional (turbulently ventilated) rooms,
+# for the HVAC rooms of the 3D model (chemeascode.domains.spatial.hvac): a room of
+# layout/hvac.yaml that names its grade (EU GMP Annex 1) or ISO 14644-1 class and no
+# air_changes_per_h or flow_m3h gets the default air changes of its class below; a room whose
+# air changes lie outside the range of its class is the finding hvac-grade-air-changes.
+#
+# Grades -> ISO classes: EU GMP Annex 1 (2022), "Manufacture of Sterile Medicinal Products",
+# Table 1 (maximum airborne particle concentrations at rest and in operation), with the classes
+# of ISO 14644-1:2015. Neither Annex 1 nor ISO 14644 prescribes air change rates: they require
+# the room to meet its particle limits and (Annex 1) a clean-up (recovery) time of 15-20 min as a
+# guidance value. The air change RANGES and DEFAULTS below are therefore ASSUMED rules of thumb,
+# of the kind tabulated in W. Whyte, Cleanroom Technology: Fundamentals of Design, Testing and
+# Operation, 2nd ed., Wiley, 2010 (ch. 5 and 6) and in ISPE Baseline Guide Vol. 3, Sterile
+# Product Manufacturing Facilities, 3rd ed., 2018; the numbers were NOT checked against those
+# texts. One value is sourced: FDA, Guidance for Industry, Sterile Drug Products Produced by
+# Aseptic Processing - Current Good Manufacturing Practice (2004), section IV.A: "For Class
+# 100,000 (ISO 8) supporting rooms, airflow sufficient to achieve at least 20 air changes per
+# hour is typically acceptable." The HVAC design (particle generation, heat load, recovery
+# test, pressure cascade) fixes the air of each room; a plant gives air_changes_per_h with a
+# basis to override.
+#
+# Grade A (ISO 5) is unidirectional airflow over the critical zone: its air is face area times
+# velocity, not air changes (Annex 1 (2022): a homogeneous air speed of 0.36-0.54 m/s,
+# guidance value, at the working position). A grade A or ISO 5 room gives flow_m3h.
+schema: cheme/cleanroom-air/v1
+status: ASSUMED
+grades:                # EU GMP Annex 1 (2022) Table 1: ISO class at rest / in operation
+  A: {at_rest: 5, in_operation: 5, unidirectional: true}
+  B: {at_rest: 5, in_operation: 7, unidirectional: false}
+  C: {at_rest: 7, in_operation: 8, unidirectional: false}
+  D: {at_rest: 8, in_operation: null, unidirectional: false}
+unidirectional_velocity_m_s: [0.36, 0.54]   # Annex 1 (2022), guidance value
+air_changes_per_h:     # non-unidirectional rooms; [low, high], default (ASSUMED)
+  grade:
+    B:
+      range: [40, 80]
+      default: 60
+      basis: "Background of grade A zones, ISO 5 at rest by dilution: 40-80 /h (ASSUMED)."
+    C:
+      range: [20, 60]
+      default: 40
+      basis: "ISO 7 at rest, ISO 8 in operation: 20-60 /h (ASSUMED)."
+    D:
+      range: [15, 30]
+      default: 20
+      basis: "ISO 8 at rest: at least 20 /h is typically acceptable (FDA 2004, IV.A); 15-30 /h
+        (range ASSUMED)."
+  iso_class:
+    6:
+      range: [50, 150]
+      default: 90
+      basis: "ISO 6 by dilution: 50-150 /h (ASSUMED)."
+    7:
+      range: [20, 60]
+      default: 40
+      basis: "ISO 7: 20-60 /h (ASSUMED)."
+    8:
+      range: [15, 30]
+      default: 20
+      basis: "ISO 8: at least 20 /h is typically acceptable (FDA 2004, IV.A); 15-30 /h (range
+        ASSUMED)."

@@ -174,6 +174,16 @@ class Premises:
     batch: Batch | None = None
     maintenance: float = 0.0
     labour: float = 0.0
+    #: Batch plant (ADR 0089): labour per batch (operator-hours x cost per hour x (1 +
+    #: supervision)), counted per batch made at the year's load; ``opex:labour`` scales it.
+    labour_per_batch: float = 0.0
+    #: QC/QA as a share of the operating labour (headcount and per batch).
+    qc_qa: float = 0.0
+    #: Share of the train's year used for this product (batch): its batches are the train's
+    #: times it; ``campaign_allocated``: the product bears only that share of the capital, the
+    #: fixed cost (but labour per batch) and the events, else the whole train's.
+    campaign: float | None = None
+    campaign_allocated: bool = False
     insurance_tax: float = 0.0
     overheads: float = 0.0
     #: Fixed operating costs of their own, per year, by item id.
@@ -224,8 +234,8 @@ class Premises:
         ]
         found += [
             f"opex:{name}"
-            for name in ("maintenance", "labour", "insurance_tax", "overheads")
-            if getattr(self, name) > 0
+            for name in ("maintenance", "labour", "qc_qa", "insurance_tax", "overheads")
+            if getattr(self, name) > 0 or (name == "labour" and self.labour_per_batch > 0)
         ]
         found += [f"opex:{item}" for item in self.items]
         found += [f"event:{e.id}" for e in self.events]
@@ -237,6 +247,8 @@ class Premises:
             found += ["operation:hours_per_year", "operation:cycle_time"]
         if self.batch is not None and self.batch.success_rate < 1:
             found.append("operation:success_rate")
+        if self.batch is not None and self.campaign is not None:
+            found.append("operation:campaign")
         if self.utilisation is not None:
             found.append("operation:utilisation")
         if self.throughput:
@@ -456,14 +468,24 @@ def _hours(p: Premises, m: _Scale) -> np.ndarray:
     else:
         batches = p.hours * m("operation:hours_per_year") * b.trains
         batches = batches / (b.cycle_time * m("operation:cycle_time"))
+    if p.campaign is not None:
+        batches = batches * p.campaign * m("operation:campaign")
     return batches * b.basis_hours
+
+
+def _allocated(p: Premises, m: _Scale) -> np.ndarray:
+    """The share of the train's capital and fixed cost this product bears (1: the whole)."""
+    if p.batch is None or p.campaign is None or not p.campaign_allocated:
+        return m.ones
+    return p.campaign * m("operation:campaign")
 
 
 def _cash(
     p: Premises, m: _Scale, n: int, main_price: np.ndarray | None
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """The cash flow and its parts; *main_price* replaces the main line's price."""
-    isbl = p.isbl * m("capex:isbl")
+    share = _allocated(p, m)
+    isbl = p.isbl * m("capex:isbl") * share
     osbl = isbl * p.osbl * m("capex:osbl")
     owners = (isbl + osbl) * p.owners_cost * m("capex:owners_cost")
     contingency = (isbl + osbl + owners) * p.contingency * m("capex:contingency")
@@ -480,7 +502,7 @@ def _cash(
     load[:, c:] = full[:, None]
     for i, r in enumerate(p.ramp_up[:life]):
         load[:, c + i] = r
-    events = _occurrences(p, m, n, _plant_hours(p, m), load, isbl)
+    events = _occurrences(p, m, n, _plant_hours(p, m), load, isbl, share)
     load = load * events["uptime"]
 
     throughput = m("operation:throughput")
@@ -526,20 +548,28 @@ def _cash(
             category = line.category if line.category in by else "other"
             by[category] = by[category] + sign * first
 
-    labour = p.labour * m("opex:labour")
+    labour = p.labour * m("opex:labour") * share
+    qc = p.qc_qa * m("opex:qc_qa")
+    overheads = p.overheads * m("opex:overheads")
     maintenance = fixed_capital * p.maintenance * m("opex:maintenance")
     fixed_year = np.zeros((n, total))
     base_fixed = (
         maintenance
-        + labour
+        + labour * (1.0 + qc)
         + fixed_capital * p.insurance_tax * m("opex:insurance_tax")
-        + (labour + maintenance) * p.overheads * m("opex:overheads")
+        + (labour + maintenance) * overheads
     )
     fixed_year[:, c:] = base_fixed[:, None]
     first_fixed = base_fixed.copy()
+    if p.labour_per_batch and p.batch is not None:
+        # labour per batch made: the batches of a full year, at each year's load
+        batches = hours / p.batch.basis_hours
+        per_batch = p.labour_per_batch * m("opex:labour") * batches * (1.0 + qc + overheads)
+        fixed_year[:, c:] += per_batch[:, None] * load[:, c:]
+        first_fixed = first_fixed + per_batch * full
     for item, cost in p.items.items():
         profile = _profile(p.item_profiles.get(item, ()), life)
-        amount = cost * m(f"opex:{item}")
+        amount = cost * m(f"opex:{item}") * share
         fixed_year[:, c:] += amount[:, None] * profile[None, :]
         first_fixed = first_fixed + amount * profile[0]
 
@@ -636,10 +666,17 @@ def _cash(
 
 
 def _occurrences(
-    p: Premises, m: _Scale, n: int, hours: np.ndarray, load: np.ndarray, isbl: np.ndarray
+    p: Premises,
+    m: _Scale,
+    n: int,
+    hours: np.ndarray,
+    load: np.ndarray,
+    isbl: np.ndarray,
+    share: np.ndarray | None = None,
 ) -> dict[str, np.ndarray]:
     """The events by year: expensed and capital amounts, their depreciation, and the uptime
-    (1 less the downtime) of the years they occur in."""
+    (1 less the downtime) of the years they occur in. A given amount is the product's
+    *share* of it (a fraction of the ISBL: of the ISBL, already its share)."""
     c = len(p.construction)
     total = c + p.life
     expense = np.zeros((n, total))
@@ -651,6 +688,8 @@ def _occurrences(
         amount = event.amount * m(f"event:{event.id}")
         if event.of_isbl:
             amount = amount * isbl
+        elif share is not None:
+            amount = amount * share
         recurring = event.every_hours is not None or event.every_years is not None
         count = np.zeros((n, total))
         last = total - (1 if event.skip_last and recurring else 0)
