@@ -16,6 +16,34 @@ with a line naming what it compared (sheets, lists, cross-checks). The schemas a
 The sheets in `pid/`, `equipment/equipment-list.yaml`, `piping/line-list.yaml`,
 `control/instrument-list.yaml`; leave unknown values out rather than guessing (step 2).
 
+**Read each list's `schema:` header first.** A list is in one of two formats at the same path
+(ADR 0081): cheme-as-code's own (`schema: cheme/<kind>/v1`, the field names in the steps below)
+or the format shared with Plant as Code (`schema: pac/equipment-list/0.2`,
+`pac/line-list/0.2`, `pac/instrument-list/0.1`, `pac/special-item-list/0.1`), which a new plant
+gets from `cheme init` and `cheme migrate --to plant-formats` writes. Edit a list in the format
+it is in; `cheme schema <kind>` prints the schema of the plant's own format. In the shared
+format every entry has an `id` (`eq_...`, `ln_...`, `in_...`, `sp_...`, never changed once
+given), a line's `from`/`to` and an item's `line` name those ids, and quantities carry their
+unit:
+
+| cheme-as-code field | shared field |
+|---|---|
+| equipment `tag`, `service`, `material`, `notes` | `TagName`, `EquipmentDescription`, `MaterialOfConstructionCode`, `note` |
+| `design_pressure_barg: 10` | `UpperLimitDesignPressure: {value: 10, unit: "bar{g}"}` |
+| `design_temperature_degc: 180` (below 0 C: the minimum) | `UpperLimitDesignTemperature: {value: 180, unit: Cel}` (`LowerLimitDesignTemperature` for a minimum) |
+| `dimensions: {diameter, height, length, width}` (m) | `dimensions: {outside diameter, height, length, width}` as `{value, unit: m}` |
+| `dimensions: {weight, lift_weight}` (t), `head`, `support` | `dry weight`, `lift weight` (`{value, unit: t}`), `head type`, `support type` |
+| line `number`, `nominal_diameter`, `pressure_class`, `insulation`, `fluid`, `notes` | `LineNumber`, `NominalDiameterRepresentation`, `PipingClassCode`, `InsulationType`, `service`, `note` (and `FluidCode`, the number's prefix) |
+| line `from: P-101`, `to: BL` | `from: eq_p101`, `to: {boundary: battery_limit}` |
+| `segments: [{number, nominal_diameter, notes}]` | `segments: [{SegmentNumber, NominalDiameterRepresentation, note}]` |
+| instrument `tag`, `service`, `sheet`, `notes` | `tag`, `service`, `sheet`, `note` |
+| `piping_items:` `tag`, `line: G-201`, `set_pressure_barg` | `special_items:` `TagName`, `line: ln_g_201`, `set pressure: {value, unit: "bar{g}"}` |
+
+A value the shared format has no field for (a relief case, a support `none`, a line end that
+is no listed item) is kept under the entry's `x-cheme:` key in cheme-as-code's own field names.
+A value cheme-as-code cannot read (an unknown unit, a reference that does not resolve) is
+`cheme.shared-list-value`; an entry it cannot read at all is `cheme.shared-list-unread`.
+
 ## Workflow and tools
 
 1. Run `cheme validate` and collect the cross-check findings:

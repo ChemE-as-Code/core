@@ -1172,7 +1172,31 @@ def schema(
     if kind not in schemas:
         typer.echo(f"Unknown kind {kind!r}; one of {', '.join(schemas)}", err=True)
         raise typer.Exit(2)
+    shared = _shared_list_schema(kind)
+    if shared is not None:
+        typer.echo(json.dumps(shared, indent=2))
+        return
     typer.echo(json.dumps(schemas[kind].model_json_schema(by_alias=True), indent=2))
+
+
+def _shared_list_schema(kind: str) -> dict | None:
+    """The shared format's schema of *kind* when the plant around the working directory writes
+    that list in it (ADR 0081), else None."""
+    from chemeascode.foundation.plant_lists import SHARED_FORMATS, SHARED_KINDS, is_shared
+    from chemeascode.foundation.workspace import NotAPlantRepository, Workspace
+
+    if kind not in SHARED_KINDS:
+        return None
+    try:
+        workspace = Workspace.find()
+    except NotAPlantRepository:
+        return None
+    found = workspace.list_text(kind)
+    if found is None or not is_shared(kind, found[1]):
+        return None
+    from chemeascode.integrations.plant_formats import format_schema
+
+    return format_schema(SHARED_FORMATS[kind][0])
 
 
 @app.command()
@@ -1284,9 +1308,21 @@ def _migrate_to_plant_formats(workspace: Workspace, write: bool) -> None:
     def changes(written: bool) -> None:
         for change in migration.changes:
             if written:
-                verb = "rewrote" if change.before is not None else "wrote"
+                verb = (
+                    "removed"
+                    if change.after is None
+                    else "rewrote"
+                    if change.before is not None
+                    else "wrote"
+                )
             else:
-                verb = "would rewrite" if change.before is not None else "would write"
+                verb = (
+                    "would remove"
+                    if change.after is None
+                    else "would rewrite"
+                    if change.before is not None
+                    else "would write"
+                )
             typer.echo(f"{change.name}: {verb} ({change.what})")
 
     if not write or migration.refused:

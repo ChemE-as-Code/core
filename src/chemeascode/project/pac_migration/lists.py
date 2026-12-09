@@ -1,0 +1,364 @@
+"""The equipment, line, instrument and special-item lists in the shared formats, as the source
+(ADR 0081).
+
+``cheme migrate --to plant-formats`` rewrites each list in place, at its path, in its shared
+format (``pac/equipment-list``, ``pac/line-list``, ``pac/instrument-list``,
+``pac/special-item-list``): cheme-as-code reads it from then on through ``foundation.plant_lists``,
+and nothing else names a new path. Every value of every entry is carried: what the shared format
+has no place for, or spells so that reading it back would differ, goes under the entry's
+``x-cheme`` (``integrations.shared_lists.tool_data``), so the list reads back exactly as before.
+Comments stay with the fields they were on, or above the entry. A plant migrated under ADR 0080,
+whose ``pac/`` copies were derived from the lists, loses those copies.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from chemeascode.foundation.plant_lists import SHARED_FORMATS, SHARED_KINDS, is_shared
+from chemeascode.foundation.workspace import LIST_FILES
+from chemeascode.project.pac_migration.common import (
+    UNCONVERTED,
+    Change,
+    comments_between,
+    compose,
+    content_end,
+    finding,
+    leading_comments,
+    line_comment,
+    line_end,
+    mapping_items,
+    node_data,
+    scalar,
+    unit_text,
+)
+
+#: The shared copies ADR 0080's migration derived from the lists, and their alias.
+DERIVED_COPIES = {
+    "pac/equipment-list.yaml": "equipment",
+    "pac/line-list.yaml": "lines",
+    "pac/instrument-list.yaml": "instruments",
+}
+#: The manifest alias of each shared list (plant-formats' conventional aliases).
+ALIASES = {
+    "equipment": "equipment_list",
+    "lines": "line_list",
+    "instruments": "instrument_list",
+    "piping_items": "special_item_list",
+}
+#: The path of each list -> its alias.
+ALIASES_BY_FILE = {LIST_FILES[kind]: alias for kind, alias in ALIASES.items()}
+#: The kinds whose quantities need the document's default provenance.
+_PROVENANCE = {"equipment": "assumed", "piping_items": "assumed"}
+_INDENT = "  "
+
+
+def _item_model(kind: str) -> Any:
+    from chemeascode.schemas import LIST_SCHEMAS
+
+    model = LIST_SCHEMAS[kind]
+    field = "piping_items" if kind == "piping_items" else kind
+    return model.model_fields[field].annotation.__args__[0]  # list[Item] -> Item
+
+
+def _dump(kind: str, entry: Mapping[str, Any]) -> dict[str, Any] | None:
+    """The model dump of one cheme-as-code entry, or None when it does not validate."""
+    from pydantic import ValidationError
+
+    try:
+        return _item_model(kind).model_validate(dict(entry)).model_dump(by_alias=True)
+    except (ValidationError, TypeError, ValueError):
+        return None
+
+
+class _Entry:
+    """One entry of a cheme-as-code list: its node, data, scalar texts and comments."""
+
+    def __init__(self, text: str, node: yaml.Node, before: list[str]) -> None:
+        self.text = text
+        self.node = node
+        self.before = before
+        self.data = node_data(node) or {}
+        self.texts: dict[str, str] = {}
+        self.comments: dict[str, list[str]] = {}  # source key -> comment lines above it
+        self.trailing: dict[str, str] = {}  # source key -> the comment on its line
+        self._read(node, "")
+
+    def _read(self, node: yaml.Node, prefix: str) -> None:
+        if not isinstance(node, yaml.MappingNode):
+            return
+        at = node.start_mark.index
+        seen_lines: set[int] = set()
+        for key, key_node, value in mapping_items(node):
+            name = f"{prefix}{key}"
+            above = (
+                comments_between(self.text, at, key_node.start_mark.index)
+                if at < key_node.start_mark.index
+                else []
+            )
+            if above:
+                self.comments[name] = above
+            if isinstance(value, yaml.ScalarNode):
+                self.texts[name] = self.text[value.start_mark.index : value.end_mark.index]
+                line = value.end_mark.line
+                if line not in seen_lines and value.end_mark.line == key_node.start_mark.line:
+                    comment = line_comment(self.text, value)
+                    if comment:
+                        self.trailing[name] = comment
+                        seen_lines.add(line)
+            elif isinstance(value, yaml.MappingNode) and prefix == "":
+                self._read(value, f"{key}.")
+            at = line_end(self.text, content_end(value))
+
+
+def _value_text(value: Any) -> str:
+    """A shared value as YAML text on one line."""
+    from chemeascode.integrations.shared_lists import SharedQuantity, Source
+
+    if isinstance(value, Source):
+        if (
+            isinstance(value.value, (int, float))
+            and not isinstance(value.value, bool)
+            and value.text
+            and "\n" not in value.text
+        ):
+            return value.text
+        return scalar(value.value)
+    if isinstance(value, SharedQuantity):
+        parts = [f"value: {_value_text(value.value)}", f"unit: {unit_text(value.unit)}"]
+        if value.provenance:
+            parts.append(f"provenance: {value.provenance}")
+        return "{" + ", ".join(parts) + "}"
+    return scalar(value)
+
+
+def _entry_lines(
+    entry: _Entry, shared: Any, tool: Mapping[str, Any], indent: str = _INDENT
+) -> list[str]:
+    """The shared entry as block YAML lines, comments carried."""
+    lines: list[str] = [f"{indent}{c}" for c in entry.before]
+    placed: set[str] = set()
+    body = f"{indent}  "
+
+    def comments_for(sources: tuple[str, ...]) -> list[str]:
+        found = []
+        for key in sources:
+            if key in entry.comments and key not in placed:
+                found += entry.comments[key]
+                placed.add(key)
+        return found
+
+    def trailing(sources: tuple[str, ...]) -> str:
+        for source in sources:
+            if source in entry.trailing and f"#{source}" not in placed:
+                placed.add(f"#{source}")
+                return f"  # {entry.trailing[source]}"
+        return ""
+
+    first = True
+    for key, value, sources in shared.fields:
+        for comment in comments_for(sources):
+            lines.append(f"{body}{comment}")
+        lead = f"{indent}- " if first else body
+        first = False
+        if isinstance(value, dict) and key == "dimensions":
+            lines.append(f"{lead}{key}:{trailing(sources)}")
+            for inner, inner_value in value.items():
+                cheme = _DIMENSION_SOURCES.get(inner, inner)
+                for comment in comments_for((f"dimensions.{cheme}",)):
+                    lines.append(f"{body}  {comment}")
+                lines.append(
+                    f"{body}  {scalar(inner)}: {_value_text(inner_value)}"
+                    f"{trailing((f'dimensions.{cheme}',))}"
+                )
+        elif isinstance(value, list):
+            lines.append(f"{lead}{key}:{trailing(sources)}")
+            for item in value:
+                lines.append(f"{body}  - {scalar(item)}")
+        else:
+            lines.append(f"{lead}{key}: {_value_text(value)}{trailing(sources)}")
+    if tool:
+        rest = [k for k in entry.comments if k not in placed]
+        for key in rest:
+            for comment in entry.comments[key]:
+                lines.append(f"{body}{comment}")
+            placed.add(key)
+        notes = [f"{k}: {entry.trailing[k]}" for k in entry.trailing if f"#{k}" not in placed]
+        suffix = f"  # {'; '.join(notes)}" if notes else ""
+        for k in entry.trailing:
+            placed.add(f"#{k}")
+        lines.append(f"{body}x-cheme: {_flow(tool)}{suffix}")
+    else:
+        leftover = [f"{k}: {entry.trailing[k]}" for k in entry.trailing if f"#{k}" not in placed]
+        for key in [k for k in entry.comments if k not in placed]:
+            for comment in entry.comments[key]:
+                lines.append(f"{body}{comment}")
+        if leftover:
+            lines.append(f"{body}# {'; '.join(leftover)}")
+    return lines
+
+
+#: The shared dimension name -> cheme-as-code's, for a dimension's comments.
+_DIMENSION_SOURCES = {
+    "outside diameter": "diameter",
+    "dry weight": "weight",
+    "lift weight": "lift_weight",
+    "head type": "head",
+    "support type": "support",
+    "provenance": "assumed",
+}
+
+
+def _flow(value: Mapping[str, Any]) -> str:
+    return yaml.safe_dump(
+        dict(value), default_flow_style=True, width=10**9, allow_unicode=True, sort_keys=False
+    ).strip()
+
+
+def _raw_tool(entry: Mapping[str, Any], tool: Mapping[str, Any]) -> dict[str, Any]:
+    """*tool* with the source's own values where the entry writes them (their exact form)."""
+    out: dict[str, Any] = {}
+    for key, value in tool.items():
+        source = entry.get(key)
+        if isinstance(value, Mapping) and isinstance(source, Mapping):
+            out[key] = {k: source.get(k, v) if k in source else v for k, v in value.items()}
+        elif key in entry:
+            out[key] = source
+        else:
+            out[key] = value
+    return out
+
+
+def _source_entries(text: str, key: str) -> tuple[list[tuple[yaml.Node, list[str]]], list[str]]:
+    """The entries of the top-level list *key* with the comments above each, and the comment
+    lines after the last entry."""
+    node = compose(text)
+    items = {k: (key_node, v) for k, key_node, v in mapping_items(node)} if node else {}
+    if key not in items or not isinstance(items[key][1], yaml.SequenceNode):
+        return [], []
+    key_node, sequence = items[key]
+    found, at = [], line_end(text, key_node.end_mark.index)
+    for item in sequence.value:
+        found.append((item, comments_between(text, at, item.start_mark.index)))
+        at = line_end(text, content_end(item))
+    return found, comments_between(text, at, len(text))
+
+
+def _format_version(name: str) -> str:
+    from chemeascode.integrations.plant_formats import format_version
+
+    return f"pac/{name}/{format_version(name)}"
+
+
+def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
+    """The list changes of the plant at *root*: each cheme-as-code list rewritten as its shared
+    form, ADR 0080's derived copies removed; the findings; and the alias -> path of every list
+    that is shared after the migration (for the manifest)."""
+    from chemeascode.integrations.shared_lists import shared_entry, shared_id, tool_data
+    from chemeascode.schemas import LIST_SCHEMAS
+
+    changes: list[Change] = []
+    findings: list[Any] = []
+    shared_after: dict[str, str] = {}
+    texts: dict[str, str] = {}
+    for kind in SHARED_KINDS:
+        path = root / LIST_FILES[kind]
+        if path.is_file():
+            try:
+                texts[kind] = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                findings.append(
+                    finding(
+                        LIST_FILES[kind],
+                        "warning",
+                        UNCONVERTED,
+                        "not read as UTF-8 text: the lists stay in cheme-as-code's format",
+                        hint="fix the file (`cheme validate` names it), then migrate again",
+                    )
+                )
+                return [], findings, {}
+    own = {k: t for k, t in texts.items() if not is_shared(k, t)}
+    # Every list must read before any moves: a line's ends name the others' ids.
+    for kind, text in own.items():
+        try:
+            LIST_SCHEMAS[kind].model_validate(yaml.safe_load(text) or {})
+        except Exception:  # noqa: BLE001 - any failure to read keeps the lists as they are
+            findings.append(
+                finding(
+                    LIST_FILES[kind],
+                    "warning",
+                    UNCONVERTED,
+                    "does not validate as cheme-as-code's list: the lists stay in their format",
+                    hint="fix the yaml.schema errors `cheme validate` reports, then migrate again",
+                )
+            )
+            return [], findings, {}
+    for kind in texts:
+        if kind not in own:
+            shared_after[ALIASES[kind]] = LIST_FILES[kind]
+    # the shared ids of every list, before any entry is written
+    ids: dict[str, dict[str, str]] = {}
+    for kind, text in own.items():
+        taken: set[str] = set()
+        cheme_key = kind
+        for item in (yaml.safe_load(text) or {}).get(cheme_key) or []:
+            if isinstance(item, Mapping) and item.get("tag" if kind != "lines" else "number"):
+                tag = str(item["tag" if kind != "lines" else "number"])
+                if tag not in ids.setdefault(kind, {}):
+                    ids[kind][tag] = shared_id(kind, tag, taken)
+    for kind, text in own.items():
+        name = LIST_FILES[kind]
+        format_name, shared_key = SHARED_FORMATS[kind]
+        entries, tail = _source_entries(text, kind)
+        lines = [*leading_comments(text), f"schema: {_format_version(format_name)}"]
+        if kind in _PROVENANCE:
+            lines.append(f"provenance: {_PROVENANCE[kind]}")
+        body: list[str] = []
+        used: set[str] = set()
+        for node, before in entries:
+            data = node_data(node) or {}
+            if not isinstance(data, dict):
+                continue
+            tag = str(data.get("tag" if kind != "lines" else "number"))
+            own_id = (
+                ids[kind][tag]
+                if tag not in used
+                else shared_id(kind, tag, set(ids[kind].values()) | used)
+            )
+            used.add(own_id)
+            entry = _Entry(text, node, before)
+            shared = shared_entry(kind, data, entry.texts, ids, own_id)
+            tool = _raw_tool(data, tool_data(kind, data, shared, ids, _dump))
+            body += _entry_lines(entry, shared, tool)
+        if body:
+            lines += [f"{shared_key}:", *body]
+        else:
+            lines.append(f"{shared_key}: []")
+        lines += tail
+        after = "\n".join(lines) + "\n"
+        changes.append(Change(root / name, name, after, text, "shared list, the source (ADR 0081)"))
+        shared_after[ALIASES[kind]] = name
+    for copy_name in DERIVED_COPIES:
+        path = root / copy_name
+        if path.is_file() and DERIVED_COPIES[copy_name] in (
+            *own,
+            *shared_after_kinds(shared_after),
+        ):
+            try:
+                before = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+            if "# cheme-derived-from:" in before:
+                changes.append(
+                    Change(path, copy_name, None, before, "derived copy, the list is the source")
+                )
+    return changes, findings, shared_after
+
+
+def shared_after_kinds(shared_after: Mapping[str, str]) -> list[str]:
+    back = {alias: kind for kind, alias in ALIASES.items()}
+    return [back[a] for a in shared_after if a in back]

@@ -50,7 +50,7 @@ def cross_check_piping_items(
     assert list_path is not None
     list_name = workspace.relative(list_path)
     items = list(piping_list.piping_items)
-    entries = _entries(list_path, "piping_items", len(items))
+    entries = _entries(list_path, workspace.list_key("piping_items"), len(items))
     drawn = drawn_piping_items(sheets)
     tags = [item.tag.strip() for item in items]
     findings = _duplicates(list_name, "piping item", "cheme.piping-item-duplicate", tags, entries)

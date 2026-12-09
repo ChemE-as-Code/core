@@ -518,7 +518,7 @@ requires-dist = [
     { name = "lxml", specifier = ">=6.1.1" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pint", marker = "extra == 'units'", specifier = ">=0.24.4" },
-    { name = "plant-formats", git = "https://github.com/ChemE-as-Code/plant-formats?rev=v0.2.0" },
+    { name = "plant-formats", specifier = "==0.3.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
     { name = "pydexpi", extras = ["yaml"], specifier = "==2.2.0" },
     { name = "pyyaml", specifier = ">=6.0.2" },
@@ -1509,11 +1509,15 @@ wheels = [
 
 [[package]]
 name = "plant-formats"
-version = "0.2.0"
-source = { git = "https://github.com/ChemE-as-Code/plant-formats?rev=v0.2.0#dbb6068bd05069d2f898f9526c6f525e71cdc527" }
+version = "0.3.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
     { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ac/c7/a6bbb34b3292d8d4c74d740d83f16beadd1993fead24803e22ff12b65fcb/plant_formats-0.3.0.tar.gz", hash = "sha256:ef60b681d096f016f5ab34b1732f1a31c8e9d7d63cf3a643cd3efa78d0c63b25", size = 364664, upload-time = "2026-12-09T19:25:11.337Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bd/1d/ccdfec0180fb6543dcc5b28c253f6b0cbc9e1b48f6d6f95d3e16fe197e04/plant_formats-0.3.0-py3-none-any.whl", hash = "sha256:53480106b939bc76c3afd6bcac9fed689e4391d35e8848abc0f323df916a06f1", size = 147307, upload-time = "2026-12-09T19:25:10.047Z" },
 ]
 
 [[package]]

@@ -183,11 +183,8 @@ def _datasheets(workspace: Workspace, require: list[str] | None = None) -> tuple
     path = workspace.list_file("equipment")
     if path is None:
         return "fail", "no equipment/equipment-list.yaml"
-    try:
-        equipment = EquipmentList.model_validate(
-            yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        )
-    except (ValueError, yaml.YAMLError):
+    equipment = workspace.parsed_lists(("equipment",)).get("equipment")
+    if not isinstance(equipment, EquipmentList):
         return "fail", "equipment/equipment-list.yaml is invalid; run `cheme validate`"
     if not equipment.equipment:
         return "fail", "the equipment list is empty"

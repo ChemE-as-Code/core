@@ -4,6 +4,20 @@
 
 ### Added
 
+- The shared lists are the source (ADR 0081): the equipment, line, instrument and special-item
+  lists may be written in the format shared with Plant as Code (`schema: pac/equipment-list/0.2`,
+  `pac/line-list/0.2`, `pac/instrument-list/0.1`, `pac/special-item-list/0.1`) at their own
+  paths, and every tool reads them as before through one loader (`foundation/plant_lists.py`,
+  the mapping in `integrations/shared_lists.py`, exact both ways with `x-cheme` for what has no
+  shared field). `cheme migrate --to plant-formats --write` now rewrites the lists in place in
+  the shared format, comments carried, all of them or none, and removes ADR 0080's derived
+  copies in `pac/`; `cheme init` writes the lists in the shared format; `cheme schema <kind>`
+  prints the shared schema in a plant whose list is shared; `cheme process stack --write`
+  writes into a shared equipment list. New rules `cheme.shared-list-value` (a value of a shared
+  list not read: a unit, a reference) and `cheme.shared-list-unread` (a shared list or entry
+  that does not make cheme-as-code's list). Skill `lists-sync` gives the field table. Plants
+  whose lists are in cheme-as-code's format read exactly as before.
+
 - The shared plant formats (ChemE-as-Code/plant-formats, ADR 0080): `cheme validate` runs
   plant-formats' checks first on a plant's shared manifest (`plant.pac.yaml`) and on every
   `schema: pac/...` document, with their rule ids (`pac.unit-legacy`, ...); plants without
@@ -88,9 +102,10 @@
 
 ### Changed
 
+- plant-formats is pinned to 0.3.0 from PyPI (was a git reference to 0.2): its special-item
+  list and the dimensions, segments and utility-header ends the shared lists carry (ADR 0081).
 - pyDEXPI 2.2.0 from PyPI (`pydexpi[yaml]==2.2.0`, was 2.1.0), the first release with the YAML
-  notation. Temporary: plant-formats is installed from its git tag v0.2.0 until it is released
-  on PyPI.
+  notation.
 - The layout model reads P&IDs in pyDEXPI's YAML notation, a change in its generator code:
   a plant whose layout model was built before reports `cheme.layout-model-version` until
   `cheme layout build` rebuilds it.

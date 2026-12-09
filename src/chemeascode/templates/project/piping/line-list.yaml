@@ -1,3 +1,4 @@
-# Line list. Schema: `cheme schema lines`.
-schema: cheme/lines/v1
+# Line list, in the format shared with Plant as Code (ADR 0081 of cheme-as-code).
+# Schema: `cheme schema lines`; the fields: skill lists-sync.
+schema: pac/line-list/0.2
 lines: []

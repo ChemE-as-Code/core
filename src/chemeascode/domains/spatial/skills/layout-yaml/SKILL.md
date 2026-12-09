@@ -144,8 +144,8 @@ A dimension not known yet may be estimated: mark it `notes: ASSUMED ...` (step 2
    the study is written (`--write`, commit it), `cheme validate` reports
    `layout-lifting-study-outdated` until it is rewritten after a rebuild. A
    machine train whose heaviest maintenance lift is one part (the motor that sets a building
-   crane) gives it as `dimensions.lift_weight` in the equipment list (ASSUMED with its basis
-   until the vendor's).
+   crane) gives it as `dimensions.lift_weight` in the equipment list (`lift weight` in a list
+   in the shared format, skill `lists-sync`; ASSUMED with its basis until the vendor's).
 
 ## Validation and failure handling
 

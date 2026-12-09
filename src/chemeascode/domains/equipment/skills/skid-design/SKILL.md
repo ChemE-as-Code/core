@@ -66,7 +66,9 @@ leave it out and the value stays TBD with the reason.
    equipment input with its status (`outdated`, `current`, `kept`, `tbd`, `no-target`). Fix
    the errors first: an error on the duty leaves the tanks and the dosing pump TBD.
 5. `cheme process stack --write`: writes the outdated stack and tank dimensions into
-   `equipment/equipment-list.yaml` (only the named dimensions change; comments kept) and the
+   `equipment/equipment-list.yaml` (only the named dimensions change; comments kept; a list in
+   the shared format it refuses for now: write the printed dimensions by hand, skill
+   `lists-sync`) and the
    pump inputs into their datasheets (the recirculation pump's with its end points,
    `suction_from` the reservoir and `discharge_to` the first stack); never over a value written
    by hand. A value it wrote that is no longer given is cleared (a datasheet value set TBD,

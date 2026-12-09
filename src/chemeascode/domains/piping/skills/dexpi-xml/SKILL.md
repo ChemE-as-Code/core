@@ -416,8 +416,9 @@ and `instrument-function-drawing.xml`.
    `grep -n '<String>[^<]*\b50\b' pid/<sheet>.xml` inside the line's drawing groups finds them;
    `cheme.label-literal` (validate) warns about a literal label such as `DN = 25/50` that no
    longer matches its object's nodes.
-5. Change `nominal_diameter` in `piping/line-list.yaml`, and list every segment whose DN differs
-   from it under `segments` (all of them, so `cheme.line-dn-mismatch` compares each).
+5. Change `nominal_diameter` in `piping/line-list.yaml` (`NominalDiameterRepresentation` in a
+   list in the shared format: skill `lists-sync`), and list every segment whose DN differs from
+   it under `segments` (all of them, so `cheme.line-dn-mismatch` compares each).
 6. `cheme validate` must not report `cheme.dn-mismatch`, `cheme.label-stale`,
    `cheme.label-literal` warnings or `cheme.line-dn-mismatch`.
 

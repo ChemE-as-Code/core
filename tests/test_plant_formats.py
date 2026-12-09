@@ -308,13 +308,17 @@ def test_the_derived_documents_pass_plant_formats_strict(library: Path):
         "process/design-basis.yaml",
         "pac/components.yaml",
         "pac/simulation-basis.yaml",
-        "pac/equipment-list.yaml",
-        "pac/line-list.yaml",
-        "pac/instrument-list.yaml",
+        "equipment/equipment-list.yaml",
+        "piping/line-list.yaml",
+        "control/instrument-list.yaml",
         "plant.pac.yaml",
     }
     assert not migration.refused
+    before = {k: v.model_dump() for k, v in Workspace(library).parsed_lists().items()}
     migration.write()
+    # the lists are the shared source now, and cheme-as-code reads them as before (ADR 0081)
+    after = {k: v.model_dump() for k, v in Workspace(library).parsed_lists().items()}
+    assert after == before
     assert strict_findings(library / "plant.pac.yaml") == []
     report = validate_workspace(Workspace(library))
     assert not [f for f in report.findings if f.rule.startswith("pac.")]
@@ -326,12 +330,12 @@ def test_the_derived_documents_pass_plant_formats_strict(library: Path):
     }
 
 
-def test_the_derived_lists_carry_comments_ids_units_and_report_what_they_leave(library: Path):
+def test_the_shared_lists_carry_comments_ids_units_and_keep_the_rest(library: Path):
     migration = plan_migration(library)
     text = {c.name: c.after for c in migration.changes}
-    equipment = text["pac/equipment-list.yaml"]
-    assert "# cheme-derived-from: equipment/equipment-list.yaml sha256:" in equipment
-    assert "# Equipment list." in equipment  # the source's header
+    equipment = text["equipment/equipment-list.yaml"]
+    assert "cheme-derived-from" not in equipment  # the list is the source, no copy
+    assert equipment.startswith("# Equipment list.\nschema: pac/equipment-list/")
     assert "equipment:\n  # ---- P-01\n  - id: eq_k1101" in equipment  # the section comments
     assert "  # ---- P-03\n  - id: eq_c3101" in equipment
     data = yaml.safe_load(equipment)
@@ -339,12 +343,18 @@ def test_the_derived_lists_carry_comments_ids_units_and_report_what_they_leave(l
     assert k1101["UpperLimitDesignPressure"] == {"value": 8, "unit": "bar{g}"}
     assert k1101["UpperLimitDesignTemperature"] == {"value": 180, "unit": "Cel"}
     assert data["provenance"] == "assumed"
-    assert "UpperLimitDesignTemperature" not in c3101  # -196 C: which limit is not stated
-    lines = yaml.safe_load(text["pac/line-list.yaml"])["lines"]
+    # below 0 C cheme-as-code's one design temperature is the minimum
+    assert c3101["LowerLimitDesignTemperature"] == {"value": -196, "unit": "Cel"}
+    assert c3101["dimensions"] == {
+        "outside diameter": {"value": 4, "unit": "m"},
+        "height": {"value": 30, "unit": "m"},
+    }
+    lines = yaml.safe_load(text["piping/line-list.yaml"])["lines"]
     assert lines[0]["from"] == "battery_limit" and lines[0]["to"] == "eq_k1101"
     assert lines[0]["FluidCode"] == "AIR"
-    assert "to" not in lines[1]  # S-1101 is no item of the equipment list
-    instruments = yaml.safe_load(text["pac/instrument-list.yaml"])["instruments"]
+    # S-1101 is no item of the lists: kept as cheme-as-code wrote it
+    assert "to" not in lines[1] and lines[1]["x-cheme"] == {"to": "S-1101"}
+    instruments = yaml.safe_load(text["control/instrument-list.yaml"])["instruments"]
     assert instruments == [
         {
             "id": "in_pic_1103",
@@ -354,12 +364,13 @@ def test_the_derived_lists_carry_comments_ids_units_and_report_what_they_leave(l
             "note": "Override on IGV.",
         }
     ]
-    keys = {(f.file, f.rule, f.key) for f in migration.findings}
-    # a finding with a source line names the source file
-    assert ("equipment/equipment-list.yaml", "cheme.migrate-unconverted", "C-3101") in keys
-    assert ("piping/line-list.yaml", "cheme.migrate-unconverted", "AIR-1002:to") in keys
+    # nothing of the lists is left behind
+    assert not [
+        f
+        for f in migration.findings
+        if f.file.endswith(("-list.yaml", "special-items.yaml")) and f.level != "info"
+    ]
     dropped = [f for f in migration.findings if f.rule == "cheme.migrate-dropped"]
-    assert any("dimensions (1 entries)" in f.message for f in dropped)
     assert any("smiles (1)" in f.message for f in dropped)
 
 
@@ -403,7 +414,7 @@ def test_cheme_migrate_prints_a_plan_and_a_diff_and_writes_only_with_write(libra
     assert result.exit_code == 1, output
     assert "process/design-basis.yaml: would rewrite" in output
     assert "plant.pac.yaml: would write (shared manifest)" in output
-    assert "+++ b/pac/equipment-list.yaml" in output
+    assert "+++ b/equipment/equipment-list.yaml" in output
     assert not (library / "plant.pac.yaml").exists()
     result = runner.invoke(app, ["migrate", str(library), "--to", "plant-formats", "--write"])
     assert result.exit_code == 0, _plain(result.output)
@@ -569,7 +580,7 @@ def test_block_style_entries_are_read_from_their_nodes(mini: Path):
         mini,
         "control/instrument-list.yaml",
         """
-        schema: cheme/instrument-list/v1
+        schema: cheme/instruments/v1
         instruments:
           - tag: FI-1001
             service: Air flow
@@ -579,7 +590,7 @@ def test_block_style_entries_are_read_from_their_nodes(mini: Path):
     components = _derived(mini, "pac/components.yaml")["components"]
     assert [c["id"] for c in components] == ["nitrogen", "argon"]
     assert components[0]["CASRegistryNumber"] == "7727-37-9"
-    instruments = _derived(mini, "pac/instrument-list.yaml")["instruments"]
+    instruments = _derived(mini, "control/instrument-list.yaml")["instruments"]
     assert instruments == [
         {"id": "in_fi_1001", "tag": "FI-1001", "service": "Air flow", "sheet": "P-01"}
     ]
@@ -587,17 +598,15 @@ def test_block_style_entries_are_read_from_their_nodes(mini: Path):
 
 def test_empty_lists_and_specs_are_written_as_such(mini: Path):
     write(mini, "process/materials.yaml", BLOCK_MATERIALS)
-    write(
-        mini, "control/instrument-list.yaml", "schema: cheme/instrument-list/v1\ninstruments: []\n"
-    )
-    write(mini, "piping/line-list.yaml", "schema: cheme/line-list/v1\nlines: []\n")
+    write(mini, "control/instrument-list.yaml", "schema: cheme/instruments/v1\ninstruments: []\n")
+    write(mini, "piping/line-list.yaml", "schema: cheme/lines/v1\nlines: []\n")
     write(
         mini,
         "process/simulation.yaml",
         "schema: cheme/simulation/v1\nkind: simulation\nsimulator: dwsim\nspecs: {}\n",
     )
-    assert _derived(mini, "pac/instrument-list.yaml")["instruments"] == []
-    assert _derived(mini, "pac/line-list.yaml")["lines"] == []
+    assert _derived(mini, "control/instrument-list.yaml")["instruments"] == []
+    assert _derived(mini, "piping/line-list.yaml")["lines"] == []
     assert _derived(mini, "pac/simulation-basis.yaml")["specs"] == {}
 
 
@@ -707,7 +716,7 @@ def test_write_is_all_or_nothing(library: Path, monkeypatch):
 
     def refusing(text, name):
         found = list(real(text, name))
-        if name == "pac/line-list.yaml":  # one document plant-formats refuses
+        if name == "piping/line-list.yaml":  # one document plant-formats refuses
             found += [f for f in real("lines: 1\n", name) if f.level == "error"][:1]
         return found
 
@@ -802,7 +811,7 @@ def test_pid_yaml_export_and_import_overwrite_only_with_force(yaml_plant: Path):
 def test_the_derived_documents_record_every_source(library: Path):
     migration = plan_migration(library)
     texts = {c.name: c.after for c in migration.changes}
-    assert "# cheme-derived-from: equipment/equipment-list.yaml" in texts["pac/line-list.yaml"]
+    assert "cheme-derived-from" not in texts["piping/line-list.yaml"]  # the source itself
     assert "# cheme-derived-from: process/materials.yaml" in texts["pac/simulation-basis.yaml"]
 
 
@@ -919,6 +928,8 @@ def test_a_tag_of_a_line_and_an_item_alike_refuses_the_migration(mini: Path):
         ("piping/line-list.yaml", "cheme.migrate-unconverted", 3)
     ]
     assert "rename one" in refused[0].hint and str(mini) not in refused[0].message
+    # the line of a list rewritten in place is the source's, never one of the unwritten text
+    assert not re.search(r"list\.yaml:\d", refused[0].message)
     result = runner.invoke(app, ["migrate", str(mini), "--to", "plant-formats", "--write"])
     assert result.exit_code == 1 and not (mini / "plant.pac.yaml").exists()
 

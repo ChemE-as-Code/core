@@ -401,19 +401,25 @@ def item_line(node: yaml.Node) -> int:
 
 @dataclass
 class Change:
-    """One file the migration writes: rewritten in place (``before`` set) or created."""
+    """One file the migration writes: rewritten in place (``before`` set), created, or removed
+    (``after`` None)."""
 
     path: Path
     name: str
-    after: str
+    after: str | None
     before: str | None
     what: str
 
+    @property
+    def removes(self) -> bool:
+        return self.after is None
+
     def diff(self) -> str:
         before = (self.before or "").splitlines(keepends=True)
-        after = self.after.splitlines(keepends=True)
+        after = (self.after or "").splitlines(keepends=True)
         old = f"a/{self.name}" if self.before is not None else "/dev/null"
-        return "".join(difflib.unified_diff(before, after, old, f"b/{self.name}"))
+        new = f"b/{self.name}" if self.after is not None else "/dev/null"
+        return "".join(difflib.unified_diff(before, after, old, new))
 
 
 class WriteFailed(Exception):
@@ -470,6 +476,8 @@ class Migration:
                 target = change.path.resolve() if change.path.is_symlink() else change.path
                 if not target.resolve().is_relative_to(root):
                     raise OSError(0, "it is a symlink out of the repository; not written")
+                if change.removes:
+                    continue  # removed after every other file is staged (below)
                 for folder in reversed([target.parent, *target.parent.parents]):
                     if not folder.exists() and folder not in created:
                         created.append(folder)
@@ -487,6 +495,15 @@ class Migration:
                 before = target.read_bytes() if target.exists() else None
                 os.replace(temporary, target)
                 done.append((target, before))
+            for change in self.changes:
+                if not change.removes:
+                    continue
+                current = change
+                target = change.path
+                if target.is_file():
+                    before = target.read_bytes()
+                    target.unlink()
+                    done.append((target, before))
         except OSError as failure:
             for path, before in reversed(done):  # take back what was renamed, mode kept
                 if before is None:
