@@ -169,9 +169,50 @@ def test_maintenance_adds_substrate_oxidised_to_co2_by_pirt():
     assert b["oxygen_kmol"] == pytest.approx(
         GLUCOSE_GROWTH["O2"] * growth + 6 * 21.0 / 180.156, rel=1e-5
     )
-    # peak OUR at the end: growth 0.2 x ... / 10 h plus maintenance of 100 kg cells, in 10 m3
-    o2 = GLUCOSE_GROWTH["O2"] * growth / 10 + 6 * 0.04 * 100 / 180.156
-    assert sol["oxygen"]["our_peak"] == pytest.approx(1000 * o2 / 10, rel=1e-5)
+    # growth part constant over the 10 h; maintenance of 5 kg cells in 5 m3 at the start, of
+    # 100 kg in 10 m3 at the end: 46.9 against 36.1 mol/(m3 h), the start is the peak
+    o2_start = GLUCOSE_GROWTH["O2"] * growth / 10 + 6 * 0.04 * 5 / 180.156
+    o2_end = GLUCOSE_GROWTH["O2"] * growth / 10 + 6 * 0.04 * 100 / 180.156
+    assert 1000 * o2_start / 5 > 1000 * o2_end / 10
+    assert sol["oxygen"]["our_peak"] == pytest.approx(1000 * o2_start / 5, rel=1e-5)
+    assert sol["oxygen"]["o2_rate_peak"] == pytest.approx(o2_end, rel=1e-5)
+
+
+def test_fed_batch_peak_our_is_at_the_smallest_volume():
+    # no maintenance: 1.110149 kmol glucose grown at a constant rate over 10 h while the broth
+    # goes 7 -> 10 m3; the same kmol/h O2 in 7 m3 is the peak, not the end's 10 m3
+    sol = _solve(_spec(mode="fed-batch", volume={"initial": 7, "final": 10}))
+    o2 = GLUCOSE_GROWTH["O2"] * 200.0 / 180.156 / 10
+    assert sol["oxygen"]["our_peak"] == pytest.approx(1000 * o2 / 7, rel=1e-5)
+    assert sol["oxygen"]["volume_at_peak"] == pytest.approx(7.0)
+
+
+def test_required_kla_is_the_largest_over_all_segment_ends():
+    # fixed air (vvm 0.04 on 10 m3): the outlet O2 falls with the kmol/h taken up, so segment 2
+    # (lower OUR per m3, more kmol/h) needs more kLa than segment 1 at the peak OUR
+    spec = _spec(
+        mode="fed-batch",
+        duration=19,
+        volume={"initial": 4, "final": 10},
+        profile=[[6.6, 0.3], [12.4, 0.7]],
+        air={"vvm": 0.04},
+    )
+    sol = _solve(spec)
+    t = 303.15
+    p_w = 100 * 10 ** (4.6543 - 1435.264 / (t - 64.848))
+    henry = 1.3e-5 * math.exp(1500 * (1 / t - 1 / 298.15))
+    flow = 0.04 * 10 * 60 / 22.414  # kmol/h
+    total = GLUCOSE_GROWTH["O2"] * 200.0 / 180.156
+    r1, r2 = 0.3 * total / 6.6, 0.7 * total / 12.4
+    ends = [(r1, 4.0), (r1, 5.8), (r2, 5.8), (r2, 10.0)]
+
+    def kla(rate: float, vol: float) -> float:
+        y_out = (flow * 0.2095 - rate) / (flow - rate + 1.08466 * rate)
+        return 1000 * rate / vol / (henry * y_out * (101.325 - p_w) * 1000 - 0.02)
+
+    assert sol["oxygen"]["our_peak"] == pytest.approx(1000 * r1 / 4.0, rel=1e-5)
+    assert kla(r2, 5.8) > kla(r1, 4.0)  # 309 against 262 1/h
+    assert sol["oxygen"]["kla_required"] == pytest.approx(max(kla(*e) for e in ends), rel=1e-4)
 
 
 def test_profile_sets_the_peak_our():

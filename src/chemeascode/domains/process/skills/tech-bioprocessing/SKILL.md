@@ -104,7 +104,8 @@ the flowsheet balance) and run `cheme process fermenter`. It works per batch:
   RQ: near 1 on glucose for growth, above 1 with overflow or reduced products.
 - **OUR and kLa.** The growth `profile` (h, share segments) sets the peak OUR; one segment means
   linear growth (a constant feed), which a batch with exponential growth is not: give its
-  profile. The required kLa = OUR_peak / (C* - C_min) at the outlet gas's O2 fraction (C* from
+  profile. The required kLa = OUR / (C* - C_min) at the outlet gas's O2 fraction, the largest over
+  both ends of every segment (C* from
   Henry's law, Sander 2023, 274-328 K only; give `solubility_factor` below 1 for a salty broth).
   Set C_min from the DO set point (`saturation`, e.g. 0.1 to 0.3 of air saturation) or the
   organism's critical concentration. Declare the vessel's kLa with its source (a measurement, a

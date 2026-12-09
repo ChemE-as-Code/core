@@ -55,8 +55,10 @@ source, `air` (`vvm` or `transfer_efficiency`; compressor `discharge_pressure` a
   al. 2000 and Burkholder et al. 2019), refused outside 274-328 K (the range Rettich, Battino
   and Wilhelm 2000 measured) and outside 50-1000 kPa(a) (ASSUMED); p_w from the water
   component's Antoine vapour pressure, else IAPWS-95 (`chemicals`, props extra);
-- the required kLa = OUR_peak / (C*_out - C_min), C*_out at the outlet gas's O2 fraction (gas
-  well mixed, conservative, ASSUMED), against the declared kLa; the air (vvm on the final volume,
+- the required kLa = OUR / (C*_out - C_min) at both ends of every profile segment (a fed-batch
+  segment's OUR per m3 is highest at its start; with a fixed air rate the most kmol/h of O2 gives
+  the lowest C*_out), the largest of them; C*_out at the outlet gas's O2 fraction (gas well mixed,
+  conservative, ASSUMED), against the declared kLa; the air (vvm on the final volume,
   or the uptake over the transfer efficiency), outlet gas saturated with water at the broth
   temperature (vent water), compressor electricity from the ideal-gas isentropic work with
   heat capacity ratio 1.4;

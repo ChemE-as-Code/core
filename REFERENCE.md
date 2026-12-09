@@ -1883,7 +1883,7 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   G / Y_x/s + P / Y_p/s + m_s integral(X V dt) (Pirt 1965); C, H, O, N balances give the
   nitrogen source, O2, CO2 and water (refused when they cannot close). C* from the Henry
   constant of O2 (Sander 2023; 274-328 K, refused outside) at the outlet gas's O2 fraction;
-  required kLa = OUR_peak / (C* - C_min). Heat 460 kJ/mol O2 (Cooney et al. 1969) plus
+  required kLa = OUR / (C* - C_min), the largest over both ends of every profile segment. Heat 460 kJ/mol O2 (Cooney et al. 1969) plus
   agitation. No kinetics and no kLa correlation (inputs with their source).
   - **`cheme process fermenter [NODE] [--json]`** reports substrate, nitrogen source, O2, CO2,
     water and the carbon split, peak and mean OUR, CER, RQ, C*, the required and declared kLa,

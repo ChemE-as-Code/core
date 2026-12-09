@@ -17,14 +17,16 @@ follows from them, per batch:
 - **OUR, CER and RQ**: the growth and product formation run in the ``profile``'s segments at a
   constant rate each (default: one segment, linear growth); the maintenance at the biomass
   present; the broth volume grows with the growth share (ASSUMED: the feed follows growth).
-  Peak OUR per m3 at a segment's end (the biomass and volume there), mean OUR over the run.
+  OUR per m3 at both ends of each segment (the biomass and volume there; in fed-batch the
+  start's smaller volume can give the peak), the peak the largest, mean OUR over the run.
 - **Oxygen transfer**: ``C* = f H(T) y_O2 (P - p_w)`` with the Henry constant of O2 in water
   ``H = 1.3e-5 mol/(m3 Pa) exp(1500 K (1/T - 1/298.15 K))`` (Sander 2023 compilation; the
   values of Rettich et al. 2000 and Burkholder et al. 2019 it lists; valid 274 to 328 K, the
   range Rettich et al. measured), ``p_w`` the water vapour pressure at the broth temperature,
-  ``f`` the broth's solubility factor. The required ``kLa = OUR_peak / (C*_out - C_min)`` with
-  ``C*_out`` at the outlet gas's O2 fraction (the gas taken as well mixed, conservative,
-  ASSUMED), compared with a declared kLa. No kLa correlation is built in.
+  ``f`` the broth's solubility factor. The required ``kLa = OUR / (C*_out - C_min)``, the
+  largest over every segment end, with ``C*_out`` at the outlet gas's O2 fraction there (the
+  gas taken as well mixed, conservative, ASSUMED), compared with a declared kLa. No kLa
+  correlation is built in.
 - **Air**: a given ``vvm`` (normal m3 at 0 degC, 101.325 kPa per m3 of final broth per min) or
   the air the O2 uptake needs at a stated transfer efficiency; the outlet gas from the O2 and
   CO2 balance, saturated with water at the broth temperature. The compressor's electricity
@@ -267,12 +269,16 @@ def solve(spec: Any, components: dict[str, Any], formulas: dict[str, str]) -> di
     per_kg_maint = close_balance(atoms, 1.0 / sub.molar_mass)  # kmol per kg substrate oxidised
     totals = {k: growth[k] + per_kg_maint[k] * s_maint for k in growth}  # kmol per batch
 
-    # rates per segment: growth part constant, maintenance at the segment end
+    # rates at both ends of each segment: the growth part constant in kmol/h, the maintenance at
+    # the biomass there; per m3 the start (smallest volume) or the end (most cells) is the peak
     rates = []
-    for (hours, share), (_, xv, vol) in zip(segments, points[1:], strict=True):
-        o2 = share * growth["oxygen"] / hours + per_kg_maint["oxygen"] * m_s * xv  # kmol/h
-        co2 = share * growth["carbon_dioxide"] / hours + per_kg_maint["carbon_dioxide"] * m_s * xv
-        rates.append({"o2": o2, "co2": co2, "volume": vol, "our": 1000.0 * o2 / vol})
+    for (hours, share), start, end in zip(segments, points, points[1:], strict=False):
+        for _, xv, vol in (start, end):
+            o2 = share * growth["oxygen"] / hours + per_kg_maint["oxygen"] * m_s * xv  # kmol/h
+            co2 = (
+                share * growth["carbon_dioxide"] / hours + per_kg_maint["carbon_dioxide"] * m_s * xv
+            )
+            rates.append({"o2": o2, "co2": co2, "volume": vol, "our": 1000.0 * o2 / vol})
     volume_hours = sum(
         h * (a[2] + b[2]) / 2.0 for (h, _), a, b in zip(segments, points, points[1:], strict=False)
     )
@@ -397,22 +403,31 @@ def solve(spec: Any, components: dict[str, Any], formulas: dict[str, str]) -> di
             if spec.oxygen.critical is not None
             else spec.oxygen.saturation * c_air
         )
-        f_peak = flow_at(peak)
-        o2_out = f_peak * y_in - peak["o2"]
-        if o2_out <= 0:
-            raise FermenterError(
-                "no O2 is left in the outlet gas at the peak OUR: the air rate is too low"
-            )
-        dry_out = f_peak - peak["o2"] + peak["co2"]
-        y_out = o2_out / dry_out
-        c_out = henry * y_out * dry_pressure * 1000.0
+        # every segment end: with a fixed air rate the outlet O2 falls with the kmol/h taken up,
+        # so the kLa needed is the largest over all of them, not the one at the peak OUR
+        governing = None
+        for rate in rates:
+            f_rate = flow_at(rate)
+            o2_out = f_rate * y_in - rate["o2"]
+            if o2_out <= 0:
+                raise FermenterError(
+                    f"no O2 is left in the outlet gas at {rate['o2']:.4g} kmol/h O2 taken up: "
+                    "the air rate is too low"
+                )
+            y_out = o2_out / (f_rate - rate["o2"] + rate["co2"])
+            c_out = henry * y_out * dry_pressure * 1000.0
+            if c_out <= c_min:
+                oxygen.update(c_star_in=c_in, c_star_out=c_out, c_min=c_min, y_o2_out=y_out)
+                raise FermenterError(
+                    f"C* at the outlet gas {c_out:.4g} mol/m3 is not above the dissolved O2 "
+                    f"limit {c_min:.4g} mol/m3: no kLa can transfer the O2"
+                )
+            need = rate["our"] / (c_out - c_min)
+            if governing is None or need > governing[0]:
+                governing = (need, c_out, y_out)
+        need, c_out, y_out = governing
         oxygen.update(c_star_in=c_in, c_star_out=c_out, c_min=c_min, y_o2_out=y_out)
-        if c_out <= c_min:
-            raise FermenterError(
-                f"C* at the outlet gas {c_out:.4g} mol/m3 is not above the dissolved O2 limit "
-                f"{c_min:.4g} mol/m3: no kLa can transfer the O2"
-            )
-        oxygen["kla_required"] = peak["our"] / (c_out - c_min)
+        oxygen["kla_required"] = need
         if spec.kla is not None:
             oxygen["otr_max"] = spec.kla.value * (c_out - c_min)
     except OutOfRange as failure:
@@ -506,8 +521,16 @@ def solve(spec: Any, components: dict[str, Any], formulas: dict[str, str]) -> di
         "electricity": electricity,
         "productivity": productivity,  # kg/(m3 h) over the run, final volume
         "segments": [
-            {"hours": h, "share": s, "our": r["our"], "o2_kmol_h": r["o2"], "volume": r["volume"]}
-            for (h, s), r in zip(segments, rates, strict=True)
+            {
+                "hours": h,
+                "share": s,
+                "our": r["our"],
+                "o2_kmol_h": r["o2"],
+                "volume": r["volume"],
+                "our_start": r0["our"],
+                "volume_start": r0["volume"],
+            }
+            for (h, s), r0, r in zip(segments, rates[0::2], rates[1::2], strict=True)
         ],
         "refused": refused,
         "notes": notes,
