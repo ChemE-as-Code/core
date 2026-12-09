@@ -271,11 +271,11 @@ def solve(spec: Any, components: dict[str, Any], formulas: dict[str, str]) -> di
     rates = []
     for (hours, share), (_, xv, vol) in zip(segments, points[1:], strict=True):
         o2 = share * growth["oxygen"] / hours + per_kg_maint["oxygen"] * m_s * xv  # kmol/h
-        co2 = (
-            share * growth["carbon_dioxide"] / hours + per_kg_maint["carbon_dioxide"] * m_s * xv
-        )
+        co2 = share * growth["carbon_dioxide"] / hours + per_kg_maint["carbon_dioxide"] * m_s * xv
         rates.append({"o2": o2, "co2": co2, "volume": vol, "our": 1000.0 * o2 / vol})
-    volume_hours = sum(h * (a[2] + b[2]) / 2.0 for (h, _), a, b in zip(segments, points, points[1:]))
+    volume_hours = sum(
+        h * (a[2] + b[2]) / 2.0 for (h, _), a, b in zip(segments, points, points[1:], strict=False)
+    )
     peak = max(rates, key=lambda r: r["our"])
     peak_rate = max(rates, key=lambda r: r["o2"])
 
@@ -364,9 +364,10 @@ def solve(spec: Any, components: dict[str, Any], formulas: dict[str, str]) -> di
         refused.append(
             {
                 "rule": "-oxygen",
-                "message": f"air: the inlet gas carries {flow_at(peak_rate) * y_in:.4g} kmol/h O2 at the peak, "
-            f"the broth takes up {peak_rate['o2']:.4g} kmol/h: more air (or O2 enrichment) is "
-            "needed",
+                "message": f"air: the inlet gas carries {flow_at(peak_rate) * y_in:.4g} kmol/h O2 "
+                f"at the peak, "
+                f"the broth takes up {peak_rate['o2']:.4g} kmol/h: more air (or O2 enrichment) is "
+                "needed",
             }
         )
 
@@ -742,8 +743,9 @@ def report_text(report: FermenterReport) -> str:
         ag = sol["agitation"]
         if ag:
             lines.append(
-                f"  agitation {ag['shaft_kw']:.4g} kW gassed, P/V {ag['power_per_volume_final']:.3g}"
-                f" kW/m3 at harvest ({ag['power_per_volume_initial']:.3g} at inoculation)"
+                f"  agitation {ag['shaft_kw']:.4g} kW gassed, P/V "
+                f"{ag['power_per_volume_final']:.3g} kW/m3 at harvest "
+                f"({ag['power_per_volume_initial']:.3g} at inoculation)"
             )
         lines.append(
             f"  heat {ht['duty_gj']:.4g} GJ per batch (metabolic {ht['metabolic_gj']:.4g}, "

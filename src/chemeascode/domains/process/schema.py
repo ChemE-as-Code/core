@@ -3077,9 +3077,7 @@ class Block(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatog
     )
 
 
-class Step(
-    Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic, Fermenting
-):
+class Step(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic, Fermenting):
     block: str
     class_: str = Field(default="ProcessStep", alias="class", description="DEXPI step class.")
     method: str | None = Field(
