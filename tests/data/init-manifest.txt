@@ -89,7 +89,7 @@ c988a79afb5375b0769a8d910e49da67e676efaec3698e2e19c9f3db524b6a97  .claude/skills
 0c5182a58bbd2d72c52145cbf59327fd3159c46c1595de3e314dde8e4449c0dc  .claude/skills/review/SKILL.md
 1f1037ac20d85f7e78e31ea3059367b56b5321354a923e54541f279668ede746  .claude/skills/route-selection/SKILL.md
 d9a933a159b9d1b93aaa4075fc0fc1afa70164a6aceb1d0657812bb9afd7c3d6  .claude/skills/safeguard-crediting/SKILL.md
-a0c42b1b924ac3b524e1db22e62e46deb4107f9d0a5bd206c96a3ceeb43dcd65  .claude/skills/separation-method-selection/SKILL.md
+5e3621de18ea20842ce11f2d4b64e17612b5df5b24b52819eea82b272ae7ffa7  .claude/skills/separation-method-selection/SKILL.md
 84194ebd9a1871e7281461cca6336744f21b92c2b46f435194252634c7ca1371  .claude/skills/skid-design/SKILL.md
 dbf6eb70599d14693dc33e8d4a34ff5622f4c9af41d81b0c25fb25fd7bb60999  .claude/skills/structures-access/SKILL.md
 10b081327859fe7013bb83c47c3ab251e9377e79b835c5ce61b7efc82550802c  .claude/skills/tea/SKILL.md
@@ -128,9 +128,10 @@ b5d39e6ac8d2ff27e69fbfa1bd30f3530baaac9d22c7b52474f707779764f74a  .claude/skills
 d2c4a794a7e76275ad7d1cc184fdab9016165595b6ba4cb09d11671aab5786b3  .claude/skills/tech-refining-treating-and-blending/SKILL.md
 7346d8f328093f3a4e907a51d759796a814a8a5caf804db7796358feaa01e854  .claude/skills/tech-refining/SKILL.md
 047f5c3837c29ff78ff931062dd71c6ca09d7b74b27460a93b6ad45dc3be9208  .claude/skills/thermodynamic-model-selection/SKILL.md
-243e4c4d95648334024a95832098b499cfa5a7f690adcf771a111932a74635a6  .claude/skills/unit-operations/SKILL.md
+ce5246c1cdcd0d2f586cd045d2f3ec7725268c2ece8e04c246af1805614b02d5  .claude/skills/unit-operations/SKILL.md
 cde3dce36b5b1d1a913486b978ddbf609e2953f741f1577f7e9c79ec4d6707c5  .claude/skills/unit-ops-absorption-and-stripping/SKILL.md
 b885872f38133a679df7562fc3c4875a4016e076236bfe934010d5d4e3f727ff  .claude/skills/unit-ops-adsorption-and-drying/SKILL.md
+ad620f9ab3ac2571f77f104a663396d0627a7a33d8402754dc1fd14d19f1f1fd  .claude/skills/unit-ops-chromatography-and-ion-exchange/SKILL.md
 4af4b581f5a44b6d94d61dc73b0c3f5f9add5a6df98588f5e8ce61340f4ea933  .claude/skills/unit-ops-crystallisation-and-solids/SKILL.md
 d7cb1160bd3bf55f2dabc3b3f97b106205167ef5ca1b97f55856a2231191521f  .claude/skills/unit-ops-distillation/SKILL.md
 5deabf9abf1a78013c8a2fda66bd948851af8c1b8090bd83d2935d34a6c56137  .claude/skills/unit-ops-evaporation/SKILL.md

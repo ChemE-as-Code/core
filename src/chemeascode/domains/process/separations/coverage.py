@@ -359,6 +359,24 @@ _ROWS = (
         aliases=("Dryer", "Filter-dryer", "Vacuum dryer"),
     ),
     TechniqueCoverage(
+        "Chromatography",
+        "specified_split",
+        ("column",),
+        fallback="a gas-phase adsorber: see Adsorption; an isotherm or breakthrough model: "
+        "none yet (the capacity and step yields are stated).",
+        notes="A column: (packed liquid chromatography, ion exchange or resin adsorption in "
+        "bind-and-elute cycles) solved by cheme process propagate from its dynamic binding "
+        "capacity, load ratio, column volumes per phase, step yields and fraction cuts: the "
+        "buffers, the eluate and the flow-through; cheme process columns gives the bed, the "
+        "step time for the recipe and the resin use for the LCA (ADR 0083).",
+        tested=(
+            "tests/test_columns.py::test_the_mab_capture_fills_its_buffers_and_outlets_and_"
+            "closes_the_balance",
+            "tests/test_columns.py::test_the_cocarboxylase_exchange_separates_two_cuts_and_closes",
+        ),
+        aliases=("Ion exchange", "Resin adsorption", "Liquid chromatography"),
+    ),
+    TechniqueCoverage(
         "Solid-fluid separation",
         "specified_split",
         ("solid_separation",),

@@ -26,6 +26,9 @@ Rules (``cheme.process-*``), each finding naming the file, line, rule and a hint
   whose volatile components lack the volatility data (vapour pressures, relative volatilities)
   or, for a boil-up in kW, heats of vaporization (info: no duty), and (warning) a
   heat_of_vaporization too small for kJ/kmol (one in kJ/mol) (:func:`.batch_still.rules`);
+- ``process-column``: a chromatography or ion-exchange column whose phases, ports, components
+  or yields do not fit, or whose load runs faster than its binding capacity was measured at
+  (:func:`.columns.rules`, ADR 0083);
 - ``process-energy-balance`` (warning), ``process-energy-balance-unsupported`` (info): the
   energy balance of a block or step whose streams carry enthalpies (:mod:`.energy`): enthalpy
   flows against the energy streams crossing it; a reacting node or an inconsistent enthalpy
@@ -847,6 +850,9 @@ def rules(process: Process, lists: dict[str, Any] | None = None, sheet_ids=()) -
     from chemeascode.domains.process.batch_still import rules as still_rules
 
     out.findings += still_rules(process)
+    from chemeascode.domains.process.columns import rules as column_rules
+
+    out.findings += column_rules(process)
     from chemeascode.domains.process.duties import rules as duty_rules
 
     out.findings += duty_rules(process)

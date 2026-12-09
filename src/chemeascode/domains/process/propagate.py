@@ -35,6 +35,10 @@ is fully determined by their streams, by the DEXPI class:
   its fraction of every component's inlet flow, the one outlet left out the rest
   (:mod:`.separator`).
 
+- chromatography and ion-exchange columns (``column:``, ADR 0083): from the load, the buffer
+  inlets (column volumes of the bed the binding capacity gives) and every outlet by the step
+  yields and cuts (:mod:`.columns`).
+
 Other separators (without ``recovery:``), and reactors with none of their models
 (conversions, ``selectivity:``, equilibrium, Gibbs, a fixed bed, a stirred tank or a batch), are
 only checked (``cheme validate`` balances them), never solved.
@@ -218,6 +222,8 @@ class Derivation:
     )
     #: (node id, message) for component separators (``recovery:``) that cannot be solved.
     separators: list[tuple[str, str]] = field(default_factory=list)
+    #: (node id, message) for chromatography and ion-exchange columns (ADR 0083) not solved.
+    columns: list[tuple[str, str]] = field(default_factory=list)
     #: Stream id -> its component flows (kg/h) after the sweep, for the streams asked for
     #: (the targets of the design specifications, ADR 0070).
     measured: dict[str, dict[str, float] | None] = field(default_factory=dict)
@@ -377,6 +383,8 @@ def _swept(
         if n.dryer is not None
         else "reactor"
         if n.reactions or n.reactor
+        else "column"
+        if n.column is not None
         else "component-separator"
         if n.recovery is not None
         else behaviour(n.class_)
@@ -672,6 +680,41 @@ def _swept(
             changed |= put(s, "composition", _mix(work, shape), "separator", node.id, ins, extra)
         return changed
 
+    def column(node: Any, ins: list[StreamDef], outs: list[tuple[StreamDef, str]]) -> bool:
+        """The buffer inlets and the outlets of column *node* from its load (ADR 0083)."""
+        from chemeascode.domains.process.columns import ColumnError, solve
+
+        spec = node.column
+        inlets = {port: s for s, port in at[node.id][0]}
+        load = inlets.get(spec.load.inlet)
+        if load is None:
+            return False
+        flows = stream_flows(work, load, case)
+        if flows.components is None:
+            return False
+        try:
+            result = solve(spec, flows.components)
+        except ColumnError as failure:
+            if (node.id, str(failure)) not in found.columns:
+                found.columns.append((node.id, str(failure)))
+            return False
+        extra = {
+            "column": spec.model_dump(mode="json", exclude={"provenance", "source"}),
+            "inlet": _converted(work, case, [load], components=list(flows.components)),
+        }
+        changed = False
+        targets = [(s, result.inlets.get(port)) for s, port in at[node.id][0]]
+        targets += [(s, result.outlets.get(port)) for s, port in outs]
+        for s, mass in targets:
+            if mass is None or s is load:
+                continue
+            total = sum(mass.values())
+            changed |= put(s, "flow", kg_h(total), "column", node.id, [load], extra)
+            # an outlet that receives nothing keeps the load's composition (as a separator's)
+            shape = mass if total > 0 else flows.components
+            changed |= put(s, "composition", _mix(work, shape), "column", node.id, [load], extra)
+        return changed
+
     waiting: dict[str, str] = {}  # still -> why its batch's hours are not known yet
 
     def still(node: Any, ins: list[StreamDef], outs: list[tuple[StreamDef, str]]) -> bool:
@@ -763,6 +806,9 @@ def _swept(
         elif kind == "component-separator":
             if ins and outs:
                 changed |= separator(node, ins, outs)
+        elif kind == "column":
+            if ins and outs:
+                changed |= column(node, ins, outs)
         elif kind == "pass-through" and len(ins) == 1 and len(outs) == 1:
             a, b = ins[0], outs[0][0]
             for name in FIELDS:
@@ -947,6 +993,7 @@ def _swept(
             or any(p[0] == node.id for p in found.solids)
             or any(p[0] == node.id for p in found.stills)
             or any(p[0] == node.id for p in found.separators)
+            or any(p[0] == node.id for p in found.columns)
         )
         if not solved:
             label = kind or f"class {node.class_}"
@@ -1425,6 +1472,15 @@ def run(workspace: Any, process: Process, case: str, *, write: bool) -> PropsRes
         )
     for node, level, message, hint, _ in found.duties:
         add(level, "duty", message, list(keys.get(node, ())), [node], hint)
+    for node, message in found.columns:
+        add(
+            "warning",
+            "column",
+            f"{node} (column): not solved: {message}",
+            [*keys.get(node, ()), "column"],
+            [node],
+            "correct the column's specification or its load; cheme process columns reports it",
+        )
     for node, message in found.separators:
         add(
             "warning",
@@ -1613,6 +1669,9 @@ def _adapter_result(
         units.append({"id": node, "status": "not-solved", "converged": False, "reason": message})
     for node, message in found.separators:
         messages.append(f"{node} (component separator): not solved: {message}")
+        units.append({"id": node, "status": "not-solved", "converged": False, "reason": message})
+    for node, message in found.columns:
+        messages.append(f"{node} (column): not solved: {message}")
         units.append({"id": node, "status": "not-solved", "converged": False, "reason": message})
     from chemeascode.domains.process.design_spec import spec_findings
 

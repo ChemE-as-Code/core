@@ -58,6 +58,23 @@
 - Skill `utility-steam-and-condensate`: trap failure rates and a pressure-graded test interval,
   flash-steam recovery and the energy left in returned condensate, from the US DOE AMO steam
   tip sheets #1, #8 and #12 (2012), restated in our own words with the source cited.
+- Chromatography and ion-exchange columns (ADR 0083, core#450): an optional `column:` on a step
+  (or a block without steps) runs a packed resin bed in bind-and-elute cycles from its dynamic
+  binding capacity, load ratio, cycles per batch, bed height, velocity, column volumes and
+  composition per phase, step yields and fraction cuts. `cheme process propagate --fill` writes
+  the buffer inlets, the eluate cuts, the flow-through and the waste (the balance closes by
+  construction); the new **`cheme process columns [--case] [--json]`** reports the bed, each
+  phase's volume and time, the eluate concentration, the cycle and step time, the resin used and,
+  per batch of the recipe, the bed volume and diameter. A recipe operation `kind: column` takes
+  its time `from:` the column; an LCA consumable `column: <step>` takes the resin used up (bed
+  over lifetime x bulk density) with its disposal. `cheme validate` reports
+  `cheme.process-column`; a load faster than the capacity's residence time is refused. No
+  isotherm or breakthrough model yet. Every BFD/PFD needs `cheme process build` once (only
+  `generator_sha256` changes).
+- Skill `unit-ops-chromatography-and-ion-exchange` (domains/process): resin selection, DBC and
+  load ratio, column volumes per phase, fraction cuts, regeneration and CIP chemicals, resin
+  lifetime, scale-up at constant bed height and residence time, and the `column:` step; listed
+  in `unit-operations`, and the chromatography row in `separation-method-selection`.
 
 ### Fixed
 

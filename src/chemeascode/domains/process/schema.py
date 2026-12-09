@@ -2352,7 +2352,182 @@ class Separating(Strict):
     )
 
 
-class Block(Node, Reacting, Solids, Distilling, Energetic, Separating):
+class BindingCapacity(Strict):
+    """The dynamic binding capacity of a column's resin for one component (ADR 0083): g of it
+    bound per L of packed bed at the breakthrough the value was measured to, at the residence
+    time it was measured at."""
+
+    component: str = Field(description="The component the capacity is of (what binds).")
+    value: float = Field(gt=0, description="g of the component per L of packed resin bed.")
+    residence_time: float | None = Field(
+        default=None,
+        gt=0,
+        description="min (bed height over the load's velocity) the capacity was measured at: "
+        "a load at a shorter residence time is refused (the capacity falls with it).",
+    )
+    provenance: Provenance
+    source: str = ""
+
+
+class Resin(Strict):
+    """A column's resin: its lifetime in cycles and its bulk density, the resin used per batch
+    for the LCA (ADR 0083)."""
+
+    name: str = Field(default="", description="e.g. a protein A or strong-acid cation resin.")
+    lifetime: int = Field(gt=0, description="Cycles before the resin is replaced.")
+    bulk_density: float | None = Field(
+        default=None,
+        gt=0,
+        description="kg of resin per L of packed bed (as bought, for the LCA consumable's "
+        "mass); without it the resin is reported in L only.",
+    )
+    provenance: Provenance
+    source: str = ""
+
+
+class ColumnCut(Strict):
+    """A fraction a column phase's outlet liquid is collected in (ADR 0083): its column volumes
+    from the phase's start, and the share of each load component that leaves in it."""
+
+    outlet: str = Field(description="The step's material outlet port the fraction leaves by.")
+    start: float = Field(ge=0, description="Column volumes from the phase's start.")
+    end: float = Field(gt=0, description="Column volumes from the phase's start.")
+    yields: dict[str, float] = Field(
+        default_factory=dict,
+        description="Component -> the fraction of its flow in the load that leaves in this "
+        "fraction (a step yield, measured or stated).",
+    )
+
+    @model_validator(mode="after")
+    def _range(self) -> ColumnCut:
+        if self.end <= self.start:
+            raise ValueError(f"cut {self.outlet}: end after start (column volumes)")
+        if any(not 0.0 <= v <= 1.0 for v in self.yields.values()):
+            raise ValueError(f"cut {self.outlet}: yields in [0, 1]")
+        return self
+
+
+class ColumnPhase(Strict):
+    """One phase of a column's cycle (ADR 0083): the liquid it pumps through the bed (column
+    volumes of a buffer of the given composition, or the load), the inlet and outlet ports it
+    takes, and the share of each load component that leaves with it."""
+
+    id: str = Field(description="Unique in the column, e.g. equilibrate, load, wash, elute.")
+    kind: Literal["equilibrate", "load", "wash", "elute", "strip", "regenerate", "cip", "other"] = (
+        Field(description="One phase is the load; the others pump a buffer.")
+    )
+    inlet: str = Field(
+        description="The step's material inlet port its liquid enters by (the load: the feed)."
+    )
+    outlet: str = Field(
+        description="The step's material outlet port its liquid leaves by (outside its cuts)."
+    )
+    volumes: float | None = Field(
+        default=None,
+        gt=0,
+        description="Column volumes of buffer per cycle; not for the load (its volume follows "
+        "from the feed, the capacity and the load ratio).",
+    )
+    composition: dict[str, float] = Field(
+        default_factory=dict,
+        description="A buffer's mass fractions (component -> fraction, summing to 1).",
+    )
+    density: float | None = Field(
+        default=None, gt=0, description="kg/m3 of the buffer, or of the load (its volume)."
+    )
+    velocity: float | None = Field(
+        default=None, gt=0, description="cm/h, superficial; default: the column's velocity."
+    )
+    yields: dict[str, float] = Field(
+        default_factory=dict,
+        description="Component -> the fraction of its flow in the load that leaves with this "
+        "phase by its outlet (bound and released: a wash's, a strip's); not for the load, "
+        "which takes what no phase or cut takes (the flow-through).",
+    )
+    cuts: list[ColumnCut] = Field(
+        default_factory=list,
+        description="Fractions of the phase's liquid collected apart (an elution's main cut): "
+        "each its column volumes and yields; the rest of the phase's buffer leaves by outlet.",
+    )
+
+    @model_validator(mode="after")
+    def _phase(self) -> ColumnPhase:
+        name = f"phase {self.id}"
+        if self.kind == "load":
+            if self.volumes is not None or self.composition or self.yields or self.cuts:
+                raise ValueError(
+                    f"{name}: the load's volume, composition and flow-through follow from the "
+                    "feed: give only its inlet, outlet, density and velocity"
+                )
+        else:
+            if self.volumes is None or not self.composition or self.density is None:
+                raise ValueError(f"{name}: a buffer gives volumes, composition and density")
+            total = sum(self.composition.values())
+            if any(v < 0 for v in self.composition.values()) or abs(total - 1.0) > 1e-6:
+                raise ValueError(f"{name}: composition: mass fractions summing to 1")
+        if any(not 0.0 <= v <= 1.0 for v in self.yields.values()):
+            raise ValueError(f"{name}: yields in [0, 1]")
+        spans = sorted((c.start, c.end) for c in self.cuts)
+        if any(b[0] < a[1] for a, b in zip(spans, spans[1:], strict=False)):
+            raise ValueError(f"{name}: cuts overlap")
+        if self.volumes is not None and spans and spans[-1][1] > self.volumes + 1e-9:
+            raise ValueError(f"{name}: a cut ends after the phase's {self.volumes:g} volumes")
+        return self
+
+
+class ChromatographyColumn(Strict):
+    """A packed chromatography, ion-exchange or resin-adsorption column run in bind-and-elute
+    cycles (:mod:`.columns`, ADR 0083). The bed is sized from the load: the bound component's
+    flow over its dynamic binding capacity times the load ratio, split into ``cycles`` per
+    batch; every buffer is column volumes of that bed. Each load component leaves as its
+    ``yields`` say (step yields, specified), the rest with the load's flow-through; each
+    buffer leaves by its phase's outlet or cut. No isotherm or breakthrough model."""
+
+    capacity: BindingCapacity = Field(description="The resin's dynamic binding capacity.")
+    load_ratio: float = Field(
+        gt=0, le=1, description="The load per cycle as a fraction of the dynamic capacity."
+    )
+    cycles: int = Field(gt=0, description="Cycles of the column per batch.")
+    bed_height: float = Field(gt=0, description="cm of packed bed.")
+    velocity: float = Field(gt=0, description="cm/h, superficial (linear), of every phase.")
+    resin: Resin
+    phases: list[ColumnPhase] = Field(min_length=2, description="In the order of the cycle.")
+    provenance: Provenance
+    source: str = Field(
+        default="",
+        description="Where the volumes, yields and cuts come from (vendor data, a balance "
+        "script, a DESIGN.md decision).",
+    )
+
+    @model_validator(mode="after")
+    def _cycle(self) -> ChromatographyColumn:
+        ids = [p.id for p in self.phases]
+        if len(set(ids)) != len(ids):
+            raise ValueError("column phases: each id once")
+        loads = [p for p in self.phases if p.kind == "load"]
+        if len(loads) != 1:
+            raise ValueError("column phases: one load phase")
+        if loads[0].density is None:
+            raise ValueError(f"phase {loads[0].id}: the load's density (kg/m3) gives its volume")
+        return self
+
+    @property
+    def load(self) -> ColumnPhase:
+        return next(p for p in self.phases if p.kind == "load")
+
+
+class Chromatographic(Strict):
+    """The chromatography or ion-exchange column of a block or step (ADR 0083)."""
+
+    column: ChromatographyColumn | None = Field(
+        default=None,
+        description="A chromatography, ion-exchange or resin-adsorption column in cycles: "
+        "buffers, eluate and step time from its capacity, column volumes and step yields.",
+        exclude_if=lambda value: value is None,  # a node's dump stays as it was
+    )
+
+
+class Block(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic):
     class_: str = Field(default="ProcessStep", alias="class", description="DEXPI step class.")
     method: str | None = Field(
         default=None, description="The class's method where DEXPI has one (e.g. Compressing)."
@@ -2372,7 +2547,7 @@ class Block(Node, Reacting, Solids, Distilling, Energetic, Separating):
     )
 
 
-class Step(Node, Reacting, Solids, Distilling, Energetic, Separating):
+class Step(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic):
     block: str
     class_: str = Field(default="ProcessStep", alias="class", description="DEXPI step class.")
     method: str | None = Field(

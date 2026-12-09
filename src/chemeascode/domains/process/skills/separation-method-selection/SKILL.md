@@ -211,6 +211,7 @@ established capability: say so when reporting it, and do not claim it as validat
 | Adsorption | specified split | tested | `component_separator` |  | isotherms, breakthrough, PSA/TSA cycle |
 | Crystallization | predictive | tested | `crystallizer` (flowsheet) |  | population balance, kinetics, several crystallizing solutes (other solutes: `spectators:`) |
 | Drying | specified split | tested | `dryer` (flowsheet), `component_separator` |  | drying curve, sorption isotherm |
+| Chromatography | specified split | tested | `column` (flowsheet) |  | isotherm, breakthrough curve (the capacity and step yields are stated; skill `unit-ops-chromatography-and-ion-exchange`) |
 | Solid-fluid separation | specified split | tested | `solid_separation` (flowsheet) |  | filtration, centrifuge, cyclone and settling models |
 
 Report the representation of the selected method beside the ranking; when it is a specified
