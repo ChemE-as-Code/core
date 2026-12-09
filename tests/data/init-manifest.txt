@@ -55,7 +55,7 @@ da952010dd8ea1038d24c9d4643b36e9df2928b3b7f76bb30e8627a0b9088535  .claude/skills
 884b728378689dfb05a747d47c6225492b2a9f4ce560d355262622b54b49f925  .claude/skills/layout-yaml/SKILL.md
 8e7bea228675efc2dcc48a089de874581ba4d853ac12d5c803a586273e699679  .claude/skills/lca/SKILL.md
 0e9a218768187cb3b8a23e50035a8cd1378818c5c03f937730840caa34565986  .claude/skills/lci-estimate/SKILL.md
-7b509b9cec2c42b5fd1bdd9e233517a8e8a44a2ea95ce4dc40fe087eee099ed6  .claude/skills/lists-sync/SKILL.md
+ffb9595feb842ef1e01b09ae636c282c9d6258971ea8d6e4e2d689bf88707f19  .claude/skills/lists-sync/SKILL.md
 8ffa494dc7e7c107d3d52645f61a2565b67eed67633653f5f76e1a180daf9f8a  .claude/skills/materials/SKILL.md
 5d524009bde31e53ef5e74c3660f96c0cb4b3c692121420a4dce8d03d7f4d481  .claude/skills/mto-estimate/SKILL.md
 a2c652c6e12a24951884b38d3a9148d0fcb740c2cedd5a4569669442da020343  .claude/skills/pfd-drawing/SKILL.md
