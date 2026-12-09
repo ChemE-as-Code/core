@@ -48,7 +48,13 @@ Per reactor (a block or step that names reactions or a reactor model), from its 
   rather than boil the batch: a note names them, and with nothing else left the MTT needs
   ``hazard.mtt``). A larger share boiling below ``T_p`` is the liquor at its boiling point (at
   reflux): it sets the MTT, at or below ``T_p``, with a note; ``TD24`` from ``hazard.td24``
-  only (calorimetry; never estimated);
+  (calorimetry; never estimated), else calculated from the measured kinetics of
+  ``hazard.decomposition`` (ADR 0088, :mod:`.decomposition`: TMRad = cp R T^2 / (q(T) Ea),
+  Townsend and Tou 1980; adiabatic, zero order), with TMRad at ``T_p`` and the MTSR; with both
+  the given ``td24`` is used and a calculated one more than :data:`DISAGREE` apart reported;
+- the energetic-group screen (ADR 0088, :mod:`.energetic`): the components with a ``smiles``
+  carrying an energetic group (UN Manual of Tests and Criteria, Appendix 6; Bretherick), their
+  oxygen balance, and a cyanide as a toxic-release hazard;
 - ``hazard.reactions`` names the reactions whose heat counts (default: every reaction, the
   largest run to completion); with more than one reaction, or that choice, the output gives
   ``dT_ad`` and the MTSR of each reaction alone (an endothermic one: its MTSR is ``T_p``) and
@@ -101,7 +107,12 @@ the batch: a warning without ``hazard.vent_capacity`` or above it, info within i
 ``-dissolved`` (info: the gases held in the liquid a cooling failure can release, ADR 0069),
 ``-initiation`` (a semi-batch with ``batch.initiation``, ADR 0074: the uninitiated scenario,
 the dosing going on into a charge that never initiates, its doses that wait for the initiation
-left out; a warning where its MTSR is above the MTT or the TD24, info otherwise). With
+left out; a warning where its MTSR is above the MTT or the TD24, info otherwise),
+``-decomposition`` (warning: a TD24 from ``hazard.decomposition`` refused, or disagreeing with
+``hazard.td24``), ``-energetic`` (a reactor holding a component with an energetic group and no
+TD24: a warning, info where the UN oxygen-balance screening exempts it; info on
+``process/materials.yaml`` for such a component in no screened reactor, or without RDKit),
+``-toxic`` (info on ``process/materials.yaml``: a cyanide). With
 the vent blocked the gas
 pressurises the vessel: that pressure is not screened (no head space or relief model). These
 are screening values for a concept or basic design: they do not replace calorimetry or a
@@ -134,6 +145,9 @@ TEXT_POINTS = 6
 DISSOLVED = 0.05
 #: K/K: a hot spot this sensitive to the coolant temperature is near runaway.
 SENSITIVE = 5.0
+#: K: a given hazard.td24 and one calculated from hazard.decomposition further apart than this
+#: are reported (ASSUMED: a tolerance chosen here, not taken from a source).
+DISAGREE = 5.0
 
 
 @dataclass
@@ -183,6 +197,11 @@ class HazardEntry:
     #: on into a charge that never initiates, the doses that wait for it left out): until when,
     #: its largest accumulation and the MTSR at its worst moment (the model's reactions)
     initiation: dict[str, Any] | None = None
+    #: ADR 0088: TD24 calculated from hazard.decomposition (its basis, TMRad at T_p and the
+    #: MTSR, a given td24 beside it, what it lacks or why it is refused); the components of the
+    #: reactor carrying energetic groups (component -> groups, oxygen balance)
+    decomposition: dict[str, Any] | None = None
+    energetic: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 #: HazardEntry's fields the JSON gives only when they hold something (ADR 0058): a reactor
@@ -201,6 +220,8 @@ OPTIONAL = (
     "bubble_point",
     "dissolved_release",
     "initiation",
+    "decomposition",
+    "energetic",
 )
 
 
@@ -222,12 +243,16 @@ class HazardReport:
     findings: list[Finding]
     source: SourceRevision | None = None
     phase_changes: list[PhaseChangeStep] = field(default_factory=list)
+    #: ADR 0088: every component carrying an energetic or toxic group (component -> groups,
+    #: toxic, oxygen_balance, un_exempt); in the JSON only when there is one
+    energetic: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def to_json(self) -> str:
         return json.dumps(
             {
                 "reactors": [_entry_json(e) for e in self.entries],
                 "phase_changes": [asdict(p) for p in self.phase_changes],
+                **({"energetic": self.energetic} if self.energetic else {}),
                 "findings": [
                     {
                         "file": f.file,
@@ -1832,12 +1857,43 @@ def _limits(
         _default_mtt(entry, moles, comps, p_in, left_out or {}, products or {})
     else:
         entry.missing.append("the MTT (hazard.mtt)")
-    if hazard is not None and hazard.td24:
-        entry.td24 = hazard.td24
-    else:
-        entry.missing.append("TD24 of the decomposition (hazard.td24, from calorimetry)")
+    _td24(entry, hazard)
     if entry.mtsr is not None and entry.mtt is not None and entry.td24 is not None:
         entry.criticality = criticality(entry.mtsr, entry.mtt, entry.td24)
+
+
+def _td24(entry: HazardEntry, hazard: Any, report_missing: bool = True) -> None:
+    """TD24 of *entry*: ``hazard.td24`` (calorimetry), else calculated from the measured
+    kinetics of ``hazard.decomposition`` (ADR 0088, :mod:`.decomposition`); with both the given
+    value is used and the calculated one reported beside it. TMRad at T_p and at the MTSR."""
+    from chemeascode.domains.safety.decomposition import lacking, td24, tmr_ad
+
+    given = getattr(hazard, "td24", None) if hazard is not None else None
+    kinetics = getattr(hazard, "decomposition", None) if hazard is not None else None
+    if kinetics is not None and entry.decomposition is None:
+        result = td24(kinetics)
+        entry.decomposition = result.as_dict()
+        if not lacking(kinetics):
+            entry.decomposition["tmrad_h"] = {
+                label: tmr_ad(kinetics, t) / 3600.0
+                for label, t in (("T_p", entry.process_temperature), ("MTSR", entry.mtsr))
+                if t is not None
+            }
+        if given:
+            entry.decomposition["given_td24_K"] = given
+        elif result.td24 is not None:
+            entry.td24 = result.td24
+            entry.notes.append(
+                f"TD24 {result.td24:.1f} K calculated from hazard.decomposition (measured "
+                "kinetics; adiabatic, zero order, cp of the reaction mass)"
+            )
+    if given:
+        entry.td24 = given
+    elif entry.td24 is None and report_missing:
+        if kinetics is None:
+            entry.missing.append("TD24 of the decomposition (hazard.td24, from calorimetry)")
+        elif missing := (entry.decomposition or {}).get("missing"):
+            entry.missing.append("TD24: hazard.decomposition lacks " + ", ".join(missing))
 
 
 def _boiling_at(comp: Any, name: str, pressure: float) -> tuple[float, str, bool] | None:
@@ -2127,7 +2183,13 @@ def screen(root: Path, case: str | None = None) -> HazardReport:
             heats[n.id] = {r.id: h for r in reactions if (h := _declared_heat(r))}
         else:
             entries.append(screen_node(process, n.id, case))
+    for e in entries:
+        hazard = getattr(process.nodes[e.node], "hazard", None)
+        if e.decomposition is None and getattr(hazard, "decomposition", None) is not None:
+            # a reactor not screened far enough to reach its limits: its calculated TD24
+            _td24(e, hazard, report_missing=False)
     findings: list[Finding] = []
+    energetic = _energetic(process, entries, findings)
     for p in skipped:
         heat = heats.get(p.node) or {}
         reason = (
@@ -2327,6 +2389,37 @@ def screen(root: Path, case: str | None = None) -> HazardReport:
                 "catch tank for the inventory, dose it against its consumption (limit its "
                 "accumulation) and check its dispersion",
             )
+        if (calc := e.decomposition) is not None:
+            given, calculated = calc.get("given_td24_K"), calc.get("td24_K")
+            if calc.get("refused"):
+                add(
+                    "warning",
+                    "decomposition",
+                    f"{e.node}: no TD24 from hazard.decomposition: {calc['refused']}",
+                    "check the kinetics against the thermograms (onset, scan rate, Ea and A "
+                    "from one fit) or give hazard.td24 from an ARC or isothermal test",
+                )
+            elif given and calculated is not None and abs(given - calculated) > DISAGREE:
+                add(
+                    "warning",
+                    "decomposition",
+                    f"{e.node}: hazard.td24 {given:.1f} K (used) and the TD24 "
+                    f"{calculated:.1f} K calculated from hazard.decomposition differ by "
+                    f"{abs(given - calculated):.1f} K",
+                    "reconcile the calorimetry: the lower TD24 is on the safe side; record why "
+                    "the other is set aside in the source",
+                )
+        if e.energetic and e.td24 is None:
+            for comp, hit in e.energetic.items():
+                add(
+                    "info" if hit["un_exempt"] else "warning",
+                    "energetic",
+                    f"{e.node}: {comp} carries {_groups_text(hit)}: no criticality class "
+                    "before the decomposition is measured",
+                    "measure the reaction mass by DSC (then ARC) and give hazard.decomposition "
+                    "(onset, dH_d, Ea, A or q_ref at T_ref, cp, source) or hazard.td24; see the "
+                    "reaction-calorimetry-and-energetic-materials skill",
+                )
         if e.missing:
             add(
                 "info",
@@ -2337,7 +2430,99 @@ def screen(root: Path, case: str | None = None) -> HazardReport:
     from chemeascode.domains.process import FLOWSHEET_FILE, MATERIALS_FILE
 
     paths = [FLOWSHEET_FILE, MATERIALS_FILE, "process/reactions.yaml", "process/catalysts.yaml"]
-    return HazardReport(entries, findings, source_revision(root, paths), skipped)
+    return HazardReport(entries, findings, source_revision(root, paths), skipped, energetic)
+
+
+def _groups_text(hit: dict[str, Any]) -> str:
+    """The groups of an energetic hit and its oxygen balance, as text."""
+    from chemeascode.domains.safety.energetic import group_names
+
+    ob = hit.get("oxygen_balance")
+    return (
+        group_names(hit["groups"])
+        + (f" (oxygen balance {ob:.1f} %" if ob is not None else " (oxygen balance not for CHNO")
+        + ("; below -200 %, the UN screening needs no explosive test" if hit["un_exempt"] else "")
+        + ")"
+    )
+
+
+def _energetic(
+    process: Any, entries: list[HazardEntry], findings: list[Finding]
+) -> dict[str, dict[str, Any]]:
+    """The energetic-group screen (ADR 0088, :mod:`.energetic`) of every component with a
+    SMILES: each reactor's components (its reactions' and its inlets' templates') in its
+    ``energetic``; a component in no screened reactor an info finding on the materials, a
+    cyanide a toxic-release finding. Without RDKit one info finding names the extra."""
+    from chemeascode.domains.process import MATERIALS_FILE
+    from chemeascode.domains.safety.energetic import EXTRA, screen_component
+
+    comps = list(process.materials.components) if process.materials else []
+    hits: dict[str, Any] = {}
+    for c in comps:
+        if not c.smiles:
+            continue
+        try:
+            hit = screen_component(c.id, c.smiles, c.formula)
+        except ImportError:
+            findings.append(
+                Finding(
+                    MATERIALS_FILE,
+                    "info",
+                    "cheme.reactor-hazard-energetic",
+                    "the energetic-group screen of the components' SMILES needs RDKit",
+                    hint=EXTRA,
+                )
+            )
+            return {}
+        except ValueError:
+            continue  # cheme validate reports a SMILES that does not parse
+        if hit.groups or hit.toxic:
+            hits[c.id] = hit
+    templates = process.templates()
+    in_reactor: set[str] = set()
+    for e in entries:
+        reactions, _ = process.reactions_of(e.node)
+        species = {name for r in reactions for name in r.stoichiometry}
+        for s in process.flowsheet.streams:
+            if (end := process.ends(s)[1]) is not None and end.node == e.node and s.template:
+                species |= set(getattr(templates.get(s.template), "components", []) or [])
+        for name in sorted(species):
+            if name in hits and hits[name].groups:
+                e.energetic[name] = hits[name].as_dict()
+                in_reactor.add(name)
+    lines = {c.id: i for i, c in enumerate(comps)}
+    for name, hit in hits.items():
+        line = _yaml_line(process.materials_doc, ["components", lines[name]])
+        if hit.groups and name not in in_reactor:
+            findings.append(
+                Finding(
+                    MATERIALS_FILE,
+                    "info",
+                    "cheme.reactor-hazard-energetic",
+                    f"{name} carries {_groups_text(hit.as_dict())}: its thermal stability is "
+                    "not recorded",
+                    line=line,
+                    ids=[name],
+                    hint="measure it, and the mixtures it is handled in (storage, distillation "
+                    "residues), by DSC before heating it; a reactor holding it takes "
+                    "hazard.decomposition",
+                )
+            )
+        if hit.toxic:
+            findings.append(
+                Finding(
+                    MATERIALS_FILE,
+                    "info",
+                    "cheme.reactor-hazard-toxic",
+                    f"{name}: cyanide: an acid releases hydrogen cyanide (a toxic release, not "
+                    "an energetic hazard)",
+                    line=line,
+                    ids=[name],
+                    hint="keep its solutions alkaline (pH control and an interlock on acid "
+                    "feeds), scrub vents with caustic, detect HCN, and screen its release",
+                )
+            )
+    return {name: hit.as_dict() for name, hit in hits.items()}
 
 
 def _held_text(name: str, row: dict[str, Any]) -> str:
@@ -2506,6 +2691,26 @@ def hazard_text(report: HazardReport) -> str:
                 + "; ".join(_held_text(n, row) for n, row in held["components"].items())
                 + f" ({held['basis']})"
             )
+        if (calc := e.decomposition) is not None:
+            tmr = calc.get("tmrad_h") or {}
+            lines.append(
+                f"  decomposition (hazard.decomposition): TD24 {num(calc['td24_K'], 'K')}"
+                + "".join(f", TMRad at {k} {v:.3g} h" for k, v in tmr.items())
+                + (
+                    f", dT_ad of the decomposition {calc['decomposition_rise_K']:.1f} K"
+                    if calc.get("decomposition_rise_K") is not None
+                    else ""
+                )
+                + (
+                    f"; given td24 {calc['given_td24_K']:.1f} K used"
+                    if "given_td24_K" in calc
+                    else ""
+                )
+                + (f"; refused: {calc['refused']}" if calc.get("refused") else "")
+                + (f"; lacks {', '.join(calc['missing'])}" if calc.get("missing") else "")
+            )
+        for comp, hit in e.energetic.items():
+            lines.append(f"  energetic: {comp} carries {_groups_text(hit)}")
         lines += [f"  note: {n}" for n in e.notes]
     for p in report.phase_changes:
         lines.append(f"{p.node}: not screened (phase changes: {', '.join(p.reactions)})")

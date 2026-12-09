@@ -1097,7 +1097,17 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   `hazard.mtt_from: bubble-point` takes the MTT from the content's bubble point at the vessel's
   pressure instead (Raoult's law over `vapour_pressure`, else `normal_boiling_point` and
   `heat_of_vaporization`; the lower of the worst moment's content and that after the cooling
-  failure; dissolved gases left out; JSON `bubble_point`).
+  failure; dissolved gases left out; JSON `bubble_point`). ADR 0088
+  (`domains/safety/decomposition.py`, `energetic.py`): `hazard.decomposition: {onset, dH_d,
+  Ea, A | q_ref at T_ref, cp, mass_fraction, provenance, source}` from DSC/ARC gives a TD24
+  calculated from TMRad = cp R T^2 / (q(T) Ea) (Townsend and Tou; adiabatic, zero order) and
+  TMRad at T_p and the MTSR (JSON `decomposition`); incomplete kinetics leave it open, a TD24
+  at or above the onset is refused, and a given `hazard.td24` is used with a disagreement over
+  5 K reported (`cheme.reactor-hazard-decomposition`). Components with a `smiles` are screened
+  (RDKit, extra `chemistry`) for energetic groups (UN Manual of Tests and Criteria Appendix 6,
+  Bretherick; `domains/safety/data/energetic-groups.yaml`) with their oxygen balance (JSON
+  `energetic`): `cheme.reactor-hazard-energetic` asks for calorimetry (a warning on a reactor
+  without TD24), `cheme.reactor-hazard-toxic` flags a cyanide.
 - **Reactor choice**: **`cheme process reactor-choice NODE --product P [--key K] [--tanks N]
   [--case C] [--svg FILE] [--region-svg FILE] [--json | --csv]`** compares an ideal PFR, one CSTR and N CSTRs in series for a
   step's reactions: yield and selectivity of P against the key's conversion over a range of

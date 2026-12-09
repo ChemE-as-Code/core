@@ -58,6 +58,15 @@
 - Skill `utility-steam-and-condensate`: trap failure rates and a pressure-graded test interval,
   flash-steam recovery and the energy left in returned condensate, from the US DOE AMO steam
   tip sheets #1, #8 and #12 (2012), restated in our own words with the source cited.
+- `cheme process reactor-hazards` calculates TD24 from measured decomposition kinetics,
+  `hazard.decomposition: {onset, dH_d, Ea, A | q_ref at T_ref, cp, ...}` (DSC/ARC): TMRad =
+  cp R T^2 / (q(T) Ea) (Townsend and Tou 1980), adiabatic and zero order, refused on
+  incomplete or inconsistent kinetics; a given `hazard.td24` takes precedence and a
+  disagreement is reported (`cheme.reactor-hazard-decomposition`). An RDKit screen of the
+  components' SMILES for energetic groups (UN Manual of Tests and Criteria Appendix 6,
+  Bretherick) with their oxygen balance asks for calorimetry (`cheme.reactor-hazard-energetic`);
+  a cyanide is flagged as a toxic release (`cheme.reactor-hazard-toxic`). New skill
+  `reaction-calorimetry-and-energetic-materials` (ADR 0088, core#455).
 
 ### Fixed
 

@@ -70,6 +70,7 @@ def test_init_installs_skills_under_dot_claude(tmp_path):
         "materials",
         "reactions",
         "reaction-evidence-search",
+        "reaction-calorimetry-and-energetic-materials",
         "route-selection",
         "review",
         "mto-estimate",
@@ -302,6 +303,7 @@ def test_bundled_skills_live_with_their_owners():
         "process-safety": "safety",
         "process-safety-lopa-and-sil": "safety",
         "relief-scenarios": "safety",
+        "reaction-calorimetry-and-energetic-materials": "safety",
         "safeguard-crediting": "safety",
     }
 

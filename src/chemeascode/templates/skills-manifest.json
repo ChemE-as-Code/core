@@ -729,6 +729,11 @@
     "f91534c8831dd6ad595a8c97023ca99740ee502970b595ed92659cdc52fabfa4"
    ]
   },
+  "reaction-calorimetry-and-energetic-materials": {
+   "SKILL.md": [
+    "9398b2729cbd73ec43a612f056b2232527807bfc0ea4bdd71b5af9521767ca42"
+   ]
+  },
   "reaction-evidence-search": {
    "SKILL.md": [
     "c988a79afb5375b0769a8d910e49da67e676efaec3698e2e19c9f3db524b6a97",
@@ -738,6 +743,7 @@
   },
   "reactions": {
    "SKILL.md": [
+    "e6f00238b92c05c80271febfa678b5260f7fcda61ddc4f2036e48f1c252d3d41",
     "97abf4766413986717ed1775982daec387a7521def21654ea3b5c290187cfc4c",
     "80971491a87399fc2174f48691f57014fd495478240ea26efd604c47be037670",
     "5c3afd8f106e5b31409ac8aa4499f55417604f445dd6f2d20e23ee060d8d6014",

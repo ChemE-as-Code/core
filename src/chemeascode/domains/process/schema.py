@@ -1074,6 +1074,60 @@ class Selectivity(Strict):
         return self
 
 
+class Decomposition(Strict):
+    """Measured decomposition kinetics of the reaction mass (DSC, ARC; ADR 0088), from which
+    ``cheme process reactor-hazards`` calculates TMRad(T) = cp R T^2 / (q(T) Ea) and TD24
+    (Townsend and Tou 1980; Stoessel 2008): adiabatic, zero order, the heat release rate
+    ``q(T) = w dH_d A exp(-Ea/(R T))`` or ``w q_ref exp(-Ea/R (1/T - 1/T_ref))``."""
+
+    onset: float | None = Field(
+        default=None,
+        gt=0,
+        description="K: the onset temperature of the exotherm as measured (state the scan rate "
+        "or the ARC sensitivity in source); a TD24 at or above it is refused as inconsistent.",
+    )
+    dH_d: float | None = Field(
+        default=None,
+        gt=0,
+        description="kJ/kg of the tested sample: the decomposition energy released (positive, "
+        "as DSC reports it in J/g).",
+    )
+    Ea: float | None = Field(
+        default=None, gt=0, description="kJ/mol: the apparent activation energy."
+    )
+    A: float | None = Field(
+        default=None,
+        gt=0,
+        description="1/s: the zero-order pre-exponential factor of the conversion rate (with "
+        "dH_d); or give q_ref at T_ref.",
+    )
+    q_ref: float | None = Field(
+        default=None,
+        gt=0,
+        description="W/kg of the tested sample: the heat release rate measured at T_ref.",
+    )
+    T_ref: float | None = Field(default=None, gt=0, description="K: where q_ref was measured.")
+    order: Literal["zero"] = Field(
+        default="zero",
+        description="The kinetic model: zero (the TMRad formula's; neglecting the consumption "
+        "of the decomposing material shortens the TMRad, on the safe side).",
+    )
+    cp: float | None = Field(
+        default=None,
+        gt=0,
+        description="kJ/(kg K): the specific heat capacity of the reaction mass.",
+    )
+    mass_fraction: float = Field(
+        default=1.0,
+        gt=0,
+        le=1,
+        description="The tested sample's mass share of the reaction mass (default 1: the "
+        "sample is the reaction mass); the heat release scales with it.",
+    )
+    provenance: Provenance
+    source: str = ""
+
+
 class ReactionHazard(Strict):
     """What the thermal screening of a reactor (``cheme process reactor-hazards``) needs beyond
     the reactions: the decomposition and the technical limit, from calorimetry and the design."""
@@ -1082,7 +1136,14 @@ class ReactionHazard(Strict):
         default=None,
         gt=0,
         description="K: the temperature at which the decomposition's adiabatic time to maximum "
-        "rate is 24 h (DSC, ARC; never estimated here).",
+        "rate is 24 h (DSC, ARC; never estimated here). With decomposition as well, this "
+        "value is used and a calculated TD24 that disagrees is reported.",
+    )
+    decomposition: Decomposition | None = Field(
+        default=None,
+        description="Measured decomposition kinetics (DSC, ARC): TD24 is calculated from them "
+        "where td24 is not given (ADR 0088).",
+        exclude_if=lambda value: value is None,
     )
     mtt: float | None = Field(
         default=None,
