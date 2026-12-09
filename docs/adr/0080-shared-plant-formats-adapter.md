@@ -1,6 +1,6 @@
 # 0080. The shared plant formats: plant-formats' checks first, a migration, and P&IDs in pyDEXPI's YAML notation
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
 
 ## Context
