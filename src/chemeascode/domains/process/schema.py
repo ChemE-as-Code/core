@@ -185,6 +185,7 @@ class Component(Strict):
         default=None,
         description="Ionic charge (Na+: 1, SO4-2: -2); unset is neutral. Reactions and reactive "
         "balances check the charge with it (cheme.reaction-charge-balance, ADR 0084).",
+        exclude_if=lambda value: value is None,
     )
     elemental_composition: ElementalComposition | None = Field(
         default=None,
