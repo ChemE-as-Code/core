@@ -671,8 +671,21 @@ def lca_cases(
 @assess_app.command("lci-estimate")
 def lci_estimate(
     spec: Annotated[
-        str, typer.Argument(help="The estimate (kind lci_estimate), from the repository root.")
-    ] = "lca/estimate.yaml",
+        str | None,
+        typer.Argument(
+            help="The estimate (kind lci_estimate; default lca/estimate.yaml) or, with --method "
+            "piccinno, the lab recipe (kind lab_recipe; default lca/lab-recipe.yaml), from the "
+            "repository root."
+        ),
+    ] = None,
+    method: Annotated[
+        str,
+        typer.Option(
+            "--method",
+            help="stoichiometric: Tier 0 or 1 from an estimate; piccinno: Tier 1b, a lab or "
+            "patent recipe scaled up to an industrial batch (Piccinno et al. 2016).",
+        ),
+    ] = "stoichiometric",
     write: Annotated[
         bool,
         typer.Option("--write", help="Write the dataset (default lca/datasets/<id>.yaml)."),
@@ -698,16 +711,25 @@ def lci_estimate(
     """A Tier 0 (stoichiometric) or Tier 1 (sourced conceptual) LCI dataset for a process
     without a flowsheet (YAML by default): from the reactions of process/reactions.yaml, the
     formulas of process/materials.yaml and the estimate's yield and selectivity, with every
-    default exchange marked assumed and its rule cited. Refuses a dataset whose element balance
-    does not close."""
+    default exchange marked assumed and its rule cited. With --method piccinno, a Tier 1b
+    dataset from a lab or patent recipe (lca/lab-recipe.yaml): heating with heat loss, cooling,
+    stirring, vacuum, drying, solvent recovery and waste fates from sourced or ASSUMED scale-up
+    defaults. Refuses a dataset whose element balance does not close."""
     from chemeascode.domains.assessment.lca.estimate import (
         compare_with_design,
         estimate_yaml,
     )
     from chemeascode.domains.assessment.lca.estimate import lci_estimate as estimate
+    from chemeascode.domains.assessment.lca.scale_up import RECIPE_FILE, lci_scale_up
 
+    if method not in ("stoichiometric", "piccinno"):
+        typer.echo(f"unknown --method {method}: stoichiometric or piccinno", err=True)
+        raise typer.Exit(2)
     workspace = _workspace()
-    result = estimate(workspace.root, spec)
+    if method == "piccinno":
+        result = lci_scale_up(workspace.root, spec or RECIPE_FILE)
+    else:
+        result = estimate(workspace.root, spec or "lca/estimate.yaml")
     for finding in result.findings:
         typer.echo(finding.format(), err=True)
     if not result.loaded:
