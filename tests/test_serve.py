@@ -226,11 +226,11 @@ def test_diff_added_sheet_and_missing(committed: Path):
 
 
 def test_diff_of_a_sheet_that_does_not_load_or_draw_stays_422(committed: Path):
-    from tests.test_diffview import _dangling_shape
+    from tests.test_diffview import _undrawable
 
     content = (committed / SHEET).read_bytes()
     api = client(committed)
-    for name, broken in (("P-02.xml", content[:5000]), ("P-03.xml", _dangling_shape(content))):
+    for name, broken in (("P-02.xml", content[:5000]), ("P-03.xml", _undrawable(content))):
         (committed / "pid" / name).write_bytes(broken)
         response = api.get("/api/diff", params={"path": f"pid/{name}"})
         assert response.status_code == 422, response.text

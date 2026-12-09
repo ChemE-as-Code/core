@@ -399,15 +399,26 @@ class Snapshot:
             raise ApiError(422, f"{PLANT_FILE}: {str(failure).splitlines()[0]}") from failure
 
     def sheets(self, config: PlantConfig) -> list[dict[str, str]]:
-        """The P&ID sheets, as ``Workspace.pid_files`` finds them: listed, else ``pid/*.xml``."""
+        """The P&ID sheets, as ``Workspace.pid_files`` finds them: listed, else ``pid/*.xml``
+        and ``pid/*.dexpi.yaml``."""
         if config.sheets:
             return [sheet.model_dump() for sheet in config.sheets]
         return [
-            {"id": PurePosixPath(e.path).stem, "file": e.path, "title": "", "kind": "pid"}
+            {"id": _sheet_stem(e.path), "file": e.path, "title": "", "kind": "pid"}
             for e in self.entries()
             if e.type == "file" and PurePosixPath(e.path).parent.as_posix() == "pid"
-            if e.path.endswith(".xml")
+            if e.path.endswith(".xml") or _is_yaml_sheet(e.path)
         ]
+
+
+def _is_yaml_sheet(path: str) -> bool:
+    """A P&ID model file in pyDEXPI's YAML notation (not its drawing file)."""
+    return path.endswith(".dexpi.yaml") and not path.endswith(".drawing.dexpi.yaml")
+
+
+def _sheet_stem(path: str) -> str:
+    name = PurePosixPath(path).name
+    return name.removesuffix(".dexpi.yaml") if _is_yaml_sheet(path) else PurePosixPath(path).stem
 
 
 def _excluded(path: str) -> bool:
@@ -419,6 +430,8 @@ def file_kind(path: str, sheet_files: set[str]) -> str:
     """``pid``, ``yaml``, ``markdown``, ``json`` or ``other``."""
     suffix = PurePosixPath(path).suffix.lower()
     if suffix == ".xml" and (path in sheet_files or path.startswith("pid/")):
+        return "pid"
+    if _is_yaml_sheet(path) and (path in sheet_files or path.startswith("pid/")):
         return "pid"
     return {
         ".yaml": "yaml",
@@ -682,6 +695,16 @@ def create_app(
             raise ApiError(404, f"{path} does not exist at {snapshot.label}")
         return found
 
+    def _drawing(snapshot: Snapshot, path: str, sha: str) -> tuple[bytes | None, str]:
+        """For a YAML sheet, the bytes of its drawing file (b"" when it has none) and a key
+        covering both files; for an XML sheet ``(None, sha)``."""
+        if not _is_yaml_sheet(path):
+            return None, sha
+        found = _small(snapshot, path.removesuffix(".dexpi.yaml") + ".drawing.dexpi.yaml")
+        if found is None:
+            return b"", sha
+        return found[0], f"{sha}+{found[1]}"
+
     # -- repository -------------------------------------------------------------
 
     def _has_layout(snapshot: Snapshot) -> bool:
@@ -862,10 +885,10 @@ def create_app(
             raise ApiError(400, f"{path} is a binary file (not UTF-8)") from None
         return PlainTextResponse(text, headers={"X-Content-Type-Options": "nosniff"})
 
-    def _svg(path: str, content: bytes, sha: str) -> str:
+    def _svg(path: str, content: bytes, sha: str, drawing: bytes | None = None) -> str:
         def render() -> tuple[bool, str]:
             try:
-                return True, render_svg(load_model(content))
+                return True, render_svg(load_model(content, drawing))
             except Exception as failure:  # noqa: BLE001 - any load or drawing failure is the file's problem
                 return False, f"{path}: {type(failure).__name__}: {failure}".splitlines()[0]
 
@@ -878,11 +901,18 @@ def create_app(
     def get_pid_svg(path: str, rev: str | None = None) -> Response:
         snapshot = repo.snapshot(rev)
         content, sha = _need(snapshot, path)
-        return Response(_svg(path, content, sha), media_type="image/svg+xml", headers=_SVG_HEADERS)
+        drawing, sha = _drawing(snapshot, path, sha)
+        return Response(
+            _svg(path, content, sha, drawing), media_type="image/svg+xml", headers=_SVG_HEADERS
+        )
 
     @app.get("/api/diff")
     def get_diff(path: str, old: str = "HEAD", new: str | None = None) -> dict[str, Any]:
         clean_path(path)
+        if _is_yaml_sheet(path):
+            from chemeascode.domains.piping.diffview import YAML_NOT_COMPARED
+
+            raise ApiError(422, f"{path}: {YAML_NOT_COMPARED}")
         old = old or "HEAD"  # an empty old= means the default, never the working tree
         old_snapshot = repo.snapshot(old)
         new_snapshot = repo.snapshot(new)
@@ -987,10 +1017,16 @@ def create_app(
             if found is None:
                 continue
             content, sha = found
+            try:
+                drawing, sha = _drawing(snapshot, path, sha)
+            except ApiError:
+                continue
 
-            def compute(content: bytes = content, path: str = path) -> frozenset[str]:
+            def compute(
+                content: bytes = content, path: str = path, drawing: bytes | None = drawing
+            ) -> frozenset[str]:
                 try:
-                    items = sheet_items(load_model(content), path)
+                    items = sheet_items(load_model(content, drawing), path)
                 except Exception:  # noqa: BLE001 - an unloadable sheet draws nothing here; validate says why
                     return frozenset()
                 return frozenset(i.tag.strip() for i in items if i.tag and i.kind != "line")
@@ -1011,10 +1047,16 @@ def create_app(
             if small is None:
                 continue
             content, sha = small
+            try:
+                drawing, sha = _drawing(snapshot, path, sha)
+            except ApiError:
+                continue
 
-            def compute(content: bytes = content, path: str = path) -> dict[str, frozenset]:
+            def compute(
+                content: bytes = content, path: str = path, drawing: bytes | None = drawing
+            ) -> dict[str, frozenset]:
                 try:
-                    items = sheet_equipment(load_model(content), path)
+                    items = sheet_equipment(load_model(content, drawing), path)
                 except Exception:  # noqa: BLE001 - an unloadable sheet draws nothing here; validate says why
                     return {}
                 return {tag: item.names for tag, item in items.items()}

@@ -447,8 +447,9 @@ source = { editable = "." }
 dependencies = [
     { name = "lxml" },
     { name = "numpy" },
+    { name = "plant-formats" },
     { name = "pydantic" },
-    { name = "pydexpi" },
+    { name = "pydexpi", extra = ["yaml"] },
     { name = "pyyaml" },
     { name = "typer" },
 ]
@@ -517,8 +518,9 @@ requires-dist = [
     { name = "lxml", specifier = ">=6.1.1" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "pint", marker = "extra == 'units'", specifier = ">=0.24.4" },
+    { name = "plant-formats", git = "https://github.com/ChemE-as-Code/plant-formats?rev=v0.2.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
-    { name = "pydexpi", specifier = "==2.1.0" },
+    { name = "pydexpi", extras = ["yaml"], specifier = "==2.2.0" },
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "rdkit", marker = "extra == 'chemistry'", specifier = ">=2024.3.5" },
     { name = "resvg-py", marker = "extra == 'png'", specifier = ">=0.5.0" },
@@ -1506,6 +1508,15 @@ wheels = [
 ]
 
 [[package]]
+name = "plant-formats"
+version = "0.2.0"
+source = { git = "https://github.com/ChemE-as-Code/plant-formats?rev=v0.2.0#dbb6068bd05069d2f898f9526c6f525e71cdc527" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
+
+[[package]]
 name = "platformdirs"
 version = "4.13.5"
 source = { registry = "https://pypi.org/simple" }
@@ -1664,7 +1675,7 @@ wheels = [
 
 [[package]]
 name = "pydexpi"
-version = "2.1.0"
+version = "2.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "lxml" },
@@ -1673,9 +1684,14 @@ dependencies = [
     { name = "pandas" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fa/44/346452bc06b2eb89ce1c22428b67d6180685b03c72d5f57f3c6d03ed2208/pydexpi-2.1.0.tar.gz", hash = "sha256:173bab9c6159fced70d75efad9fd1eb2c986ff11c26ea6f7b2367e7b2da9bf5a", size = 8323547, upload-time = "2026-11-01T21:25:08.478Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/43/54/7fc539ddfc062c1259c302571c991f1f105dce36ed150705086aa05f4eeb/pydexpi-2.2.0.tar.gz", hash = "sha256:1a8fb41fbe8fac358cadcfe29150c8bba1111948f6dd6b3fdabdb542d72af7aa", size = 8621609, upload-time = "2026-12-09T14:05:02.872Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f8/ed/c090e497024e378dbbf01fd5aa041a030e6712bc97e5680134b835af353b/pydexpi-2.1.0-py3-none-any.whl", hash = "sha256:964c99a0fdeafcdff81c7a97870524456b668acd9192130d9745d96f0b55fbe3", size = 722692, upload-time = "2026-11-01T21:25:06.804Z" },
+    { url = "https://files.pythonhosted.org/packages/dd/0c/e562ca8c46aa9b9219522738b48406564a10db5d325c18f1f4464de60cf9/pydexpi-2.2.0-py3-none-any.whl", hash = "sha256:098a137c87588029ba6a53a35c2090ae5e6acb50578ecc2240fb256a6d67c8e8", size = 877330, upload-time = "2026-12-09T14:05:01.201Z" },
+]
+
+[package.optional-dependencies]
+yaml = [
+    { name = "pyyaml" },
 ]
 
 [[package]]

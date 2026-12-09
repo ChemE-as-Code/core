@@ -32,6 +32,7 @@ from typing import Any
 import yaml
 from lxml import etree
 
+from chemeascode.domains.piping.fmt import same_document
 from chemeascode.foundation.schemas.plant import Generator
 from chemeascode.foundation.schemas.plant import Sheet as SheetEntry
 from chemeascode.foundation.workspace import PLANT_FILE, Workspace
@@ -330,10 +331,12 @@ def _is_frame(workspace: Workspace, entry: SheetEntry, current: bytes) -> bool:
 
     try:
         frame = frame_bytes(workspace, entry)
-        # Git may check out a frame with CRLF while storing LF in the commit.
-        return current.replace(b"\r\n", b"\n") in (
-            frame.replace(b"\r\n", b"\n"),
-            format_bytes(frame)[0],
+        # Git may check out a frame with CRLF while storing LF in the commit; the pyDEXPI that
+        # wrote it is no part of it either (same_document).
+        checked_out = current.replace(b"\r\n", b"\n")
+        return any(
+            same_document(checked_out, candidate)
+            for candidate in (frame.replace(b"\r\n", b"\n"), format_bytes(frame)[0])
         )
     except (GeneratorError, FormatRefused):
         return False
@@ -370,7 +373,7 @@ def regenerate(workspace: Workspace, entry: SheetEntry, *, force: bool = False) 
     output = produce(workspace, entry)
     current = path.read_bytes() if path.is_file() else None
     script = entry.generator.script
-    if current == output:
+    if current is not None and same_document(current, output):
         return RegenResult(entry, "unchanged", [f"{entry.file}: up to date with {script}"])
     if current is not None and not force and not _is_frame(workspace, entry, current):
         previous = previous_output(workspace, entry, output)
@@ -379,7 +382,7 @@ def regenerate(workspace: Workspace, entry: SheetEntry, *, force: bool = False) 
                 f"{entry.file} differs from what {script} makes and there is no commit to tell "
                 "whether it was edited by hand: commit first, or pass --force to overwrite"
             )
-        if previous != current:
+        if not same_document(previous, current):
             found = drift(previous, current)
             raise RegenRefused(
                 f"{entry.file} was edited by hand: it differs from what {script} (as committed) "
@@ -527,7 +530,7 @@ def generator_findings(
             )
             continue
         current = path.read_bytes()
-        if output != current:
+        if not same_document(output, current):
             findings.append(
                 Finding(
                     entry.file,

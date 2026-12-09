@@ -259,13 +259,13 @@ def test_diff_reports_a_broken_sheet_and_compares_the_others(plant: Path, monkey
 
 
 def test_diff_and_render_survive_a_sheet_that_does_not_draw(plant: Path, monkeypatch):
-    """A dangling Shape reference: diff lists the changes, render goes on to the next."""
-    from tests.test_diffview import _dangling_shape
+    """A dangling Represents reference: diff lists the changes, render goes on to the next."""
+    from tests.test_diffview import _undrawable
 
     monkeypatch.chdir(plant)
     sheet = _commit_formatted(plant)
     broken = plant / "pid" / "P-02.xml"
-    broken.write_bytes(_dangling_shape(sheet.read_bytes()))
+    broken.write_bytes(_undrawable(sheet.read_bytes()))
     result = runner.invoke(app, ["diff", "--path", "pid/P-02.xml", "--list"])
     assert result.exit_code == 1, result.output
     assert "pid/P-02.xml: cannot draw working tree: AttributeError" in result.stderr

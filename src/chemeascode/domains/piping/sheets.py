@@ -430,7 +430,8 @@ def register_sheet(workspace: Workspace, sheet_id: str, file: str, title: str) -
     """Add the sheet to ``plant.yaml`` (or mark a planned entry drafted). Returns what it did.
 
     Edits the text, so comments and layout stay. When ``sheets:`` was empty (every
-    ``pid/*.xml``), the sheets already in ``pid/`` are listed too, so they stay sheets.
+    ``pid/*.xml`` and ``pid/*.dexpi.yaml``), the sheets already in ``pid/`` are listed too, so
+    they stay sheets.
     """
     plan = _plan_registration(workspace, sheet_id, file, title)
     if plan.text is not None:
@@ -466,10 +467,12 @@ def _plan_registration(workspace: Workspace, sheet_id: str, file: str, title: st
 
     new = [(sheet_id, file, title)]
     if not config.sheets:
-        for existing in sorted((workspace.root / "pid").glob("*.xml")):
+        from chemeascode.domains.piping.dexpi_io import yaml_stem
+
+        for existing in workspace.unlisted_pid_files():  # XML and YAML sheets alike
             relative = workspace.relative(existing)
-            if relative != file:
-                new.insert(-1, (existing.stem, relative, ""))
+            if relative != file and yaml_stem(existing).name != sheet_id:
+                new.insert(-1, (yaml_stem(existing).name, relative, ""))
     lines = [
         "  - {id: "
         + _quote(i)

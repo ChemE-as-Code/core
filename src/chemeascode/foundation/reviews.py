@@ -401,7 +401,10 @@ def review_rules(workspace: Workspace, records: list[Record] | None = None) -> l
                         )
                     )
                 target = workspace.root / clean
-                if not raw or ".." in PurePosixPath(clean).parts or not target.exists():
+                # a P&ID moved to pyDEXPI's YAML notation keeps its identity (ADR 0080)
+                as_yaml = workspace.root / (clean.removesuffix(".xml") + ".dexpi.yaml")
+                moved = clean.endswith(".xml") and as_yaml.is_file()
+                if not raw or ".." in PurePosixPath(clean).parts or not (target.exists() or moved):
                     findings.append(
                         Finding(
                             record.name,

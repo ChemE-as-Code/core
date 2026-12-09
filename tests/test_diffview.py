@@ -106,13 +106,15 @@ def test_metadata_change_highlights_the_title_block(plant):
     assert not title_block.startswith("diagram-")
 
 
-def _dangling_shape(content: bytes) -> bytes:
-    """*content* with one Shape reference pointing nowhere: it loads, but does not draw."""
+def _undrawable(content: bytes) -> bytes:
+    """*content* with one drawing's Represents reference pointing nowhere: it loads, but
+    pyDEXPI's SVG export raises AttributeError on it. A Shape reference pointing nowhere drew
+    nothing until pyDEXPI 2.2.0, which leaves that one symbol out (its #64)."""
     import re
 
     return re.sub(
-        rb'objects="#[^"]*" property="Shape"',
-        b'objects="#NoSuchShape" property="Shape"',
+        rb'objects="#[^"]*" property="Represents"',
+        b'objects="#NothingDrawn" property="Represents"',
         content,
         count=1,
     )
@@ -131,9 +133,9 @@ def test_a_side_that_does_not_load_is_reported_not_raised(plant):
 
 
 def test_a_side_that_does_not_draw_still_lists_the_changes(plant):
-    """A dangling Shape reference loads but breaks the SVG export: the diff is still made."""
+    """A dangling Represents reference loads but breaks the SVG export: the diff is still made."""
     content = (plant / "pid" / "P-01.xml").read_bytes()
-    result = diff_sheet(content, _dangling_shape(content), "pid/P-01.xml", "HEAD", "b")
+    result = diff_sheet(content, _undrawable(content), "pid/P-01.xml", "HEAD", "b")
     assert result.error.startswith("cannot draw b: AttributeError")
     assert "<svg" in result.old_svg and result.new_svg == ""
     assert result.changes and result.projection_diff

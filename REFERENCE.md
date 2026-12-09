@@ -145,6 +145,8 @@ cheme datasheets draft [--tag T]              # draft datasheets for items witho
 cheme datasheets fill [--tag T] [--param k=v] # calculated sizes with their basis into the drafts
 cheme schema [equipment]                      # JSON Schema of a YAML file kind (none: list them)
 cheme migrate [--check | --write]             # add `schema: cheme/<kind>/v1` where a YAML input lacks it
+cheme migrate [PLANT] --to plant-formats [--write]  # towards the shared plant formats (plan + diff)
+cheme pid yaml export SHEET... | import MODEL  # a P&ID in pyDEXPI's YAML notation and back
 cheme serve                                   # read-only JSON API on 127.0.0.1:8765
 ```
 
@@ -2669,6 +2671,36 @@ the package's `templates/skills-manifest.json`), `modified` (changed in this rep
 modified one, reporting `cheme.skill-modified` (exit 1); `--force` replaces it and still
 reports it. `cheme init` reports a modified skill it kept, or replaced under `--force`. The licence
 notice `.claude/skills/NOTICE.md` is tracked the same way; an update naming skills leaves it alone.
+
+### shared plant formats
+
+The shared formats of ChemE-as-Code and Plant as Code (ChemE-as-Code/plant-formats,
+`pac/<name>/<x.y>`; ADR 0080) are checked by plant-formats itself. `cheme validate` runs it
+first on the shared manifest (`plant.pac.yaml` beside `plant.yaml`) and on every YAML file whose
+first key is `schema: pac/...`, and reports its findings with their own rule ids
+(`pac.unit-legacy`, `pac.ref-unresolved`, `pac.provenance-missing`, ...), then cheme-as-code's
+rules. A plant without such files is checked exactly as before.
+
+`cheme migrate [PLANT] --to plant-formats` prints what it would change, its findings and a diff;
+`--write` writes it:
+
+- `process/design-basis.yaml` in place, comments kept: a number with a unit in its key becomes a
+  quantity (`pressure_barg: 30` -> `pressure: {value: 30, unit: "bar{g}"}`), legacy spellings
+  become UCUM (`bar(a)` -> `bar{a}`, `°C` -> `Cel`), a composition keyed by formulas becomes one
+  keyed by component ids, and the provenance comes from the file's markers (default
+  `specified`; `assumed` where its comment or entry says ASSUMED);
+- `pac/components.yaml`, `pac/simulation-basis.yaml`, `pac/equipment-list.yaml`,
+  `pac/line-list.yaml`, `pac/instrument-list.yaml` derived from cheme-as-code's files, which
+  stay the sources (`# cheme-derived-from:` lines; `cheme.pac-derived-outdated` once they change);
+- `plant.pac.yaml`, declaring them and the YAML P&IDs.
+
+What it does not convert safely it reports: `cheme.migrate-unconverted`, `cheme.migrate-dropped`,
+`cheme.migrate-provenance`, `cheme.migrate-note`. `cheme pid yaml export pid/P-01.xml` writes
+`pid/P-01.dexpi.yaml` and `pid/P-01.drawing.dexpi.yaml` (pyDEXPI's notation) and checks the
+round trip; point the sheet's `file:` at the YAML file and remove the XML (and rename the
+sheet's ids in `checks/checks.yaml` `accept:`) once it is the sheet. `validate`, `render` and the
+viewer read YAML sheets; `fmt`, `show`, `copy`, `move`, `rename`, `set`, `fragment` and the
+authoring API are XML-only. `cheme pid yaml import` writes DEXPI XML back.
 
 ### git diff
 
