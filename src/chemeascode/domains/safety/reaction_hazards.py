@@ -113,6 +113,8 @@ left out; a warning where its MTSR is above the MTT or the TD24, info otherwise)
 TD24: a warning, info where the UN oxygen-balance screening exempts it; info on
 ``process/materials.yaml`` for such a component in no screened reactor, or without RDKit),
 ``-toxic`` (info on ``process/materials.yaml``: a cyanide). With
+``-gas-limited`` (warning, ADR 0087: a gas fed on demand whose gas-liquid transfer limits the
+reaction for part of the batch, ``feed_limited_by``: the dosed reactant accumulates). With
 the vent blocked the gas
 pressurises the vessel: that pressure is not screened (no head space or relief model). These
 are screening values for a concept or basic design: they do not replace calorimetry or a
@@ -202,6 +204,10 @@ class HazardEntry:
     #: reactor carrying energetic groups (component -> groups, oxygen balance)
     decomposition: dict[str, Any] | None = None
     energetic: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: ADR 0087, a gas fed on demand (dosing.on_demand): the gas, the share of the batch time
+    #: the gas-liquid transfer limited the reaction, ``feed_limited_by`` (the gas, or None) and
+    #: the dosed reactant's largest accumulation
+    on_demand: dict[str, Any] | None = None
 
 
 #: HazardEntry's fields the JSON gives only when they hold something (ADR 0058): a reactor
@@ -222,6 +228,7 @@ OPTIONAL = (
     "initiation",
     "decomposition",
     "energetic",
+    "on_demand",
 )
 
 
@@ -791,6 +798,17 @@ def _screen_semibatch(
         return entry
     points = solved.cooling_profile
     _initiation(entry, solved)
+    if gas := solved.on_demand:  # ADR 0087: the gas fed on demand and what limits it
+        entry.on_demand = {
+            "gas": gas["gas"],
+            "gas_limited_fraction": gas["gas_limited_fraction"],
+            "feed_limited_by": gas["feed_limited_by"],
+            "max_accumulation": solved.max_accumulation,
+        }
+        entry.notes.append(
+            f"{gas['gas']} fed on demand: a cooling failure leaves its supply open, the "
+            "accumulated reactants react with the gas they need (conservative)"
+        )
     every_rx, _ = process.reactions_of(item.id)
     shares = item.batch.vent.shares() if _vented(item) else {}
     # the model's reactions counted (phase changes too, as the model's cooling failure), and
@@ -2378,6 +2396,18 @@ def screen(root: Path, case: str | None = None) -> HazardReport:
                 "interlock the dosing on a positive initiation (dosing.after_initiation) and "
                 "limit the initiation charge: what is dosed before it initiates accumulates",
             )
+        if (gas := e.on_demand) is not None and gas["feed_limited_by"]:
+            x = gas["max_accumulation"]
+            add(
+                "warning",
+                "gas-limited",
+                f"{e.node}: feed_limited_by: {gas['feed_limited_by']}, the gas-liquid transfer "
+                f"limits the reaction for {gas['gas_limited_fraction']:.3g} of the batch time"
+                + (f"; the dosed reactant accumulates up to {x:.3g}" if x is not None else "")
+                + (f" (MTSR {e.mtsr:.1f} K)" if e.mtsr is not None else ""),
+                f"the dose outruns the {gas['gas']} uptake: dose against the gas flow (interlock "
+                "the dose on it), or raise kLa (agitation) or the pressure; measure kLa",
+            )
         if (held := e.dissolved_release) is not None:
             add(
                 "info",
@@ -2601,6 +2631,16 @@ def hazard_text(report: HazardReport) -> str:
                     f"X_ac {start['max_accumulation']:.3g}, MTSR {start['mtsr_K']:.1f} K"
                     if start["mtsr_K"] is not None
                     else "nothing dosed accumulates"
+                )
+            )
+        if (gas := e.on_demand) is not None:
+            lines.append(
+                f"  {gas['gas']} on demand: the transfer limits {gas['gas_limited_fraction']:.3g} "
+                "of the batch time"
+                + (
+                    f" (feed_limited_by: {gas['feed_limited_by']})"
+                    if gas["feed_limited_by"]
+                    else ""
                 )
             )
         if (bubble := e.bubble_point) is not None:
