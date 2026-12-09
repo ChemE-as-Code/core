@@ -1494,6 +1494,7 @@ def validate_workspace(
     )
 
     parsed: dict[str, Any] = {}
+    shared_reads: dict[str, Any] | None = None  # the shared lists, read once (they name each other)
     for kind in LIST_SCHEMAS:
         path = workspace.list_file(kind)
         if path is None or (targets is not None and path.resolve() not in targets):
@@ -1505,7 +1506,9 @@ def validate_workspace(
         if kind in SHARED_KINDS and is_shared(kind, (workspace.list_text(kind) or ("", ""))[1]):
             # a list in the shared format (ADR 0095): plant-formats checks it (the shared checks
             # above), and what cheme-as-code cannot read of it is reported here
-            read = workspace.read_lists((kind,))[kind]
+            if shared_reads is None:
+                shared_reads = workspace.read_lists(SHARED_KINDS)
+            read = shared_reads[kind]
             findings, model = read.findings, read.model
         else:
             findings, model = validate_list(path, kind, name)

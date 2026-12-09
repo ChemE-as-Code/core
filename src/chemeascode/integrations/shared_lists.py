@@ -422,9 +422,10 @@ class _Reader:
 
     def line(self, item: Mapping[str, Any], i: int) -> dict[str, Any]:
         where = ("lines", i)
-        fluid = self.text("lines", (*where, "service"), item.get("service")) or self.text(
-            "lines", (*where, "FluidCode"), item.get("FluidCode")
-        )
+        # the service as given (an empty one too), else a hand-written FluidCode
+        fluid = self.text("lines", (*where, "service"), item.get("service"))
+        if fluid is None:
+            fluid = self.text("lines", (*where, "FluidCode"), item.get("FluidCode"))
         segments = []
         for j, segment in enumerate(item.get("segments") or []):
             if not isinstance(segment, Mapping):

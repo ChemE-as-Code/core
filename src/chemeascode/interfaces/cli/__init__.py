@@ -1224,10 +1224,13 @@ def migrate(
     Exits 1 when --check finds a file to change or a file cannot be migrated.
 
     With --to plant-formats, move the plant towards the shared formats: the design basis in
-    place (units out of key names, UCUM, provenance from its ASSUMED markers), shared documents
-    derived from the materials, simulation and lists into pac/, and the shared manifest
-    plant.pac.yaml. Without --write it prints the plan, the findings and a diff. What it cannot
-    convert safely it leaves and reports."""
+    place (units out of key names, UCUM, provenance from its ASSUMED markers); the equipment,
+    line, instrument and special-item lists rewritten in place in the shared format, as the
+    source cheme reads (ADR 0095; all or none, read back before anything is written; ADR 0080's
+    copies of them in pac/ removed unless edited by hand); shared documents derived from the
+    materials and simulation into pac/; and the shared manifest plant.pac.yaml. Without --write
+    it prints the plan, the findings (what reads the lists as text, what goes stale) and a diff.
+    What it cannot convert safely it leaves and reports."""
     if check and write:
         typer.echo("--check and --write do not go together.", err=True)
         raise typer.Exit(2)

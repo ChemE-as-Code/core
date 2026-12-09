@@ -48,8 +48,13 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
    - keys: `TagName`, `LineNumber`, the instrument `tag`; every entry gets an `id` (`eq_…`,
      `ln_…`, `in_…`, `sp_…`; a list already shared keeps its ids, and the others' line ends name
      them); a line end or an item's `line` names an id, read back as the tag or line number;
-     `BL`, `B/L`, `ATM`, `DRAIN`, `TANKER` are boundaries, a tag followed by a nozzle
-     (`P-101 N2`) the tag's id, other free text a utility header with its description;
+     `BL`, `B/L`, `battery limit` (any spelling), `ATM`, `DRAIN`, `TANKER` are boundaries; a
+     listed tag followed by a nozzle (`P-101 N2`) is the tag's id; an unlisted tag, or its
+     nozzle (`E-999 N1`), has no shared end and stays under `x-cheme`; other text, a word
+     without a digit too (`CW`, `flare`), is a utility header with its description. A shared
+     end names equipment, special items and lines (not instruments), an item's `line` a line;
+   - identifiers that YAML 1.1 or YAML 1.2's core schema would read as a number, a boolean or
+     null (`1e3`, `0o17`, `NO`) are quoted, so Plant as Code's readers read them as text;
    - identifiers are text, as cheme-as-code's model reads them (`number: 47121` is
      `LineNumber: '47121'`, `1.50` is `'1.5'`), quoted where YAML would read something else; a
      quantity written as text (`"3.5"`, PyYAML's `1e3`) is its number;
@@ -68,14 +73,18 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
      fields without a shared place (`relief_case`, `from_area`, `variant`, `fingerprint`,
      `depth`, a `support: none`, a line end that is no listed item) and cheme-as-code's own
      spelling of a value a shared field holds (`B/L` beside `from: battery_limit`, `P-101 N2`
-     beside `to: eq_p101`). **The shared field wins:** an `x-cheme` value applies only where no
-     shared field says the thing, or where it says the same (`B/L` and `battery_limit`); one
-     that contradicts the shared field (an edit of `from:` to `eq_r101`), or that a shared field
-     could hold but does not give, is not read and is reported (`cheme.shared-list-value`). So
-     an edit of any shared field is read, and the way there and back gives cheme's model dump
-     unchanged for every library plant;
+     beside `to: eq_p101`). **The shared field wins:** an `x-cheme` value fills what no shared
+     field gives, or applies where writing it as the migration does and reading it back gives
+     what the shared field says (`B/L` and `battery_limit`); one that says something else (an
+     edit of `from:` to `eq_r101`) is not read and is reported (`cheme.shared-list-value`). So
+     an edit of any shared field is read, an `x-cheme` end stays read once its item is listed,
+     and the way there and back gives cheme's model dump unchanged for every library plant.
+     `depth` has no shared dimension; it stays under `x-cheme`, and a shared dimension that
+     contradicts it (an `outside diameter`) is the item's schema error;
    - `{ref}` values are resolved through the manifest's documents (`Workspace.read_lists`); one
-     that does not resolve is a `cheme.shared-list-value` warning and its value is left out.
+     that does not resolve is a `cheme.shared-list-value` warning and its value is left out
+     (plant-formats 0.3 takes no `{ref}` in `dimensions`). A list plant-formats refuses still
+     gives its ids to the others' line ends;
    Nothing a shared list gives is dropped silently: a value cheme-as-code has no place for (a
    lower design temperature beside the upper, a support type it lacks, a key it does not read,
    a boundary beside its description) is a `cheme.shared-list-unread` warning; an entry's
@@ -87,22 +96,28 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
    in place in the shared format and declares the lists in `plant.pac.yaml`. Every comment
    lands once: own-line comments above their key (the file's header, the comments below
    `schema:`, those of a line's segments), a value's line comment on its new line, one no
-   shared field takes on a line of its own (`# <key>: <comment>`); a `#` inside a quoted value
-   is no comment. It is all or nothing: a list that does not read as cheme's, or that lists a
+   shared field takes on a line of its own (`# <key>: <comment>`, so a block-style segment's
+   comments go above its one-line form); a comment above a nested mapping's first key is its;
+   a `#` inside a quoted value is no comment. It is all or nothing: a list that does not read as cheme's, or that lists a
    tag twice (plant-formats takes each tag once; cheme validate only warns), leaves every list
    as it is (a warning on the source line), and plant-formats' check of the migrated plant
    refuses the whole migration on the source line (a tag of a line and an item alike, as ADR
-   0080). A plant migrated by ADR 0080 moves forward: the derived copies in `pac/` (with their
+   0080). Before anything is written, the migration reads the planned shared lists back and
+   refuses, on the source entry, any value that would read back otherwise: a gap in the
+   mapping cannot write a plant silently. A plant migrated by ADR 0080 moves forward: the derived copies in `pac/` (with their
    `# cheme-derived-from:` header) are removed and the manifest repointed. A copy whose recorded
-   source has not changed is compared with the list first: a value the list does not say is a
-   hand edit, which refuses the migration on the copy; a copy whose source changed since is
-   removed with a warning. The plan says what else the new text affects (`cheme.migrate-note`):
+   source has not changed is compared with the list first, every key of every entry: a value
+   the list does not say, a key the derivation does not write, a `FluidCode` other than the
+   number's prefix (ADR 0080's rule) is a hand edit, which refuses the migration on the copy; a
+   copy whose source changed since is removed with a warning. The plan says what else the new text affects (`cheme.migrate-note`):
    check commands and plant scripts that read a list as text or name cheme-as-code's list
    fields, and the generated files that record a list's fingerprint (the LCA dataset, manifest
    and scenarios, the layout model, the maturity report), with the command that writes each
    again. A second run has nothing to do; `cheme migrate` without `--to` leaves a shared list
    alone.
-5. **Writers follow.** `cheme init` writes the three lists in the shared format.
+5. **Writers follow.** `cheme init` writes the three lists in the shared format, without a
+   manifest: plant-formats checks each headed list alone, and `cheme migrate --to
+   plant-formats` writes `plant.pac.yaml` once the plant has its other shared documents.
    `cheme process stack --write` writes a stack's or tank's dimensions into a shared equipment
    list through the same mapping (the item's `dimensions` and `x-cheme`, the rest of the text as
    it is) and refuses an edit that would read back as more than those dimensions. `cheme schema
