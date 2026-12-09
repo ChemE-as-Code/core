@@ -112,7 +112,25 @@ class _Entry:
                         seen_lines.add(line)
             elif isinstance(value, yaml.MappingNode) and prefix == "":
                 self._read(value, f"{key}.")
+            elif isinstance(value, yaml.SequenceNode) and prefix == "":
+                self._items(value, name, key_node)
             at = line_end(self.text, content_end(value))
+
+    def _items(self, node: yaml.SequenceNode, name: str, key_node: yaml.Node) -> None:
+        """The comments of a list's items (a line's ``segments``): above each, inside a block
+        item, and on its last line, by ``<key>.<index>``."""
+        at = line_end(self.text, key_node.end_mark.index)
+        for i, item in enumerate(node.value):
+            end = content_end(item)
+            found = comments_between(self.text, at, item.start_mark.index)
+            if isinstance(item, yaml.CollectionNode) and not item.flow_style:
+                found += comments_between(self.text, item.start_mark.index, end)
+            if found:
+                self.comments[f"{name}.{i}"] = found
+            comment = line_comment(self.text, item) if not node.flow_style else ""
+            if comment:
+                self.trailing[f"{name}.{i}"] = comment
+            at = line_end(self.text, end)
 
 
 def _value_text(value: Any) -> str:
@@ -177,28 +195,25 @@ def _entry_lines(
                 )
         elif isinstance(value, list):
             lines.append(f"{lead}{key}:{trailing(sources)}")
-            for item in value:
-                lines.append(f"{body}  - {scalar(item)}")
+            source = sources[0] if sources else key
+            for i, item in enumerate(value):
+                for comment in comments_for((f"{source}.{i}",)):
+                    lines.append(f"{body}  {comment}")
+                shown = _flow(item) if isinstance(item, Mapping) else scalar(item)
+                lines.append(f"{body}  - {shown}{trailing((f'{source}.{i}',))}")
         else:
             lines.append(f"{lead}{key}: {_value_text(value)}{trailing(sources)}")
+    # what no shared field took: the comments above a key, then each line comment on a line
+    # of its own (``# <key>: <comment>``), before the x-cheme values they are about
+    for key in [k for k in entry.comments if k not in placed]:
+        for comment in entry.comments[key]:
+            lines.append(f"{body}{comment}")
+        placed.add(key)
+    for key in [k for k in entry.trailing if f"#{k}" not in placed]:
+        lines.append(f"{body}# {key}: {entry.trailing[key]}")
+        placed.add(f"#{key}")
     if tool:
-        rest = [k for k in entry.comments if k not in placed]
-        for key in rest:
-            for comment in entry.comments[key]:
-                lines.append(f"{body}{comment}")
-            placed.add(key)
-        notes = [f"{k}: {entry.trailing[k]}" for k in entry.trailing if f"#{k}" not in placed]
-        suffix = f"  # {'; '.join(notes)}" if notes else ""
-        for k in entry.trailing:
-            placed.add(f"#{k}")
-        lines.append(f"{body}x-cheme: {_flow(tool)}{suffix}")
-    else:
-        leftover = [f"{k}: {entry.trailing[k]}" for k in entry.trailing if f"#{k}" not in placed]
-        for key in [k for k in entry.comments if k not in placed]:
-            for comment in entry.comments[key]:
-                lines.append(f"{body}{comment}")
-        if leftover:
-            lines.append(f"{body}# {'; '.join(leftover)}")
+        lines.append(f"{body}x-cheme: {_flow(tool)}")
     return lines
 
 
@@ -246,6 +261,18 @@ def _source_entries(text: str, key: str) -> tuple[list[tuple[yaml.Node, list[str
         found.append((item, comments_between(text, at, item.start_mark.index)))
         at = line_end(text, content_end(item))
     return found, comments_between(text, at, len(text))
+
+
+def _header_comments(text: str, key: str) -> list[str]:
+    """The comment lines between the file's first key and its entries' key *key* (after its
+    leading comments: below ``schema:``), kept above the entries."""
+    node = compose(text)
+    items = [(k, key_node) for k, key_node, _ in mapping_items(node)] if node else []
+    first = items[0][1].start_mark.index if items else 0
+    entries = next((key_node for k, key_node in items if k == key), None)
+    if entries is None or entries.start_mark.index <= first:
+        return []
+    return comments_between(text, first, entries.start_mark.index)
 
 
 def _as_text(value: Any) -> str:
@@ -365,6 +392,7 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
         lines = [*leading_comments(text), f"schema: {_format_version(format_name)}"]
         if kind in _PROVENANCE:
             lines.append(f"provenance: {_PROVENANCE[kind]}")
+        lines += _header_comments(text, kind)
         body: list[str] = []
         for node, before in entries:
             data = node_data(node) or {}

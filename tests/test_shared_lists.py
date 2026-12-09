@@ -572,3 +572,129 @@ def test_a_long_comment_header_does_not_hide_the_format():
     text = "".join(f"# comment line {i} of a long header\n" for i in range(400))
     text += "schema: pac/line-list/0.2\nlines: []\n"
     assert len(text) > 8192 and is_shared("lines", text)
+
+
+# ---- comments ---------------------------------------------------------------------------------
+
+
+def _comments(text: str) -> list[str]:
+    from chemeascode.project.pac_migration.common import comment_start
+
+    found = []
+    for line in text.splitlines():
+        at = comment_start(line)
+        if at >= 0:
+            found.append(line[at + 1 :].strip())
+    return found
+
+
+def _migrated(root: Path, name: str, text: str) -> str:
+    write(root, name, text)
+    changes, findings, _ = migrate_lists(root)
+    assert not findings, [f.message for f in findings]
+    return next(c.after for c in changes if c.name == name)
+
+
+def test_a_hash_inside_a_quoted_value_is_no_comment(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "control/instrument-list.yaml",
+        'instruments:\n  - {tag: PI-1, service: Drum, notes: "set # 3, see D-1"}  # the real one\n',
+    )
+    assert _comments(text) == ["the real one"]
+    assert yaml.safe_load(text)["instruments"][0]["note"] == "set # 3, see D-1"
+
+
+def test_the_comments_below_the_schema_key_are_kept(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "control/instrument-list.yaml",
+        "# Instruments.\nschema: cheme/instruments/v1\n# below the header\n# two lines\n"
+        "instruments:\n  - {tag: PI-1}\n",
+    )
+    assert _comments(text) == ["Instruments.", "below the header", "two lines"]
+
+
+def test_a_comment_after_a_block_scalar_is_kept(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "piping/special-items.yaml",
+        "piping_items:\n  - tag: PSV-1\n    type: SafetyValve\n    notes: |\n      Two lines\n"
+        "      of notes.\n  # Seed fermenters\n  - {tag: PSV-2, type: SafetyValve}\n",
+    )
+    assert _comments(text) == ["Seed fermenters"]
+    assert "  # Seed fermenters\n  - id: sp_psv_2" in text
+
+
+def test_the_comments_of_segments_are_kept(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "piping/line-list.yaml",
+        "lines:\n  - number: L-1\n    from: BL\n    to: BL\n    segments:\n"
+        "      # the branches\n      - {number: S1, nominal_diameter: DN25}  # a drain\n",
+    )
+    assert _comments(text) == ["the branches", "a drain"]
+    assert "      # the branches\n      - {SegmentNumber: S1" in text
+
+
+def test_a_long_comment_header_is_still_checked_by_plant_formats(tmp_path: Path):
+    from chemeascode.integrations.plant_formats import pac_documents
+
+    header = "".join(f"# comment line {i} of a long header\n" for i in range(400))
+    write(tmp_path, "piping/line-list.yaml", header + "schema: pac/line-list/0.2\nlines: []\n")
+    assert [p.name for p in pac_documents(tmp_path)] == ["line-list.yaml"]
+
+
+# ---- nothing dropped silently -----------------------------------------------------------------
+
+
+def test_what_cheme_has_no_place_for_is_reported():
+    equipment = textwrap.dedent(
+        """
+        schema: pac/equipment-list/0.2
+        provenance: assumed
+        equipment:
+          - id: eq_v1
+            TagName: V-1
+            type: PressureVessel
+            UpperLimitDesignTemperature: {value: 120, unit: Cel}
+            LowerLimitDesignTemperature: {value: -20, unit: Cel}
+            dimensions:
+              outside diameter: {value: 1, unit: m}
+              support type: lugs
+        """
+    ).lstrip()
+    lines = textwrap.dedent(
+        """
+        schema: pac/line-list/0.2
+        lines:
+          - id: ln_a_1
+            LineNumber: A-1
+            from: {boundary: battery_limit, description: from the tank farm}
+            to: eq_v1
+        """
+    ).lstrip()
+    reads = read_lists(
+        {
+            "equipment": ("equipment/equipment-list.yaml", equipment),
+            "lines": ("piping/line-list.yaml", lines),
+        }
+    )
+    found = {(f.rule, f.key) for read in reads.values() for f in read.findings}
+    assert found == {
+        (UNREAD_RULE, "equipment.0.LowerLimitDesignTemperature"),
+        (UNREAD_RULE, "equipment.0.dimensions.support type"),
+        (UNREAD_RULE, "lines.0.from"),
+    }
+    item = reads["equipment"].model.equipment[0]
+    assert item.design_temperature_degc == 120 and item.dimensions.diameter == 1
+    assert reads["lines"].model.lines[0].from_ == "from the tank farm"
+
+
+def test_a_reference_plant_formats_refuses_leaves_the_list_unread():
+    text = (
+        "schema: pac/instrument-list/0.1\ninstruments:\n"
+        '  - {id: in_pi_1, tag: PI-1, note: {ref: "design_basis#notes.x"}}\n'
+    )
+    read = read_lists({"instruments": ("control/instrument-list.yaml", text)})["instruments"]
+    assert read.model is None and [f.rule for f in read.findings] == [UNREAD_RULE]

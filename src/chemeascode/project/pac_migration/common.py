@@ -277,12 +277,42 @@ def is_number(node: yaml.Node) -> bool:
 
 
 def line_comment(text: str, node: yaml.Node) -> str:
-    """The comment on the line where *node* ends, after it (``''`` when none)."""
+    """The comment on the line where *node* ends, after it (``''`` when none); a ``#`` inside a
+    quoted value later on the line (a flow mapping's next value) is no comment."""
     end = node.end_mark.index
     stop = text.find("\n", end)
     rest = text[end : len(text) if stop < 0 else stop]
-    at = rest.find("#")
+    at = comment_start(rest, after_value=True)
     return rest[at + 1 :].strip() if at >= 0 else ""
+
+
+def comment_start(line: str, after_value: bool = False) -> int:
+    """Where the comment of *line* starts, or -1: a ``#`` outside quotes, at the line's start
+    or after a blank. A quote opens a string only where a value starts (after ``:``, ``,``,
+    ``[``, ``{``, ``-`` or at the start), so the apostrophe of ``it's`` opens none. With
+    *after_value*, *line* starts just after a value (no value starts at its first character)."""
+    quote = ""
+    previous = "x" if after_value else ""
+    i = 0
+    while i < len(line):
+        char = line[i]
+        if quote:
+            if char == quote:
+                if quote == "'" and line[i + 1 : i + 2] == "'":
+                    i += 2
+                    continue
+                quote = ""
+            elif char == "\\" and quote == '"':
+                i += 2
+                continue
+        elif char in "'\"" and previous in ("", ":", ",", "[", "{", "-", "?"):
+            quote = char
+        elif char == "#" and (i == 0 and not after_value or line[i - 1 : i] in (" ", "\t")):
+            return i
+        if not char.isspace():
+            previous = char
+        i += 1
+    return -1
 
 
 def marker(comment: str) -> str | None:
@@ -364,12 +394,37 @@ def leading_comments(text: str) -> list[str]:
 
 def content_end(node: yaml.Node) -> int:
     """Where *node*'s own text ends. A block mapping or sequence ends, for the YAML parser, where
-    the next token starts, after the comment lines that follow it; its last value ends here."""
+    the next token starts, after the comment lines that follow it; its last value ends here. A
+    block scalar (``|``, ``>``) ends with its last line indented as its text, before any comment
+    or blank line after it."""
     if isinstance(node, yaml.MappingNode) and not node.flow_style and node.value:
         return content_end(node.value[-1][1])
     if isinstance(node, yaml.SequenceNode) and not node.flow_style and node.value:
         return content_end(node.value[-1])
+    if isinstance(node, yaml.ScalarNode) and node.style in ("|", ">"):
+        return _block_scalar_end(node)
     return node.end_mark.index
+
+
+def _block_scalar_end(node: yaml.ScalarNode) -> int:
+    text = node.end_mark.buffer
+    if not isinstance(text, str):
+        return node.end_mark.index
+    start, end = node.start_mark.index, node.end_mark.index
+    lines = text[start:end].split("\n")
+    indent = None  # the indentation of the block's text
+    last = start + len(lines[0])  # after the indicator line (an empty block)
+    at = start + len(lines[0]) + 1
+    for line in lines[1:]:
+        if line.strip():
+            width = len(line) - len(line.lstrip())
+            if indent is None:
+                indent = width
+            if width < indent:
+                break  # a less-indented line (a comment) is after the block
+            last = at + len(line)
+        at += len(line) + 1
+    return min(last, end)
 
 
 def line_end(text: str, index: int) -> int:

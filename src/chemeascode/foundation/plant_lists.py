@@ -32,9 +32,12 @@ SHARED_FORMATS = {
     "instruments": ("instrument-list", "instruments"),
     "piping_items": ("special-item-list", "special_items"),
 }
-#: A value of a shared list cheme-as-code could not read (a unit, a reference, an id).
+#: A value of a shared list cheme-as-code could not read (a unit, a reference, an id, an
+#: ``x-cheme`` value the shared field contradicts).
 VALUE_RULE = "cheme.shared-list-value"
-#: A shared list whose data does not make cheme-as-code's list (a field it requires is missing).
+#: A shared list, entry or value cheme-as-code has no place for (a field it requires is
+#: missing; a lower design temperature beside the upper, a support type it lacks, a key it
+#: does not read).
 UNREAD_RULE = "cheme.shared-list-unread"
 
 _HEADER = re.compile(r"^schema:[ \t]*['\"]?pac/(?P<name>[a-z][a-z0-9-]*)/", re.MULTILINE)
@@ -213,7 +216,7 @@ def _read_shared(
             Finding(
                 name,
                 "warning",
-                VALUE_RULE,
+                UNREAD_RULE if p.rule == "unread" else VALUE_RULE,
                 f"{'.'.join(map(str, p.path))}: {p.message}",
                 line=_yaml_line(document, p.path),
                 hint=p.hint,
