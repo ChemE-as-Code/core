@@ -148,7 +148,7 @@ instruments, 102 special items). Per plant: the parsed lists, `validate`'s findi
 line numbers and `cheme.hazop-input-changed`), the equipment estimate, the layout model's
 document (6 plants with layout files) and the datasheet report.
 
-- Not migrated, origin/main against this change: all 158 identical in every output.
+- Not migrated, origin/main (fe2ff331) against this change: all 158 identical in every output.
 - Migrated (`cheme migrate --to plant-formats --write`): 154 plants rewrite their lists (146
   three, 8 four), 3 have none, hydrogen-peroxide-1 is refused whole (a line and an item tagged
   A-201, refused by ADR 0080's migration too). Before against after: lists, estimate, layout and
@@ -156,6 +156,10 @@ document (6 plants with layout files) and the datasheet report.
   info `cheme.decision-unknown` that took a decanter tag in a line end (D-101, D-601) for a
   decision (the end is an id now); co2-electrolysis-bpm-1 gains two `pac.*` warnings on its
   design basis (ADR 0080's part of the migration). No plant goes from no validate error to one.
+- Comments: all 1824 comment lines of the 473 list files land exactly once in the shared text,
+  none from inside a quoted value.
+- The plan names 167 generated files whose recorded fingerprint goes stale (the LCA datasets of
+  153 plants among them) and 22 check commands or plant scripts that read a list as text.
 - A second run: "Nothing to migrate" for the 157 that migrate.
-- asu-1 as ADR 0080 left it (96a696ab): its three derived copies removed, the manifest
-  repointed, every output identical, `cheme validate` exit 0 before and after.
+- asu-1 as ADR 0080 left it (96a696ab): its three derived copies compared and removed, the
+  manifest repointed, every output identical, `cheme validate` exit 0 before and after.
