@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from chemeascode.domains.chemistry.eos import Critical
+from chemeascode.domains.chemistry.formulas import ATOMIC_MASS, formula_from_mass_fractions
 from chemeascode.domains.chemistry.thermochemistry import IdealGas
 from chemeascode.domains.process import SCHEMA
 from chemeascode.foundation.schema_base import INCHIKEY_RE, Origin, unsupported_schema
@@ -106,10 +107,86 @@ class VapourPressure(Strict):
         return low <= kelvin <= high
 
 
+#: How far a lump's mass fractions (with ash, and moisture on a wet basis) may sum from 1.
+#: ASSUMED: an ultimate analysis with oxygen by difference sums to 1 exactly; 1 % leaves room for
+#: rounding and a measured oxygen.
+LUMP_SUM_TOLERANCE = 0.01
+
+
+class ElementalComposition(Strict):
+    """A lump's composition by element (an ultimate analysis): microbial biomass, a medium
+    (molasses, corn steep liquor), a solid fuel. The component is the material's dry matter (its
+    water is the stream's H2O); its formula for element balances is per C-mol, given as
+    ``formula`` (fractional counts allowed, e.g. CH1.8O0.5N0.2) or derived from
+    ``mass_fractions``. Its molar mass is per C-mol of that formula, without ash: the ash (and
+    the water) of the analysed material are components of their own, so that a reaction making
+    or burning the lump conserves mass. ADR 0081; standard lumps in
+    chemistry/data/biomass-and-media.yaml."""
+
+    mass_fractions: dict[str, float] = Field(
+        default_factory=dict,
+        description="Element symbol -> kg per kg on basis (C, H, N, O, S, P, Cl, ...); the "
+        "per-C-mol formula is derived from them. Empty: the component's formula is the "
+        "composition.",
+    )
+    ash: float = Field(
+        default=0.0,
+        ge=0.0,
+        lt=1.0,
+        description="kg ash per kg on basis: the analysed material's mass in no element of the "
+        "formula. Not part of the component (its molar mass is ash-free): a stream carries the "
+        "ash as a component of its own.",
+    )
+    basis: Literal["dry", "wet"] = Field(
+        default="dry",
+        description="dry: fractions of the dry matter; wet: of the wet material, its water "
+        "given as moisture (whose H and O are not in the H and O fractions).",
+    )
+    moisture: float | None = Field(
+        default=None, ge=0.0, lt=1.0, description="kg water per kg wet material (basis wet)."
+    )
+    source: str = Field(min_length=1, description="Where the analysis comes from.")
+
+    @model_validator(mode="after")
+    def _consistent(self) -> ElementalComposition:
+        unknown = sorted(set(self.mass_fractions) - set(ATOMIC_MASS))
+        if unknown:
+            raise ValueError(f"mass_fractions: no element {', '.join(unknown)}")
+        if any(not 0.0 <= v <= 1.0 for v in self.mass_fractions.values()):
+            raise ValueError("mass_fractions are in [0, 1]")
+        if (self.basis == "wet") != (self.moisture is not None):
+            raise ValueError("give moisture with basis wet, and only then")
+        if self.mass_fractions:
+            if self.mass_fractions.get("C", 0.0) <= 0.0:
+                raise ValueError("mass_fractions need carbon: the formula is per C-mol")
+            total = sum(self.mass_fractions.values()) + self.ash + (self.moisture or 0.0)
+            if abs(total - 1.0) > LUMP_SUM_TOLERANCE:
+                raise ValueError(
+                    f"mass_fractions, ash and moisture sum to {total:.4f}, not 1 (within "
+                    f"{LUMP_SUM_TOLERANCE:g})"
+                )
+        return self
+
+    def dry(self) -> tuple[dict[str, float], float]:
+        """(element -> kg per kg dry matter, kg ash per kg dry matter)."""
+        scale = 1.0 / (1.0 - (self.moisture or 0.0))
+        return {e: v * scale for e, v in self.mass_fractions.items()}, self.ash * scale
+
+    def formula(self) -> str:
+        """The per-C-mol formula derived from mass_fractions ('' when none are given)."""
+        return formula_from_mass_fractions(self.dry()[0]) if self.mass_fractions else ""
+
+
 class Component(Strict):
     id: str
     name: str
     formula: str = ""
+    elemental_composition: ElementalComposition | None = Field(
+        default=None,
+        description="Declares the component a lump (biomass, a medium, a solid fuel) and gives "
+        "its composition by element; its formula may then be fractional, per C-mol (ADR 0081).",
+        exclude_if=lambda value: value is None,
+    )
     cas: str = ""
     chebi: str = ""
     inchikey: str | None = Field(
@@ -176,6 +253,18 @@ class Component(Strict):
         "substance dissolved. A stream's dry solid is the sum of its solid components, the rest "
         "is liquid (mother liquor or moisture): see chemeascode.domains.process.solids.",
     )
+
+    def balance_formula(self) -> str:
+        """The formula element balances use: formula, else the one derived from
+        elemental_composition ('' when neither gives one)."""
+        lump = self.elemental_composition
+        return self.formula or (lump.formula() if lump is not None else "")
+
+    def ash(self) -> float:
+        """kg ash per kg of the analysed dry material (0 unless elemental_composition gives it);
+        the component itself is ash-free."""
+        lump = self.elemental_composition
+        return lump.dry()[1] if lump is not None else 0.0
 
 
 class Template(Strict):

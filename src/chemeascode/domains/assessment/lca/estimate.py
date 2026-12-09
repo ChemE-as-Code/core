@@ -347,7 +347,7 @@ class _Exchanges:
         cas = found.cas if found is not None and found.cas else None
         link = flow = None
         if compartment is not None:
-            atoms = found.formula if found is not None else ""
+            atoms = found.balance_formula() if found is not None else ""
             origin = self.origin if CARBON in _elements(atoms) else "fossil"
             spec = Elementary(compartment=compartment, origin=origin)
             link = Background(elementary=spec, source=f"{compartment} emission ({fate})")

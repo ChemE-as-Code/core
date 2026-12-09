@@ -906,7 +906,12 @@ The block flow diagram (BFD) and process flow diagram (PFD) are generated, never
 Their source is two YAML files, schema `cheme/process/v1`:
 
 - `process/materials.yaml` (kind `process-materials`): components (id, name, formula, CAS, molar
-  mass, optional InChIKey and SMILES, checked by `cheme validate`), templates (ordered component lists) and the property method;
+  mass, optional InChIKey and SMILES, checked by `cheme validate`; a lump such as microbial
+  biomass declares `elemental_composition: {mass_fractions, ash, basis: dry|wet, moisture,
+  source}` and may then have a fractional per-C-mol formula, e.g. `CH1.8O0.5N0.2`, or have it
+  derived from the mass fractions; its `molar_mass` is per C-mol without ash, which is a
+  component of its own; `cheme.process-lump-*`, ADR 0081; standard lumps with sources in
+  `domains/chemistry/data/biomass-and-media.yaml`), templates (ordered component lists) and the property method;
 - `process/flowsheet.yaml` (kind `process-flowsheet`): units (every value without its own unit
   is in these; pressure absolute, gauge only as an explicit unit, `Nm3/h` only with
   `normal_conditions`), cases, the balance tolerance, `feeds` and `products` (DEXPI `Source` and
