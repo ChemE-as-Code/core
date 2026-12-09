@@ -20,7 +20,7 @@ The conventions of the control records (docs/framework/control.md):
 """
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -30,6 +30,7 @@ from chemeascode.foundation.schema_base import (
     Provenance,
     Strict,
     UnitText,
+    estimate_origin,
     optional_schema,
 )
 from chemeascode.foundation.schemas.reviews import Basis
@@ -239,6 +240,11 @@ class Target(Strict):
         if (self.stream is None) != (self.property is None):
             raise ValueError("give stream and property together")
         return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def _estimate_origin(cls, data: Any) -> Any:
+        return estimate_origin(data)
 
 
 class Measurement(Strict):

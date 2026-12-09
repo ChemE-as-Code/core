@@ -100,6 +100,7 @@ from chemeascode.foundation.schema_base import (
     Provenance,
     Strict,
     UnitText,
+    estimate_origin,
     unsupported_schema,
 )
 from chemeascode.foundation.units import to_kelvin
@@ -366,6 +367,11 @@ class ElectrochemicalMeasurements(Strict):
         if self.schema_ != SCHEMA:
             raise ValueError(unsupported_schema(self.schema_, SCHEMA))
         return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def _estimate_origin(cls, data: Any) -> Any:
+        return estimate_origin(data)
 
 
 # -- results ------------------------------------------------------------------------------------

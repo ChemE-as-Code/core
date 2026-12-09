@@ -164,3 +164,33 @@ def test_estimated_in_an_lca_file_is_its_own_word(tmp_path):
     assert not [
         f for f in validate_workspace(ws).findings if f.rule == "cheme.provenance-estimated"
     ]
+
+
+def test_estimated_keeps_its_kind_as_origin():
+    assert (Quantity(value=1, provenance="estimated").origin) == "estimate"
+    assert Quantity(value=1, provenance="estimated", origin="literature").origin == "literature"
+    assert Quantity(value=1, provenance="assumed").origin is None
+    target = Target(value=1, unit="K", provenance="estimated")
+    assert (target.provenance, target.origin) == ("assumed", "estimate")
+
+
+def test_the_lca_uncertainty_defaults_keep_estimated_apart_from_assumed():
+    from chemeascode.domains.assessment.lca.schemas import StudyUncertainty
+
+    study = StudyUncertainty(
+        defaults={"assumed": {"gsd2": 1.5}, "estimated": {"gsd2": 3.0}, "measured": {"gsd2": 1.02}}
+    )
+    assert {k: v.gsd2 for k, v in study.defaults.items()} == {
+        "assumed": 1.5,
+        "estimated": 3.0,
+        "measured": 1.02,
+    }
+    with pytest.raises(ValueError):
+        StudyUncertainty(defaults={"specified": {"gsd2": 1.1}})  # not an LCA word
+
+
+def test_maturity_counts_estimated_as_assumed():
+    from chemeascode.project.maturity import _assumed_count
+
+    data = {"a": {"provenance": "assumed"}, "b": [{"provenance": "estimated"}], "c": "given"}
+    assert _assumed_count(data) == 2

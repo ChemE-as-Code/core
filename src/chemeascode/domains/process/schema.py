@@ -8,7 +8,7 @@ stream property its provenance: ``given`` (a design input), ``assumed`` or ``cal
 from __future__ import annotations
 
 import math
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -21,6 +21,7 @@ from chemeascode.foundation.schema_base import (
     InputProvenance,
     Origin,
     UnitText,
+    estimate_origin,
     shared_provenance,
     unsupported_schema,
 )
@@ -2949,6 +2950,11 @@ class Quantity(Strict):
         "pairing is cheme.provenance-origin. No calculated value's fingerprint includes it.",
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _estimate_origin(cls, data: Any) -> Any:
+        return estimate_origin(data)
+
 
 #: What crosses the plant boundary at a terminal (``Terminal.category``): what the TEA and LCA
 #: inventories need to know to count it, and what the boundary-completeness check
@@ -3039,6 +3045,11 @@ class CompositionValue(Strict):
     origin: Origin | None = Field(
         default=None, description="What kind of figure it is (as on a quantity)."
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _estimate_origin(cls, data: Any) -> Any:
+        return estimate_origin(data)
 
 
 class PhaseValue(Strict):

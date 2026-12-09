@@ -25,7 +25,7 @@ from pydantic import BeforeValidator, Field, FiniteFloat, field_validator, model
 from chemeascode.domains.assessment.schemas import Category as TakeoffCategory
 from chemeascode.domains.assessment.schemas import RateWhere
 from chemeascode.domains.process.schema import UtilityKind
-from chemeascode.foundation.schema_base import Origin, Provenance, Strict, unsupported_schema
+from chemeascode.foundation.schema_base import Origin, Strict, unsupported_schema
 from chemeascode.foundation.uncertainty import Uncertainty as Uncertainty  # the shared model
 from chemeascode.foundation.units import LCI_BASE_UNITS, LCI_UNITS
 
@@ -162,12 +162,15 @@ class StudyUncertainty(Strict):
 
     iterations: int = Field(default=1000, ge=10, le=100_000)
     seed: int = 1
-    defaults: dict[Provenance | Literal["estimated"] | Origin, Uncertainty] = Field(
-        default_factory=dict,
-        description="By provenance (given, calculated, estimated, assumed), e.g. {assumed: "
-        "{gsd2: 1.5}, calculated: {gsd2: 1.1}}, or "
-        "by origin (measured: {gsd2: 1.02}), which wins over the provenance for the values "
-        "that give it.",
+    # The LCA words as written: the design Provenance would read estimated as assumed (ADR 0096).
+    defaults: dict[Literal["given", "calculated", "estimated", "assumed"] | Origin, Uncertainty] = (
+        Field(
+            default_factory=dict,
+            description="By provenance (given, calculated, estimated, assumed), e.g. {assumed: "
+            "{gsd2: 1.5}, calculated: {gsd2: 1.1}}, or "
+            "by origin (measured: {gsd2: 1.02}), which wins over the provenance for the values "
+            "that give it.",
+        )
     )
     factors: Uncertainty | None = Field(
         default=None, description="Of every factor without its own (backend factors)."

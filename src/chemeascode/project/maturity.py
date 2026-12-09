@@ -209,9 +209,10 @@ def _read_yaml(path: Path) -> tuple[Any, str]:
 
 
 def _assumed_count(data: Any) -> int:
-    """Values with ``provenance: assumed`` anywhere in *data*."""
+    """Values with ``provenance: assumed`` anywhere in *data*, or Plant as Code's ``estimated``,
+    which cheme reads as assumed (ADR 0096)."""
     if isinstance(data, dict):
-        own = 1 if data.get("provenance") == "assumed" else 0
+        own = 1 if data.get("provenance") in ("assumed", "estimated") else 0
         return own + sum(_assumed_count(v) for v in data.values())
     if isinstance(data, list):
         return sum(_assumed_count(v) for v in data)

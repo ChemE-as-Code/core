@@ -100,10 +100,10 @@ multiplied by 1000 to give `heat_of_vaporization` in kJ/kmol; note its temperatu
 schema wants it near the still's temperature or the normal boiling point). Henry constants
 (`vent.vapour.henry`) are not available here: source them.
 
-An estimate is labelled `provenance: estimated`, `assumed: true`, with its method, citation and
-the method's reported accuracy. In `process/materials.yaml` the schema has no `estimated`
-provenance: write it as `provenance: assumed` with the estimate's `source` (it starts
-`estimated (ASSUMED):`), and name it among the design's assumptions.
+An estimate is labelled `provenance: assumed`, `origin: estimate`, `assumed: true`, with its method, citation and
+the method's reported accuracy. In `process/materials.yaml` write it as `provenance: assumed`
+with the estimate's `source` (it starts `estimated (ASSUMED):`; the property blocks take no
+`origin`), and name it among the design's assumptions.
 
 For stream properties of broths, buffers and mother liquors (water with up to 5 wt% dissolved
 solutes, liquid), record `property_method.package: dilute-aqueous-iapws-liquid` in

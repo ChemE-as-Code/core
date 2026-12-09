@@ -23,6 +23,15 @@ def _shared_provenance(value: Any) -> Any:
     return SHARED_PROVENANCE.get(value, value)
 
 
+def estimate_origin(data: Any) -> Any:
+    """*data* (a value's mapping before validation) with ``origin: estimate`` when its
+    provenance is Plant as Code's ``estimated`` and it gives no origin: the word is read as
+    ``assumed``, and the origin keeps what kind of figure it was (ADR 0096)."""
+    if isinstance(data, dict) and data.get("provenance") == "estimated" and not data.get("origin"):
+        return {**data, "origin": "estimate"}
+    return data
+
+
 def shared_provenance(words: Any) -> Any:
     """The provenance type over the Literal *words*: ``estimated`` is read as ``assumed`` before
     the check, ``specified`` as ``given`` after it (ADR 0096)."""
