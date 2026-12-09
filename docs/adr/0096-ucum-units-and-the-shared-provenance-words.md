@@ -42,13 +42,31 @@ provenance words in its own vocabulary. Nothing it writes changes.
   annotation `{g}`/`{a}` on any pressure unit into `(g)`/`(a)` (`bar{g}` → `bar(g)`,
   `[psi]{a}` → `psi(a)`), `Cel` into `°C`, `m3{normal}` into `Nm3`, and the bracketed codes
   `[psi]`, `mm[Hg]`, `[degF]`, `[degR]`, `[in_i]`, `[ft_i]`, `[mi_i]`, `[lb_av]`, `[gal_us]`,
-  `[bbl_us]`, `[ppm]`, `[ppb]` into the names Pint reads. It acts only on a text with `{`, `[`
-  or `Cel`: every unit cheme reads today is returned unchanged. `to_kpa_abs`, `to_kelvin`,
-  `pressure_kind` and `convert_units` call it first. UCUM's `.` products, digit exponents
-  (`s-1`, `m/s2`, `kg.m-3`) and `wk` are rewritten for Pint (`_pint_spelling`) only when the
-  text as written does not parse, so nothing that converts today takes another path.
-  Gauge and absolute stay apart: `bar{g}` is gauge and needs an ambient pressure to become
-  absolute, as `bar(g)` does.
+  `[bbl_us]`, `[ppm]`, `[ppb]`, `[pH]` into the names Pint reads. The annotated codes
+  plant-formats' legacy table writes for cheme's spellings are read back as those spellings:
+  `%{mass}` as `wt%`, `%{mole}` as `mol%`, `%{volume}` as `vol%`, `{each}` as `ea`,
+  `kg/kg{dry}` as `kg/kg dry`, `L{normal}` as `NL` (a normal litre, 1e-3 Nm3). UCUM's power of
+  ten `10*n` becomes the factor `1en` (Pint alone reads `10*6` as 60). It acts only on a text
+  with `{`, `[`, `Cel` or `10*`: every unit cheme reads today is returned unchanged.
+  `to_kpa_abs`, `to_kelvin`, `pressure_kind` and `convert_units` call it first. UCUM's `.`
+  products, digit exponents (`s-1`, `m/s2`, `kg.m-3`, `[in_i]2`), a leading quotient (`/h`),
+  `wk` and `kt` (Pint's knot; the kilotonne `cheme migrate` writes) are rewritten for Pint
+  (`_pint_spelling`) only when the conversion as written fails, so nothing that converts today
+  takes another path (`kt` to `m/s` stays the knot). Pint gets `ppb`, which it lacks.
+- **Pressures.** Gauge and absolute stay apart: `bar{g}` is gauge and needs an ambient pressure
+  to become absolute, as `bar(g)` does. `PRESSURE_UNITS` holds `psi`, `mbar`, `hPa`, `atm` and
+  `mmHg` beside Pa, kPa, bar and MPa, each `(a)` and `(g)` (Pint's factors), so every annotated
+  pressure the shared formats write is a plant pressure. The readers that took an unknown
+  pressure unit as a factor of 1 (the evidence spans, the PFD stream table, the DEXPI export)
+  refuse it instead: the cell stays empty, the value is not exported (a `notes` line says so);
+  validate already reports such a unit.
+- **Text lookups.** A reader that looks a unit up in its own table (adsorption, electrolysis
+  duty, the furnace's specific energies) first finds the table's member that is the same unit
+  (`foundation.units.known_unit`: the identity conversion, 0 to 0 and 1 to 1, never between
+  dimensionless units, so `kg/kg` is not `mol/mol`); a `Literal` unit field is `unit_of(...)`
+  (`foundation/schema_base.py`) with the same rule (`VapourPressure`'s units, `Boilup.unit`,
+  the assay temperature unit). `h-1` is `1/h`, `kJ/(kg.K)` is `kJ/(kg K)`, `bar{a}` is `bar`
+  where a table reads absolute bar, `mm[Hg]` is `mmHg`, `[degF]` is `°F`.
 - **On load.** The unit fields of the process YAML (`units:`, `Quantity.unit`, tear guesses,
   design specs), the datasheet `Quantity`, the control targets and amounts, and the evidence,
   electrochemistry, electrolysis-duty and separation values are `UnitText`
@@ -62,9 +80,14 @@ provenance words in its own vocabulary. Nothing it writes changes.
   and its fingerprints treat them alike. Plant as Code's `estimated` is read as `assumed` (its
   meaning, `origin: estimate`), and `cheme validate` reports each one in the plant's YAML as
   `cheme.provenance-estimated` (warning, with file and line; hint: `provenance: assumed,
-  origin: estimate`). The design basis already admits all four words (ADR 0080).
+  origin: estimate`). Where the value has an `origin` (process quantities and compositions,
+  control targets, electrochemical measurements) and gives none, it gets `origin: estimate`.
+  Maturity counts it as assumed. `cheme chemistry estimate` labels its values `assumed` with
+  origin `estimate`, as a plant file writes them. The design basis already admits all four
+  words (ADR 0080).
 - **Not changed.** An LCA exchange keeps its own `ExchangeProvenance` with `estimated`, and
-  `lca/` is not scanned for the warning; the LCA and TEA units (inventory units `kg`, `kWh`,
+  `lca/` is not scanned for the warning; the LCA study's Monte Carlo defaults are keyed by the
+  LCA words as written (`estimated` apart from `assumed`); the LCA and TEA units (inventory units `kg`, `kWh`,
   `Nm3`, `m3`, currencies) are compared as written and do not read UCUM; the spatial model's
   `air_changes_source` is written by the layout generator, not read from a plant file.
 - **Writers.** Generators, `datasheets draft`, `datasheets fill`, `process propagate|simulate
@@ -81,11 +104,15 @@ provenance words in its own vocabulary. Nothing it writes changes.
   (acceptance on the whole process library, below).
 - Negative: the model holds cheme's spelling, so an error message or report names `bar(g)` for
   a file that says `bar{g}`, and `specified` shows as `given` (DEXPI exports both as SPECIFIED).
-- Negative: `process/schema.py` changed, so the generator fingerprint changed: every committed
-  BFD/PFD reports `cheme.generated-version` until it is rebuilt, as after any edit of that module.
-  The sheets' content does not change.
-- Limitations: UCUM's `10*n` factors and the parts of UCUM plant-formats does not define are not
-  read. The LCA/TEA files stay in their own units. The writer switch is open (see above).
+- Negative: `process/schema.py`, `pfd_sheet.py` and `build.py` changed, so the generator
+  fingerprint changed: every committed BFD/PFD reports `cheme.generated-version` until it is
+  rebuilt, as after any edit of those modules. The sheets' content does not change.
+- Limitations, each refused, never misread: other prefixed normal volumes (`km3{normal}`,
+  `mL{normal}`); other annotations (`{foo}`, `kg/kg{wet}`): UCUM would ignore them, cheme does
+  not guess what they mean; `wt%` and `%{mass}` convert to nothing else, as `wt%` did. The
+  adsorption table keeps its year of 8760 h (`a`): its per-year outputs count that year, and
+  8766 h (UCUM's, Pint's) would change them. The LCA/TEA files stay in their own units. The
+  writer switch is open (see above).
 
 ## Evidence
 

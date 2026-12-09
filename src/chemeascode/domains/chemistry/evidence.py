@@ -1377,8 +1377,9 @@ def model_support(
             temperature = _span(cond.temperature if cond else None, to_kelvin)
             pressure_value = cond.pressure if cond else None
             pressure = None
-            if pressure_value is not None:
-                factor = PRESSURE_UNITS.get(pressure_value.unit, (1.0, None))[0] or 1.0
+            if pressure_value is not None and pressure_value.unit in PRESSURE_UNITS:
+                # another unit is refused where the observation is read (not a factor of 1)
+                factor = PRESSURE_UNITS[pressure_value.unit][0]
                 pressure = _span(pressure_value, to_kpa_abs, factor)
             blocked = errors.observations.get(obs.id)
             on = _catalyst(obs)
@@ -1490,8 +1491,8 @@ def model_support(
         if temperature is not None:
             found.temperature = _widen(found.temperature, *temperature)
         cond = obs.conditions
-        if cond is not None and cond.pressure is not None:
-            factor = PRESSURE_UNITS.get(cond.pressure.unit, (1.0, None))[0] or 1.0
+        if cond is not None and cond.pressure is not None and cond.pressure.unit in PRESSURE_UNITS:
+            factor = PRESSURE_UNITS[cond.pressure.unit][0]
             pressure = _span(cond.pressure, to_kpa_abs, factor)
             if pressure is not None:
                 found.pressure = _widen(found.pressure, *pressure)

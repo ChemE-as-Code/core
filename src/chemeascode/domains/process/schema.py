@@ -23,6 +23,7 @@ from chemeascode.foundation.schema_base import (
     UnitText,
     estimate_origin,
     shared_provenance,
+    unit_of,
     unsupported_schema,
 )
 from chemeascode.foundation.schemas.worker import Producer
@@ -95,8 +96,8 @@ class VapourPressure(Strict):
     b: float
     c: float = 0.0
     form: Literal["log10", "ln"] = "log10"
-    pressure_unit: Literal["bar", "kPa", "Pa", "mmHg"] = "bar"
-    temperature_unit: Literal["K", "degC"] = "K"
+    pressure_unit: unit_of("bar", "kPa", "Pa", "mmHg") = "bar"
+    temperature_unit: unit_of("K", "degC") = "K"
     temperature_range: tuple[float, float] | None = Field(
         default=None, description="(K, K) the parameters were fitted over."
     )
@@ -2304,7 +2305,7 @@ class Boilup(Strict):
     With a ``column`` it is the reboiler's: (R + 1) times the distillate (ADR 0061)."""
 
     value: float = Field(gt=0)
-    unit: Literal["kmol/h", "kmol/s", "kg/h", "kW", "1/h", "m3/h", "kW/K"]
+    unit: unit_of("kmol/h", "kmol/s", "kg/h", "kW", "1/h", "m3/h", "kW/K")
     medium_temperature: float | None = Field(
         default=None,
         gt=0,

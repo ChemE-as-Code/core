@@ -194,3 +194,114 @@ def test_maturity_counts_estimated_as_assumed():
 
     data = {"a": {"provenance": "assumed"}, "b": [{"provenance": "estimated"}], "c": "given"}
     assert _assumed_count(data) == 2
+
+
+# -- the review of ADR 0096: every annotated pressure, the text lookups, UCUM's notation --------
+
+
+@pytest.mark.parametrize(
+    ("ucum", "cheme"),
+    [
+        ("[psi]{g}", "psi(g)"),
+        ("[psi]{a}", "psi(a)"),
+        ("mbar{a}", "mbar(a)"),
+        ("hPa{a}", "hPa(a)"),
+        ("atm{a}", "atm(a)"),
+        ("mm[Hg]{a}", "mmHg(a)"),
+        ("mm[Hg]{g}", "mmHg(g)"),
+    ],
+)
+def test_every_annotated_pressure_is_a_plant_pressure(ucum, cheme):
+    from chemeascode.foundation.units import PRESSURE_UNITS
+
+    assert cheme_unit(ucum) == cheme and cheme in PRESSURE_UNITS
+    if cheme.endswith("(a)"):
+        assert to_kpa_abs(2.0, ucum) == pytest.approx(convert_units(2.0, ucum, "kPa(a)"))
+    else:
+        assert to_kpa_abs(2.0, ucum) is None  # gauge: needs the ambient
+
+
+def test_a_flowsheet_pressure_in_psi_loads(tmp_path):
+    process, problems = load_process(
+        _plant(
+            tmp_path,
+            "pressure: {value: 101.325, provenance: given",
+            "pressure: {value: 14.6959, unit: '[psi]{a}', provenance: given",
+        ).root
+    )
+    assert not [p for p in problems if p.level == "error"]
+    p = process.flowsheet.streams[0].state["design"].pressure
+    assert convert_units(p.value, p.unit, "kPa(a)") == pytest.approx(101.325, rel=1e-5)
+
+
+@pytest.mark.parametrize(
+    ("value", "ucum", "target", "expected"),
+    [
+        (1.0, "10*6/mL", "1/L", 1e9),  # Pint alone reads 10*6 as 60
+        (1.0, "10*3.kg", "t", 1.0),
+        (1.0, "10*-3.L", "mL", 1.0),
+        (1.0, "kt/a", "t/a", 1000.0),  # as cheme migrate writes it
+        (1.0, "Mt/a", "kt/a", 1000.0),
+        (5.0, "[ppb]", "ppm", 0.005),
+        (2.0, "/h", "1/s", 2 / 3600),
+        (1.0, "[in_i]2", "cm2", 6.4516),
+        (1000.0, "L{normal}/h", "m3{normal}/h", 1.0),
+        (1.0, "h-1", "1/s", 1 / 3600),
+    ],
+)
+def test_ucum_notation_reads_right(value, ucum, target, expected):
+    assert convert_units(value, ucum, target) == pytest.approx(expected, rel=1e-12)
+
+
+def test_the_knot_stays_a_knot_where_it_converts():
+    assert convert_units(1.0, "kt", "m/s") == pytest.approx(1852 / 3600)
+
+
+@pytest.mark.parametrize(
+    ("ucum", "cheme"),
+    [
+        ("%{mass}", "wt%"),
+        ("%{mole}", "mol%"),
+        ("%{volume}", "vol%"),
+        ("{each}", "ea"),
+        ("kg/kg{dry}", "kg/kg dry"),
+        ("[pH]", "pH"),
+    ],
+)
+def test_annotated_codes_are_cheme_spellings(ucum, cheme):
+    assert cheme_unit(ucum) == cheme
+
+
+@pytest.mark.parametrize(
+    ("source", "target"),
+    [("Nm3/h", "m3/h"), ("%{mass}", "%{mole}"), ("kg/kg{dry}", "kg/kg"), ("{foo}", "1")],
+)
+def test_what_is_not_the_same_is_refused(source, target):
+    with pytest.raises(UnitError):
+        convert_units(1.0, source, target)
+
+
+def test_the_text_lookups_read_ucum():
+    from pydantic import TypeAdapter
+
+    from chemeascode.domains.process.electrolysis_duty import _KLA, _PRESSURE
+    from chemeascode.domains.process.furnace import SPECIFIC_ENERGY_UNITS
+    from chemeascode.domains.process.schema import Boilup, VapourPressure
+    from chemeascode.domains.process.thermodynamics.assay import TemperatureUnit
+    from chemeascode.foundation.units import known_unit
+
+    assert known_unit("h-1", _KLA) == "1/h"
+    assert known_unit("bar{a}", _PRESSURE) == "bar"
+    assert known_unit("bar{g}", _PRESSURE) == "bar{g}"  # gauge is no absolute pressure
+    assert known_unit("kW.h/t", SPECIFIC_ENERGY_UNITS) == "kWh/t"
+    assert known_unit("kJ/(kg.K)", ["kJ/(kg K)", "J/(kg K)"]) == "kJ/(kg K)"
+    assert known_unit("kg/kg", ["mol/mol", "-"]) == "kg/kg"  # dimensionless is not matched
+    assert Boilup(value=2, unit="h-1", provenance="given").unit == "1/h"
+    vp = VapourPressure(
+        a=4, b=1000, pressure_unit="mm[Hg]", temperature_unit="Cel", provenance="given"
+    )
+    assert (vp.pressure_unit, vp.temperature_unit) == ("mmHg", "degC")
+    assert TypeAdapter(TemperatureUnit).validate_python("[degF]") == "°F"
+    assert TypeAdapter(TemperatureUnit).validate_python("Cel") == "°C"
+    with pytest.raises(ValueError):
+        TypeAdapter(TemperatureUnit).validate_python("bananas")

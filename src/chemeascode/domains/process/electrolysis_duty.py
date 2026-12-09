@@ -120,7 +120,7 @@ from chemeascode.domains.experiments.electrochemistry import FARADAY
 from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.ode import Event, Solution, solve
 from chemeascode.foundation.schema_base import Strict, UnitText, unsupported_schema
-from chemeascode.foundation.units import to_kelvin
+from chemeascode.foundation.units import known_unit, to_kelvin
 from chemeascode.foundation.yamlsource import _compose, _yaml_line
 
 SCHEMA = "cheme/electrolysis-duties/v1"
@@ -739,7 +739,7 @@ class _Out:
     def value(self, q: Value | None, units: dict[Any, float], what: str, loc, ids) -> float | None:
         if q is None:
             return None
-        factor = units.get(q.unit)
+        factor = units.get(known_unit(q.unit, units))  # a UCUM spelling too (ADR 0096)
         if factor is None:
             self.add(
                 "error",

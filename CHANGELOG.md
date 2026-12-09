@@ -8,8 +8,11 @@
   and the control files read UCUM codes (`bar{g}`, `[psi]{a}`, `Cel`, `[degF]`, `m3{normal}/h`,
   `kJ/(kg.K)`, `s-1`) as the unit cheme spells otherwise, with the same numbers and gauge kept
   gauge, and `provenance: specified` as `given`. Plant as Code's `estimated` is read as
-  `assumed` and reported (`cheme.provenance-estimated`, warning; not in `lca/`). cheme writes
-  its own spellings as before.
+  `assumed` (origin `estimate`) and reported (`cheme.provenance-estimated`, warning; not in
+  `lca/`). A plant pressure may also be in psi, mbar, hPa, atm or mmHg, gauge or absolute; a
+  reader that met an unknown pressure unit refuses it instead of taking a factor of 1. The unit
+  tables of adsorption, electrolysis duty, the furnace, vapour pressures, boil-up and assays
+  read the UCUM spellings of their units. cheme writes its own spellings as before.
 - The shared plant formats (ChemE-as-Code/plant-formats, ADR 0080): `cheme validate` runs
   plant-formats' checks first on a plant's shared manifest (`plant.pac.yaml`) and on every
   `schema: pac/...` document, with their rule ids (`pac.unit-legacy`, ...); plants without

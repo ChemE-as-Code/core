@@ -1,4 +1,4 @@
-<!-- cheme-process {"generator_version": "7", "generator_sha256": "7bff3ab65cf82976212ba4f31271b736747ee67ae252f4bc8a41b6b989aeff32", "schema": "cheme/process/v1", "view": "bfd", "case": "design", "source_sha256": "9c0641ef481523dfa9a4add8631e5f3dcc24518f786c761620d4a2ee174dd851", "output_sha256": "f72c24497351873c1d27f241163aae992ccc6bfed2fc2db195d39992bb55dab1"} -->
+<!-- cheme-process {"generator_version": "7", "generator_sha256": "bc95989e419d5cf37fdc566622e9948210a3c5c41d9beed654fea4e4352839a1", "schema": "cheme/process/v1", "view": "bfd", "case": "design", "source_sha256": "9c0641ef481523dfa9a4add8631e5f3dcc24518f786c761620d4a2ee174dd851", "output_sha256": "f72c24497351873c1d27f241163aae992ccc6bfed2fc2db195d39992bb55dab1"} -->
 <!-- Generated with pyDEXPI 2.2.0 - https://github.com/process-intelligence-research/pyDEXPI -->
 <Model name="example" uri="http://www.example.org">
 <Import prefix="Core" source="https://data.dexpi.org/models/2.0.1/Core.xml"/>

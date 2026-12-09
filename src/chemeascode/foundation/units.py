@@ -22,7 +22,8 @@ ambient pressure given.
 UCUM codes, the units of the shared plant formats (ADR 0096), are read as the same units:
 ``bar{g}`` is ``bar(g)``, ``kPa{a}`` is ``kPa(a)``, ``Cel`` is ``°C``, ``[degF]`` is ``degF``,
 ``m3{normal}/h`` is ``Nm3/h``, ``W/(m2.K)`` is ``W/(m2*K)`` (:func:`cheme_unit`, and inside a
-conversion :func:`_pint_spelling`). cheme writes its own spellings as before.
+conversion :func:`_pint_spelling`); a table of units finds its member with :func:`known_unit`.
+cheme writes its own spellings as before.
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ import functools
 import itertools
 import re
 import tokenize
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 #: Pressure units of the plant files: factor to kPa and whether absolute or gauge.
@@ -44,6 +45,18 @@ PRESSURE_UNITS = {
     "kPa(g)": (1.0, "gauge"),
     "bar(g)": (100.0, "gauge"),
     "MPa(g)": (1000.0, "gauge"),
+    # the other pressure units the shared formats annotate (ADR 0096), with Pint's factors
+    **{
+        f"{unit}({kind[0]})": (factor, kind)
+        for unit, factor in (
+            ("mbar", 0.1),
+            ("hPa", 0.1),
+            ("atm", 101.325),
+            ("psi", 6.894757293168363),
+            ("mmHg", 0.13332238741500002),
+        )
+        for kind in ("absolute", "gauge")
+    },
 }
 #: Concentrations retain their measurement basis, including the element or COD equivalent.
 WASTEWATER_LABELS = {
@@ -166,7 +179,8 @@ class UnitError(ValueError):
 
 # -- UCUM ---------------------------------------------------------------------------------------
 
-#: UCUM's bracketed and annotated codes that plant data uses, as cheme's spellings.
+#: UCUM's bracketed and annotated codes that plant data uses, as cheme's spellings (the
+#: annotated ones as the spellings plant-formats' legacy table replaces with them).
 _UCUM_CODES = {
     "[psi]": "psi",
     "mm[Hg]": "mmHg",
@@ -180,21 +194,34 @@ _UCUM_CODES = {
     "[bbl_us]": "oil_barrel",
     "[ppm]": "ppm",
     "[ppb]": "ppb",
+    "[pH]": "pH",
     "m3{normal}": "Nm3",
+    "L{normal}": "NL",
+    "l{normal}": "NL",
+    "%{mass}": "wt%",
+    "%{mole}": "mol%",
+    "%{volume}": "vol%",
+    "{each}": "ea",
+    "kg/kg{dry}": "kg/kg dry",
 }
 _UCUM_PRESSURE = re.compile(r"^(?P<unit>.+?)\{(?P<kind>[ga])\}$")
 _UCUM_CELSIUS = re.compile(r"(?<![\w°])Cel(?!\w)")
 _UCUM_CODE = re.compile("|".join(re.escape(code) for code in sorted(_UCUM_CODES, key=len)[::-1]))
+#: UCUM's power of ten, ``10*6`` (Pint would read it as 60): as the factor ``1e6``.
+_UCUM_TEN = re.compile(r"(?<![\w.*])10\*(?P<power>[+-]?\d+)")
 
 
 def cheme_unit(unit: str) -> str:
     """*unit* in cheme's spelling: a UCUM code of the shared plant formats (ADR 0096) as the unit
     cheme reads it -- ``bar{g}`` as ``bar(g)``, ``kPa{a}`` as ``kPa(a)``, ``Cel`` as ``°C``,
-    ``[degF]`` as ``degF``, ``m3{normal}/h`` as ``Nm3/h``, ``[psi]{g}`` as ``psi(g)``. Every other
-    text is returned unchanged, so a unit cheme reads today keeps its spelling and meaning."""
-    if not isinstance(unit, str) or not ("{" in unit or "[" in unit or "Cel" in unit):
+    ``[degF]`` as ``degF``, ``m3{normal}/h`` as ``Nm3/h``, ``[psi]{g}`` as ``psi(g)``,
+    ``%{mass}`` as ``wt%``, ``{each}`` as ``ea``, ``10*6/mL`` as ``1e6/mL``. Every other text is
+    returned unchanged, so a unit cheme reads today keeps its spelling and meaning."""
+    if not isinstance(unit, str) or not (
+        "{" in unit or "[" in unit or "Cel" in unit or "10*" in unit
+    ):
         return unit
-    text = unit.strip()
+    text = _UCUM_TEN.sub(lambda match: f"1e{match['power']}", unit.strip())
     pressure = _UCUM_PRESSURE.match(text)
     if pressure:
         return f"{cheme_unit(pressure['unit'])}({pressure['kind']})"
@@ -202,17 +229,64 @@ def cheme_unit(unit: str) -> str:
     return _UCUM_CELSIUS.sub("°C", text)
 
 
-# A UCUM product (``m2.K``) or exponent (``s-1``, ``s2``), rewritten for Pint only when a unit is
-# converted: a text cheme compares as written keeps its spelling.
+# UCUM's notation where it is not Pint's, rewritten only when a unit as written does not convert
+# (a text cheme compares as written keeps its spelling): products ``m2.K``, digit exponents
+# ``s-1``, ``m/s2``, ``[in_i]2``, a leading quotient ``/h``, ``wk`` (week) and ``kt`` (Pint's
+# knot; a kilotonne in a mass flow, as cheme migrate writes it).
 _UCUM_PRODUCT = re.compile(r"(?<=[A-Za-z0-9\])])\.(?=[A-Za-z(\[°])")
-_UCUM_EXPONENT = re.compile(r"(?<=[A-Za-z\]])(?<!\de)(?P<power>-\d+|(?<=s)\d)(?!\w)")
-_UCUM_WEEK = re.compile(r"(?<![A-Za-z])wk(?![A-Za-z])")
+_UCUM_POWER = re.compile(r"(?<![\w.])(?P<name>[A-Za-z_]+)(?P<power>-?\d+)(?![\w.])")
+_UCUM_LEADING_QUOTIENT = re.compile(r"^\s*/")
+_UCUM_NAMES = {"wk": "week", "kt": "kilotonne"}
+_UCUM_NAME = re.compile(r"(?<![\w.])(?:" + "|".join(_UCUM_NAMES) + r")(?![\w.])")
+
+
+#: The units a positive digit exponent is read on: time and the lengths of process units. As for
+#: ``m3`` (``_LENGTH_POWER``), ``nm3`` (a misspelt Nm3) or ``kg3`` stays refused.
+_POWERED = {"s", "m", "km", "dm", "cm", "mm", "ft", "inch", "mile"}
+
+
+def _power(match: re.Match[str]) -> str:
+    # Nm3 is the normal cubic metre, never a power of "Nm"
+    if match[0] in _NAME_ALIASES or match["name"] in ("e", "E"):
+        return match[0]
+    if not match["power"].startswith("-") and match["name"] not in _POWERED:
+        return match[0]
+    return f"{match['name']}**{match['power']}"
 
 
 def _pint_spelling(unit: str) -> str:
-    """*unit* with UCUM's ``.`` products, digit exponents and ``wk`` in Pint's notation."""
-    unit = _UCUM_WEEK.sub("week", _UCUM_PRODUCT.sub("*", unit))
-    return _UCUM_EXPONENT.sub(lambda match: f"**{match['power']}", unit)
+    """*unit* with UCUM's notation in Pint's (see above)."""
+    unit = _UCUM_PRODUCT.sub("*", _UCUM_LEADING_QUOTIENT.sub("1/", unit))
+    unit = _UCUM_NAME.sub(lambda match: _UCUM_NAMES[match[0]], unit)
+    return _UCUM_POWER.sub(_power, unit)
+
+
+def known_unit(unit: Any, choices: Iterable[Any]) -> Any:
+    """The member of *choices* (the units a table or a field reads) that is the same unit as
+    *unit*, so that a UCUM code or another spelling of it is read there (ADR 0096): ``h-1`` is
+    ``1/h``, ``kJ/(kg.K)`` is ``kJ/(kg K)``, ``bar{a}`` is ``bar``, ``Cel`` is ``degC``. The same
+    unit converts as the identity (0 to 0 and 1 to 1, so ``°C`` is not ``K``) and is not
+    dimensionless (``kg/kg`` is not ``mol/mol``). Anything else, a unit without Pint included, is
+    returned as it is, for the caller to refuse."""
+    if not isinstance(unit, str):
+        return unit
+    members = [choice for choice in choices if isinstance(choice, str)]
+    for candidate in (unit, cheme_unit(unit)):
+        if candidate in members:
+            return candidate
+    try:
+        convert_units(1.0, unit, "dimensionless")
+        return unit
+    except (UnitError, ValueError):
+        pass
+    for member in members:
+        try:
+            zero, one = convert_units(0.0, unit, member), convert_units(1.0, unit, member)
+        except (UnitError, ValueError):
+            continue
+        if abs(zero) < 1e-12 and abs(one - 1.0) < 1e-12:
+            return member
+    return unit
 
 
 def to_kpa_abs(value: float, unit: str) -> float | None:
@@ -298,6 +372,9 @@ def registry() -> Any:
     ureg = pint.UnitRegistry()
     # a dimension of its own: the amount it stands for depends on the plant's normal conditions
     ureg.define("normal_cubic_meter = [normal_volume]")
+    ureg.define("normal_liter = 1e-3 * normal_cubic_meter")
+    if "ppb" not in ureg:  # UCUM's [ppb]; Pint has ppm only
+        ureg.define("ppb = 1e-9 = parts_per_billion")
     return ureg
 
 
@@ -349,7 +426,7 @@ _ANY_CASE_UNITS = {
 # misspelling of Nm3 rather than a cubic nanometre, is left for Pint to refuse.
 _LENGTH_POWER = re.compile(r"^(?P<length>[kdcm]?m|ft)(?P<power>[23])$")
 # Unit names Pint does not know. "Nm3" is case-sensitive: "nm3" is a cubic nanometre.
-_NAME_ALIASES = {"Nm3": "normal_cubic_meter", "Nm³": "normal_cubic_meter"}
+_NAME_ALIASES = {"Nm3": "normal_cubic_meter", "Nm³": "normal_cubic_meter", "NL": "normal_liter"}
 
 # Numbers and unit names inside a unit expression such as "kJ/kg", "1e5 Pa" or "m**3/s". Numbers
 # are matched first so that exponents ("1e5") are not taken for unit names.
@@ -458,17 +535,29 @@ def _parse_both_ways[T](parse: Callable[[bool], T]) -> list[T]:
 
 
 def _convert_pint(value: float, from_unit: str, to_unit: str) -> float:
+    """As written first; when that fails, both units in Pint's spelling of UCUM's notation
+    (:func:`_pint_spelling`): a unit that converts as written keeps its meaning (``kt`` to
+    ``m/s`` is the knot), and the first error is the one reported."""
+    try:
+        return _convert_pint_as(value, from_unit, to_unit)
+    except UnitError as first:
+        spelled = _pint_spelling(from_unit), _pint_spelling(to_unit)
+        if spelled == (from_unit, to_unit):
+            raise
+        try:
+            return _convert_pint_as(value, *spelled)
+        except UnitError:
+            raise first from None
+
+
+def _convert_pint_as(value: float, from_unit: str, to_unit: str) -> float:
     ureg = registry()  # first: names the extra when Pint is missing
     from pint import DimensionalityError, OffsetUnitCalculusError
 
     sources = _parse_both_ways(lambda ci: _parse_source_unit(from_unit, ci))
-    if not sources and _pint_spelling(from_unit) != from_unit:  # a UCUM product or exponent
-        sources = _parse_both_ways(lambda ci: _parse_source_unit(_pint_spelling(from_unit), ci))
     if not sources:
         raise UnitError(f"Invalid source unit: '{from_unit}'")
     targets = _parse_both_ways(lambda ci: parse_unit(to_unit, ci))
-    if not targets and _pint_spelling(to_unit) != to_unit:
-        targets = _parse_both_ways(lambda ci: parse_unit(_pint_spelling(to_unit), ci))
     # Both as written, then only the target re-read, then only the source, then both.
     last_error: Exception | None = None
     for (factor, source), target in itertools.product(sources, targets):
