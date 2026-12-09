@@ -268,6 +268,21 @@
   (`cheme/solutions/v1`) and **`cheme process solutions [--json]`**: media, buffers and cleaning
   solutions by molarity, g/L or wt%, expanded to kg and mass and mole fractions
   (`cheme.solutions-*`); LCA consumables' `from_recipe:` globs take the recipe's uses per batch.
+- `cheme chemistry estimate SMILES -p ...` (domains/chemistry/estimates.py, ADR 0092): estimated
+  properties for molecules no database holds, through thermo and chemicals (extras props and
+  chemistry): Joback and Reid 1987 (Tb, Tc, Pc, Vc, ideal-gas dHf and Cp at 298.15-1000 K) and
+  Lastovka et al. 2008 (solid Cp). Every value is labelled estimated (ASSUMED) with its method,
+  citation and reported accuracy; a molecule outside a method's range is refused (Joback: an
+  unassigned atom, a charged or multi-fragment species, more than 20 heavy atoms or 3 O/N/S
+  groups, both limits ASSUMED; Lastovka: outside its training set or at or above the melting
+  point). Skill `property-retrieval` says when and how to use it.
+- Property package `dilute-aqueous-iapws-liquid` (ADR 0092): IAPWS-95 water plus a generic
+  solute (ASSUMED additive volume and heat capacity) up to 5 wt% dissolved solutes, liquid only,
+  273.16-373.15 K, so `cheme process props --fill` writes density and enthalpy of broths,
+  buffers and mother liquors. Benchmarked against IAPWS-95 and Melinder's 13 aqueous solutions
+  (density within 4 %, heat capacity within 6 %); used only when `property_method.package`
+  names it. New optional field `application_range.max_solute_mass_fraction`; recorded methods
+  keep their fingerprints.
 
 ## 1.13.0 (2026-11-19)
 
