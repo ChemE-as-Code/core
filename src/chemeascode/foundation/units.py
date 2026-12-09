@@ -18,6 +18,11 @@ never to ``m3`` or ``kmol``; the process model converts it with those conditions
 refused: its reference state (15 °C, 20 °C, 60 °F) is not fixed. A pressure without
 ``(a)``/``(g)`` counts as absolute; a gauge pressure converts to an absolute one only with the
 ambient pressure given.
+
+UCUM codes, the units of the shared plant formats (ADR 0096), are read as the same units:
+``bar{g}`` is ``bar(g)``, ``kPa{a}`` is ``kPa(a)``, ``Cel`` is ``°C``, ``[degF]`` is ``degF``,
+``m3{normal}/h`` is ``Nm3/h``, ``W/(m2.K)`` is ``W/(m2*K)`` (:func:`cheme_unit`, and inside a
+conversion :func:`_pint_spelling`). cheme writes its own spellings as before.
 """
 
 from __future__ import annotations
@@ -159,15 +164,67 @@ class UnitError(ValueError):
     """A unit is unknown, malformed or incompatible with the other one, or Pint is missing."""
 
 
+# -- UCUM ---------------------------------------------------------------------------------------
+
+#: UCUM's bracketed and annotated codes that plant data uses, as cheme's spellings.
+_UCUM_CODES = {
+    "[psi]": "psi",
+    "mm[Hg]": "mmHg",
+    "[degF]": "degF",
+    "[degR]": "degR",
+    "[in_i]": "inch",
+    "[ft_i]": "ft",
+    "[mi_i]": "mile",
+    "[lb_av]": "lb",
+    "[gal_us]": "gallon",
+    "[bbl_us]": "oil_barrel",
+    "[ppm]": "ppm",
+    "[ppb]": "ppb",
+    "m3{normal}": "Nm3",
+}
+_UCUM_PRESSURE = re.compile(r"^(?P<unit>.+?)\{(?P<kind>[ga])\}$")
+_UCUM_CELSIUS = re.compile(r"(?<![\w°])Cel(?!\w)")
+_UCUM_CODE = re.compile("|".join(re.escape(code) for code in sorted(_UCUM_CODES, key=len)[::-1]))
+
+
+def cheme_unit(unit: str) -> str:
+    """*unit* in cheme's spelling: a UCUM code of the shared plant formats (ADR 0096) as the unit
+    cheme reads it -- ``bar{g}`` as ``bar(g)``, ``kPa{a}`` as ``kPa(a)``, ``Cel`` as ``°C``,
+    ``[degF]`` as ``degF``, ``m3{normal}/h`` as ``Nm3/h``, ``[psi]{g}`` as ``psi(g)``. Every other
+    text is returned unchanged, so a unit cheme reads today keeps its spelling and meaning."""
+    if not isinstance(unit, str) or not ("{" in unit or "[" in unit or "Cel" in unit):
+        return unit
+    text = unit.strip()
+    pressure = _UCUM_PRESSURE.match(text)
+    if pressure:
+        return f"{cheme_unit(pressure['unit'])}({pressure['kind']})"
+    text = _UCUM_CODE.sub(lambda match: _UCUM_CODES[match[0]], text)
+    return _UCUM_CELSIUS.sub("°C", text)
+
+
+# A UCUM product (``m2.K``) or exponent (``s-1``, ``s2``), rewritten for Pint only when a unit is
+# converted: a text cheme compares as written keeps its spelling.
+_UCUM_PRODUCT = re.compile(r"(?<=[A-Za-z0-9\])])\.(?=[A-Za-z(\[°])")
+_UCUM_EXPONENT = re.compile(r"(?<=[A-Za-z\]])(?<!\de)(?P<power>-\d+|(?<=s)\d)(?!\w)")
+_UCUM_WEEK = re.compile(r"(?<![A-Za-z])wk(?![A-Za-z])")
+
+
+def _pint_spelling(unit: str) -> str:
+    """*unit* with UCUM's ``.`` products, digit exponents and ``wk`` in Pint's notation."""
+    unit = _UCUM_WEEK.sub("week", _UCUM_PRODUCT.sub("*", unit))
+    return _UCUM_EXPONENT.sub(lambda match: f"**{match['power']}", unit)
+
+
 def to_kpa_abs(value: float, unit: str) -> float | None:
     """Absolute pressure in kPa, None for a gauge value (no ambient stated) or unknown unit."""
-    factor, kind = PRESSURE_UNITS.get(unit, (None, None))
+    factor, kind = PRESSURE_UNITS.get(cheme_unit(unit), (None, None))
     if factor is None or kind != "absolute":
         return None
     return value * factor
 
 
 def to_kelvin(value: float, unit: str) -> float | None:
+    unit = cheme_unit(unit)
     if unit == "K":
         return value
     if unit == "°C":
@@ -176,8 +233,9 @@ def to_kelvin(value: float, unit: str) -> float | None:
 
 
 def pressure_kind(unit: str) -> tuple[str, str | None]:
-    """``("kPa", "gauge")`` for ``kPa(g)``, ``("bar", "absolute")`` for ``bar(a)``,
-    ``(unit, None)`` for a unit without the suffix."""
+    """``("kPa", "gauge")`` for ``kPa(g)`` (or UCUM ``kPa{g}``), ``("bar", "absolute")`` for
+    ``bar(a)``, ``(unit, None)`` for a unit without the suffix."""
+    unit = cheme_unit(unit)
     match = _KIND.match(unit.strip())
     if not match:
         return unit, None
@@ -197,6 +255,7 @@ def convert_units(
     Raises :class:`UnitError` (a ``ValueError``) for an unknown or incompatible unit, a gauge
     conversion without *ambient_kpa*, or a unit that needs Pint when Pint is not installed.
     """
+    from_unit, to_unit = cheme_unit(from_unit), cheme_unit(to_unit)
     source, source_kind = pressure_kind(from_unit)
     target, target_kind = pressure_kind(to_unit)
     if (source_kind == "gauge") == (target_kind == "gauge"):
@@ -299,11 +358,14 @@ _TOKEN = re.compile(r"(?P<number>(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)|(?P<name>
 
 def _parse_errors() -> tuple[type[BaseException], ...]:
     """The errors Pint raises for unknown or malformed unit strings."""
-    from pint import OffsetUnitCalculusError, UndefinedUnitError
+    from pint import DimensionalityError, OffsetUnitCalculusError, UndefinedUnitError
+    from pint.errors import DefinitionSyntaxError
 
     return (
         UndefinedUnitError,
         OffsetUnitCalculusError,
+        DefinitionSyntaxError,  # an operator Pint cannot apply to units, UCUM's "s-1"
+        DimensionalityError,  # the same, as a quantity expression
         ValueError,
         AssertionError,  # a trailing operator, "Pa/"
         tokenize.TokenError,  # unbalanced parentheses
@@ -400,9 +462,13 @@ def _convert_pint(value: float, from_unit: str, to_unit: str) -> float:
     from pint import DimensionalityError, OffsetUnitCalculusError
 
     sources = _parse_both_ways(lambda ci: _parse_source_unit(from_unit, ci))
+    if not sources and _pint_spelling(from_unit) != from_unit:  # a UCUM product or exponent
+        sources = _parse_both_ways(lambda ci: _parse_source_unit(_pint_spelling(from_unit), ci))
     if not sources:
         raise UnitError(f"Invalid source unit: '{from_unit}'")
     targets = _parse_both_ways(lambda ci: parse_unit(to_unit, ci))
+    if not targets and _pint_spelling(to_unit) != to_unit:
+        targets = _parse_both_ways(lambda ci: parse_unit(_pint_spelling(to_unit), ci))
     # Both as written, then only the target re-read, then only the source, then both.
     last_error: Exception | None = None
     for (factor, source), target in itertools.product(sources, targets):

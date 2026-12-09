@@ -95,7 +95,13 @@ from pydantic import Field, ValidationError, model_validator
 
 from chemeascode.domains.chemistry.formulas import parse_formula
 from chemeascode.foundation.findings import Finding
-from chemeascode.foundation.schema_base import Origin, Provenance, Strict, unsupported_schema
+from chemeascode.foundation.schema_base import (
+    Origin,
+    Provenance,
+    Strict,
+    UnitText,
+    unsupported_schema,
+)
 from chemeascode.foundation.units import to_kelvin
 from chemeascode.foundation.yamlsource import _compose, _yaml_line, syntax_finding
 
@@ -163,7 +169,7 @@ class Value(Strict):
     """A stated or measured number with its unit (and, where it is not the file's, a source)."""
 
     value: float
-    unit: str | None = None
+    unit: UnitText | None = None
     source: str = ""
 
 

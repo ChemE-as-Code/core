@@ -3,11 +3,43 @@
 import re
 from typing import Annotated, Any, ClassVar, Literal
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, field_validator
+
+from chemeascode.foundation.units import cheme_unit
+
+#: The shared provenance words (plant-formats ADR 0002) read in cheme's vocabulary (ADR 0096):
+#: ``specified`` (a requirement or design decision) is one of the design's own inputs, as
+#: ``given`` is, and reads as ``given``; Plant as Code's ``estimated`` reads as ``assumed``
+#: (``cheme validate`` reports it, ``cheme.provenance-estimated``).
+SHARED_PROVENANCE = {"specified": "given"}
+LEGACY_PROVENANCE = {"estimated": "assumed"}
+
+
+def _legacy_provenance(value: Any) -> Any:
+    return LEGACY_PROVENANCE.get(value, value) if isinstance(value, str) else value
+
+
+def _shared_provenance(value: Any) -> Any:
+    return SHARED_PROVENANCE.get(value, value)
+
+
+def shared_provenance(words: Any) -> Any:
+    """The provenance type over the Literal *words*: ``estimated`` is read as ``assumed`` before
+    the check, ``specified`` as ``given`` after it (ADR 0096)."""
+    return Annotated[words, BeforeValidator(_legacy_provenance), AfterValidator(_shared_provenance)]
+
 
 #: Where a value comes from (docs/framework/contract.md): the user's figure, an engineering
 #: guess, or a tool's result (the producing tool is named at the start of ``source``).
-Provenance = Literal["given", "assumed", "calculated"]
+#: ``specified`` is read as ``given``, ``estimated`` as ``assumed`` (ADR 0096).
+Provenance = shared_provenance(Literal["given", "assumed", "calculated", "specified"])
+#: A provenance of the design's inputs only (no tool result): ``given`` or ``assumed``, and
+#: ``specified`` read as ``given``.
+InputProvenance = shared_provenance(Literal["given", "assumed", "specified"])
+
+#: A unit, read in cheme's spelling: a UCUM code of the shared formats (``bar{g}``, ``Cel``,
+#: ``m3{normal}/h``) as the unit it is (:func:`~chemeascode.foundation.units.cheme_unit`).
+UnitText = Annotated[str, BeforeValidator(cheme_unit)]
 
 #: What kind of figure a value is, refining its :data:`Provenance` (optional; the class stays
 #: what tools and the LCA read): ``given`` a ``measured``, ``vendor`` or ``literature`` figure;

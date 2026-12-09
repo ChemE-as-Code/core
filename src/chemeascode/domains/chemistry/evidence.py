@@ -59,7 +59,7 @@ from pydantic import Field, ValidationError, model_validator
 
 from chemeascode.domains.chemistry.reactions import REACTIONS_FILE, Reaction
 from chemeascode.foundation.findings import Finding
-from chemeascode.foundation.schema_base import Strict, unsupported_schema
+from chemeascode.foundation.schema_base import Strict, UnitText, unsupported_schema
 from chemeascode.foundation.units import PRESSURE_UNITS, TEMPERATURE_UNITS, to_kelvin, to_kpa_abs
 from chemeascode.foundation.yamlsource import _yaml_line, syntax_finding
 
@@ -92,7 +92,7 @@ class Value(Strict):
 
     value: float | None = None
     range: tuple[float, float] | None = None
-    unit: str = Field(description="As reported; '1' for a dimensionless number or fraction.")
+    unit: UnitText = Field(description="As reported; '1' for a dimensionless number or fraction.")
     status: ValueStatus = "reported"
     derived_from: str = ""
     uncertainty: float | None = Field(

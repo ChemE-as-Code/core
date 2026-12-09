@@ -29,6 +29,7 @@ from chemeascode.foundation.schema_base import (
     Origin,
     Provenance,
     Strict,
+    UnitText,
     optional_schema,
 )
 from chemeascode.foundation.schemas.reviews import Basis
@@ -45,7 +46,7 @@ class Amount(Strict):
     """A value with its unit, e.g. a delay of 5 s or a dead band of 2 %."""
 
     value: float = Field(ge=0)
-    unit: str = Field(min_length=1, description="e.g. s, min, %, K, bar.")
+    unit: UnitText = Field(min_length=1, description="e.g. s, min, %, K, bar.")
 
 
 class Vote(Strict):
@@ -213,7 +214,7 @@ class Target(Strict):
 
     kind: Literal["setpoint", "low", "high"] = "setpoint"
     value: float | None = None
-    unit: str | None = Field(default=None, description="Required with a value (%, kg/h, °C).")
+    unit: UnitText | None = Field(default=None, description="Required with a value (%, kg/h, °C).")
     provenance: Provenance | None = Field(default=None, description="Required with a value.")
     source: str = ""
     origin: Origin | None = None

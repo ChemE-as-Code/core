@@ -119,7 +119,7 @@ from chemeascode.domains.chemistry.anolyte import (
 from chemeascode.domains.experiments.electrochemistry import FARADAY
 from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.ode import Event, Solution, solve
-from chemeascode.foundation.schema_base import Strict, unsupported_schema
+from chemeascode.foundation.schema_base import Strict, UnitText, unsupported_schema
 from chemeascode.foundation.units import to_kelvin
 from chemeascode.foundation.yamlsource import _compose, _yaml_line
 
@@ -196,7 +196,7 @@ class Value(Strict):
     """A number with its unit and, where it is not the file's, its source."""
 
     value: float
-    unit: str | None = None
+    unit: UnitText | None = None
     source: str = ""
 
 
