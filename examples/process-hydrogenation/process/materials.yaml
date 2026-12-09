@@ -1,0 +1,51 @@
+# FIXTURE data for the hydrogenation example (ADR 0087): the identities (formula, CAS, molar
+# mass) are the compounds'; the liquid molar volumes and heat capacities of the nitro compound,
+# the amine, the dissolved hydrogen and the catalyst are illustrative values of a plausible
+# order (provenance assumed), not data: check them against your own before a design. Water's
+# are typical handbook values.
+schema: cheme/process/v1
+kind: materials
+components:
+  - id: H2O
+    name: Water
+    formula: H2O
+    cas: 7732-18-5
+    molar_mass: 18.015
+    liquid_molar_volume: 0.01807
+    liquid_heat_capacity: 75.3
+    normal_boiling_point: 373.15
+    heat_of_vaporization: 40660
+  - id: NITRO
+    name: Tris(hydroxymethyl)nitromethane
+    formula: C4H9NO5
+    cas: 126-11-4
+    molar_mass: 151.12
+    liquid_molar_volume: 0.105
+    liquid_heat_capacity: 250.0
+  - id: TRIS
+    name: Tris(hydroxymethyl)aminomethane
+    formula: C4H11NO3
+    cas: 77-86-1
+    molar_mass: 121.14
+    liquid_molar_volume: 0.09
+    liquid_heat_capacity: 220.0
+  - id: H2
+    name: Hydrogen
+    formula: H2
+    cas: 1333-74-0
+    molar_mass: 2.016
+    # dissolved: a partial molar volume of the order of a light gas's; illustrative
+    liquid_molar_volume: 0.035
+    # its gas's heat capacity, for the screening's dT_ad of the whole batch; illustrative
+    liquid_heat_capacity: 28.8
+  - id: NI
+    name: Nickel (the slurry catalyst, Raney type)
+    formula: Ni
+    cas: 7440-02-0
+    molar_mass: 58.693
+    phase: solid
+    liquid_heat_capacity: 26.1
+templates:
+  - {id: liquid, components: [H2O, NITRO, TRIS, NI]}
+  - {id: gas, components: [H2]}
+  - {id: product, components: [H2O, NITRO, TRIS, NI, H2]}

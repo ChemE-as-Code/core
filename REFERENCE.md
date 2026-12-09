@@ -1408,6 +1408,20 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   solid`), a surface rate's solid not in `batch.solids`, a photochemical rate law without
   `batch.light` ((warning) a light without one), an undeclared absorber, reflux, solids or a
   light on reactions not all liquid-phase.
+  A gas fed on demand at constant pressure (ADR 0087): a `batch.dosing` entry `{stream,
+  on_demand: {gas, pressure, kla, henry: {points, provenance, source}, provenance, source}}`
+  (no `time` or `profile`; one per batch; isothermal) whose stream carries only the gas, its
+  flow the most the batch may draw. The liquid takes up `min(kinetic demand, kLa (c* - c_L))`
+  with `x* = pressure / H(T)` (Henry's law on the liquid's moles, `kla` 1/s on the liquid's
+  volume), the dissolved gas quasi-steady; a batch drawing more than its stream supplies is
+  refused (the message gives what it draws), what it does not draw leaves by the vent, else with
+  the liquid (a note). `process reactors` gives `on_demand` (`drawn_kmol_h`, `drawn_kg_h`,
+  `peak_kmol_s`, `peak_kg_h`, `peak_kmol_s_m3`, `peak_time_s`, `gas_limited_s`,
+  `gas_limited_fraction`, `feed_limited_by`, `profile`); the cooling-failure potential leaves
+  the gas's supply open (it never limits an extent). `reactor-hazards` gives `on_demand` and
+  `cheme.reactor-hazard-gas-limited` (warning: the transfer limits the reaction for part of the
+  batch, the dosed reactant accumulating); `cheme.process-reactor` (warning) where the stream's
+  flow is not what the batch draws.
 - **Liquid-phase reactions**: a reaction with `phase: liquid` takes its `equilibrium_constant`
   on `basis: mole_fraction`, `activity` (UNIFAC from the components' CAS numbers, extra
   `props`; `activity_model: ideal` in `reactions.yaml` for activity coefficients of 1) or

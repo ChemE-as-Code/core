@@ -272,6 +272,12 @@ def _reactor_basis(
                 from chemeascode.domains.process.vent_vapour import GAS_ASSUMPTIONS
 
                 assumptions += list(GAS_ASSUMPTIONS)  # inerts, head space, absorption (ADR 0071)
+            if model != "cstr" and any(
+                d.on_demand is not None for d in getattr(spec, "dosing", None) or ()
+            ):
+                from chemeascode.domains.process.stirred_tank import ON_DEMAND_ASSUMPTIONS
+
+                assumptions += list(ON_DEMAND_ASSUMPTIONS)  # a gas fed on demand (ADR 0087)
         coupled = _coupled(runs)
         if coupled:
             coupling = coupled

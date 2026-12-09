@@ -462,10 +462,35 @@ class AgitatorPower(Strict):
     source: str = ""
 
 
+class OnDemandGas(Strict):
+    """A gas fed on demand at constant pressure (ADR 0087; a hydrogenator on its pressure
+    regulator): the liquid takes up ``min(kinetic demand, kLa (c* - c_L))``, ``c*`` from
+    Henry's law at the gas's partial ``pressure`` (``x* = p / H``), and the regulator supplies
+    what the liquid takes up. The dose's stream is the supply: its flow the most the batch may
+    draw (per hour of charge)."""
+
+    gas: str = Field(description="The component fed on demand (the dose's stream carries only it).")
+    pressure: float = Field(
+        gt=0, description="kPa(a): the gas's partial pressure over the liquid, held constant."
+    )
+    kla: float = Field(
+        gt=0,
+        description="1/s: the volumetric gas-liquid mass-transfer coefficient on the liquid's "
+        "volume, from a measurement or a source for this vessel, agitation and liquid.",
+    )
+    henry: HenryConstant = Field(
+        description="The gas's Henry's-law constant in the batch's liquid (kPa per mole "
+        "fraction), with its source: a value for water does not hold in an organic solvent."
+    )
+    provenance: Provenance
+    source: str = ""
+
+
 class Dosing(Strict):
     """A feed dosed into a semi-batch (``reactor: semibatch``): an inlet stream of the step,
     its flow the amount dosed per hour of charge, fed from ``start`` at a constant rate over
-    ``time``, or in the ``profile``'s segments one after the other."""
+    ``time``, or in the ``profile``'s segments one after the other; or a gas fed ``on_demand``
+    at constant pressure (ADR 0087), at the rate the liquid takes it up."""
 
     stream: str = Field(description="The inlet stream dosed (the step's other inlets: the charge).")
     time: float | None = Field(default=None, gt=0, description="s of dosing at a constant rate")
@@ -497,9 +522,23 @@ class Dosing(Strict):
         "duty and dT_ad, not in the MTSR (ADR 0063).",
         exclude_if=lambda value: value is None,  # a dose's fingerprint stays as it was
     )
+    on_demand: OnDemandGas | None = Field(
+        default=None,
+        description="A gas fed on demand at constant pressure, kLa-limited (ADR 0087): {gas, "
+        "pressure kPa(a), kla 1/s, henry}; instead of time or profile.",
+        exclude_if=lambda value: value is None,  # a dose's fingerprint stays as it was
+    )
 
     @model_validator(mode="after")
     def _form(self) -> Dosing:
+        if self.on_demand is not None:
+            if self.time is not None or self.profile:
+                raise ValueError("on_demand: the gas follows its uptake; no time or profile")
+            if self.start or self.after_initiation:
+                raise ValueError("on_demand: fed from the charge on (no start, after_initiation)")
+            if self.absorbed is not None or self.heat_of_solution is not None:
+                raise ValueError("on_demand: no absorbed share or heat_of_solution (ADR 0087)")
+            return self
         if (self.time is None) == (not self.profile):
             raise ValueError("give time or profile, one of them")
         if any(d <= 0 or s < 0 for d, s in self.profile):
@@ -509,7 +548,9 @@ class Dosing(Strict):
         return self
 
     def segments(self) -> list[tuple[float, float, float]]:
-        """(start s, end s, share of the feed) of each segment."""
+        """(start s, end s, share of the feed) of each segment; none fed on demand."""
+        if self.on_demand is not None:
+            return []
         found, clock = [], self.start
         for duration, share in self.profile or [(self.time or 0.0, 1.0)]:
             found.append((clock, clock + duration, share))
@@ -1016,6 +1057,14 @@ class Batch(Strict):
             raise ValueError("heat_up: an isothermal batch (at reflux it starts at its boil)")
         if self.initiation is None and any(d.after_initiation for d in self.dosing):
             raise ValueError("dosing.after_initiation: give batch.initiation")
+        on_demand = [d for d in self.dosing if d.on_demand is not None]
+        if len(on_demand) > 1:
+            raise ValueError("dosing.on_demand: one gas fed on demand (ADR 0087)")
+        if on_demand and len(on_demand) == len(self.dosing) and self.time is None:
+            if self.target is None:
+                raise ValueError("a gas fed on demand alone: give time or target, one of them")
+        if on_demand and self.heat != "isothermal":
+            raise ValueError("dosing.on_demand: an isothermal batch (ADR 0087)")
         return self
 
     def segments(self, dosing: Dosing) -> list[tuple[float, float, float]]:

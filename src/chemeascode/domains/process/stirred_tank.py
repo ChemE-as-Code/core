@@ -131,6 +131,24 @@ ASSUMPTIONS = {
 #: Points of a batch's profile (beside the integrator's own).
 PROFILE_POINTS = 50
 MAX_NEWTON = 100
+#: ADR 0087: a gas fed on demand may draw this share more than its stream supplies (round-off
+#: of a stream's flow written from the model's uptake) before the model refuses it.
+SUPPLY_TOLERANCE = 1e-3
+#: ADR 0087: iterations and tolerance (share of the transfer's capacity) of the dissolved gas's
+#: quasi-steady balance (:func:`dissolved_gas`).
+UPTAKE_ITERATIONS = 100
+UPTAKE_TOLERANCE = 1e-10
+ON_DEMAND_ASSUMPTIONS = (
+    "the gas fed on demand dissolves at the rate kLa (c* - c_L) on the liquid's volume, c* "
+    "from Henry's law at its constant partial pressure: the gas phase well mixed, of the gas "
+    "alone (no solvent vapour, no inert), the regulator holding the pressure",
+    "the dissolved gas is quasi-steady: what dissolves reacts (its hold-up in the liquid, small "
+    "beside what the batch draws, is not accumulated); uptake = min(kinetic demand, transfer)",
+    "the gas enters at the batch's temperature: its sensible heat and heat of solution are left "
+    "out (the reactions' heat_of_reaction takes it as dissolved)",
+    "a cooling failure leaves the gas supply open: the accumulated reactants react to completion "
+    "with the gas they need (conservative; the gas cut-off is the interlock)",
+)
 
 
 class TankError(ValueError):
@@ -235,6 +253,10 @@ class TankResult:
     temperatures: dict[str, Any] = field(default_factory=dict)
     #: kmol by component charged (the batch's basis): a surface rate's particles at the start
     charged: dict[str, float] = field(default_factory=dict, repr=False)
+    #: ADR 0087, a gas fed on demand (``dosing.on_demand``): what the liquid drew, its peak
+    #: rate, the share of the batch time the gas-liquid transfer limited the reaction and the
+    #: hazard flag ``feed_limited_by`` (:func:`_on_demand_results`)
+    on_demand: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -836,6 +858,10 @@ class Dose:
     solution_by: Mapping[str, float] = field(default_factory=dict)
     #: it waits for the initiation (``after_initiation``, ADR 0074): its segments start then
     waits: bool = False
+    #: a gas fed on demand at constant pressure (``dosing.on_demand``, ADR 0087): its
+    #: :class:`~.schema.OnDemandGas`; ``moles`` is then the supply, the most it may give, and
+    #: ``segments`` is empty (the rate follows the liquid's uptake)
+    on_demand: Any = None
 
     def rate(self, t: float) -> float:
         """The share of the feed per second at time *t* s."""
@@ -844,6 +870,45 @@ class Dose:
     def fed(self, t: float) -> float:
         """The share of the feed dosed by time *t* s."""
         return sum(s * min(max((t - a) / (b - a), 0.0), 1.0) for a, b, s in self.segments)
+
+
+def dissolved_gas(
+    demand: Callable[[float], float], kla: float, saturated: float
+) -> tuple[float, float, bool]:
+    """ADR 0087: the dissolved gas of a gas fed on demand, quasi-steady: *demand* (kmol/s the
+    reactions consume with *n* kmol of it dissolved, rising in *n*) equals the transfer ``kla
+    (saturated - n)`` (kmol/s; *saturated* kmol at its solubility, ``c* V_L``). Returns the
+    kmol dissolved (0: the transfer cannot keep up even with an empty liquid, a rate of zero
+    order in the gas), the uptake (kmol/s, at most ``kla saturated``) and whether the transfer
+    limits it: the reactions' demand of a saturated liquid above the transfer's capacity."""
+    capacity = kla * saturated
+    full = demand(saturated)
+    limited = full > capacity
+    if full <= 0:
+        return saturated, 0.0, False
+    lo, hi = saturated * 1e-9, saturated
+    f_lo = demand(lo) - kla * (saturated - lo)
+    if f_lo >= 0:
+        return 0.0, capacity, True
+    f_hi = full
+    side = 0
+    n = hi
+    for _ in range(UPTAKE_ITERATIONS):  # regula falsi, Illinois
+        n = (lo * f_hi - hi * f_lo) / (f_hi - f_lo)
+        f = demand(n) - kla * (saturated - n)
+        if abs(f) <= UPTAKE_TOLERANCE * capacity or hi - lo <= 1e-14 * saturated:
+            break
+        if f > 0:
+            hi, f_hi = n, f
+            if side == 1:
+                f_lo /= 2
+            side = 1
+        else:
+            lo, f_lo = n, f
+            if side == -1:
+                f_hi /= 2
+            side = -1
+    return n, kla * (saturated - n), limited
 
 
 def solve_batch(
@@ -1086,7 +1151,12 @@ def _solve_batch(
     drives the photochemical rate laws; the run is split where these change."""
     from chemeascode.domains.process import batch_kinetics
 
-    doses = list(doses)
+    # ADR 0087: a gas fed on demand is no scheduled dose: its rate follows the liquid's uptake
+    demanded = [d for d in doses if d.on_demand is not None]
+    doses = [d for d in doses if d.on_demand is None]
+    if len(demanded) > 1:
+        raise TankError("one gas fed on demand (dosing.on_demand) per batch")
+    supplied_gas = demanded[0] if demanded else None
     vent = getattr(batch, "vent", None)
     shares = vent.shares() if vent is not None else {}
     if vent_shares is not None:
@@ -1109,6 +1179,7 @@ def _solve_batch(
                 *(n for d in doses for n in d.passing),
                 *(n for r in reactions for n in r.stoichiometry),
                 *shares,
+                *([supplied_gas.on_demand.gas] if supplied_gas is not None else ()),
             ]
         )
     )
@@ -1131,7 +1202,30 @@ def _solve_batch(
         raise TankError("a vent takes its gas from a liquid: liquid-phase reactions only")
     if passing and vent is None:
         raise TankError("a dosed gas passes through (absorbed below 1) but there is no vent")
-    dose_moles = [[max(d.moles.get(n, 0.0), 0.0) for n in names] for d in doses]
+    gas_i: int | None = None  # the gas fed on demand, in the state's order (ADR 0087)
+    on_spec = supplied_gas.on_demand if supplied_gas is not None else None
+    supply = 0.0
+    if supplied_gas is not None:
+        gas = on_spec.gas
+        if mix.liquid is None:
+            raise TankError("a gas fed on demand dissolves in a liquid: liquid-phase reactions")
+        if gas in shares or gas in inerts:
+            raise TankError(f"{gas} fed on demand is no vent component or inert")
+        if other := sorted(n for n, v in supplied_gas.moles.items() if v > 0 and n != gas):
+            raise TankError(
+                f"the stream fed on demand carries only its gas {gas}, not " + ", ".join(other)
+            )
+        supply = supplied_gas.moles.get(gas, 0.0)
+        if supply <= 0:
+            raise TankError(f"the stream fed on demand carries no {gas}")
+        if charge.get(gas, 0.0) > 0 or any(d.moles.get(gas, 0.0) > 0 for d in doses):
+            raise TankError(f"{gas} is fed on demand: neither charged nor dosed on a schedule")
+        if not any(r.stoichiometry.get(gas, 0.0) < 0 for r in reactions):
+            raise TankError(f"no reaction consumes {gas}, the gas fed on demand")
+        if batch.target is not None and batch.target.key == gas:
+            raise TankError(f"the target's key is {gas}, the gas fed on demand: name a reactant")
+        gas_i = names.index(gas)
+    dose_moles =[[max(d.moles.get(n, 0.0), 0.0) for n in names] for d in doses]
     dosed = [sum(d[i] for d in dose_moles) for i in range(len(names))]
     vented = [names.index(n) for n in shares]  # the vent's components, in the state's order
     vent_share = [shares[names[i]] for i in vented]
@@ -1281,6 +1375,7 @@ def _solve_batch(
     absorb = [absorption.get(names[i], 0.0) for i in vented]
     absorbing = any(absorb)
     absorb_at = head_at + 2 * ng
+    demand_at = absorb_at + (1 if absorbing else 0)  # the gas drawn on demand (ADR 0087)
     # running totals that may go negative, kept out of the integrator's clip at zero: the
     # vapour's heats (the vessel's and the condenser's: a condenser warmer than the batch warms
     # the gas), the head space's expelled gas (an expanding head space draws gas back, ADR 0071)
@@ -1486,7 +1581,11 @@ def _solve_batch(
         found = []
         for j in range(m):
             if heats[j] < 0:
-                extent = min(moles[i] / -nu[i][j] for i in range(len(names)) if nu[i][j] < 0)
+                # a gas fed on demand is no limit: its supply stays open (ADR 0087)
+                extent = min(
+                    (moles[i] / -nu[i][j] for i in range(len(names)) if nu[i][j] < 0 and i != gas_i),
+                    default=0.0,
+                )
                 found.append(-heats[j] * extent / capacity)
             else:
                 found.append(0.0)
@@ -1516,6 +1615,46 @@ def _solve_batch(
             worst_known = False
             missing_cooling = str(failure)
 
+    extrapolated_henry: list[float] = []  # K where the gas's Henry constant is extrapolated
+
+    def on_demand(
+        moles: Sequence[float], t: float, mult: Sequence[float], source: Sequence[float]
+    ) -> tuple[list[float], list[float], float, bool, float]:
+        """ADR 0087: *moles* with the gas fed on demand dissolved quasi-steady
+        (:func:`dissolved_gas`), *source* with its uptake (kmol/s), the uptake, whether the
+        gas-liquid transfer limits it, and the dissolved gas's share of its solubility."""
+        assert gas_i is not None and on_spec is not None
+        held = [
+            max(moles[i], 0.0)
+            for i in range(size)
+            if i != gas_i and names[i] not in mix.gone and names[i] not in mix.solids
+        ]
+        h, outside = on_spec.henry.kpa(t)
+        if outside and not extrapolated_henry:
+            extrapolated_henry.append(t)
+        x_star = on_spec.pressure / h
+        if x_star >= 1.0:
+            raise TankError(
+                f"dosing.on_demand: {on_spec.pressure:g} kPa over a Henry constant of {h:.4g} "
+                f"kPa gives a mole fraction of {on_spec.gas} of {x_star:.3g}: no dilute solution"
+            )
+        saturated = x_star / (1.0 - x_star) * sum(held)
+        rated, supplied = list(moles), list(source)
+        rated[gas_i] = supplied[gas_i] = 0.0
+        if saturated <= 0:
+            return rated, supplied, 0.0, False, 0.0
+        p = pressure_of(moles, t)
+
+        def demand(n: float) -> float:
+            rated[gas_i] = n
+            found, _ = mix.batch_rates(rated, t, p, mult, supplied)
+            return max(-sum(nu[gas_i][j] * mult[j] * found[j] for j in range(m)), 0.0)
+
+        n, uptake, limited = dissolved_gas(demand, on_spec.kla, saturated)
+        rated[gas_i] = n
+        supplied[gas_i] = uptake
+        return rated, supplied, uptake, limited, n / saturated
+
     def make_derivatives(
         source: list[float],
         sensible: list[tuple[float, float]],
@@ -1536,13 +1675,19 @@ def _solve_batch(
                 mult = [x * f for x, f in zip(mult, regime.factors, strict=True)]
             # with the factors, so that a used-up reactant is consumed no faster than it is
             # supplied at the extents the batch runs (#300)
-            rates, held = mix.batch_rates(moles, t, pressure_of(moles, t), mult, source)
+            rated, supplied, uptake = moles, source, 0.0
+            if gas_i is not None:  # the gas fed on demand, dissolved as it reacts (ADR 0087)
+                rated, supplied, uptake, _, _ = on_demand(moles, t, mult, source)
+            rates, held = mix.batch_rates(rated, t, pressure_of(moles, t), mult, supplied)
             extent = [mult[j] * rates[j] for j in range(m)]
             dn = [
-                sum(nu[i][j] * extent[j] for j in range(m)) + source[i] for i in range(len(names))
+                sum(nu[i][j] * extent[j] for j in range(m)) + supplied[i]
+                for i in range(len(names))
             ]
             for i in held:  # used up, consumed as fast as it comes: none of it, not round-off
                 dn[i] = 0.0
+            if gas_i is not None:
+                dn[gas_i] = 0.0  # quasi-steady: what dissolves reacts
             leaving = []  # kmol/s of each vented component leaving as it forms
             dissolving = 0.0  # kW its dissolved share releases (a heat of absorption, ADR 0071)
             for i, f, h_abs in zip(vented, vent_share, absorb, strict=True):
@@ -1578,7 +1723,16 @@ def _solve_batch(
             if adiabatic:
                 # the vapour the gas carries off cools the content (ADR 0062)
                 dt = (gain - qv) / cap
-            return [*dn, *leaving, *extra, *head, *([dissolving] if absorbing else ()), dt, 0.0]
+            return [
+                *dn,
+                *leaving,
+                *extra,
+                *head,
+                *([dissolving] if absorbing else ()),
+                *([uptake] if gas_i is not None else ()),
+                dt,
+                0.0,
+            ]
 
         return derivatives
 
@@ -1766,6 +1920,8 @@ def _solve_batch(
                 d_moles[i] += new[size + k] - state[size + k]
             for k, (a, b) in enumerate(zip(lost(state), lost(new), strict=True)):
                 d_moles[volatile[k]] += b - a  # what the gas carried off is not a reaction's
+            if gas_i is not None:  # the gas drawn on demand in this step reacted (ADR 0087)
+                d_moles[gas_i] -= new[demand_at] - state[demand_at]
             if known:
                 # the extents of this step from its change of moles, at the step's temperature
                 released = _released(mix, nu, d_moles, energies(state[-2]))
@@ -1840,7 +1996,10 @@ def _solve_batch(
         mult = mix.multipliers(volume_of(moles, t), moles)
         if (factors := current[0].factors) is not None:  # ADR 0074
             mult = [x * f for x, f in zip(mult, factors, strict=True)]
-        rates, _ = mix.batch_rates(moles, t, pressure_of(moles, t), mult, dosing[0])
+        rated, supplied = moles, dosing[0]
+        if gas_i is not None:  # the gas fed on demand, dissolved (ADR 0087)
+            rated, supplied, _, _, _ = on_demand(moles, t, mult, dosing[0])
+        rates, _ = mix.batch_rates(rated, t, pressure_of(moles, t), mult, supplied)
         extent = [mult[j] * rates[j] for j in range(m)]
         leaving = [
             f * sum(max(nu[i][j] * extent[j], 0.0) for j in range(m))
@@ -1859,10 +2018,32 @@ def _solve_batch(
         through = sum(d.fed(clock) * sum(d.passing.values()) for d in doses)
         return sum(state[size : size + len(vented)]) + through + vapour
 
+    #: ADR 0087: the gas drawn on demand over the run: the previous moment (time s, whether the
+    #: transfer limited), the time it limited, the peak rate (kmol/s) and when, the profile
+    drawn: dict[str, Any] = {"last": None, "limited_s": 0.0, "peak": 0.0, "peak_s": 0.0}
+    drawn_profile: list[tuple[float, float, float, bool]] = []
+
+    def record_drawn(state: list[float], clock: float) -> None:
+        """The gas fed on demand at this accepted step (ADR 0087)."""
+        moles, t = list(state[:size]), state[-2]
+        mult = mix.multipliers(volume_of(moles, t), moles)
+        if (factors := current[0].factors) is not None:  # ADR 0074
+            mult = [x * f for x, f in zip(mult, factors, strict=True)]
+        _, _, rate_now, limited, share = on_demand(moles, t, mult, dosing[0])
+        if drawn["last"] is not None:
+            before, was = drawn["last"]
+            drawn["limited_s"] += 0.5 * (clock - before) * (was + limited)
+        drawn["last"] = (clock, limited)
+        if rate_now > drawn["peak"]:
+            drawn["peak"], drawn["peak_s"] = rate_now, clock
+        drawn_profile.append((clock, rate_now, share, limited))
+
     def record(state: list[float], clock: float) -> None:
         nonlocal peak_vent, peak_vent_time
         moles, t = state[:size], state[-2]
         result.profile.append((clock, t, pressure_of(moles, t), conversion(state, clock)))
+        if gas_i is not None:
+            record_drawn(state, clock)
         if vent is not None:
             result.vent_profile.append((clock, vent_left(state, clock)))
         if vent is not None and (rate_now := vent_rate(state)) > peak_vent:
@@ -1894,7 +2075,7 @@ def _solve_batch(
             )
 
     totals = len(vented) + (nv * (2 if condensing else 1) + 2 if nv else 0)
-    totals += 2 * ng + (1 if absorbing else 0)
+    totals += 2 * ng + (1 if absorbing else 0) + (1 if gas_i is not None else 0)
     state = [*n0, *(0.0 for _ in range(totals)), temperature, pressure]
     vessel = 0.0
     room0 = 0.0
@@ -1973,6 +2154,16 @@ def _solve_batch(
         )
     elif batch.time is not None or target is not None:
         finish(clock + batch.time if batch.time is not None else None, target)
+    drawn_total = state[demand_at] if gas_i is not None else 0.0
+    if gas_i is not None:
+        # what the liquid took up of the gas fed on demand (ADR 0087): dosed, as it reacted
+        dosed[gas_i] += drawn_total
+        if drawn_total > supply * (1.0 + SUPPLY_TOLERANCE):
+            raise TankError(
+                f"the batch draws {drawn_total:.6g} kmol of {names[gas_i]} on demand (per hour "
+                f"of charge), more than its stream supplies, {supply:.6g}: set the stream's "
+                f"flow to {drawn_total:.6g} kmol/h"
+            )
     if clipped > 1e-6 * (total0 + sum(dosed)):
         # the clip made matter: a rate that kept converting a component no longer there (#300)
         raise TankError(
@@ -2050,6 +2241,25 @@ def _solve_batch(
                 "vent: the sensible heat of the dosed gas passing through is left out (no "
                 "ideal_gas data for " + ", ".join(sorted(no_gas_data)) + ")"
             )
+    if gas_i is not None:
+        _on_demand_results(
+            result,
+            on_spec,
+            names[gas_i],
+            supply,
+            drawn_total,
+            drawn,
+            drawn_profile,
+            clock,
+            volume_of(state[:size], state[-2]),
+            vent is not None,
+            components or {},
+        )
+        if extrapolated_henry:
+            result.notes.append(
+                f"dosing.on_demand: the Henry constant of {names[gas_i]} is extrapolated (at "
+                f"{extrapolated_henry[0]:.6g} K)"
+            )
     result.temperature = state[-2]
     result.pressure = pressure_of(state[:size], state[-2])
     result.time = clock
@@ -2076,7 +2286,7 @@ def _solve_batch(
         result.dosed_reactants = {
             n: n0[i] + dosed[i]
             for i, n in enumerate(names)
-            if dosed[i] > 0 and n in is_reactant and n0[i] + dosed[i] > 0
+            if dosed[i] > 0 and n in is_reactant and n0[i] + dosed[i] > 0 and i != gas_i
         }
     result.charge_temperature = charge_temperature
     result.charged = {n: v for n, v in zip(names, n0, strict=True) if v > 0}
@@ -2207,6 +2417,65 @@ def _moving_terms(
         terms["content"] = moving["content"]
     if result.light:
         terms["light"] = -moving["light"]
+
+
+def _on_demand_results(
+    result: TankResult,
+    spec: Any,
+    gas: str,
+    supply: float,
+    drawn_total: float,
+    drawn: Mapping[str, Any],
+    profile: Sequence[tuple[float, float, float, bool]],
+    clock: float,
+    end_volume: float,
+    vented: bool,
+    components: Mapping[str, Any],
+) -> None:
+    """The gas fed on demand (ADR 0087) into *result*: what the liquid drew (kmol and kg per
+    hour of charge: times the recipe's batch hours, one batch's), its peak rate (kmol/s on the
+    batch's basis and per m3 of the content at the end, for the compressor or regulator), the
+    share of the batch time the gas-liquid transfer limited the reaction (``feed_limited_by``:
+    the gas, for the reactor-hazards screen) and the supply the batch did not draw, which
+    leaves by the vent, else with the liquid."""
+    excess = max(supply - drawn_total, 0.0)
+    if excess > SUPPLY_TOLERANCE * supply:
+        where = result.vent if vented else result.outlet
+        where[gas] = where.get(gas, 0.0) + excess
+        result.notes.append(
+            f"dosing.on_demand: the batch draws {drawn_total:.6g} kmol/h of {gas}, its stream "
+            f"supplies {supply:.6g}: the rest leaves "
+            + ("by the vent" if vented else "with the liquid")
+            + " (set the stream's flow to what the batch draws)"
+        )
+    mass = getattr(components.get(gas), "molar_mass", None)
+    limited_s = float(drawn["limited_s"])
+    h, _ = spec.henry.kpa(result.temperature)
+    x_star = spec.pressure / h
+    if len(profile) > PROFILE_POINTS:
+        step = len(profile) / PROFILE_POINTS
+        profile = [*(profile[int(k * step)] for k in range(PROFILE_POINTS)), profile[-1]]
+    result.on_demand = {
+        "gas": gas,
+        "pressure_kPa": spec.pressure,
+        "kla_1_s": spec.kla,
+        "henry_kPa": h,
+        "solubility_mole_fraction": x_star,
+        "supply_kmol_h": supply,
+        "drawn_kmol_h": drawn_total,
+        "drawn_kg_h": drawn_total * mass if mass else None,
+        "peak_kmol_s": drawn["peak"],
+        "peak_kg_h": drawn["peak"] * 3600.0 * mass if mass else None,
+        "peak_kmol_s_m3": drawn["peak"] / end_volume if end_volume > 0 else None,
+        "peak_time_s": drawn["peak_s"],
+        "gas_limited_s": limited_s,
+        "gas_limited_fraction": limited_s / clock if clock > 0 else 0.0,
+        "feed_limited_by": gas if limited_s > 0 else None,
+        "profile": [
+            {"time_s": t, "rate_kmol_s": r, "saturation": s, "gas_limited": g}
+            for t, r, s, g in profile
+        ],
+    }
 
 
 def _kinetic_results(
@@ -2567,6 +2836,9 @@ def _solve_node(
         inlet, pairs = split_inlets(node, inlet if isinstance(inlet, list) else [inlet])
         for dosing, stream in pairs:
             moles, kelvin, _ = stream_moles(process, stream, case)
+            if dosing.on_demand is not None:  # its supply; the rate follows the uptake (ADR 0087)
+                doses.append(Dose(moles, kelvin, [], on_demand=dosing.on_demand))
+                continue
             share = 1.0 if dosing.absorbed is None else dosing.absorbed
             through = {n: v * (1.0 - share) for n, v in moles.items()} if share < 1 else {}
             if share < 1:
@@ -2771,6 +3043,7 @@ def solve_moles(
             | ({"solution": d.solution} if mixing and d.solution is not None else {})
             # a vapour takes each component's own heat of solution back (ADR 0063)
             | ({"solution_by": dict(d.solution_by)} if mixing and vapour and d.solution_by else {})
+            | ({"on_demand": True} if d.on_demand is not None else {})
             for d in doses
         ]
     if kind == "cstr":

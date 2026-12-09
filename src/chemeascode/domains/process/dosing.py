@@ -198,6 +198,8 @@ def couplings(process: Any) -> list[Coupling]:
             continue
         streams = {s.id: s for s in fs.streams}
         for k, dose in enumerate(node.batch.dosing):
+            if dose.on_demand is not None:
+                continue  # its rate follows the uptake, not a schedule (ADR 0087)
             stream = streams.get(dose.stream)
             via: list[str] = []
             while stream is not None and len(via) <= TRACE_DEPTH:
@@ -301,6 +303,7 @@ def rules(process: Any) -> list[Finding]:
         )
 
     _passing_gas_rules(process, add)
+    _on_demand_rules(process, add)
     for c in couplings(process):
         _coupling_rules(process, c, add)
     return findings
@@ -341,6 +344,55 @@ def _passing_gas_rules(process: Any, add: Callable) -> None:
                     "give the component's ideal_gas data (process/materials.yaml), or say in "
                     "DESIGN.md why its warming does not matter",
                 )
+
+
+def _on_demand_rules(process: Any, add: Callable) -> None:
+    """ADR 0087: a gas fed on demand whose stream's flow is not what the batch draws (warning):
+    the rest of the supply leaves by the vent or with the liquid."""
+    from chemeascode.domains.process.stirred_tank import (
+        SUPPLY_TOLERANCE,
+        TankError,
+        solve_node,
+        tank_inlet,
+    )
+
+    fs = process.flowsheet
+    nodes = [("steps", i, n) for i, n in enumerate(fs.steps)]
+    nodes += [("blocks", i, n) for i, n in enumerate(fs.blocks)]
+    case = fs.default_case()
+    for key, index, node in nodes:
+        batch = getattr(node, "batch", None)
+        if getattr(node, "reactor", None) != "semibatch" or batch is None:
+            continue
+        found = [(k, d) for k, d in enumerate(batch.dosing) if d.on_demand is not None]
+        if not found:
+            continue
+        k, dose = found[0]
+        inlets = [
+            s
+            for s in fs.streams
+            if (end := process.ends(s)[1]) is not None and end.node == node.id
+        ]
+        try:
+            solved, _ = solve_node(process, node, tank_inlet(node, inlets), case)
+        except TankError:
+            continue  # the model's own findings say why
+        gas = solved.on_demand
+        if not gas or abs(gas["supply_kmol_h"] - gas["drawn_kmol_h"]) <= SUPPLY_TOLERANCE * (
+            gas["supply_kmol_h"]
+        ):
+            continue
+        add(
+            "warning",
+            "reactor",
+            f"{key[:-1]} {node.id}: the stream {dose.stream} supplies {gas['supply_kmol_h']:.6g} "
+            f"kmol/h of {gas['gas']} on demand, the batch draws {gas['drawn_kmol_h']:.6g} (case "
+            f"{case}): the rest leaves by the vent or with the liquid",
+            [key, index, "batch", "dosing", k],
+            [node.id, dose.stream],
+            f"set {dose.stream}'s flow to {gas['drawn_kmol_h']:.6g} kmol/h, what the batch draws "
+            "(cheme process reactors)",
+        )
 
 
 def _coupling_rules(process: Any, c: Coupling, add: Callable) -> None:

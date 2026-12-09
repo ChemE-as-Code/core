@@ -929,7 +929,7 @@ def _transfer_time(process: Any, up: UnitProcedure, step_id: str) -> float:
         raise _Reference(f"{step_id} is no semibatch: no dose to take a transfer's time from")
     members = {n.id for n in _nodes(process, up)}
     for dose in node.batch.dosing:
-        if _traced(process, dose.stream, members):
+        if dose.on_demand is None and _traced(process, dose.stream, members):
             segments = dose.segments()
             return (segments[-1][1] - segments[0][0]) / 3600.0
     raise _Reference(f"no dose of {step_id} takes what {up.label} makes")
