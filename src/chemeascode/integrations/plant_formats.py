@@ -46,11 +46,25 @@ def header(text: str) -> str | None:
 
 
 def _head(path: Path) -> str:
+    """The start of *path*, read on while it holds only comments (a long comment header before
+    the ``schema:`` key)."""
     try:
         with path.open("rb") as handle:
-            return handle.read(_HEAD_BYTES).decode("utf-8", errors="replace")
+            head = handle.read(_HEAD_BYTES)
+            while len(head) % _HEAD_BYTES == 0 and head and _only_comments(head):
+                more = handle.read(_HEAD_BYTES)
+                if not more:
+                    break
+                head += more
+            return head.decode("utf-8", errors="replace")
     except OSError:
         return ""
+
+
+def _only_comments(head: bytes) -> bool:
+    """Whether every whole line of *head* is blank or a comment."""
+    lines = head.split(b"\n")[:-1]  # the last may be cut short
+    return all(not line.strip() or line.lstrip().startswith(b"#") for line in lines)
 
 
 def manifest_path(root: Path) -> Path | None:

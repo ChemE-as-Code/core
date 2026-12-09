@@ -351,7 +351,7 @@ def test_the_shared_lists_carry_comments_ids_units_and_keep_the_rest(library: Pa
     }
     lines = yaml.safe_load(text["piping/line-list.yaml"])["lines"]
     assert lines[0]["from"] == "battery_limit" and lines[0]["to"] == "eq_k1101"
-    assert lines[0]["FluidCode"] == "AIR"
+    assert "FluidCode" not in lines[0]  # not guessed from the number's prefix
     # S-1101 is no item of the lists: kept as cheme-as-code wrote it
     assert "to" not in lines[1] and lines[1]["x-cheme"] == {"to": "S-1101"}
     instruments = yaml.safe_load(text["control/instrument-list.yaml"])["instruments"]

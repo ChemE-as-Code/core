@@ -69,6 +69,7 @@ lines:
       - {number: S2, nominal_diameter: DN25, notes: drain}
   - {number: VNT-1003, from: PSV-101, to: ATM}
   - {number: CW-1004, from: cooling water header, to: S-9}
+  - {number: 47121, from: B/L, to: P-101 N2, nominal_diameter: 80, segments: [{number: 1.50, nominal_diameter: 25}]}
 """
 
 INSTRUMENTS = """
@@ -158,8 +159,9 @@ def test_the_shared_fields_are_the_shared_names(lists: Path):
     ]
     assert lines[2]["from"] == "sp_psv_101" and lines[2]["to"] == "atmosphere"
     assert lines[3]["from"] == {"boundary": "utility_header", "description": "cooling water header"}
-    # S-9 is no listed item; and no fluid: reading back would take the FluidCode CW for it
-    assert "to" not in lines[3] and lines[3]["x-cheme"] == {"to": "S-9", "fluid": None}
+    # S-9 is no listed item: kept as cheme-as-code wrote it; no FluidCode guessed from CW-
+    assert "to" not in lines[3] and lines[3]["x-cheme"] == {"to": "S-9"}
+    assert not any("FluidCode" in line for line in lines)
     items = yaml.safe_load((lists / "piping/special-items.yaml").read_text())
     (psv,) = items["special_items"]
     assert psv["line"] == "ln_vnt_1003" and psv["set pressure"] == {"value": 10.5, "unit": "bar{g}"}
@@ -378,3 +380,195 @@ def test_the_viewer_reads_a_shared_list(lists: Path):
     assert {k: v for k, v in shared.items() if k != "source"} == {
         k: v for k, v in own.items() if k != "source"
     }
+
+
+# ---- the shared field wins --------------------------------------------------------------------
+
+
+def _shared_data(root: Path, name: str) -> dict:
+    return yaml.safe_load((root / name).read_text(encoding="utf-8"))
+
+
+def _read_edited(root: Path, name: str, data: dict) -> tuple[dict, list]:
+    (root / name).write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    reads = Workspace(root).read_lists(("equipment", "lines", "instruments", "piping_items"))
+    models = {k: r.model.model_dump(by_alias=True) for k, r in reads.items() if r.model}
+    return models, [f for r in reads.values() for f in r.findings]
+
+
+EDITS = [
+    # (file, entries key, entry, shared path, new value, cheme kind, cheme path, expected)
+    ("equipment", 0, ("TagName",), "V-102", ("tag",), "V-102"),
+    ("equipment", 0, ("type",), "Tank", ("type",), "Tank"),
+    ("equipment", 0, ("EquipmentDescription",), "Buffer", ("service",), "Buffer"),
+    ("equipment", 0, ("sheet",), "P-09", ("sheet",), "P-09"),
+    (
+        "equipment",
+        0,
+        ("UpperLimitDesignPressure",),
+        {"value": 3, "unit": "bar{g}"},
+        ("design_pressure_barg",),
+        3,
+    ),
+    ("equipment", 0, ("MaterialOfConstructionCode",), "CS", ("material",), "CS"),
+    ("equipment", 0, ("note",), "Changed.", ("notes",), "Changed."),
+    (
+        "equipment",
+        0,
+        ("dimensions", "outside diameter"),
+        {"value": 2, "unit": "m"},
+        ("dimensions", "diameter"),
+        2,
+    ),
+    (
+        "equipment",
+        0,
+        ("dimensions", "dry weight"),
+        {"value": 5, "unit": "t"},
+        ("dimensions", "weight"),
+        5,
+    ),
+    (
+        "equipment",
+        0,
+        ("dimensions", "head type"),
+        "hemispherical",
+        ("dimensions", "head"),
+        "hemispherical",
+    ),
+    ("equipment", 0, ("dimensions", "support type"), "legs", ("dimensions", "support"), "legs"),
+    ("equipment", 1, ("dimensions", "support type"), "skirt", ("dimensions", "support"), "skirt"),
+    (
+        "equipment",
+        0,
+        ("dimensions", "orientation"),
+        "horizontal",
+        ("dimensions", "orientation"),
+        "horizontal",
+    ),
+    ("lines", 0, ("LineNumber",), "P-2001", ("number",), "P-2001"),
+    ("lines", 0, ("from",), "eq_p101", ("from",), "P-101"),
+    ("lines", 0, ("to",), "atmosphere", ("to",), "ATM"),
+    ("lines", 4, ("from",), "eq_v101", ("from",), "V-101"),  # was B/L under x-cheme
+    ("lines", 4, ("to",), "eq_v101", ("to",), "V-101"),  # was P-101 N2 under x-cheme
+    ("lines", 0, ("NominalDiameterRepresentation",), "DN50", ("nominal_diameter",), "DN50"),
+    ("lines", 0, ("PipingClassCode",), "PN40", ("pressure_class",), "PN40"),
+    ("lines", 0, ("InsulationType",), "C", ("insulation",), "C"),
+    ("lines", 0, ("service",), "Water", ("fluid",), "Water"),
+    ("lines", 0, ("note",), "Changed.", ("notes",), "Changed."),
+    (
+        "lines",
+        1,
+        ("segments", 0, "NominalDiameterRepresentation"),
+        "DN15",
+        ("segments", 0, "nominal_diameter"),
+        "DN15",
+    ),
+    ("instruments", 0, ("tag",), "PIC-1201", ("tag",), "PIC-1201"),
+    ("instruments", 0, ("service",), "Other", ("service",), "Other"),
+    ("instruments", 0, ("note",), "Changed.", ("notes",), "Changed."),
+    ("piping_items", 0, ("TagName",), "PSV-102", ("tag",), "PSV-102"),
+    ("piping_items", 0, ("line",), "ln_p_1001", ("line",), "P-1001"),
+    (
+        "piping_items",
+        0,
+        ("set pressure",),
+        {"value": 12, "unit": "bar{g}"},
+        ("set_pressure_barg",),
+        12,
+    ),
+]
+_FILES = {
+    "equipment": ("equipment/equipment-list.yaml", "equipment"),
+    "lines": ("piping/line-list.yaml", "lines"),
+    "instruments": ("control/instrument-list.yaml", "instruments"),
+    "piping_items": ("piping/special-items.yaml", "special_items"),
+}
+
+
+@pytest.mark.parametrize(("kind", "index", "path", "value", "cheme", "expected"), EDITS)
+def test_an_edit_to_a_shared_field_is_read(lists: Path, kind, index, path, value, cheme, expected):
+    _migrate(lists)
+    name, key = _FILES[kind]
+    data = _shared_data(lists, name)
+    target = data[key][index]
+    for step in path[:-1]:
+        target = target[step]
+    target[path[-1]] = value
+    models, findings = _read_edited(lists, name, data)
+    found = models[kind][kind if kind != "piping_items" else "piping_items"][index]
+    for step in cheme:
+        found = found[step if step != "from" else "from"]
+    assert found == expected
+    # an x-cheme value the edit contradicts is reported, never read over the shared field
+    assert all(f.level != "error" for f in findings), [f.message for f in findings]
+
+
+def test_x_cheme_respells_but_never_contradicts(lists: Path):
+    _migrate(lists)
+    data = _shared_data(lists, "piping/line-list.yaml")
+    line = data["lines"][4]
+    assert line["from"] == "battery_limit" and line["x-cheme"]["from"] == "B/L"
+    assert line["to"] == "eq_p101" and line["x-cheme"]["to"] == "P-101 N2"
+    models, findings = _read_edited(lists, "piping/line-list.yaml", data)
+    assert models["lines"]["lines"][4]["from"] == "B/L"  # the same boundary, as cheme wrote it
+    assert not findings
+    line["from"] = "eq_v101"
+    models, findings = _read_edited(lists, "piping/line-list.yaml", data)
+    assert models["lines"]["lines"][4]["from"] == "V-101"
+    assert [(f.rule, f.key) for f in findings] == [
+        ("cheme.shared-list-value", "lines.4.x-cheme.from")
+    ]
+
+
+def test_identifiers_stay_text(lists: Path):
+    before = _dumps(lists)
+    _migrate(lists)
+    text = (lists / "piping/line-list.yaml").read_text()
+    assert "LineNumber: '47121'" in text and "NominalDiameterRepresentation: '80'" in text
+    assert "SegmentNumber: '1.5'" in text
+    data = _shared_data(lists, "piping/line-list.yaml")
+    assert data["lines"][4]["LineNumber"] == "47121"
+    from chemeascode.integrations.plant_formats import validate_list_text
+
+    found, problems = validate_list_text(text, "piping/line-list.yaml")
+    assert found is not None, [p.message for p in problems]
+    assert _dumps(lists) == before
+
+
+def test_a_tag_listed_twice_keeps_the_lists_and_says_where(lists: Path):
+    write(
+        lists,
+        "equipment/equipment-list.yaml",
+        "equipment:\n  - {tag: V-1, type: Tank}\n  - {tag: V-1, type: Tank, service: again}\n",
+    )
+    changes, findings, shared = migrate_lists(lists)
+    assert changes == [] and shared == {}
+    assert [(f.file, f.rule, f.line, f.ids) for f in findings] == [
+        ("equipment/equipment-list.yaml", "cheme.migrate-unconverted", 3, ["V-1"])
+    ]
+    assert "bug" not in findings[0].message + findings[0].hint
+
+
+def test_a_converted_value_is_rounded():
+    from chemeascode.integrations.shared_lists import to_number
+
+    assert to_number({"value": 300, "unit": "K"}, "degC") == (26.85, None)
+
+
+def test_a_mixed_plant_names_the_ids_of_a_list_already_shared(lists: Path):
+    from chemeascode.project.pac_migration.lists import migrate_lists as migrate
+
+    changes, _, _ = migrate(lists)
+    equipment = next(c for c in changes if c.name == "equipment/equipment-list.yaml")
+    equipment.path.write_text(equipment.after, encoding="utf-8")  # only the equipment is shared
+    changes, findings, _ = migrate(lists)
+    assert not findings
+    lines = yaml.safe_load(next(c for c in changes if c.name == "piping/line-list.yaml").after)
+    assert lines["lines"][0]["to"] == "eq_v101"
+
+
+def test_a_long_comment_header_does_not_hide_the_format():
+    text = "".join(f"# comment line {i} of a long header\n" for i in range(400))
+    text += "schema: pac/line-list/0.2\nlines: []\n"
+    assert len(text) > 8192 and is_shared("lines", text)

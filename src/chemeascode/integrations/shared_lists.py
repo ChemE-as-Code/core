@@ -63,12 +63,15 @@ _TAG_LIKE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9]*(?:[-/.][A-Za-z0-9]+)*$")
 
 @dataclass
 class Problem:
-    """A value of a shared list cheme-as-code could not read: where (the data path) and why."""
+    """A value of a shared list cheme-as-code could not read: where (the data path) and why.
+    *rule* is ``value`` (a value not read: a unit, a reference, an ``x-cheme`` value that
+    disagrees) or ``unread`` (a value cheme-as-code has no place for)."""
 
     kind: str
     path: tuple[Any, ...]
     message: str
     hint: str
+    rule: str = "value"
 
 
 @dataclass
@@ -139,19 +142,104 @@ def to_number(value: Any, target: str) -> tuple[float | None, str | None]:
         reference = parsed.pressure_reference
         if reference is None:
             return None, f"{unit!r} says neither gauge {{g}} nor absolute {{a}}"
-        return (si / 1e5 - ATMOSPHERE_BAR if reference == "absolute" else si / 1e5), None
-    if target == "degC":
-        return si - 273.15, None
-    if target == "t":
-        return si / 1000.0, None
-    return si, None
+        found = si / 1e5 - ATMOSPHERE_BAR if reference == "absolute" else si / 1e5
+    elif target == "degC":
+        found = si - 273.15
+    elif target == "t":
+        found = si / 1000.0
+    else:
+        found = si
+    # a converted value to twelve significant digits: 300 K is 26.85 degC, not 26.850000000000023
+    return float(f"{found:.12g}"), None
 
 
 # ---- shared -> cheme-as-code -------------------------------------------------------------------
 
-
-def _text(value: Any) -> str | None:
-    return None if value is None else str(value)
+#: The keys of a shared entry cheme-as-code reads, by kind; any other key is reported, never
+#: dropped silently. ``provenance`` and ``source`` of an entry are plant-formats' (cheme-as-code
+#: keeps its basis in the notes).
+_READ_KEYS = {
+    "equipment": {
+        "TagName",
+        "type",
+        "EquipmentDescription",
+        "sheet",
+        "UpperLimitDesignPressure",
+        "UpperLimitDesignTemperature",
+        "LowerLimitDesignTemperature",
+        "MaterialOfConstructionCode",
+        "note",
+        "dimensions",
+    },
+    "lines": {
+        "LineNumber",
+        "FluidCode",
+        "NominalDiameterRepresentation",
+        "PipingClassCode",
+        "InsulationType",
+        "from",
+        "to",
+        "sheet",
+        "service",
+        "note",
+        "segments",
+    },
+    "instruments": {"tag", "service", "sheet", "note"},
+    "piping_items": {"TagName", "type", "line", "sheet", "set pressure", "note"},
+}
+_ALWAYS = {"id", TOOL_KEY, "provenance", "source"}
+#: The shared dimension -> cheme-as-code's, and its unit.
+_DIMENSIONS = {
+    "outside diameter": ("diameter", "m"),
+    "height": ("height", "m"),
+    "length": ("length", "m"),
+    "width": ("width", "m"),
+    "dry weight": ("weight", "t"),
+    "lift weight": ("lift_weight", "t"),
+}
+_DIMENSION_TEXTS = {"head type": "head", "orientation": "orientation", "source": "source"}
+_SEGMENT_KEYS = {"SegmentNumber", "NominalDiameterRepresentation", "note"}
+#: cheme-as-code's fields that a shared field holds, by kind (``x-cheme`` may only spell them
+#: otherwise, never say something else: the shared field wins).
+_HELD = {
+    "equipment": {
+        "tag",
+        "type",
+        "service",
+        "sheet",
+        "design_pressure_barg",
+        "design_temperature_degc",
+        "material",
+        "notes",
+    },
+    "lines": {
+        "number",
+        "from",
+        "to",
+        "nominal_diameter",
+        "pressure_class",
+        "fluid",
+        "insulation",
+        "sheet",
+        "notes",
+        "segments",
+    },
+    "instruments": {"tag", "service", "sheet", "notes"},
+    "piping_items": {"tag", "type", "line", "sheet", "set_pressure_barg", "notes"},
+}
+_HELD_DIMENSIONS = {
+    "diameter",
+    "height",
+    "length",
+    "width",
+    "weight",
+    "lift_weight",
+    "head",
+    "support",
+    "orientation",
+    "source",
+    "assumed",
+}
 
 
 class _Reader:
@@ -170,6 +258,14 @@ class _Reader:
                     if isinstance(tag, (str, int, float)) and not isinstance(tag, bool):
                         self.tags[item["id"]] = str(tag)
 
+    def problem(
+        self, kind: str, where: tuple[Any, ...], message: str, hint: str, rule: str = "value"
+    ) -> None:
+        self.problems.append(Problem(kind, where, message, hint, rule))
+
+    def unread(self, kind: str, where: tuple[Any, ...], message: str, hint: str) -> None:
+        self.problem(kind, where, message, hint, "unread")
+
     def value(self, value: Any) -> Any:
         """*value*, or what its ``{ref}`` names (references to references followed)."""
         for _ in range(8):
@@ -183,29 +279,43 @@ class _Reader:
                 break
         return value
 
+    def text(self, kind: str, where: tuple[Any, ...], value: Any) -> str | None:
+        """A text field: its value (a ``{ref}`` followed) as text, or None, with a problem for
+        a reference that does not resolve or a value that is no text."""
+        value = self.value(value)
+        if value is None:
+            return None
+        if isinstance(value, Mapping) and set(value) == {"ref"}:
+            self.problem(
+                kind, where, f"the reference {value['ref']} does not resolve", "fix the reference"
+            )
+            return None
+        if isinstance(value, (Mapping, list)):
+            self.unread(
+                kind,
+                where,
+                "not read: cheme-as-code takes text here",
+                "write the value as text",
+            )
+            return None
+        return str(value)
+
     def number(self, kind: str, where: tuple[Any, ...], value: Any, target: str) -> float | None:
         value = self.value(value)
         if value is None:
             return None
         if isinstance(value, Mapping) and set(value) == {"ref"}:
-            self.problems.append(
-                Problem(
-                    kind,
-                    where,
-                    f"the reference {value['ref']} does not resolve",
-                    "fix the reference",
-                )
+            self.problem(
+                kind, where, f"the reference {value['ref']} does not resolve", "fix the reference"
             )
             return None
         number, why = to_number(value, target)
         if why is not None:
-            self.problems.append(
-                Problem(
-                    kind,
-                    where,
-                    f"not read: {why}",
-                    f"write a quantity cheme-as-code reads (in {_CANONICAL[target]})",
-                )
+            self.problem(
+                kind,
+                where,
+                f"not read: {why}",
+                f"write a quantity cheme-as-code reads (in {_CANONICAL[target]})",
             )
         return number
 
@@ -214,8 +324,24 @@ class _Reader:
         if value is None:
             return ""
         if isinstance(value, Mapping):
+            if set(value) == {"ref"}:
+                self.problem(
+                    kind,
+                    where,
+                    f"the reference {value['ref']} does not resolve",
+                    "fix the reference",
+                )
+                return ""
             boundary, description = value.get("boundary"), value.get("description")
             if description:
+                if boundary not in (None, "utility_header"):
+                    self.unread(
+                        kind,
+                        where,
+                        f"the boundary {boundary} is not read: cheme-as-code keeps the "
+                        f"description {description!r} as the line end",
+                        "name the boundary in the description too",
+                    )
                 return str(description)
             return _BOUNDARY_WORD.get(str(boundary), str(boundary))
         text = str(value)
@@ -225,115 +351,173 @@ class _Reader:
             return "utility header"
         if text in self.tags:
             return self.tags[text]
-        self.problems.append(
-            Problem(
-                kind,
-                where,
-                f"{text!r} is no id of the plant's shared lists",
-                "name a listed item, line or special item by its id",
-            )
+        self.problem(
+            kind,
+            where,
+            f"{text!r} is no id of the plant's shared lists",
+            "name a listed item, line or special item by its id",
         )
         return text
+
+    def others(self, kind: str, where: tuple[Any, ...], item: Mapping[str, Any], known) -> None:
+        """A problem for every key of *item* cheme-as-code does not read."""
+        for key in item:
+            if key not in known and key not in _ALWAYS:
+                self.unread(
+                    kind,
+                    (*where, key),
+                    f"{key} is not read: cheme-as-code's list has no place for it",
+                    "keep it for the other tools, or carry it in the note",
+                )
 
     def equipment(self, item: Mapping[str, Any], i: int) -> dict[str, Any]:
         where = ("equipment", i)
         out: dict[str, Any] = {
-            "tag": _text(self.value(item.get("TagName"))),
-            "type": _text(self.value(item.get("type"))) or "",
-            "service": _text(self.value(item.get("EquipmentDescription"))) or "",
-            "sheet": _text(self.value(item.get("sheet"))),
+            "tag": self.text("equipment", (*where, "TagName"), item.get("TagName")),
+            "type": self.text("equipment", (*where, "type"), item.get("type")) or "",
+            "service": self.text(
+                "equipment", (*where, "EquipmentDescription"), item.get("EquipmentDescription")
+            )
+            or "",
+            "sheet": self.text("equipment", (*where, "sheet"), item.get("sheet")),
             "design_pressure_barg": self.number(
                 "equipment",
                 (*where, "UpperLimitDesignPressure"),
                 item.get("UpperLimitDesignPressure"),
                 "barg",
             ),
-            "material": _text(self.value(item.get("MaterialOfConstructionCode"))),
-            "notes": _text(item.get("note")) or "",
+            "material": self.text(
+                "equipment",
+                (*where, "MaterialOfConstructionCode"),
+                item.get("MaterialOfConstructionCode"),
+            ),
+            "notes": self.text("equipment", (*where, "note"), item.get("note")) or "",
         }
         upper = item.get("UpperLimitDesignTemperature")
+        lower = item.get("LowerLimitDesignTemperature")
         field_name = (
             "UpperLimitDesignTemperature" if upper is not None else "LowerLimitDesignTemperature"
         )
+        if upper is not None and lower is not None:
+            self.unread(
+                "equipment",
+                (*where, "LowerLimitDesignTemperature"),
+                "not read: cheme-as-code keeps one design temperature, the upper limit here",
+                "give the minimum design temperature in the note too",
+            )
         out["design_temperature_degc"] = self.number(
             "equipment", (*where, field_name), item.get(field_name), "degC"
         )
         out["dimensions"] = self.dimensions(item.get("dimensions"), (*where, "dimensions"))
+        self.others("equipment", where, item, _READ_KEYS["equipment"])
         return out
 
     def dimensions(self, value: Any, where: tuple[Any, ...]) -> dict[str, Any] | None:
+        value = self.value(value)
+        if value is None:
+            return None
         if not isinstance(value, Mapping):
+            self.unread("equipment", where, "not read: no mapping", "write the dimensions")
             return None
         out: dict[str, Any] = {}
-        for shared, cheme, target in (
-            ("outside diameter", "diameter", "m"),
-            ("height", "height", "m"),
-            ("length", "length", "m"),
-            ("width", "width", "m"),
-            ("dry weight", "weight", "t"),
-            ("lift weight", "lift_weight", "t"),
-        ):
+        for shared, (cheme, target) in _DIMENSIONS.items():
             if value.get(shared) is not None:
                 out[cheme] = self.number("equipment", (*where, shared), value[shared], target)
-        if value.get("head type") is not None:
-            out["head"] = str(value["head type"])
-        support = value.get("support type")
+        for shared, cheme in _DIMENSION_TEXTS.items():
+            if value.get(shared) is not None:
+                out[cheme] = self.text("equipment", (*where, shared), value[shared])
+        support = self.text("equipment", (*where, "support type"), value.get("support type"))
         if support is not None:
-            back = _SUPPORT_BACK.get(str(support), str(support))
+            back = _SUPPORT_BACK.get(support, support)
             if back in _CHEME_SUPPORTS:
                 out["support"] = back
-        if value.get("orientation") is not None:
-            out["orientation"] = str(value["orientation"])
-        if value.get("source"):
-            out["source"] = str(value["source"])
+            else:
+                self.unread(
+                    "equipment",
+                    (*where, "support type"),
+                    f"the support type {support} is not read: cheme-as-code's supports are "
+                    "skirt, legs, saddles and baseplate",
+                    "give the nearest of them, and the support in the note",
+                )
         if value.get("provenance") == "assumed":
             out["assumed"] = True
+        self.others(
+            "equipment",
+            where,
+            value,
+            {*_DIMENSIONS, *_DIMENSION_TEXTS, "support type", "provenance"},
+        )
         return out or None
 
     def line(self, item: Mapping[str, Any], i: int) -> dict[str, Any]:
         where = ("lines", i)
-        fluid = _text(item.get("service")) or _text(self.value(item.get("FluidCode")))
+        fluid = self.text("lines", (*where, "service"), item.get("service")) or self.text(
+            "lines", (*where, "FluidCode"), item.get("FluidCode")
+        )
+        segments = []
+        for j, segment in enumerate(item.get("segments") or []):
+            if not isinstance(segment, Mapping):
+                continue
+            at = (*where, "segments", j)
+            segments.append(
+                {
+                    "number": self.text(
+                        "lines", (*at, "SegmentNumber"), segment.get("SegmentNumber")
+                    ),
+                    "nominal_diameter": self.text(
+                        "lines",
+                        (*at, "NominalDiameterRepresentation"),
+                        segment.get("NominalDiameterRepresentation"),
+                    ),
+                    "notes": self.text("lines", (*at, "note"), segment.get("note")) or "",
+                }
+            )
+            self.others("lines", at, segment, _SEGMENT_KEYS)
+        self.others("lines", where, item, _READ_KEYS["lines"])
         return {
-            "number": _text(self.value(item.get("LineNumber"))),
+            "number": self.text("lines", (*where, "LineNumber"), item.get("LineNumber")),
             "from": self.end("lines", (*where, "from"), item.get("from")),
             "to": self.end("lines", (*where, "to"), item.get("to")),
-            "nominal_diameter": _text(self.value(item.get("NominalDiameterRepresentation"))),
-            "pressure_class": _text(self.value(item.get("PipingClassCode"))),
+            "nominal_diameter": self.text(
+                "lines",
+                (*where, "NominalDiameterRepresentation"),
+                item.get("NominalDiameterRepresentation"),
+            ),
+            "pressure_class": self.text(
+                "lines", (*where, "PipingClassCode"), item.get("PipingClassCode")
+            ),
             "fluid": fluid,
-            "insulation": _text(self.value(item.get("InsulationType"))),
-            "sheet": _text(self.value(item.get("sheet"))),
-            "notes": _text(item.get("note")) or "",
-            "segments": [
-                {
-                    "number": _text(self.value(s.get("SegmentNumber"))),
-                    "nominal_diameter": _text(self.value(s.get("NominalDiameterRepresentation"))),
-                    "notes": _text(s.get("note")) or "",
-                }
-                for s in item.get("segments") or []
-                if isinstance(s, Mapping)
-            ],
+            "insulation": self.text(
+                "lines", (*where, "InsulationType"), item.get("InsulationType")
+            ),
+            "sheet": self.text("lines", (*where, "sheet"), item.get("sheet")),
+            "notes": self.text("lines", (*where, "note"), item.get("note")) or "",
+            "segments": segments,
         }
 
     def instrument(self, item: Mapping[str, Any], i: int) -> dict[str, Any]:
+        where = ("instruments", i)
+        self.others("instruments", where, item, _READ_KEYS["instruments"])
         return {
-            "tag": _text(self.value(item.get("tag"))),
-            "service": _text(item.get("service")) or "",
-            "sheet": _text(self.value(item.get("sheet"))),
-            "notes": _text(item.get("note")) or "",
+            "tag": self.text("instruments", (*where, "tag"), item.get("tag")),
+            "service": self.text("instruments", (*where, "service"), item.get("service")) or "",
+            "sheet": self.text("instruments", (*where, "sheet"), item.get("sheet")),
+            "notes": self.text("instruments", (*where, "note"), item.get("note")) or "",
         }
 
     def special_item(self, item: Mapping[str, Any], i: int) -> dict[str, Any]:
         where = ("special_items", i)
-        line = self.value(item.get("line"))
+        line = self.text("piping_items", (*where, "line"), item.get("line"))
+        self.others("piping_items", where, item, _READ_KEYS["piping_items"])
         return {
-            "tag": _text(self.value(item.get("TagName"))),
-            "type": _text(self.value(item.get("type"))) or "",
-            "line": self.tags.get(str(line), str(line)) if line is not None else None,
-            "sheet": _text(self.value(item.get("sheet"))),
+            "tag": self.text("piping_items", (*where, "TagName"), item.get("TagName")),
+            "type": self.text("piping_items", (*where, "type"), item.get("type")) or "",
+            "line": self.tags.get(line, line) if line is not None else None,
+            "sheet": self.text("piping_items", (*where, "sheet"), item.get("sheet")),
             "set_pressure_barg": self.number(
                 "piping_items", (*where, "set pressure"), item.get("set pressure"), "barg"
             ),
-            "notes": _text(item.get("note")) or "",
+            "notes": self.text("piping_items", (*where, "note"), item.get("note")) or "",
         }
 
     def read(self, kind: str) -> dict[str, Any] | None:
@@ -350,24 +534,100 @@ class _Reader:
         for i, item in enumerate(document.get(entries_key(kind)) or []):
             if not isinstance(item, Mapping):
                 continue
-            items.append(apply_tool_data(convert(item, i), item.get(TOOL_KEY)))
+            where = (entries_key(kind), i, TOOL_KEY)
+            items.append(self.apply(kind, where, convert(item, i), item.get(TOOL_KEY)))
         cheme_key = "piping_items" if kind == "piping_items" else entries_key(kind)
         return {cheme_key: items}
 
+    # -- x-cheme: only what the shared fields do not say ---------------------------------------
 
-def apply_tool_data(entry: dict[str, Any], tool: Any) -> dict[str, Any]:
-    """*entry* with the ``x-cheme`` values of its shared entry applied last: a mapping value
-    (``dimensions``) merges key by key, any other replaces; a key whose value ends up None is
-    left out, so the model's default applies."""
-    if isinstance(tool, Mapping):
+    def canon(self, key: str, value: Any) -> Any:
+        """What *value* of cheme-as-code's *key* says, spelling aside: a line end's boundary or
+        listed tag (a nozzle after it: ``P-101 N2`` is ``P-101``), a support's name, a number."""
+        if value is None:
+            return None
+        if key in ("from", "to", "line"):
+            text = str(value).strip()
+            if text.upper() in BOUNDARIES:
+                return ("boundary", BOUNDARIES[text.upper()])
+            words = text.split()
+            if words and words[0] in set(self.tags.values()):
+                return ("tag", words[0])
+            return ("text", text)
+        if key == "support":
+            return _SUPPORT_BACK.get(str(value), str(value))
+        if _is_number(value):
+            return float(value)
+        return value if isinstance(value, (Mapping, list)) else str(value)
+
+    def held(self, key: str, value: Any, held: set[str]) -> bool:
+        """Whether a shared field could say *value* of *key* (``x-cheme`` may only respell it)."""
+        if key not in held:
+            return False
+        if key in ("from", "to", "line"):
+            return self.canon(key, value)[0] != "text"
+        if key == "support":
+            return value != "none"
+        return True
+
+    def apply(
+        self, kind: str, where: tuple[Any, ...], entry: dict[str, Any], tool: Any
+    ) -> dict[str, Any]:
+        """*entry* with its ``x-cheme`` values: each fills what the shared fields leave unsaid,
+        or respells what they say alike (``B/L`` for ``battery_limit``); one that says something
+        else is not applied (a problem): the shared field wins."""
+        if not isinstance(tool, Mapping):
+            return _drop_none(entry)
         for key, value in tool.items():
-            if isinstance(value, Mapping) and isinstance(entry.get(key), Mapping):
-                merged = dict(entry[key])
-                merged.update(value)
+            if isinstance(value, Mapping) and key == "dimensions":
+                merged = dict(entry.get(key) or {})
+                for inner, inner_value in value.items():
+                    if self.agrees(
+                        kind,
+                        (*where, key, inner),
+                        inner,
+                        inner_value,
+                        merged.get(inner),
+                        _HELD_DIMENSIONS,
+                    ):
+                        merged[inner] = copy.deepcopy(inner_value)
                 entry[key] = merged
-            else:
+            elif self.agrees(kind, (*where, key), key, value, entry.get(key), _HELD[kind]):
                 entry[key] = copy.deepcopy(value)
-    return _drop_none(entry)
+        return _drop_none(entry)
+
+    def agrees(
+        self,
+        kind: str,
+        where: tuple[Any, ...],
+        key: str,
+        value: Any,
+        read: Any,
+        held: set[str],
+    ) -> bool:
+        """Whether the ``x-cheme`` *value* of *key* applies over *read*, what the shared fields
+        give; a problem when it would contradict or drop them."""
+        if read in (None, "", []):
+            if value is None:
+                return False
+            if not self.held(key, value, held):
+                return True  # no shared field says it
+            self.problem(
+                kind,
+                where,
+                f"x-cheme {key}: {value!r} is not read: the shared field is not given",
+                "give the value in the shared field, or remove it from x-cheme",
+            )
+            return False
+        if value is not None and self.canon(key, value) == self.canon(key, read):
+            return True  # the same, spelt as cheme-as-code wrote it
+        self.problem(
+            kind,
+            where,
+            f"x-cheme {key}: {value!r} is not read: the shared field says {read!r}",
+            "remove the value from x-cheme (the shared field is read)",
+        )
+        return False
 
 
 def _drop_none(entry: dict[str, Any]) -> dict[str, Any]:
@@ -450,13 +710,17 @@ def _plain(value: Any) -> Any:
 
 
 def _end_value(text: str, ids: Mapping[str, str]) -> Any:
-    """A cheme-as-code line end in its shared form: an id, a boundary, a described utility header;
+    """A cheme-as-code line end in its shared form: an id (also of a nozzle's item: ``P-101 N2``
+    is ``P-101``'s, the nozzle kept under ``x-cheme``), a boundary, a described utility header;
     None when it reads as an unlisted tag (kept under ``x-cheme``)."""
     stripped = text.strip()
     if stripped.upper() in BOUNDARIES:
         return BOUNDARIES[stripped.upper()]
     if stripped in ids:
         return ids[stripped]
+    words = stripped.split()
+    if len(words) > 1 and words[0] in ids:
+        return ids[words[0]]
     if not stripped or _TAG_LIKE.match(stripped):
         return None
     return {"boundary": "utility_header", "description": stripped}
@@ -477,7 +741,14 @@ def shared_entry(
     out.add("id", own_id)
 
     def src(key: str) -> Source:
-        return Source(entry[key], texts.get(key))
+        """The value of *key* as written; a text field as text (cheme-as-code's model reads
+        ``number: 47121`` as ``"47121"``, and so must the shared list)."""
+        value = entry[key]
+        if key in _QUANTITY_KEYS:
+            return _number_source(value, texts.get(key))
+        if not isinstance(value, str):
+            return Source(_as_text(value))
+        return Source(value, texts.get(key))
 
     if kind == "equipment":
         out.add("TagName", src("tag"), "tag")
@@ -487,14 +758,14 @@ def shared_entry(
             out.add("EquipmentDescription", src("service"), "service")
         if entry.get("sheet") is not None:
             out.add("sheet", src("sheet"), "sheet")
-        if _is_number(entry.get("design_pressure_barg")):
+        if _as_number(entry.get("design_pressure_barg")) is not None:
             out.add(
                 "UpperLimitDesignPressure",
                 SharedQuantity(src("design_pressure_barg"), "bar{g}"),
                 "design_pressure_barg",
             )
-        temperature = entry.get("design_temperature_degc")
-        if _is_number(temperature):
+        temperature = _as_number(entry.get("design_temperature_degc"))
+        if temperature is not None:
             # below 0 C cheme-as-code's one design temperature is the minimum (cryogenic items)
             name = (
                 "LowerLimitDesignTemperature"
@@ -525,9 +796,9 @@ def shared_entry(
                 ("weight", "dry weight", "t"),
                 ("lift_weight", "lift weight", "t"),
             ):
-                if _is_number(dimensions.get(cheme)):
+                if _as_number(dimensions.get(cheme)) is not None:
                     shared_dims[shared] = SharedQuantity(
-                        Source(dimensions[cheme], texts.get(f"dimensions.{cheme}")), unit
+                        _number_source(dimensions[cheme], texts.get(f"dimensions.{cheme}")), unit
                     )
             if dimensions.get("head") is not None:
                 shared_dims["head type"] = Source(dimensions["head"], texts.get("dimensions.head"))
@@ -541,11 +812,8 @@ def shared_entry(
             if shared_dims:
                 out.add("dimensions", shared_dims, "dimensions")
     elif kind == "lines":
-        number = str(entry.get("number"))
+        # no FluidCode: cheme-as-code's line has none, and its number's prefix is no sure one
         out.add("LineNumber", src("number"), "number")
-        prefix = number.split("-", 1)[0]
-        if "-" in number and re.fullmatch(r"[A-Z]+", prefix):
-            out.add("FluidCode", prefix)
         for key, shared in (
             ("nominal_diameter", "NominalDiameterRepresentation"),
             ("pressure_class", "PipingClassCode"),
@@ -570,11 +838,13 @@ def shared_entry(
                 continue
             shared_segment: dict[str, Any] = {}
             if segment.get("number") is not None:
-                shared_segment["SegmentNumber"] = str(segment["number"])
+                shared_segment["SegmentNumber"] = _as_text(segment["number"])
             if segment.get("nominal_diameter") is not None:
-                shared_segment["NominalDiameterRepresentation"] = str(segment["nominal_diameter"])
+                shared_segment["NominalDiameterRepresentation"] = _as_text(
+                    segment["nominal_diameter"]
+                )
             if segment.get("notes"):
-                shared_segment["note"] = str(segment["notes"])
+                shared_segment["note"] = _as_text(segment["notes"])
             segments.append(shared_segment)
         if segments:
             out.add("segments", segments, "segments")
@@ -591,11 +861,11 @@ def shared_entry(
         if entry.get("type"):
             out.add("type", src("type"), "type")
         line = entry.get("line")
-        if line is not None and str(line) in ids.get("lines", {}):
-            out.add("line", ids["lines"][str(line)], "line")
+        if line is not None and _as_text(line) in ids.get("lines", {}):
+            out.add("line", ids["lines"][_as_text(line)], "line")
         if entry.get("sheet") is not None:
             out.add("sheet", src("sheet"), "sheet")
-        if _is_number(entry.get("set_pressure_barg")):
+        if _as_number(entry.get("set_pressure_barg")) is not None:
             out.add(
                 "set pressure",
                 SharedQuantity(src("set_pressure_barg"), "bar{g}"),
@@ -612,6 +882,35 @@ def _all_ids(ids: Mapping[str, Mapping[str, str]]) -> dict[str, str]:
     for kind in ("lines", "piping_items", "equipment"):
         found.update(ids.get(kind, {}))
     return found
+
+
+#: cheme-as-code's fields that are quantities (every other is text).
+_QUANTITY_KEYS = {"design_pressure_barg", "design_temperature_degc", "set_pressure_barg"}
+
+
+def _as_text(value: Any) -> str:
+    """A text field's value as cheme-as-code's model reads it (``1.50`` is ``"1.5"``)."""
+    return value if isinstance(value, str) else str(value)
+
+
+def _as_number(value: Any) -> float | int | None:
+    """A quantity field's number as cheme-as-code's model reads it: a number, or a text that
+    reads as one (``"3.5"``, PyYAML's ``1e3``); else None."""
+    if _is_number(value):
+        return value
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return None
+    return None
+
+
+def _number_source(value: Any, text: str | None) -> Source:
+    """A quantity's value: a number with its text as written, or a text's number."""
+    if _is_number(value):
+        return Source(value, text)
+    return Source(_as_number(value))
 
 
 def _is_number(value: Any) -> bool:

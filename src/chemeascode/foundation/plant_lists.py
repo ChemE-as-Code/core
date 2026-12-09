@@ -41,10 +41,12 @@ _HEADER = re.compile(r"^schema:[ \t]*['\"]?pac/(?P<name>[a-z][a-z0-9-]*)/", re.M
 
 
 def shared_format(text: str | None) -> str | None:
-    """The shared format a list text's ``schema: pac/<name>/...`` header names, or None."""
+    """The shared format a list text's top-level ``schema: pac/<name>/...`` key names, or None.
+    The whole text is searched: a top-level key starts its line, however long the comments
+    above it."""
     if not text:
         return None
-    found = _HEADER.search(text[:4096])
+    found = _HEADER.search(text)
     return found["name"] if found else None
 
 

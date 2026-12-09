@@ -248,6 +248,18 @@ def _source_entries(text: str, key: str) -> tuple[list[tuple[yaml.Node, list[str
     return found, comments_between(text, at, len(text))
 
 
+def _as_text(value: Any) -> str:
+    """A tag or number as cheme-as-code's model reads it (``1.50`` is ``"1.5"``)."""
+    return value if isinstance(value, str) else str(value)
+
+
+def _safe_load(text: str) -> Any:
+    try:
+        return yaml.safe_load(text)
+    except yaml.YAMLError:
+        return None
+
+
 def _format_version(name: str) -> str:
     from chemeascode.integrations.plant_formats import format_version
 
@@ -297,17 +309,53 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
                 )
             )
             return [], findings, {}
+    # plant-formats takes each tag once in a list; cheme validate only warns of a second entry
+    for kind, text in own.items():
+        seen: set[str] = set()
+        for node, _ in _source_entries(text, kind)[0]:
+            data = node_data(node) or {}
+            tag = (
+                data.get("tag" if kind != "lines" else "number") if isinstance(data, dict) else None
+            )
+            if tag is None:
+                continue
+            if _as_text(tag) in seen:
+                findings.append(
+                    finding(
+                        LIST_FILES[kind],
+                        "warning",
+                        UNCONVERTED,
+                        f"{_as_text(tag)} is listed twice: the shared format takes each tag "
+                        "once, so the lists stay in cheme-as-code's format",
+                        line=node.start_mark.line + 1,
+                        ids=[_as_text(tag)],
+                        key=f"{kind}:{_as_text(tag)}",
+                        hint="merge the two entries or retag one (cheme.*-duplicate), then "
+                        "migrate again",
+                    )
+                )
+            seen.add(_as_text(tag))
+    if findings:
+        return [], findings, {}
     for kind in texts:
         if kind not in own:
             shared_after[ALIASES[kind]] = LIST_FILES[kind]
     # the shared ids of every list, before any entry is written
     ids: dict[str, dict[str, str]] = {}
+    for kind, text in texts.items():
+        if kind in own:
+            continue
+        # a list already shared: its own ids, which the line ends of the others name
+        tag_field = {"lines": "LineNumber", "instruments": "tag"}.get(kind, "TagName")
+        data = _safe_load(text)
+        for item in data.get(SHARED_FORMATS[kind][1]) or [] if isinstance(data, dict) else []:
+            if isinstance(item, Mapping) and item.get(tag_field) is not None and item.get("id"):
+                ids.setdefault(kind, {}).setdefault(_as_text(item[tag_field]), str(item["id"]))
     for kind, text in own.items():
         taken: set[str] = set()
-        cheme_key = kind
-        for item in (yaml.safe_load(text) or {}).get(cheme_key) or []:
+        for item in (yaml.safe_load(text) or {}).get(kind) or []:
             if isinstance(item, Mapping) and item.get("tag" if kind != "lines" else "number"):
-                tag = str(item["tag" if kind != "lines" else "number"])
+                tag = _as_text(item["tag" if kind != "lines" else "number"])
                 if tag not in ids.setdefault(kind, {}):
                     ids[kind][tag] = shared_id(kind, tag, taken)
     for kind, text in own.items():
@@ -318,18 +366,11 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
         if kind in _PROVENANCE:
             lines.append(f"provenance: {_PROVENANCE[kind]}")
         body: list[str] = []
-        used: set[str] = set()
         for node, before in entries:
             data = node_data(node) or {}
             if not isinstance(data, dict):
                 continue
-            tag = str(data.get("tag" if kind != "lines" else "number"))
-            own_id = (
-                ids[kind][tag]
-                if tag not in used
-                else shared_id(kind, tag, set(ids[kind].values()) | used)
-            )
-            used.add(own_id)
+            own_id = ids[kind][_as_text(data.get("tag" if kind != "lines" else "number"))]
             entry = _Entry(text, node, before)
             shared = shared_entry(kind, data, entry.texts, ids, own_id)
             tool = _raw_tool(data, tool_data(kind, data, shared, ids, _dump))
