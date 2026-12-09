@@ -935,3 +935,39 @@ def test_a_refused_list_still_names_its_ids(lists: Path):
     assert "equipment" not in models
     assert models["lines"]["lines"][0]["to"] == "V-101"  # not eq_v101
     assert not [f for f in findings if "no id" in f.message]
+
+
+@pytest.mark.parametrize(
+    ("name", "entry", "edit"),
+    [
+        (
+            "piping/line-list.yaml",
+            "  - {id: ln_p_1001, LineNumber: P-1001, FluidCode: XX}\n",
+            "FluidCode 'XX'",
+        ),
+        (
+            "equipment/equipment-list.yaml",
+            "  - {id: eq_c201, TagName: C-201, LowerLimitDesignTemperature: {value: -196, unit: Cel}}\n",
+            "LowerLimitDesignTemperature (not derived",
+        ),
+        (
+            "equipment/equipment-list.yaml",
+            "  - {id: eq_c201, TagName: C-201, dimensions: {height: {value: 30, unit: m}}}\n",
+            "dimensions (not derived",
+        ),
+    ],
+)
+def test_a_copy_edit_outside_the_compared_fields_is_found(lists: Path, name, entry, edit):
+    from chemeascode.foundation.provenance import file_fingerprint
+
+    kind = "lines" if "line" in name else "equipment"
+    copy = f"pac/{Path(name).name}"
+    write(
+        lists,
+        copy,
+        f"# cheme-derived-from: {name} {file_fingerprint(lists / name)}\n"
+        f"schema: pac/{Path(name).stem}/0.1\n{kind}:\n{entry}",
+    )
+    migration = plan_migration(lists)
+    errors = [f for f in migration.findings if f.level == "error" and f.file == copy]
+    assert errors and edit in errors[0].message

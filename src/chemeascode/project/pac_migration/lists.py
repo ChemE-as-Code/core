@@ -556,6 +556,18 @@ def _copy_state(
             ours, theirs = read.get(cheme), item.get(cheme)
             if not _same(reader, cheme, ours, theirs):
                 edited.append(f"{tag} {shared} {ours!r} (the list: {theirs!r})")
+        if kind == "lines" and "FluidCode" in entry:
+            # ADR 0080 derived it from the line number's prefix
+            prefix = tag.split("-", 1)[0]
+            derived = prefix if "-" in tag and re.fullmatch(r"[A-Z]+", prefix) else None
+            if entry["FluidCode"] != derived:
+                edited.append(f"{tag} FluidCode {entry['FluidCode']!r} (derived: {derived!r})")
+        for key in entry:
+            if key not in _COPY_FIELDS[kind] and key not in ("id", "FluidCode"):
+                edited.append(f"{tag} {key} (not derived from the list)")
+    for tag in by_tag:
+        if tag not in seen:
+            edited.append(f"{tag} is not in the copy")
     return False, edited
 
 
