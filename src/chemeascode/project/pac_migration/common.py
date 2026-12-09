@@ -431,6 +431,8 @@ class Migration:
     root: Path
     changes: list[Change] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    #: Files removed once every change is written (a sheet's XML replaced by its YAML, #484).
+    removals: list[Path] = field(default_factory=list)
 
     @property
     def refused(self) -> bool:
@@ -440,7 +442,8 @@ class Migration:
         return "".join(change.diff() for change in self.changes)
 
     def write(self) -> list[Path]:
-        """Write every change, all of them or none; returns the files written.
+        """Write every change and make every removal, all of them or none; returns the files
+        written.
 
         Each file is written to a temporary file beside it first, with the mode the file has
         (a new one the mode the umask gives), then renamed over it; a file that is a symlink in
@@ -487,6 +490,11 @@ class Migration:
                 before = target.read_bytes() if target.exists() else None
                 os.replace(temporary, target)
                 done.append((target, before))
+            for path in self.removals:
+                current = Change(path, str(path), "", None, "removed")
+                before = path.read_bytes()
+                path.unlink()
+                done.append((path, before))
         except OSError as failure:
             for path, before in reversed(done):  # take back what was renamed, mode kept
                 if before is None:
@@ -510,7 +518,8 @@ class Migration:
                     "`cheme migrate --to plant-formats --write` again",
                 )
             ) from failure
-        return [path for path, _ in done]
+        removed = set(self.removals)
+        return [path for path, _ in done if path not in removed]
 
 
 def finding(

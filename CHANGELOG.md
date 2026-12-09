@@ -4,6 +4,14 @@
 
 ### Added
 
+- `cheme pid yaml export --replace SHEET...` makes the YAML the sheet, all of it or nothing: it
+  writes the YAML files after the round-trip check, rewrites the sheet's `file:` in `plant.yaml`
+  and the `accept:` ids in `checks/checks.yaml` (a pattern such as `pid/P-20[36].xml#...` when
+  every sheet it matches is converted), and removes the XML. It refuses a generated sheet, and
+  reports what else names the file (`cheme.pid-yaml-reference`): a HAZOP study's analysed input
+  as a warning; the layout model and lifting study to regenerate, the datasheets citing the sheet
+  as a source (they stay as cited), scripts and texts as info. Review records and runs are left
+  alone (ADR 0094, #484).
 - The shared plant formats (ChemE-as-Code/plant-formats, ADR 0080): `cheme validate` runs
   plant-formats' checks first on a plant's shared manifest (`plant.pac.yaml`) and on every
   `schema: pac/...` document, with their rule ids (`pac.unit-legacy`, ...); plants without
@@ -161,6 +169,14 @@
 
 ### Changed
 
+- A P&ID in pyDEXPI's YAML notation gives the same layout model, findings and sheet ids as its
+  DEXPI XML. Keys and default sheet ids were built from the file name, so a `.dexpi.yaml` sheet
+  was keyed `P-02.dexpi.yaml/...`: no pinned route matched, the layout was routed afresh, and
+  `cheme layout build` failed on the library's asu-1 (#484). `dexpi_io.sheet_stem` names a sheet
+  the same in both notations. The router is part of the layout generator's fingerprint, so a
+  committed layout model reports `cheme.layout-model-version` until it is rebuilt.
+- `render`'s title-block naming no longer reads the id of a group whose `Represents` did not
+  load (pyDEXPI #100 draws such a group without an id).
 - pyDEXPI 2.2.0 from PyPI (`pydexpi[yaml]==2.2.0`, was 2.1.0), the first release with the YAML
   notation. Temporary: plant-formats is installed from its git tag v0.2.0 until it is released
   on PyPI.

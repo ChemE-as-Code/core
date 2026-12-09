@@ -1434,7 +1434,9 @@ def validate_workspace(
             continue
         name = workspace.relative(path)
         position, entry = entries.get(path.resolve(), (None, None))
-        sheet_id = entry.id if entry is not None else path.stem
+        from chemeascode.domains.piping.dexpi_io import sheet_stem
+
+        sheet_id = entry.id if entry is not None else sheet_stem(path)
         where = _yaml_line(plant_yaml, ["sheets", position]) if position is not None else None
         if not path.is_file():
             if entry is not None and entry.status == "planned":

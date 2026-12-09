@@ -59,14 +59,30 @@ def export(
     force: Annotated[
         bool, typer.Option("--force", help="Overwrite YAML files that exist.")
     ] = False,
+    replace: Annotated[
+        bool,
+        typer.Option(
+            "--replace",
+            help="Make the YAML the sheet: also rewrite plant.yaml's file:, the accepted "
+            "findings' ids and the datasheets' sources, and remove the XML -- all or nothing.",
+        ),
+    ] = False,
 ) -> None:
     """Write DEXPI XML sheets in pyDEXPI's YAML notation and check the round trip (pyDEXPI's
-    id_diff of the two models). The XML and plant.yaml are left as they are: point the sheet's
-    file: at the .dexpi.yaml and remove the XML once the YAML is the sheet. Exits 1 when a sheet
-    does not load or does not read back the same."""
+    id_diff of the two models). Without --replace the XML and plant.yaml are left as they are.
+    With --replace the YAML becomes the sheet: the references tools read by the file name are
+    rewritten and the XML removed, all of it or nothing; what else names the sheet (a HAZOP
+    study's analysed input, scripts, texts) is reported. Exits 1 when a sheet does not load,
+    does not read back the same, or is refused."""
     from chemeascode.domains.piping import dexpi_io
     from chemeascode.domains.piping.yaml_sheets import export_sheet
 
+    if replace:
+        if stem is not None:
+            typer.echo("--stem and --replace exclude each other: the YAML goes beside the XML.")
+            raise typer.Exit(2)
+        _replace(sheets, force)
+        return
     if stem is not None and len(sheets) != 1:
         typer.echo("--stem takes one sheet.", err=True)
         raise typer.Exit(2)
@@ -91,6 +107,35 @@ def export(
             ok = False
     if not ok:
         raise typer.Exit(1)
+
+
+def _replace(sheets: list[Path], force: bool) -> None:
+    """``cheme pid yaml export --replace``: convert the sheets in place (#484)."""
+    from chemeascode.foundation.workspace import NotAPlantRepository, Workspace
+    from chemeascode.project.pac_migration.common import WriteFailed
+    from chemeascode.project.sheet_notation import replace_plan
+
+    try:
+        workspace = Workspace.find()
+    except NotAPlantRepository as failure:
+        typer.echo(f"{failure} --replace converts sheets of a plant repository.", err=True)
+        raise typer.Exit(2) from failure
+    plan = replace_plan(workspace, sheets, force=force)
+    for found in plan.findings:
+        typer.echo(found.format(), err=found.level == "error")
+    if plan.refused:
+        typer.echo("Nothing written.", err=True)
+        raise typer.Exit(1)
+    try:
+        plan.write()
+    except WriteFailed as failure:
+        typer.echo(failure.finding.format(), err=True)
+        raise typer.Exit(1) from failure
+    for change in plan.changes:
+        typer.echo(f"{change.name}: {'rewrote' if change.before is not None else 'wrote'} "
+                   f"({change.what})")  # fmt: skip
+    for removed in plan.removals:
+        typer.echo(f"{workspace.relative(removed)}: removed (the YAML is the sheet)")
 
 
 @yaml_app.command("import")

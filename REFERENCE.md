@@ -146,7 +146,7 @@ cheme datasheets fill [--tag T] [--param k=v] # calculated sizes with their basi
 cheme schema [equipment]                      # JSON Schema of a YAML file kind (none: list them)
 cheme migrate [--check | --write]             # add `schema: cheme/<kind>/v1` where a YAML input lacks it
 cheme migrate [PLANT] --to plant-formats [--write]  # towards the shared plant formats (plan + diff)
-cheme pid yaml export SHEET... | import MODEL  # a P&ID in pyDEXPI's YAML notation and back
+cheme pid yaml export SHEET... [--replace] | import MODEL  # a P&ID in pyDEXPI's YAML notation and back
 cheme serve                                   # read-only JSON API on 127.0.0.1:8765
 ```
 
@@ -2729,8 +2729,12 @@ rules. A plant without such files is checked exactly as before.
 What it does not convert safely it reports: `cheme.migrate-unconverted`, `cheme.migrate-dropped`,
 `cheme.migrate-provenance`, `cheme.migrate-note`. `cheme pid yaml export pid/P-01.xml` writes
 `pid/P-01.dexpi.yaml` and `pid/P-01.drawing.dexpi.yaml` (pyDEXPI's notation) and checks the
-round trip; point the sheet's `file:` at the YAML file and remove the XML (and rename the
-sheet's ids in `checks/checks.yaml` `accept:`) once it is the sheet. `validate`, `render` and the
+round trip; with `--replace` the YAML becomes the sheet, all of it or nothing: it also rewrites
+the sheet's `file:` in `plant.yaml` and the ids in `checks/checks.yaml` `accept:` (a pattern when
+every sheet it matches is converted), removes the XML, and reports what else names the file
+(`cheme.pid-yaml-reference`: a HAZOP study's analysed input, the layout model and lifting study
+to regenerate, datasheets citing it, scripts, texts; ADR 0094). A sheet's keys and default id are its
+stem in either notation, so the layout model does not change. `validate`, `render` and the
 viewer read YAML sheets; `fmt`, `show`, `copy`, `move`, `rename`, `set`, `fragment` and the
 authoring API are XML-only. `cheme pid yaml import` writes DEXPI XML back.
 

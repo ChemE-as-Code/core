@@ -221,7 +221,9 @@ class RouteResult:
 
 
 def _stem(sheet: str) -> str:
-    return sheet.rsplit("/", 1)[-1].removesuffix(".xml")
+    from chemeascode.domains.piping.dexpi_io import sheet_stem
+
+    return sheet_stem(sheet)
 
 
 class Router:
