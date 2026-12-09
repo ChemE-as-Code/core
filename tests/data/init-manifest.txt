@@ -96,7 +96,7 @@ d9a933a159b9d1b93aaa4075fc0fc1afa70164a6aceb1d0657812bb9afd7c3d6  .claude/skills
 84194ebd9a1871e7281461cca6336744f21b92c2b46f435194252634c7ca1371  .claude/skills/skid-design/SKILL.md
 dbf6eb70599d14693dc33e8d4a34ff5622f4c9af41d81b0c25fb25fd7bb60999  .claude/skills/structures-access/SKILL.md
 10b081327859fe7013bb83c47c3ab251e9377e79b835c5ce61b7efc82550802c  .claude/skills/tea/SKILL.md
-c94475adbc779df265d133d7d586ab4c6d8079232a64aedfdcd8d9b2ceba7f96  .claude/skills/tech-bioprocessing/SKILL.md
+f156cf61253da393b7c82adfb5b0ffca2d1d04fba24110e0609d3a230975c59b  .claude/skills/tech-bioprocessing/SKILL.md
 eb194bdbfecd84817c0586ffb5ab91646fa1ab6829ded47744ef10a67ec05c69  .claude/skills/tech-fine-chemicals-and-api/SKILL.md
 3abcb35e87f810a284b8bc9867a4402536edbf0fb02396ce40bbcaae88f75915  .claude/skills/tech-gas-acid-gas-removal/SKILL.md
 e6b782a209d6ed84ad92b2416b0eac57b32e3bb686f680fe5d81011d29708b1c  .claude/skills/tech-gas-dehydration/SKILL.md
