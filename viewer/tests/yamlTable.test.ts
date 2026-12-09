@@ -60,6 +60,20 @@ describe("yamlTable", () => {
     expect(yamlTable({ ...doc, data: { feeds: [{ name: "MNb" }] } })).toBeNull();
   });
 
+  it("tabulates a shared list under the key its entries live under", () => {
+    const doc = {
+      kind: "piping_items",
+      entries: "special_items",
+      schema: null,
+      data: { schema: "pac/special-item-list/0.1", special_items: [{ id: "sp_psv_1", TagName: "PSV-1", type: "SafetyValve" }] },
+    };
+    const table = yamlTable(doc);
+    expect(table!.key).toBe("special_items");
+    expect(table!.columns.map((c) => c.key)).toEqual(["id", "TagName", "type"]);
+    const { entries: _entries, ...older } = doc; // an older server: no entries, so no table
+    expect(yamlTable(older)).toBeNull();
+  });
+
   it("derives columns from the rows without a schema", () => {
     const table = yamlTable({ kind: "lines", schema: null, data: { lines: [{ number: "L1", from: "P-1" }, { number: "L2", to: "T-1" }] } });
     expect(table!.columns.map((c) => c.key)).toEqual(["number", "from", "to"]);

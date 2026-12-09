@@ -771,3 +771,19 @@ def test_the_migration_says_what_reads_the_lists_as_text(lists: Path):
         ("lca/dataset.yaml", "warning", None),
     }
     assert not migration.refused
+
+
+def test_the_viewer_shows_a_shared_list_with_its_schema(lists: Path):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from chemeascode.interfaces.api.serve import create_app
+
+    api = TestClient(create_app(lists, allowed_hosts=["testserver"]))
+    own = api.get("/api/yaml", params={"path": "piping/special-items.yaml"}).json()
+    assert own["kind"] == "piping_items" and "entries" not in own  # as before
+    _migrate(lists)
+    shared = api.get("/api/yaml", params={"path": "piping/special-items.yaml"}).json()
+    assert (shared["kind"], shared["entries"]) == ("piping_items", "special_items")
+    assert "special_items" in shared["schema"]["properties"]
+    assert shared["data"]["special_items"][0]["TagName"] == "PSV-101"

@@ -1075,6 +1075,11 @@ export interface YamlDoc {
   data: unknown;
   kind: string | null;
   schema: JsonSchema | null;
+  /**
+   * The key the entries of a list in the shared format live under (`special_items` of
+   * `piping_items`, ADR 0094); absent for every other file, whose entries are under its kind.
+   */
+  entries?: string | null;
 }
 
 /** Site frame: metres, x east, y north, z up, origin at the south-west corner of the site. */

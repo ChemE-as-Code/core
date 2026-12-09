@@ -92,6 +92,11 @@ describe("a reactor", () => {
     expect(equipmentSheets(null).size).toBe(0);
     expect(equipmentSheets({ equipment: "x" }).size).toBe(0);
   });
+
+  it("reads the tags of an equipment list in the shared format", () => {
+    const shared = { schema: "pac/equipment-list/0.2", equipment: [{ id: "eq_r102", TagName: "R-102", sheet: "P-01" }] };
+    expect([...equipmentSheets(shared)]).toEqual([["R-102", "P-01"]]);
+  });
 });
 
 describe("kinetics (core's real /api/reactions of examples/process-shift)", () => {

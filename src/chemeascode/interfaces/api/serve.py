@@ -976,6 +976,19 @@ def create_app(
         else:
             kind = _KIND_BY_LIST_PATH.get(path)
             model = LIST_SCHEMAS.get(kind) if kind else None
+            from chemeascode.foundation.plant_lists import SHARED_FORMATS, is_shared
+
+            if kind and is_shared(kind, content.decode("utf-8", errors="replace")):
+                # a list in the shared format (ADR 0094): its own schema, its entries' key
+                from chemeascode.integrations.plant_formats import format_schema
+
+                name, entries = SHARED_FORMATS[kind]
+                return {
+                    "data": data,
+                    "kind": kind,
+                    "schema": format_schema(name),
+                    "entries": entries,
+                }
         schema = model.model_json_schema(by_alias=True) if model else None
         return {"data": data, "kind": kind, "schema": schema}
 
