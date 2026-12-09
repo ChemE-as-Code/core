@@ -258,8 +258,9 @@ class Process:
         return {c.id: c.ideal_gas for c in self.components().values()}
 
     def formulas(self) -> dict[str, str]:
-        """Component id -> formula (empty when not given)."""
-        return {c.id: c.formula for c in self.components().values()}
+        """Component id -> formula for element balances (empty when not given): a lump's
+        derived from its elemental_composition when it gives no formula (ADR 0081)."""
+        return {c.id: c.balance_formula() for c in self.components().values()}
 
     def charges(self) -> dict[str, int]:
         """Component id -> ionic charge, for the components that declare a non-zero one."""
@@ -913,6 +914,7 @@ def _materials_rules(out: _Out) -> None:
                 file=MATERIALS_FILE,
             )
         seen.add(comp.id)
+        _lump_rules(out, comp, i)
     for i, template in enumerate(process.materials.templates):
         for name in template.components:
             if name not in seen:
@@ -939,6 +941,98 @@ def _materials_rules(out: _Out) -> None:
                 hint="name a package cheme process props --coverage lists, or remove the line",
                 file=MATERIALS_FILE,
             )
+
+
+#: How far a lump's formula may differ from the one its mass fractions give, per element and C-mol
+#: (relative, at least 0.01 atoms). ASSUMED: the precision of a two-decimal biomass formula.
+LUMP_FORMULA_TOLERANCE = 0.02
+#: How far a lump's molar_mass may differ from its formula's per C-mol, ash-free (relative).
+#: ASSUMED: the rounding of a written molar mass.
+LUMP_MOLAR_MASS_TOLERANCE = 0.01
+
+
+def _lump_rules(out: _Out, comp: Any, i: int) -> None:
+    """A fractional formula only on a declared lump; a lump's formula, mass fractions and molar
+    mass agree (ADR 0081)."""
+    from chemeascode.domains.chemistry.formulas import is_fractional, molar_mass, parse_formula
+
+    at = ["components", i]
+    lump = comp.elemental_composition
+    if lump is None:
+        if comp.formula and is_fractional(comp.formula):
+            out.add(
+                "error",
+                "lump-formula",
+                f"component {comp.id}: formula {comp.formula} has fractional atom counts, but "
+                "the component is not declared a lump",
+                [*at, "formula"],
+                [comp.id],
+                hint="give elemental_composition: {source: ...} (the formula's source, its ash), "
+                "or write whole counts",
+                file=MATERIALS_FILE,
+            )
+        return
+    formula = comp.balance_formula()
+    if not formula or parse_formula(formula) is None:
+        out.add(
+            "error",
+            "lump-formula",
+            f"lump {comp.id} has no readable formula"
+            + (f" ({comp.formula})" if comp.formula else ""),
+            [*at, "formula" if comp.formula else "elemental_composition"],
+            [comp.id],
+            hint="give formula: per C-mol (e.g. CH1.8O0.5N0.2) or elemental_composition."
+            "mass_fractions",
+            file=MATERIALS_FILE,
+        )
+        return
+    if comp.formula and lump.mass_fractions:
+        given, derived = parse_formula(comp.formula) or {}, parse_formula(lump.formula()) or {}
+        carbon = given.get("C", 0)
+        off = [
+            e
+            for e in sorted({*given, *derived})
+            if carbon <= 0
+            or abs(given.get(e, 0) / carbon - derived.get(e, 0))
+            > max(0.01, LUMP_FORMULA_TOLERANCE * derived.get(e, 0))
+        ]
+        if off:
+            out.add(
+                "warning",
+                "lump-composition",
+                f"lump {comp.id}: formula {comp.formula} differs from {lump.formula()}, the "
+                f"per-C-mol formula of its mass_fractions, in {', '.join(off)}",
+                [*at, "formula"],
+                [comp.id],
+                hint="correct the formula or the mass fractions; leave formula out to use the "
+                "derived one",
+                file=MATERIALS_FILE,
+            )
+    per_c_mol = molar_mass(formula) or 0.0  # ash-free: the ash is no part of the component
+    ash = f" (ash, {comp.ash():.3g} kg per kg dry matter, is a component of its own)"
+    if comp.molar_mass is None:
+        out.add(
+            "info",
+            "lump-molar-mass",
+            f"lump {comp.id} has no molar_mass: its formula {formula} gives {per_c_mol:.4g} "
+            "kg/kmol" + (ash if comp.ash() else ""),
+            at,
+            [comp.id],
+            hint=f"give molar_mass: {per_c_mol:.4g} (kg per kmol of the formula, per C-mol)",
+            file=MATERIALS_FILE,
+        )
+    elif abs(comp.molar_mass - per_c_mol) > LUMP_MOLAR_MASS_TOLERANCE * per_c_mol:
+        out.add(
+            "warning",
+            "lump-molar-mass",
+            f"lump {comp.id}: molar_mass {comp.molar_mass:g} differs from {per_c_mol:.4g} "
+            f"kg/kmol, the mass of its formula {formula}",
+            [*at, "molar_mass"],
+            [comp.id],
+            hint="a lump's molar mass is per kmol of its formula (per C-mol) without ash, so that "
+            "its reactions conserve mass; carry the ash as a component of its own",
+            file=MATERIALS_FILE,
+        )
 
 
 def _reaction_rules(out: _Out) -> None:

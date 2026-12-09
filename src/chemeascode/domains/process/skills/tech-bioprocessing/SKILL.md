@@ -93,10 +93,22 @@ How the library's `lactic-acid-1` and `monoclonal-antibody-1` plants do it, and 
   in `reactions.yaml`, each with a `conversion` of the substrate (product, by-products, cell mass),
   the source's yields split across them, the rest of the substrate left in the broth. Neutralising
   agents (lime, ammonia, NaOH) enter the net reaction when the pH is held during the run.
-- **Biomass is a component.** A lump in `materials.yaml` with an element formula so the growth
-  reaction balances: a glucose equivalent CH2O, the conventional C5H7NO2, or a measured one such
-  as CH1.8O0.5N0.2 (Doran, Ch 4). Say which elements are not carried (N, P, ash) as a limit.
-  Medium solids, host-cell protein and DNA are further lumps with an assumed molar mass.
+- **Biomass is a component.** A lump in `materials.yaml` with an element formula per C-mol so
+  the growth reaction balances: the average CH1.8O0.5N0.2 (Roels 1983; Doran 2013, Section
+  4.6.1), the wastewater C5H7NO2 (written CH1.4O0.4N0.2), or a measured one. Fractional counts
+  are accepted only on a declared lump: give `elemental_composition: {source: ...}` (and `ash`),
+  or give its `mass_fractions` (C, H, N, O, S, P; `basis: dry`, or `wet` with `moisture`) and
+  leave `formula` out to have it derived (ADR 0081). `molar_mass` is per C-mol without ash
+  (24.63 for CH1.8O0.5N0.2); the ash and the water are components of their own, so the reaction
+  conserves mass. `validate` reports an undeclared fractional formula, a formula that disagrees
+  with the mass fractions and a molar mass that disagrees with the formula
+  (`cheme.process-lump-*`). Say which elements are not carried (P, S, ash) as a limit.
+- **Media are lumps too.** `domains/chemistry/data/biomass-and-media.yaml` lists standard lumps
+  with source and variability: biomass formulas, and the proximate composition (dry matter,
+  sugar, nitrogen, ash) of beet molasses, corn steep liquor and yeast extract as ASSUMED ranges.
+  No element formula is standard for a medium: derive one from the supplier's or a measured
+  ultimate analysis, cite it, and state the lot-to-lot variability. Host-cell protein and DNA
+  are further lumps with an assumed molar mass.
 - **Titre as a calibration.** Calibrate a product conversion to the source's titre per batch and
   record the calibration; an implied yield that is high is an open input, not a result.
 - **Batch cycle as a recipe.** The fermenters' cycle (fill, sterilise, run, harvest, CIP/SIP,
@@ -135,6 +147,11 @@ filing. This skill certifies none of them.
 
 - Doran, P. M., *Bioprocess Engineering Principles*, 2nd ed. (Academic Press 2013): Ch 4 (biomass
   formula, stoichiometry), Ch 5 (heat of fermentation), Ch 10 (oxygen transfer).
+- Roels, J. A., *Energetics and Kinetics in Biotechnology* (Elsevier Biomedical 1983): the
+  average biomass composition CH1.8O0.5N0.2.
+- Hoover, S. R.; Porges, N. (1952) Assimilation of dairy wastes by activated sludge II. Sewage
+  and Industrial Wastes 24(3), 306-312: C5H7NO2.
+- ADR 0081 and `domains/chemistry/data/biomass-and-media.yaml`: lumps by elemental composition.
 - Cooney, C. L.; Wang, D. I. C.; Mateles, R. I. (1969) Measurement of heat evolution and correlation
   with oxygen consumption during microbial growth. Biotechnol. Bioeng. 11, 269-281.
 - Kelley, B. (2009) Industrialization of mAb production technology. mAbs 1(5), 443-452.

@@ -110,6 +110,15 @@
   load ratio, column volumes per phase, fraction cuts, regeneration and CIP chemicals, resin
   lifetime, scale-up at constant bed height and residence time, and the `column:` step; listed
   in `unit-operations`, and the chromatography row in `separation-method-selection`.
+- Lumps by elemental composition (#448, ADR 0081): the formula parser reads fractional atom
+  counts (`CH1.8O0.5N0.2`), and a component may declare `elemental_composition:` (mass
+  fractions of C, H, N, O, S, P, ..., ash, basis dry or wet with moisture, source), from which
+  its per-C-mol formula is derived. The element gate, reactive balances, `cheme process
+  propagate`'s conversion reactor, the screening balance and the LCA carbon content and
+  composition read it. New findings `cheme.process-lump-formula` (a fractional formula on an
+  undeclared component), `cheme.process-lump-composition` and `cheme.process-lump-molar-mass`.
+  Standard lumps with sources and variability in `domains/chemistry/data/biomass-and-media.yaml`
+  (`chemeascode.domains.chemistry.lumps`); the `tech-bioprocessing` skill says how to use them.
 
 ### Fixed
 
