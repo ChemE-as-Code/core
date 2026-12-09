@@ -614,10 +614,10 @@ def diff(
             payload.append(item)
         typer.echo(json.dumps(payload, indent=2))
     if not results:
+        if failed:  # a sheet named with --path that could not be compared: said above
+            raise typer.Exit(1)
         if not as_json:
             typer.echo("No P&ID changed.")
-        if failed:  # a sheet named with --path that could not be compared
-            raise typer.Exit(1)
         return
     if not (as_json or as_list) or html_out is not None:
         out = html_out or workspace.build_dir() / "diff.html"
@@ -1238,6 +1238,21 @@ def migrate(
         raise typer.Exit(1)
 
 
+#: Rules that say a recorded fingerprint no longer matches what it was taken of.
+_STALE_RULE = re.compile(r"-(stale|outdated|input-changed|version)$|review-needed$")
+
+
+def _stale_findings(workspace: Workspace) -> dict[str, Any]:
+    """The findings of ``cheme validate`` about stale recorded fingerprints, by their id."""
+    from chemeascode.project.validate import validate_workspace
+
+    try:
+        report = validate_workspace(workspace)
+    except Exception:  # noqa: BLE001 - validate's own problems are its to report
+        return {}
+    return {f.id: f for f in report.findings if _STALE_RULE.search(f.rule)}
+
+
 def _migrate_to_plant_formats(workspace: Workspace, write: bool) -> None:
     """``cheme migrate --to plant-formats``: the plan, its findings, and a diff or the writes."""
     from chemeascode.project.pac_migration.plan import plan_migration
@@ -1264,8 +1279,25 @@ def _migrate_to_plant_formats(workspace: Workspace, write: bool) -> None:
             "`cheme migrate --to plant-formats --write` again."
         )
     elif write:
-        migration.write()
+        from chemeascode.project.pac_migration.common import WriteFailed
+
+        stale_before = _stale_findings(workspace)
+        try:
+            migration.write()
+        except WriteFailed as failure:
+            typer.echo(failure.finding.format())
+            raise typer.Exit(1) from failure
         typer.echo(f"{len(migration.changes)} file(s) written; `cheme validate` checks them.")
+        # what the files moved under: recorded fingerprints a human has to look at again
+        stale = {k: f for k, f in _stale_findings(workspace).items() if k not in stale_before}
+        if stale:
+            typer.echo(
+                f"{len(stale)} recorded fingerprint(s) went stale with these files; they need a "
+                "human, not a rerun:"
+            )
+            for found in stale.values():
+                typer.echo(f"  {found.format()}")
+
     else:
         typer.echo(migration.diff(), nl=False)
         typer.echo(f"{len(migration.changes)} file(s) would change; --write writes them.")

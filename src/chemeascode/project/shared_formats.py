@@ -89,6 +89,58 @@ def _derived_findings(workspace: Workspace, path: Path, name: str) -> list[Findi
     return findings
 
 
+def _manifest_findings(workspace: Workspace, manifest: Path) -> list[Finding]:
+    """plant-formats on *manifest*: the whole plant it declares. A declared file (or a YAML
+    sheet's drawing file) that lies outside the repository is never handed to it: it is
+    reported, and plant-formats checks a scratch copy of the plant without it."""
+    import shutil
+    import tempfile
+
+    from chemeascode.integrations import plant_formats
+
+    root = workspace.root
+    files = []
+    for name in plant_formats.declared_names(manifest):
+        path = manifest.parent / name
+        files.append(path)
+        if name.endswith(".dexpi.yaml"):
+            files.append(path.with_name(path.name[: -len(".dexpi.yaml")] + ".drawing.dexpi.yaml"))
+    outside = [p for p in files if p.exists() and not workspace.contains(p)]
+    if not outside and workspace.contains(manifest):
+        return plant_formats.to_findings(plant_formats.validate(manifest), root)
+    found = [
+        Finding(
+            _name_in(workspace, path),
+            "error",
+            "cheme.sheet-outside-repo",
+            f"{_name_in(workspace, path)} is outside the repository; it is not read",
+            hint="keep the plant's documents in the repository",
+        )
+        for path in outside
+    ]
+    if not workspace.contains(manifest):
+        return found
+    with tempfile.TemporaryDirectory(prefix="cheme-pac-") as scratch:
+        copy = Path(scratch)
+        for path in [manifest, *files]:
+            if path.is_file() and workspace.contains(path):
+                target = copy / workspace.relative(path)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, target)
+        found += plant_formats.to_findings(
+            plant_formats.validate(copy / workspace.relative(manifest)), copy
+        )
+    return found
+
+
+def _name_in(workspace: Workspace, path: Path) -> str:
+    """*path* relative to the root without following a symlink out of it."""
+    try:
+        return path.relative_to(workspace.root).as_posix()
+    except ValueError:
+        return path.name
+
+
 def shared_format_findings(
     workspace: Workspace, targets: Iterable[Path] | None = None
 ) -> SharedFormats:
@@ -108,7 +160,7 @@ def shared_format_findings(
     if manifest is not None and (wanted is None or manifest.resolve() in wanted):
         result.manifest = workspace.relative(manifest)
         result.files.append(result.manifest)
-        result.findings += plant_formats.to_findings(plant_formats.validate(manifest), root)
+        result.findings += _manifest_findings(workspace, manifest)
         covered = plant_formats.declared(manifest) | {manifest.resolve()}
         result.files += sorted(workspace.relative(p) for p in covered if p != manifest.resolve())
     for path in documents:

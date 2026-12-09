@@ -776,6 +776,7 @@ def test_cheme_diff_and_api_diff_refuse_a_yaml_sheet(yaml_plant: Path, monkeypat
     monkeypatch.chdir(yaml_plant)
     named = runner.invoke(app, ["diff", "--path", "pid/P-01.dexpi.yaml", "--list"])
     assert named.exit_code == 1 and "XML-only" in _plain(named.output)
+    assert "No P&ID changed" not in _plain(named.output)
     every = runner.invoke(app, ["diff", "--list"])
     assert every.exit_code == 0, _plain(every.output)
     from fastapi.testclient import TestClient
@@ -813,3 +814,228 @@ def test_a_comment_between_a_key_and_its_value_is_kept(mini: Path):
         c for c in plan_migration(mini).changes if c.name == "process/design-basis.yaml"
     ).after
     assert "  gox: {value: 500, unit: t/d}  # owner figure\n" in after
+
+
+_OPENED: list[str] | None = None
+
+
+def _record_opens(event: str, args: tuple) -> None:
+    if _OPENED is not None and event == "open" and isinstance(args[0], (str, bytes, Path)):
+        _OPENED.append(str(args[0]))
+
+
+sys.addaudithook(_record_opens)
+
+
+def test_no_reader_opens_a_drawing_file_outside_the_repository(yaml_plant: Path, tmp_path: Path):
+    """Every command that reads a YAML sheet, traced: nothing outside the plant is opened."""
+    global _OPENED
+    secret_dir = tmp_path / "outside"
+    secret_dir.mkdir()
+    secret = secret_dir / "P-01.drawing.dexpi.yaml"
+    drawing = yaml_plant / "pid" / "P-01.drawing.dexpi.yaml"
+    secret.write_bytes(drawing.read_bytes())
+    drawing.unlink()
+    drawing.symlink_to(secret)
+    write(
+        yaml_plant,
+        "plant.pac.yaml",
+        """
+        schema: pac/plant/0.1
+        name: Test plant
+        documents:
+          pid_p_01: pid/P-01.dexpi.yaml
+        order: [pid_p_01]
+        """,
+    )
+    _OPENED = []
+    try:
+        report = validate_workspace(Workspace(yaml_plant))
+        runner.invoke(app, ["render", str(yaml_plant / "pid" / "P-01.dexpi.yaml")])
+        old = Path.cwd()
+        try:
+            import os
+
+            os.chdir(yaml_plant)
+            runner.invoke(app, ["check"])
+        finally:
+            os.chdir(old)
+        shared_format_findings(Workspace(yaml_plant))
+        opened = list(_OPENED)
+    finally:
+        _OPENED = None
+    outside = [p for p in opened if Path(p).resolve().is_relative_to(secret_dir.resolve())]
+    assert outside == []
+    assert any(f.rule == "cheme.sheet-outside-repo" for f in report.findings)
+
+
+# ---- the second review of #477 -----------------------------------------------------------------
+
+
+def test_a_column_s_end_spec_keeps_its_reflux_ratio_and_reports_the_rest(mini: Path):
+    write(mini, "process/materials.yaml", BLOCK_MATERIALS)
+    write(
+        mini,
+        "process/simulation.yaml",
+        """
+        schema: cheme/simulation/v1
+        kind: simulation
+        simulator: dwsim
+        specs:
+          C1:
+            stages: 20
+            condenser_spec: {reflux_ratio: 0.5}   # D-008: at least 0.5
+            reboiler_spec: {flow: {value: 352.0, unit: kg/h}, purity: 0.98}
+        """,
+    )
+    migration = plan_migration(mini)
+    text = next(c for c in migration.changes if c.name == "pac/simulation-basis.yaml").after
+    spec = yaml.safe_load(text)["specs"]["C1"]
+    assert spec["reflux_ratio"] == {"value": 0.5, "unit": "1"}
+    assert spec["reboiler_spec"] == {"flow": {"value": 352.0, "unit": "kg/h"}}
+    assert 'reflux_ratio: {value: 0.5, unit: "1"}  # D-008: at least 0.5' in text
+    dropped = [f for f in migration.findings if f.key == "specs.C1.reboiler_spec.purity"]
+    assert [(f.file, f.rule, f.line) for f in dropped] == [
+        ("process/simulation.yaml", "cheme.migrate-dropped", 8)
+    ]
+    assert dropped[0].hint
+
+
+def test_a_tag_of_a_line_and_an_item_alike_refuses_the_migration(mini: Path):
+    """plant-formats' check across documents, on the plant as the migration would leave it."""
+    write(
+        mini,
+        "equipment/equipment-list.yaml",
+        "equipment:\n  - {tag: A-201, type: Tank, service: Absorber}\n",
+    )
+    write(
+        mini,
+        "piping/line-list.yaml",
+        "lines:\n  - {number: B-1, from: BL, to: A-201}\n  - {number: A-201, from: BL, to: A-201}\n",
+    )
+    migration = plan_migration(mini)
+    refused = [f for f in migration.findings if f.level == "error"]
+    assert [(f.file, f.rule, f.line) for f in refused] == [
+        ("piping/line-list.yaml", "cheme.migrate-unconverted", 3)
+    ]
+    assert "rename one" in refused[0].hint and str(mini) not in refused[0].message
+    result = runner.invoke(app, ["migrate", str(mini), "--to", "plant-formats", "--write"])
+    assert result.exit_code == 1 and not (mini / "plant.pac.yaml").exists()
+
+
+def test_component_ids_are_case_sensitive_and_an_alias_of_two_names_none(mini: Path):
+    write(
+        mini,
+        "process/materials.yaml",
+        """
+        components:
+          - {id: B1, name: 1-Butene, formula: C4H8}
+          - {id: IB, name: Isobutene, formula: C4H8}
+          - {id: CO, name: Carbon monoxide, formula: CO}
+          - {id: Co, name: Cobalt, formula: Co}
+        """,
+    )
+    write(
+        mini,
+        "process/design-basis.yaml",
+        """
+        feeds:
+          - name: C4 cut
+            composition_mol_percent: {C4H8: 40, CO: 60}
+          - name: Catalyst
+            composition_mass_percent: {Co: 100}
+        """,
+    )
+    migration = plan_migration(mini)
+    after = next(c for c in migration.changes if c.name == "process/design-basis.yaml").after
+    assert "values: {cobalt: 100}" in after
+    assert "composition_mol_percent: {C4H8: 40, CO: 60}" in after
+    assert any("more than one component" in f.message for f in migration.findings)
+    components = _derived(mini, "pac/components.yaml")["components"]
+    assert [c["id"] for c in components] == ["b1", "isobutene", "carbon_monoxide", "cobalt"]
+
+
+def test_a_failed_write_writes_nothing(library: Path):
+    (library / "pac").mkdir()
+    (library / "pac").chmod(0o500)  # read-only: the derived documents cannot be written
+    before = (library / "process/design-basis.yaml").read_bytes()
+    try:
+        result = runner.invoke(app, ["migrate", str(library), "--to", "plant-formats", "--write"])
+    finally:
+        (library / "pac").chmod(0o700)
+    output = _plain(result.output)
+    assert result.exit_code == 1 and "Traceback" not in output
+    assert "cheme.migrate-invalid" in output and "nothing of the migration was written" in output
+    assert (library / "process/design-basis.yaml").read_bytes() == before
+    assert not (library / "plant.pac.yaml").exists()
+    assert not list((library / "pac").iterdir())
+
+
+def test_the_inserted_provenance_comment_holds_no_marker(library: Path):
+    after = next(
+        c for c in plan_migration(library).changes if c.name == "process/design-basis.yaml"
+    ).after
+    inserted = next(line for line in after.splitlines() if line.startswith("provenance:"))
+    assert "ASSUMED" not in inserted
+
+
+def test_write_says_which_recorded_fingerprints_went_stale(library: Path, monkeypatch):
+    from chemeascode.foundation.findings import Finding
+    from chemeascode.interfaces import cli
+
+    stale = Finding("safety/hazop/H-01.yaml", "warning", "cheme.hazop-input-changed", "changed")
+    calls = iter([{}, {stale.id: stale}])
+    monkeypatch.setattr(cli, "_stale_findings", lambda workspace: next(calls))
+    result = runner.invoke(app, ["migrate", str(library), "--to", "plant-formats", "--write"])
+    output = _plain(result.output)
+    assert result.exit_code == 0, output
+    assert "1 recorded fingerprint(s) went stale" in output and "hazop-input-changed" in output
+
+
+@pytest.mark.parametrize(
+    ("key", "expected"),
+    [
+        ("pressure_kPa_a", ("pressure", "kPa{a}")),
+        ("supply_K", ("supply_temperature", "K")),
+        ("production_t_per_a", ("production", "t/a")),
+        ("capacity_kt_per_a", ("capacity", "kt/a")),
+        ("bus_V", ("bus_voltage", "V")),
+        ("atmospheric_pressure_kPa", None),  # gauge or absolute: not said, not guessed
+    ],
+)
+def test_more_unit_tails_are_read(key, expected):
+    assert unit_suffix(key) == expected
+
+
+def test_anchors_in_the_design_basis_are_said_to_be_unsupported(mini: Path):
+    write(
+        mini,
+        "process/design-basis.yaml",
+        "capacity:\n  base_t_per_h: &cap 10\n  design_t_per_h: *cap\n",
+    )
+    migration = plan_migration(mini)
+    assert not [c for c in migration.changes if c.name == "process/design-basis.yaml"]
+    assert any("anchors" in f.message and f.level == "warning" for f in migration.findings)
+
+
+def test_derived_documents_do_not_repeat_decision_findings(tmp_path: Path):
+    from chemeascode.project.decisions import decision_findings
+
+    root = tmp_path / "p"
+    write(root, "plant.yaml", "name: P\n")
+    write(root, "DESIGN.md", "## D-001 Basis (2026-01-01)\n")
+    write(root, "process/simulation.yaml", "notes: see D-099\n")
+    write(
+        root,
+        "pac/simulation-basis.yaml",
+        "# cheme-derived-from: process/simulation.yaml sha256:00\nnote: see D-099\n",
+    )
+    found = decision_findings(Workspace(root))
+    assert [f.file for f in found] == ["process/simulation.yaml"]
+
+
+def test_a_component_id_yaml_reads_as_a_boolean_is_not_written_bare(mini: Path):
+    """NO, nitric oxide: ``id: no`` reads as false."""
+    write(mini, "process/materials.yaml", 'components:\n  - {id: "NO", formula: "NO"}\n')
+    components = _derived(mini, "pac/components.yaml")["components"]
+    assert components[0]["id"] == "c_no"

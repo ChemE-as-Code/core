@@ -63,10 +63,13 @@ def manifest_path(root: Path) -> Path | None:
 
 
 def _yaml_files(root: Path) -> Iterator[Path]:
+    resolved = root.resolve()
     for path in sorted(root.rglob("*.y*ml")):
         if path.suffix not in (".yaml", ".yml") or path.name.endswith(".dexpi.yaml"):
             continue
         if any(part in _SKIP_DIRS for part in path.relative_to(root).parts[:-1]):
+            continue
+        if not path.resolve().is_relative_to(resolved):  # a symlink out: never opened
             continue
         yield path
 
@@ -77,18 +80,24 @@ def pac_documents(root: Path) -> list[Path]:
     return [path for path in _yaml_files(root) if header(_head(path)) is not None]
 
 
-def declared(manifest: Path) -> set[Path]:
-    """The resolved paths of the documents *manifest* declares (empty when it does not parse)."""
+def declared_names(manifest: Path) -> list[str]:
+    """The documents *manifest* declares, as written (relative to it; empty when it does not
+    parse)."""
     import yaml
 
     try:
         data = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
     except (OSError, UnicodeDecodeError, yaml.YAMLError):
-        return set()
+        return []
     documents = data.get("documents") if isinstance(data, dict) else None
     if not isinstance(documents, dict):
-        return set()
-    return {(manifest.parent / str(rel)).resolve() for rel in documents.values()}
+        return []
+    return [str(rel) for rel in documents.values()]
+
+
+def declared(manifest: Path) -> set[Path]:
+    """The resolved paths of the documents *manifest* declares (empty when it does not parse)."""
+    return {(manifest.parent / rel).resolve() for rel in declared_names(manifest)}
 
 
 def validate(path: Path) -> list[Any]:
@@ -126,14 +135,19 @@ def to_findings(found: Iterable[Any], root: Path) -> list[Finding]:
     level, message, ids and hint unchanged, and the data path as the key, so that a finding's id
     (``<file>#pac.<rule>:<path>``) survives edits that move lines."""
     converted = []
+    # A message may quote a file by its absolute path: it names it relative to the root.
+    prefixes = sorted({f"{root}/", f"{root.resolve()}/"}, key=len, reverse=True)
     for finding in found:
         path = "/".join(map(str, getattr(finding, "path", ()) or ()))
+        message = str(finding.message)
+        for prefix in prefixes:
+            message = message.replace(prefix, "")
         converted.append(
             Finding(
                 _relative(str(finding.file), root),
                 finding.level,
                 finding.rule,
-                finding.message,
+                message,
                 line=finding.line or None,
                 ids=list(finding.ids),
                 hint=finding.hint,

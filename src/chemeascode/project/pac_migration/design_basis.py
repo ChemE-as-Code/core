@@ -50,7 +50,7 @@ DEFAULT = "specified"
 
 
 class _Rewriter:
-    def __init__(self, text: str, components: dict[str, str]) -> None:
+    def __init__(self, text: str, components: Any) -> None:
         self.text = text
         self.components = components
         self.edits: list[Edit] = []
@@ -175,17 +175,38 @@ class _Rewriter:
                     where,
                 )
                 continue
+            if converted is not None and not isinstance(value, yaml.MappingNode):
+                # a text ("30 to 100") or a list under a key that names a unit
+                self.note(
+                    "warning",
+                    UNCONVERTED,
+                    f"{where}: left as it is: its key names a unit but its value is "
+                    + ("a list" if isinstance(value, yaml.SequenceNode) else "not a number"),
+                    key_node,
+                    "write each number as {value, unit}, a range as two quantities",
+                    where,
+                )
+                continue
             if key == "unit" and isinstance(value, yaml.ScalarNode):
                 self.unit(value)
                 continue
             if is_number(value):
+                pressure = re.search(r"_(k|m)?pa$|_m?bar$", key, re.IGNORECASE)
                 self.note(
                     "warning",
                     UNCONVERTED,
-                    f"{where}: left as it is: a number without a unit in its key "
-                    f"({key!r} names none cheme migrate reads)",
+                    f"{where}: left as it is: "
+                    + (
+                        "a pressure whose unit says neither gauge nor absolute"
+                        if pressure
+                        else f"a number without a unit in its key ({key!r} names none cheme "
+                        "migrate reads)"
+                    ),
                     key_node,
-                    "write it as {value, unit, provenance}",
+                    f"name it {key}_a or {key}_g (absolute or gauge), or write it as "
+                    "{value, unit, provenance}"
+                    if pressure
+                    else "write it as {value, unit, provenance}",
                     where,
                 )
                 continue
@@ -202,10 +223,13 @@ class _Rewriter:
         new_key, basis, unit = spec
         where = "/".join(path)
         children = list(mapping_items(value))
-        ids = {k: self.components.get(k.lower()) for k, _, _ in children}
+        ids = {k: self.components.get(k) for k, _, _ in children}
         unknown = [k for k, v in ids.items() if v is None]
+        ambiguous = [k for k in unknown if self.components.ambiguous(k)]
         problem = (
-            f"names no component of process/materials.yaml: {', '.join(unknown)}"
+            f"names more than one component of process/materials.yaml: {', '.join(ambiguous)}"
+            if ambiguous
+            else f"names no component of process/materials.yaml: {', '.join(unknown)}"
             if unknown
             else "not every value is a number"
             if not all(is_number(v) for _, _, v in children)
@@ -250,9 +274,10 @@ def _with_default(text: str, data: dict[str, Any]) -> str:
     if "provenance" in data:
         return text
     newline = "\r\n" if "\r\n" in text else "\n"
+    # Without the marker word itself: checks and scripts look for it to find assumptions.
     line = (
-        f"provenance: {DEFAULT}  # cheme migrate: the owner's requirements; ASSUMED values say "
-        f"so{newline}"
+        f"provenance: {DEFAULT}  # cheme migrate: the owner's requirements; a value marked "
+        f"otherwise says so{newline}"
     )
     lines = text.splitlines(keepends=True)
     at = len(lines)
@@ -266,7 +291,7 @@ def _with_default(text: str, data: dict[str, Any]) -> str:
     return "".join(lines)
 
 
-def migrate_design_basis(root: Path, components: dict[str, str]) -> tuple[Change | None, list]:
+def migrate_design_basis(root: Path, components: Any) -> tuple[Change | None, list]:
     """The in-place rewrite of the design basis and the findings; ``(None, findings)`` when there
     is nothing to change or the rewrite is refused."""
     from pydantic import ValidationError
@@ -288,6 +313,17 @@ def migrate_design_basis(root: Path, components: dict[str, str]) -> tuple[Change
                 INVALID,
                 f"not read: {failure}",
                 hint="fix the YAML (cheme validate names the line), then migrate again",
+            )
+        ]
+    if any(isinstance(token, (yaml.AnchorToken, yaml.AliasToken)) for token in yaml.scan(text)):
+        return None, [
+            finding(
+                FILE,
+                "warning",
+                UNCONVERTED,
+                "left as it is: it uses YAML anchors or aliases (&name, *name), which cheme "
+                "migrate does not rewrite",
+                hint="write the shared values out where they are used, then migrate again",
             )
         ]
     if not isinstance(before, dict) or node is None:

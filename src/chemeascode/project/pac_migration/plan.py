@@ -32,6 +32,7 @@ from chemeascode.project.pac_migration import design_basis, documents
 from chemeascode.project.pac_migration.common import (
     INVALID,
     NOTE,
+    UNCONVERTED,
     Change,
     Migration,
     finding,
@@ -134,6 +135,94 @@ def _legacy_units(root: Path, skip: set[str]) -> list[Any]:
     return found
 
 
+#: The cheme-as-code file each derived document is made from.
+_SOURCES = {
+    documents.COMPONENTS: documents.MATERIALS_FILE,
+    documents.SIMULATION: documents.SIMULATION_FILE,
+    documents.EQUIPMENT: documents.EQUIPMENT_FILE,
+    documents.LINES: documents.LINES_FILE,
+    documents.INSTRUMENTS: documents.INSTRUMENTS_FILE,
+}
+
+
+def _source_line(root: Path, source: str, ids: list[str]) -> int | None:
+    """The first line of *source* that names one of *ids* (a tag, an id), or None."""
+    try:
+        lines = (root / source).read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return None
+    # where it is an entry's own tag, number or id first, then anywhere
+    for pattern in (r"\b(?:tag|number|id):\s*[\"']?{}(?![\w-])", r"(?<![\w-]){}(?![\w-])"):
+        for number, text in enumerate(lines, 1):
+            if any(re.search(pattern.format(re.escape(i)), text) for i in ids if i):
+                return number
+    return None
+
+
+def _plant_check(root: Path, workspace: Workspace, changes: list[Change], paths: list[str]):
+    """plant-formats on the manifest as the migration would leave the plant: the planned files
+    and the documents the manifest declares, in a scratch copy. Its checks across documents (a
+    tag of a line and of an item alike, a reference into another document) are what checking
+    each document alone does not see. Every error is refused on the source it comes from:
+    the migration does not turn a plant that validates into one that does not."""
+    import shutil
+    import tempfile
+
+    from chemeascode.integrations.plant_formats import to_findings, validate
+
+    planned = {change.name: change.after for change in changes}
+    if MANIFEST not in planned:
+        return []
+    with tempfile.TemporaryDirectory(prefix="cheme-migrate-") as scratch:
+        copy = Path(scratch)
+        for name in {*paths, *planned}:
+            target = copy / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if name in planned:
+                target.write_text(planned[name], encoding="utf-8")
+                continue
+            source = root / name
+            sheets = [source]
+            if name.endswith(".dexpi.yaml"):
+                from chemeascode.domains.piping.dexpi_io import drawing_of
+
+                sheets.append(drawing_of(source))
+            for path in sheets:
+                if path.is_file() and workspace.contains(path):  # never one from outside
+                    shutil.copyfile(path, copy / workspace.relative(path))
+        found = [f for f in to_findings(validate(copy / MANIFEST), copy) if f.level == "error"]
+    refusals = []
+    for problem in found:
+        source = _SOURCES.get(problem.file, problem.file)
+        refusals.append(
+            finding(
+                source,
+                "error",
+                UNCONVERTED,
+                f"plant-formats would refuse the migrated plant: {problem.rule}: {problem.message}",
+                line=(
+                    # the shared ids (ln_a_201) are made up; the tags the message names are not
+                    _source_line(
+                        root,
+                        source,
+                        [
+                            *re.findall(r"\b[A-Z][A-Z0-9]*-[A-Z0-9-]*\d", problem.message),
+                            *problem.ids,
+                        ],
+                    )
+                    if source != problem.file
+                    else None
+                ),
+                ids=problem.ids,
+                key=f"{problem.rule}:{problem.key}",
+                hint=(problem.hint + "; " if problem.hint else "")
+                + f"correct it in {source} (two objects with one tag: rename one), then migrate "
+                "again; nothing is written until then",
+            )
+        )
+    return refusals
+
+
 def plan_migration(root: Path) -> Migration:
     """The migration of the plant repository at *root* to the shared formats; nothing is
     written (``Migration.write`` does)."""
@@ -202,5 +291,10 @@ def plan_migration(root: Path) -> Migration:
         before = path.read_text(encoding="utf-8") if path.is_file() else None
         if before != text:
             migration.changes.append(Change(path, MANIFEST, text, before, "shared manifest"))
+        if not migration.refused:
+            planned = [*migration.changes]
+            if before == text:  # the manifest stays: check the plant it declares all the same
+                planned.append(Change(path, MANIFEST, text, before, "shared manifest"))
+            migration.findings += _plant_check(root, workspace, planned, [p for _, p in aliases])
     migration.findings += _legacy_units(root, {c.name for c in migration.changes})
     return migration

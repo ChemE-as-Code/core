@@ -106,16 +106,28 @@ def inside(path: Path, root: Path) -> bool:
     return not any(part.lower() == ".git" for part in relative.parts)
 
 
+def drawing_root(path: Path) -> Path:
+    """Where the drawing file of the model file *path* must lie: its plant repository, or,
+    outside any, the model file's own directory."""
+    from chemeascode.foundation.workspace import NotAPlantRepository, Workspace
+
+    try:
+        return Workspace.find(path.parent).root
+    except (NotAPlantRepository, OSError, ValueError):
+        return path.resolve().parent
+
+
 def load_file(path: Path, *, strict: bool = True, within: Path | None = None) -> Any:
     """The model in the file *path*, DEXPI XML or pyDEXPI's YAML notation (with the drawing file
     beside it), with what the loader reported (``.model``, ``.errors``).
 
-    With *within* (a repository's root), a drawing file that lies outside it, a symlink out
+    A drawing file that lies outside *within* (default: :func:`drawing_root`), a symlink out
     say, is not read: ``ValueError``, naming the file by its name only."""
     if not is_yaml(path):
         return load(path.read_bytes(), strict=strict)
     drawing = drawing_of(path)
-    if within is not None and drawing.is_file() and not inside(drawing, within):
+    root = within if within is not None else drawing_root(path)
+    if drawing.is_file() and not inside(drawing, root):
         raise ValueError(f"{drawing.name}: the drawing file lies outside the repository; not read")
     return load_yaml(
         path.read_bytes(),

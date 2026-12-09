@@ -56,6 +56,7 @@ UNIT_WORDS: dict[str, str] = {
     "ppm": "[ppm]",
     "ppb": "[ppb]",
     "kg": "kg",
+    "kt": "kt",
     "g": "g",
     "mg": "mg",
     "t": "t",
@@ -77,6 +78,7 @@ UNIT_WORDS: dict[str, str] = {
     "day": "d",
     "days": "d",
     "y": "a",
+    "a": "a",
     "year": "a",
     "years": "a",
     "kw": "kW",
@@ -90,22 +92,40 @@ UNIT_WORDS: dict[str, str] = {
 }
 #: The units that may stand alone at the end of a key besides the words of two or more letters.
 _ALONE_SHORT = {"m", "t"}
+#: Words of one letter that are a unit in upper case only, alone too: the kelvin and the volt
+#: (``supply_K``, ``bus_V``); ``A``, the ampere, only inside a compound.
+_UPPER_ONLY = {"K": "K", "V": "V"}
+#: Pressure units that take a gauge or absolute word after them (``_kPa_a``: ``kPa{a}``).
+_PRESSURES = {"kpa": "kPa", "mpa": "MPa", "pa": "Pa", "bar": "bar", "mbar": "mbar"}
 #: Units whose quantity a key must name: when the name before the unit does not say it
 #: (``supply_degc``, ``operating_hours``), the quantity's word is appended (``supply_temperature``,
 #: ``operating_time``), so that no name loses what it measures. ``(units, word, words naming it)``.
 _QUANTITY_WORDS: tuple[tuple[frozenset[str], str, tuple[str, ...]], ...] = (
     (
-        frozenset({"bar{g}", "bar{a}", "mbar{g}", "mbar{a}", "kPa{g}", "kPa{a}"}),
+        frozenset(
+            {
+                "bar{g}",
+                "bar{a}",
+                "mbar{g}",
+                "mbar{a}",
+                "kPa{g}",
+                "kPa{a}",
+                "MPa{g}",
+                "MPa{a}",
+                "Pa{g}",
+                "Pa{a}",
+            }
+        ),
         "pressure",
         ("pressure",),
     ),
-    (frozenset({"Cel"}), "temperature", ("temperature", "temp")),
+    (frozenset({"Cel", "K"}), "temperature", ("temperature", "temp", "approach")),
     (
         frozenset({"h", "d", "a", "min", "s", "h/a", "d/a"}),
         "time",
         ("time", "duration", "life", "period", "age", "interval"),
     ),
-    (frozenset({"kV"}), "voltage", ("voltage",)),
+    (frozenset({"kV", "V"}), "voltage", ("voltage",)),
     (
         frozenset({"kW", "MW"}),
         "power",
@@ -128,6 +148,10 @@ SPECIFIED_MARK = "DESIGN SPECIFICATION"
 def _unit_word(word: str, alone: bool) -> str | None:
     if word == "A":
         return None if alone else "A"
+    if word in _UPPER_ONLY:
+        return _UPPER_ONLY[word]
+    if word.lower() == "a" and alone:  # a year only after per (t_per_a), never alone
+        return None
     unit = UNIT_WORDS.get(word.lower())
     if unit is None or (alone and len(word) == 1 and word.lower() not in _ALONE_SHORT):
         return None
@@ -135,7 +159,9 @@ def _unit_word(word: str, alone: bool) -> str | None:
 
 
 def _tail_unit(words: list[str]) -> str | None:
-    """The UCUM unit *words* spell (``kg per m3``: ``kg/m3``), or None."""
+    """The UCUM unit *words* spell (``kg per m3``: ``kg/m3``, ``kPa a``: ``kPa{a}``), or None."""
+    if len(words) == 2 and words[0].lower() in _PRESSURES and words[1].lower() in ("a", "g"):
+        return f"{_PRESSURES[words[0].lower()]}{{{words[1].lower()}}}"
     if len(words) % 2 == 0 or any(w.lower() != "per" for w in words[1::2]):
         return None
     alone = len(words) == 1
@@ -356,6 +382,14 @@ class Change:
         return "".join(difflib.unified_diff(before, after, old, f"b/{self.name}"))
 
 
+class WriteFailed(Exception):
+    """The migration could not be written; nothing of it was (:meth:`Migration.write`)."""
+
+    def __init__(self, found: Finding) -> None:
+        super().__init__(found.message)
+        self.finding = found
+
+
 @dataclass
 class Migration:
     """The changes ``cheme migrate --to plant-formats`` makes, and what it could not do."""
@@ -372,13 +406,65 @@ class Migration:
         return "".join(change.diff() for change in self.changes)
 
     def write(self) -> list[Path]:
-        """Write every change; returns the files written."""
-        written = []
-        for change in self.changes:
-            change.path.parent.mkdir(parents=True, exist_ok=True)
-            change.path.write_bytes(change.after.encode("utf-8"))
-            written.append(change.path)
-        return written
+        """Write every change, all of them or none; returns the files written.
+
+        Each file is written to a temporary file beside it first, then renamed over it; a
+        failure on the way (a read-only directory, a full disk) takes back what was renamed
+        and removes what was staged, so the plant is left as it was.
+
+        Raises
+        ------
+        WriteFailed
+            With the finding that says which file could not be written and why.
+        """
+        import os
+        import tempfile
+
+        created: list[Path] = []
+        staged: list[tuple[Path, Change]] = []
+        done: list[tuple[Path, bytes | None]] = []
+        current: Change | None = None
+        try:
+            for change in self.changes:
+                current = change
+                missing = [d for d in (change.path.parent, *change.path.parents) if not d.exists()]
+                change.path.parent.mkdir(parents=True, exist_ok=True)
+                created += [d for d in reversed(missing) if d not in created]
+                handle, name = tempfile.mkstemp(
+                    dir=change.path.parent, prefix=f".{change.path.name}.", suffix=".tmp"
+                )
+                with os.fdopen(handle, "wb") as out:
+                    out.write(change.after.encode("utf-8"))
+                staged.append((Path(name), change))
+            for temporary, change in staged:
+                current = change
+                before = change.path.read_bytes() if change.path.exists() else None
+                os.replace(temporary, change.path)
+                done.append((change.path, before))
+        except OSError as failure:
+            for path, before in reversed(done):  # take back what was renamed
+                if before is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    path.write_bytes(before)
+            for temporary, _ in staged:
+                temporary.unlink(missing_ok=True)
+            for folder in reversed(created):
+                if folder.is_dir() and not any(folder.iterdir()):
+                    folder.rmdir()
+            name = current.name if current is not None else "."
+            raise WriteFailed(
+                finding(
+                    name,
+                    "error",
+                    INVALID,
+                    f"not written: {failure.strerror or failure}; nothing of the migration was "
+                    "written",
+                    hint="make the plant's files writable (or free space), then run "
+                    "`cheme migrate --to plant-formats --write` again",
+                )
+            ) from failure
+        return [path for path, _ in done]
 
 
 def finding(

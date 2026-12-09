@@ -60,7 +60,9 @@ FLOWSHEET_FILE = "process/flowsheet.yaml"
 #: words cheme-as-code's line lists use.
 BOUNDARIES = {
     "BL": "battery_limit",
+    "B/L": "battery_limit",
     "ATM": "atmosphere",
+    "ATMOSPHERE": "atmosphere",
     "DRAIN": "drain",
     "TANKER": "road_tanker",
 }
@@ -139,34 +141,63 @@ class _Source:
 # ---- components -------------------------------------------------------------------------------
 
 
-def component_ids(root: Path) -> dict[str, str]:
-    """cheme-as-code's component ids, formulas and names (lower case) -> the shared ids."""
+class ComponentIds:
+    """cheme-as-code's names of the components -> their shared ids.
+
+    A component's own id names it exactly, case and all (``CO`` carbon monoxide, ``Co`` cobalt);
+    a formula or a name names it in any case, but only when no other component has it too
+    (``C4H8`` of both butenes names none: :meth:`ambiguous` says so).
+    """
+
+    def __init__(self) -> None:
+        self.own: dict[str, str] = {}
+        self.aliases: dict[str, set[str]] = {}
+
+    def __bool__(self) -> bool:
+        return bool(self.own)
+
+    def get(self, name: str, default: str | None = None) -> str | None:
+        if name in self.own:
+            return self.own[name]
+        shared = self.aliases.get(name.lower(), set())
+        return next(iter(shared)) if len(shared) == 1 else default
+
+    def ambiguous(self, name: str) -> bool:
+        return name not in self.own and len(self.aliases.get(name.lower(), set())) > 1
+
+
+#: A shared id made from a name longer than this is made from the component's own id instead.
+_LONGEST_NAME_ID = 32
+
+
+def component_ids(root: Path) -> ComponentIds:
+    """The shared ids of the components of ``process/materials.yaml``."""
+    found = ComponentIds()
     path = root / MATERIALS_FILE
     if not path.is_file():
-        return {}
+        return found
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    shared_of: list[tuple[dict[str, Any], str]] = []
     taken: set[str] = set()
     for component in data.get("components") or []:
         if not isinstance(component, dict) or not component.get("id"):
             continue
         own = str(component["id"])
-        shared = snake(str(component.get("name") or "")) or snake(own)
-        if not shared or shared in taken:
+        if own in found.own:  # listed twice: its first entry names it
+            continue
+        named = snake(str(component.get("name") or ""))
+        shared = named if 0 < len(named) <= _LONGEST_NAME_ID else snake(own)
+        # an id YAML reads as other than text (no, on, null, true) is written as text nowhere
+        if not shared or shared in taken or not isinstance(yaml.safe_load(shared), str):
             shared = snake(f"c_{own}")
         base, n = shared, 1
-        while shared in taken:  # two names and ids that read alike: number them
+        while shared in taken:  # names and ids that read alike: number them
             n += 1
             shared = f"{base}_{n}"
         taken.add(shared)
-        shared_of.append((component, shared))
-    # A component's own id names it before any other's formula or name does: a polymer's formula
-    # may be its monomer's id (PE's C2H4). Then formulas, then names, each first one wins.
-    found: dict[str, str] = {}
-    for field_name in ("id", "formula", "name"):
-        for component, shared in shared_of:
-            if component.get(field_name):
-                found.setdefault(str(component[field_name]).lower(), shared)
+        found.own[own] = shared
+        for alias in (own, component.get("formula"), component.get("name")):
+            if alias:
+                found.aliases.setdefault(str(alias).lower(), set()).add(shared)
     return found
 
 
@@ -181,7 +212,7 @@ _COMPONENT_FIELDS = {
 }
 
 
-def components_document(root: Path, ids: dict[str, str]) -> tuple[str | None, list[Any]]:
+def components_document(root: Path, ids: ComponentIds) -> tuple[str | None, list[Any]]:
     """``pac/components`` of ``process/materials.yaml``: identifiers and the two constants with
     a shared place (molar mass, normal boiling point), provenance ``given`` (facts)."""
     if not (root / MATERIALS_FILE).is_file():
@@ -206,7 +237,7 @@ def components_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
         if not isinstance(data, dict) or not data.get("id"):
             continue
         own = str(data["id"])
-        if own.lower() in seen:
+        if own in seen:
             found_here.append(
                 finding(
                     MATERIALS_FILE,
@@ -220,7 +251,7 @@ def components_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
                 )
             )
             continue
-        seen.add(own.lower())
+        seen.add(own)
         if data.get("cas") is not None and cas_count[str(data["cas"])] > 1:
             found_here.append(
                 finding(
@@ -236,7 +267,7 @@ def components_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
                 )
             )
             data = {k: v for k, v in data.items() if k != "cas"}
-        fields = [("id", ids[own.lower()]), ("Label", scalar(str(data.get("name") or own)))]
+        fields = [("id", str(ids.own[own])), ("Label", scalar(str(data.get("name") or own)))]
         values = {k: v for k, _, v in mapping_items(node)}
         for key, (shared, unit) in _COMPONENT_FIELDS.items():
             if key == "name" or key not in values or key not in data:
@@ -607,7 +638,7 @@ _SPEC_PLAIN = {
 
 
 class _Simulation:
-    def __init__(self, root: Path, ids: dict[str, str], findings: list[Any]) -> None:
+    def __init__(self, root: Path, ids: ComponentIds, findings: list[Any]) -> None:
         self.source = _Source(root, SIMULATION_FILE)
         flowsheet = root / FLOWSHEET_FILE
         self.flowsheet = (
@@ -687,7 +718,11 @@ class _Simulation:
         """The lines of one step's spec, indented under ``specs:``."""
         text = self.source.text
         out: list[str] = []
-        for key, _, value in mapping_items(node):
+        at = node.start_mark.index
+        for key, key_node, value in mapping_items(node):
+            # the comment lines above a field go with it
+            out += [f"    {c}" for c in comments_between(text, at, key_node.start_mark.index)]
+            at = value.end_mark.index
             where = f"specs.{step}.{key}"
             one_line = value.start_mark.line == value.end_mark.line
             comment = line_comment(text, value) if one_line else ""
@@ -700,14 +735,12 @@ class _Simulation:
             elif key in _SPEC_MAPS:
                 parts = []
                 for sub, _, item in mapping_items(value):
-                    name = self.ids.get(sub.lower(), sub) if key == "recoveries" else sub
+                    name = self.ids.get(sub, sub) if key == "recoveries" else sub
                     if (q := self.quantity(item, _SPEC_MAPS[key], f"{where}.{sub}")) is not None:
                         parts.append(f"      {name}: {q}")
                 out += [f"    {key}:", *parts] if parts else [f"    {key}: {{}}"]
             elif key in ("condenser_spec", "reboiler_spec"):
-                flow = {k: v for k, _, v in mapping_items(value)}.get("flow")
-                if flow is not None and (q := self.flow(flow, f"{where}.flow")) is not None:
-                    out += [f"    {key}:", f"      flow: {q}"]
+                out += self.end_spec(step, key, node, value, comment)
             elif key == "side_draws":
                 draws: list[str] = []
                 for port, _, draw in mapping_items(value):
@@ -736,6 +769,46 @@ class _Simulation:
                 )
         return out
 
+    def end_spec(
+        self, step: str, key: str, step_node: yaml.Node, value: yaml.Node, comment: str
+    ) -> list[str]:
+        """A column's condenser or reboiler spec: its flow stays (``FlowSpec``), a reflux ratio
+        goes to the step's own ``reflux_ratio`` (the shared spec's actual L/D), every other
+        field is reported, never dropped without a word. The comment on its line goes along."""
+        where = f"specs.{step}.{key}"
+        tail = f"  # {comment}" if comment else ""
+        out: list[str] = []
+        own = {k for k, _, _ in mapping_items(step_node)}
+        for field_name, field_key, field in mapping_items(value):
+            if field_name == "flow":
+                if (q := self.flow(field, f"{where}.flow")) is not None:
+                    out += [f"    {key}:", f"      flow: {q}{tail}"]
+                    tail = ""
+            elif field_name == "reflux_ratio" and "reflux_ratio" not in own:
+                if (q := self.quantity(field, "1", f"{where}.reflux_ratio")) is not None:
+                    out.append(f"    reflux_ratio: {q}{tail}")
+                    tail = ""
+            else:
+                self.findings.append(
+                    finding(
+                        SIMULATION_FILE,
+                        "info",
+                        DROPPED,
+                        f"{where}.{field_name}: not carried (pac/simulation-basis's "
+                        f"{key} holds a flow only"
+                        + (
+                            "; the step states its reflux_ratio already)"
+                            if field_name == "reflux_ratio"
+                            else ")"
+                        ),
+                        line=field_key.start_mark.line + 1,
+                        key=f"{where}.{field_name}",
+                        hint="cheme-as-code keeps reading it from its own file; give the "
+                        "column's spec as a flow where the shared basis needs it",
+                    )
+                )
+        return out
+
     def plain(self, data: Any) -> str:
         if isinstance(data, dict):
             return "{" + ", ".join(f"{k}: {self.plain(v)}" for k, v in data.items()) + "}"
@@ -744,7 +817,7 @@ class _Simulation:
         return scalar(data)
 
 
-def simulation_document(root: Path, ids: dict[str, str]) -> tuple[str | None, list[Any]]:
+def simulation_document(root: Path, ids: ComponentIds) -> tuple[str | None, list[Any]]:
     """``pac/simulation-basis`` (profile ``pac-process``) of ``process/simulation.yaml`` and the
     flowsheet's cases: the simulator, the property package with its interaction parameters and
     method selection, the cases, the steps left out, the tear streams and every step spec, each
@@ -789,7 +862,7 @@ def simulation_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
         for item in parameters.value if isinstance(parameters, yaml.SequenceNode) else []:
             entry = node_data(item)
             named = entry.get("components") if isinstance(entry, dict) else None
-            components = [ids.get(str(c).lower()) for c in named or []]
+            components = [ids.get(str(c)) for c in named or []]
             if None in components or len(components) != 2:
                 findings.append(
                     finding(
@@ -875,7 +948,12 @@ def simulation_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
                 continue
             kept.append((step, step_key, spec))
         lines += ["", "specs:" if kept else "specs: {}"]
+        at = specs.start_mark.index
         for step, step_key, spec in kept:
+            lines += [
+                f"  {c}" for c in comments_between(sim.source.text, at, step_key.start_mark.index)
+            ]
+            at = spec.end_mark.index
             comment = line_comment(sim.source.text, step_key)
             body = sim.spec(step, spec) if isinstance(spec, yaml.MappingNode) else []
             lines.append(
@@ -933,7 +1011,7 @@ def simulation_document(root: Path, ids: dict[str, str]) -> tuple[str | None, li
     return "\n".join(lines) + "\n", findings
 
 
-def derived(root: Path) -> tuple[list[tuple[str, str]], list[Any], dict[str, str]]:
+def derived(root: Path) -> tuple[list[tuple[str, str]], list[Any], ComponentIds]:
     """Every derived document ``(name, text)``, the findings, and the component id map."""
     ids = component_ids(root)
     out: list[tuple[str, str]] = []

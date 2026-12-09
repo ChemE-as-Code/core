@@ -79,7 +79,12 @@ P&IDs accept the YAML notation. (c) is decided.
      before it is written and is not written if it has an error (`cheme.migrate-invalid`);
    - `plant.pac.yaml` declaring them, the YAML P&IDs, and their order;
    - `--write` writes all of it or nothing: one refused document (an error) and no file is
-     written. Data of a source the shared format cannot hold (two components with one CAS
+     written; the files are staged beside their targets and renamed, a failure (a read-only
+     directory) takes back what was renamed. Before that, plant-formats checks the plant as the
+     migration would leave it (the planned files and what the manifest declares, in a scratch
+     copy): what fails across documents (a line and an item with one tag) is refused on the
+     source it comes from. After writing, the recorded fingerprints that went stale (HAZOP
+     studies, reviews) are named: a human reassesses them. Data of a source the shared format cannot hold (two components with one CAS
      number, a step both excluded and specified) is left out of the document and reported on the
      source file's line (`cheme.migrate-unconverted`), so the document is still written;
    - what it cannot convert safely is left as it is and reported: `cheme.migrate-unconverted`
@@ -97,6 +102,8 @@ P&IDs accept the YAML notation. (c) is decided.
    - `cheme pid yaml export SHEET...` and `cheme pid yaml import MODEL` are thin wrappers over
      `pydexpi.loaders.yaml_notation` (ids minted once by pyDEXPI) that check the round trip with
      pyDEXPI's `id_diff`; import writes cheme fmt's canonical XML. They leave `plant.yaml` alone.
+   - A drawing file is read only from inside the plant's repository (a symlink out is
+     refused, by every reader); plant-formats is never handed a file from outside it.
    - Read paths accept YAML: `validate` (pyDEXPI's strict reader, then the same layers as an XML
      sheet on the DEXPI XML pyDEXPI writes of the model, every finding moved to the line of its
      object in the YAML file; `cheme.yaml-sheet` info), `render` and the drawing overlay, the
