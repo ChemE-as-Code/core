@@ -137,6 +137,15 @@
   25, 1-4-butanediol-1 and acrylic-acid-1 11 each, plastic-pyrolysis-1 9, hydrogen-fluoride-1
   7, cement-clinker-1 and vcm-1 5 each, fcc-1 and tert-butanol-1 4 each, bio-ethylene-1 3,
   hydrocracking-1 2; dmf-1 and urea-1 none).
+- **Bioprocess recipe and solutions** (core#457, ADR 0090): a unit procedure's `seed_train:`
+  (stages by volume or inoculum ratio, each a sized vessel and a unit of the cycle, inoculating
+  the next at its transfer); operations `sterilise` (`sterilise:` in situ on the jacket with the
+  vessel's metal, or continuous heat-and-hold; default 121 degC, assumed), `sip` (the empty
+  vessel's metal with live steam), `cip` and `inoculate`, with their steam per batch; any
+  operation's `uses:` (materials, or solutions made up per batch); `process/solutions.yaml`
+  (`cheme/solutions/v1`) and **`cheme process solutions [--json]`**: media, buffers and cleaning
+  solutions by molarity, g/L or wt%, expanded to kg and mass and mole fractions
+  (`cheme.solutions-*`); LCA consumables' `from_recipe:` globs take the recipe's uses per batch.
 
 ## 1.13.0 (2026-11-19)
 
