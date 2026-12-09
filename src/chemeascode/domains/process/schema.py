@@ -1249,6 +1249,66 @@ class LiquorComposition(Strict):
         return self
 
 
+class JouybanAcree(Strict):
+    """The Jouyban-Acree model of a solubility in a binary solvent mixture (Jouyban 2008, J.
+    Pharm. Pharm. Sci. 11(1):32-58): ``ln s_m = f1 ln s1 + f2 ln s2 + (f1 f2 / T) sum_i J_i
+    (f1 - f2)^i``, with ``f1`` the antisolvent's mass fraction in the solute-free solvent
+    mixture, ``f2 = 1 - f1``, ``s1`` and ``s2`` the solubilities in the neat antisolvent and the
+    neat solvent at ``T`` (the table's columns at fractions 1 and 0) and ``J_i`` in K, fitted on
+    the table's unit (ADR 0091). A source whose solvent 1 is water (the solvent here) gives the
+    odd ``J_i`` with the opposite sign."""
+
+    constants: list[float] = Field(
+        min_length=1, max_length=3, description="J0, J1, J2 in K (J1 and J2 may be left out)."
+    )
+    provenance: Provenance
+    source: str = ""
+
+
+class SolubilityTable(Strict):
+    """A solubility in a solvent mixture over temperature and the antisolvent's mass fraction
+    on a solute-free basis (ADR 0091): ``values[i][j]`` at ``temperatures[i]`` and
+    ``fractions[j]``, in the solubility's ``unit`` per kg of the solute-free solvent mixture
+    (solvent and antisolvent). Interpolated bilinearly inside the data, or across the
+    fractions by ``jouyban_acree:``; outside the data it is refused, never extrapolated."""
+
+    antisolvent: str = Field(
+        description="The antisolvent (a spectator of the crystallizer, carried in its liquor)."
+    )
+    temperatures: list[float] = Field(min_length=2, description="K, strictly increasing.")
+    fractions: list[float] = Field(
+        min_length=2,
+        description="The antisolvent's mass fraction in the solute-free solvent mixture, "
+        "strictly increasing in [0, 1].",
+    )
+    values: list[list[float]] = Field(
+        description="One row per temperature, one value per fraction."
+    )
+    jouyban_acree: JouybanAcree | None = Field(
+        default=None,
+        description="Across the fractions by the Jouyban-Acree model on the neat solvents' "
+        "columns (fractions 0 and 1) instead of linearly.",
+        exclude_if=lambda value: value is None,
+    )
+
+    @model_validator(mode="after")
+    def _grid(self) -> SolubilityTable:
+        t, w = self.temperatures, self.fractions
+        if any(x <= 0 for x in t) or t != sorted(set(t)):
+            raise ValueError("table.temperatures: K, positive and strictly increasing")
+        if any(not 0 <= x <= 1 for x in w) or w != sorted(set(w)):
+            raise ValueError("table.fractions: in [0, 1] and strictly increasing")
+        if len(self.values) != len(t) or any(len(row) != len(w) for row in self.values):
+            raise ValueError("table.values: one row per temperature, one value per fraction")
+        if any(v <= 0 for row in self.values for v in row):
+            raise ValueError("table.values: positive")
+        if self.jouyban_acree is not None and (w[0] != 0 or w[-1] != 1):
+            raise ValueError(
+                "table.jouyban_acree: needs the neat solvents' columns (fractions 0 and 1)"
+            )
+        return self
+
+
 class Solubility(Strict):
     """The solubility of a crystallizer's solute in its solvent: ``points`` (temperature in K,
     value), interpolated linearly at the crystallizer's temperature and never extrapolated, or
@@ -1260,12 +1320,17 @@ class Solubility(Strict):
     With spectator solutes (``crystallizer.spectators``), the solubility is either measured in
     that mother liquor (``measured_in: mother_liquor``) or the pure solvent's corrected by a
     ``salting_out:`` (Setschenow) coefficient per spectator; a pure-solvent value alone is
-    refused (``cheme.process-crystallizer``)."""
+    refused (``cheme.process-crystallizer``).
 
-    unit: Literal["kg/kg_solvent", "mass_fraction", "kg/kg_liquor"] = Field(
+    In a solvent mixture (an antisolvent, ADR 0091) a ``table:`` over temperature and the
+    antisolvent's solute-free mass fraction replaces the points; the solvent is then the
+    solute-free mixture."""
+
+    unit: Literal["kg/kg_solvent", "mass_fraction", "kg/kg_liquor", "mol/kg_solvent"] = Field(
         description="kg of anhydrous solute per kg of solvent (g/100 g divided by 100), the "
         "solute's mass fraction in the saturated solution (spectators included), or kg per kg "
-        "of solute-free liquor (solvent plus spectators; measured_in: mother_liquor)."
+        "of solute-free liquor (solvent plus spectators; measured_in: mother_liquor); "
+        "mol/kg_solvent (molality, with a table only)."
     )
     points: list[tuple[float, float]] = Field(
         default_factory=list, description="(K, value) pairs, increasing in temperature."
@@ -1296,13 +1361,31 @@ class Solubility(Strict):
         "measured in, compared with the solved mother liquor.",
         exclude_if=lambda value: value is None,
     )
+    table: SolubilityTable | None = Field(
+        default=None,
+        description="Over temperature and the antisolvent's solute-free mass fraction, in a "
+        "solvent mixture (ADR 0091).",
+        exclude_if=lambda value: value is None,
+    )
     provenance: Provenance
     source: str = ""
 
     @model_validator(mode="after")
     def _form(self) -> Solubility:
-        if bool(self.points) == (self.value is not None):
-            raise ValueError("give points or value, one of them")
+        if sum((bool(self.points), self.value is not None, self.table is not None)) != 1:
+            raise ValueError("give points, value or table, one of them")
+        if self.unit == "mol/kg_solvent" and self.table is None:
+            raise ValueError("unit mol/kg_solvent: with a table: only")
+        if self.table is not None and (
+            self.unit == "kg/kg_liquor"
+            or self.measured_in != "pure_solvent"
+            or self.salting_out is not None
+            or self.transfer is not None
+        ):
+            raise ValueError(
+                "table: is measured in the solute-free solvent mixture: unit kg/kg_solvent, "
+                "mol/kg_solvent or mass_fraction, and no measured_in, salting_out or transfer"
+            )
         if self.transfer is not None and len(self.points) != 1:
             raise ValueError(
                 "transfer: carries one point (points: [[K, value]]) to the crystallizer's "
@@ -1328,6 +1411,7 @@ class Solubility(Strict):
         if any(t <= 0 for t in temperatures) or temperatures != sorted(set(temperatures)):
             raise ValueError("points: temperatures in K, positive and strictly increasing")
         values = [v for _, v in self.points] + ([self.value] if self.value is not None else [])
+        values += [v for row in self.table.values for v in row] if self.table is not None else []
         if any(v <= 0 for v in values):
             raise ValueError("solubility values must be positive")
         if self.unit == "mass_fraction" and any(v >= 1 for v in values):
@@ -1605,7 +1689,11 @@ class Crystallizer(Strict):
             raise ValueError("basis: solubility needs solubility:")
         if self.basis == "yield" and self.yield_ is None:
             raise ValueError("basis: yield needs yield:")
-        if self.solubility is not None and self.solubility.points and self.temperature is None:
+        if (
+            self.solubility is not None
+            and (self.solubility.points or self.solubility.table is not None)
+            and self.temperature is None
+        ):
             raise ValueError("solubility points need the crystallizer's temperature:")
         if self.recycle is not None and self.separation is None:
             raise ValueError("recycle: needs separation: (the filtrate is what is recycled)")
@@ -1649,6 +1737,18 @@ class Crystallizer(Strict):
                 "solubility.salting_out.coefficients: one coefficient for each "
                 + ("dissolved spectator, not the second liquid's" if oil else "spectator")
                 + " (0 where it has no effect), no others"
+            )
+        table = self.solubility.table if self.solubility is not None else None
+        if table is not None and (self.spectators != [table.antisolvent] or oil):
+            raise ValueError(
+                "solubility.table: the antisolvent is the crystallizer's one spectator "
+                "(spectators: [ANTISOLVENT]); other dissolved components or a second liquid in "
+                "a solvent mixture are not modelled"
+            )
+        if table is not None and self.evaporation is not None:
+            raise ValueError(
+                "solubility.table with evaporation: the vapour of a solvent mixture is not "
+                "modelled (evaporate before the antisolvent is added)"
             )
         liquor = self.solubility.liquor if self.solubility is not None else None
         if liquor is not None and set(liquor.mass_fraction) - (set(self.spectators) - oil):
@@ -1804,6 +1904,18 @@ class Sublimation(Strict):
         return self
 
 
+class DryerHydrate(Strict):
+    """A hydrate in the dried product (ADR 0091): the ``crystal`` (``phase: solid``) is the
+    ``anhydrous`` component plus n of the volatile ``water``, read from the formulas (e.g.
+    ``MgSO4(H2O)7``). The product's bound water is reported and a residual moisture
+    below it is a warning (``cheme.process-dryer-hydrate``): over-drying loses crystal
+    water."""
+
+    crystal: str
+    anhydrous: str
+    water: str = Field(description="The volatile the crystal binds (a dryer volatile).")
+
+
 class Dryer(Strict):
     """A batch (filter-)dryer or vacuum dryer (:mod:`.dryer`): one wet-cake inlet, the dried
     product and the vapour out. The ``volatiles`` leave as vapour down to the
@@ -1848,9 +1960,17 @@ class Dryer(Strict):
     sublimation: Sublimation | None = Field(default=None, exclude_if=lambda value: value is None)
     cooling: DryerCooling | None = Field(default=None, exclude_if=lambda value: value is None)
     condenser: DryerCondenser | None = Field(default=None, exclude_if=lambda value: value is None)
+    hydrate: DryerHydrate | None = Field(
+        default=None,
+        description="A hydrate in the product: its bound water is checked against the residual "
+        "moisture (ADR 0091).",
+        exclude_if=lambda value: value is None,
+    )
 
     @model_validator(mode="after")
     def _consistent(self) -> Dryer:
+        if self.hydrate is not None and self.hydrate.water not in self.volatiles:
+            raise ValueError("dryer.hydrate.water: one of the dryer's volatiles")
         if set(self.outlets) - {"condensate"} != {"product", "vapour"}:
             raise ValueError("dryer.outlets: give product and vapour")
         if "condensate" in self.outlets and self.condenser is None:

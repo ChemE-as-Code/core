@@ -86,6 +86,13 @@
 - `charge:` of a component in `process/materials.yaml` (optional): `cheme.reaction-charge-balance`
   and the charge balance of reactive blocks and steps. Every BFD/PFD needs `cheme process build`
   once (only `generator_sha256` changes).
+- Crystallizer: antisolvent (drowning-out) crystallization with `solubility.table` over
+  temperature and the antisolvent's solute-free mass fraction, bilinear inside the data or
+  Jouyban-Acree across it, refused outside; the antisolvent per kg of product and its
+  destination in the report (`cheme.process-crystallizer-antisolvent`). Dryer: `hydrate:` with
+  the product's bound water and `cheme.process-dryer-hydrate` when the residual moisture is below
+  it. Tests reproduce Schindler, Robinson and Bates (1968) for Tris in water-methanol (ADR 0091,
+  core#458).
 
 ### Fixed
 

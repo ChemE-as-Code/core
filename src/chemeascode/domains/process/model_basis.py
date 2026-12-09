@@ -829,6 +829,7 @@ def solids_basis(process: Process, node: Any) -> UnitBasis:
     from chemeascode.domains.process.crystallization import (
         ASSUMPTIONS,
         LIQUOR_ASSUMPTIONS,
+        MIXTURE_ASSUMPTIONS,
         SEPARATION_ASSUMPTIONS,
         pure_solvent_only,
     )
@@ -1001,6 +1002,24 @@ def solids_basis(process: Process, node: Any) -> UnitBasis:
                 "one solubility point carried to the operating temperature (an ideal solution, a "
                 "constant heat of solution): not measured there"
             )
+        elif sol.table is not None:  # ADR 0091: a solvent mixture
+            table = sol.table
+            low, high = table.temperatures[0], table.temperatures[-1]
+            t = spec.temperature
+            detail = (
+                f"saturated mother liquor at {t:g} K, solubility table {low:g}-{high:g} K and "
+                f"{table.antisolvent} {table.fractions[0]:g}-{table.fractions[-1]:g} (mass "
+                "fraction, solute-free), "
+                + ("Jouyban-Acree across the fractions" if table.jouyban_acree else "bilinear")
+            )
+            if t is None or not low <= t <= high:
+                lacking.append("temperature outside the solubility data")
+            if table.jouyban_acree is not None:
+                lacking += _lacking([("jouyban_acree", table.jouyban_acree)], sources)
+            limitations.append(
+                "solvent mixture: the solubility read from its table at the mother liquor's "
+                "solute-free composition; refused outside the table, never extrapolated"
+            )
         elif sol.points:
             low, high = sol.points[0][0], sol.points[-1][0]
             t = spec.temperature
@@ -1028,7 +1047,9 @@ def solids_basis(process: Process, node: Any) -> UnitBasis:
     if spec.spectators:
         sol = spec.solubility
         how = (
-            "solubility measured in the mother liquor"
+            "the antisolvent of a solvent mixture"
+            if sol is not None and sol.table is not None
+            else "solubility measured in the mother liquor"
             if sol is not None and sol.measured_in == "mother_liquor"
             else "pure-solvent solubility with Setschenow salting-out"
             if salting is not None
@@ -1044,11 +1065,14 @@ def solids_basis(process: Process, node: Any) -> UnitBasis:
         if spec.second_liquid is not None:
             detail += f"; second liquid {', '.join(spec.second_liquid.components)}"
             lacking += _lacking([("second_liquid", spec.second_liquid)], sources)
-        assumptions += LIQUOR_ASSUMPTIONS
-        limitations.append(
-            "mixed liquor: the solubility data hold at the liquor composition their source "
-            "states; no electrolyte activity model"
+        assumptions += (
+            MIXTURE_ASSUMPTIONS if sol is not None and sol.table is not None else LIQUOR_ASSUMPTIONS
         )
+        if sol is None or sol.table is None:
+            limitations.append(
+                "mixed liquor: the solubility data hold at the liquor composition their source "
+                "states; no electrolyte activity model"
+            )
     if lacking:
         detail += "; not sourced: " + ", ".join(lacking)
     return UnitBasis(

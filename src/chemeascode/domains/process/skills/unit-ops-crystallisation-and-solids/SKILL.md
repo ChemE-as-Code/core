@@ -43,6 +43,10 @@ mill sizing are not calculated beyond what is listed here. Core's calculations f
   from heat capacities, latent heats and the vessel; drying time from a `drying_rate` and the
   vessel's heated area); in `process/recipe.yaml` one unit procedure `units: [filter, wash,
   filter, dryer]` when these run in one vessel;
+- an antisolvent (drowning-out) crystallisation as `crystallizer:` with the antisolvent as its
+  one spectator and `solubility.table:` over temperature and the antisolvent's solute-free mass
+  fraction (see "Antisolvent and hydrates" below); a hydrate's bound water at the dryer as
+  `dryer.hydrate:`;
 - anything without a model (a continuous convective dryer, a mill, a classifier) as a specified
   split, `recovery:` on the step or `SplittingMaterial` with `split:`, and its duty as a stated
   energy per kg, with `provenance` and `source`, or ASSUMED.
@@ -72,6 +76,41 @@ Crystallization*, 2nd ed., 2002):
   more than the crystallisation;
 - **reactive precipitation**: the product forms in the liquor at very high supersaturation and
   comes out fine; the filter is then the bottleneck.
+
+### Antisolvent and hydrates
+
+Workflow for a drowning-out step (ADR 0091):
+
+1. Find measured solubility over the temperatures and solvent compositions the step passes
+   through, as a table: temperatures in K, the antisolvent's mass fraction on a solute-free
+   basis (convert volume ratios with the solvents' densities and say so), and values in
+   `kg/kg_solvent`, `mol/kg_solvent` or `mass_fraction` per kg of the solute-free mixture. Cite
+   the table (author, year, journal, table number). Example: Tris in water-methanol, Schindler,
+   Robinson and Bates, *J. Res. NBS* 72A (1968) 141, Table 2 (15-35 C, 0-100 wt % methanol).
+2. Write it as `solubility: {unit, table: {antisolvent, temperatures, fractions, values},
+   provenance: given, source}` with `spectators: [ANTISOLVENT]`. Feed the antisolvent by its own
+   inlet stream: the crystalliser takes its inlets together. Run `cheme validate`; a temperature
+   outside the table is an error, never extrapolated.
+3. Where the fractions are sparse and the solubility falls steeply, add `jouyban_acree:
+   {constants: [J0, J1, J2]}` fitted on the same unit, with their source (Jouyban, *J. Pharm.
+   Pharm. Sci.* 11 (2008) 32). The report gives the model's largest deviation from the table;
+   a large one means the fit should not be used.
+4. `cheme process propagate`, then `cheme process crystallizers`: check the mother liquor's
+   solute-free composition, the antisolvent per kg of product, and where the mother liquor goes
+   (`cheme.process-crystallizer-antisolvent`). Route it to a still or solvent recovery, and carry
+   the antisolvent lost there into the LCA. Antisolvent recovery often costs more than the
+   crystallisation.
+5. A predicted solubility (COSMO-RS, UNIFAC, ML) is screening evidence only. Enter it with
+   `provenance: assumed`, name the method in `source`, and replace it with measured data before
+   the design is relied on.
+
+Hydrates: the crystal's formula declares its water of crystallisation (the solute's plus n
+water, e.g. `MgSO4(H2O)7`), and the crystalliser's product mass includes that water. At the
+dryer, declare `hydrate: {crystal, anhydrous, water}`. A residual moisture below the
+hydrate's bound water gives `cheme.process-dryer-hydrate`: a loss-on-drying or Karl Fischer
+specification that low is met only by dehydrating the crystal. State the moisture as free
+water, and check the hydrate's stability at the drying temperature and vacuum (a measured
+dehydration temperature or water activity).
 
 Crystal size distribution (CSD): in a continuous well-mixed crystalliser with clear feed (the
 MSMPR model) the mass-weighted dominant size is `3 G tau` (growth rate times residence time); fines
@@ -169,6 +208,9 @@ Questions for a design:
 
 - a crystalliser with no sourced solubility, or a solubility measured in pure solvent used for an
   impure liquor;
+- an antisolvent crystallisation read outside its table, a predicted solubility presented as
+  measured, or a mother liquor with its antisolvent sent to no recovery;
+- a hydrate dried to a moisture below its bound water (over-drying loses crystal water);
 - a yield that ignores the product dissolved in the cake liquid and in the wash;
 - a filter or centrifuge with no cake moisture, or a moisture with no basis (wet or dry);
 - a recycle of mother liquor with no purge for the impurities it accumulates;
@@ -205,6 +247,10 @@ explosion measures need a person; the metastable zone width and cake properties 
 - Mujumdar, A. S. (ed.), *Handbook of Industrial Drying*, 4th ed., CRC Press 2014; Kemp, I. C.,
   "Fundamentals of energy analysis of dryers", in Tsotsas, E. and Mujumdar, A. S. (eds), *Modern
   Drying Technology*, Vol. 4 (Energy Savings), Wiley-VCH 2012.
+- Schindler, P., Robinson, R. A. and Bates, R. G., "Solubility of tris(hydroxymethyl)aminomethane
+  in water-methanol solvent mixtures ...", *J. Res. Natl. Bur. Stand.* 72A (1968) 141-148 (Table 2).
+- Jouyban, A., "Review of the cosolvency models for predicting solubility of drugs in
+  water-cosolvent mixtures", *J. Pharm. Pharm. Sci.* 11 (2008) 32-58.
 - Bond, F. C., "The third theory of comminution", *Trans. AIME* 193 (1952) 484-494.
 - IAPWS-IF97, latent heat of water (https://www.iapws.org/relguide/IF97-Rev.html).
 - NFPA 652, *Standard on the Fundamentals of Combustible Dust*; Directive 2014/34/EU (ATEX
