@@ -25,7 +25,7 @@ from chemeascode.domains.assessment.lca.schemas import (
     LciEstimate,
     MappingProfile,
 )
-from chemeascode.domains.assessment.schemas import CostBasis, RateFile
+from chemeascode.domains.assessment.schemas import CostBasis, FacilityUtilities, RateFile
 from chemeascode.domains.assessment.tea.schemas import TeaFile
 from chemeascode.domains.chemistry.catalysts import Catalysts
 from chemeascode.domains.chemistry.evidence import ReactionEvidence
@@ -140,6 +140,7 @@ OTHER_SCHEMAS = {
     "narrative": (Narrative, "process/narrative.md (front matter)"),
     "control_philosophy": (Philosophy, "control/philosophy.md (front matter)"),
     "process-run": (RunRecord, "runs/<run-id>/run.yaml"),
+    "facility-utilities": (FacilityUtilities, "lca/facility-utilities.yaml"),
 }
 
 __all__ = [
@@ -153,6 +154,7 @@ __all__ = [
     "Adsorption",
     "Check",
     "CostBasis",
+    "FacilityUtilities",
     "CheckList",
     "Datasheet",
     "Duties",
