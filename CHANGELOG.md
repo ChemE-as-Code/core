@@ -119,6 +119,15 @@
   undeclared component), `cheme.process-lump-composition` and `cheme.process-lump-molar-mass`.
   Standard lumps with sources and variability in `domains/chemistry/data/biomass-and-media.yaml`
   (`chemeascode.domains.chemistry.lumps`); the `tech-bioprocessing` skill says how to use them.
+- `cheme process reactor-hazards` calculates TD24 from measured decomposition kinetics,
+  `hazard.decomposition: {onset, dH_d, Ea, A | q_ref at T_ref, cp, ...}` (DSC/ARC): TMRad =
+  cp R T^2 / (q(T) Ea) (Townsend and Tou 1980), adiabatic and zero order, refused on
+  incomplete or inconsistent kinetics; a given `hazard.td24` takes precedence and a
+  disagreement is reported (`cheme.reactor-hazard-decomposition`). An RDKit screen of the
+  components' SMILES for energetic groups (UN Manual of Tests and Criteria Appendix 6,
+  Bretherick) with their oxygen balance asks for calorimetry (`cheme.reactor-hazard-energetic`);
+  a cyanide is flagged as a toxic release (`cheme.reactor-hazard-toxic`). New skill
+  `reaction-calorimetry-and-energetic-materials` (ADR 0088, core#455).
 
 ### Fixed
 

@@ -132,3 +132,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0091](0091-antisolvent-solubility-tables-and-hydrate-water.md) | Antisolvent solubility tables over temperature and solvent fraction, and a hydrate's bound water at the dryer | Accepted | 2026-12-09 |
 | [0083](0083-chromatography-and-ion-exchange-column-step.md) | A chromatography and ion-exchange `column:` step from capacity, column volumes and step yields | Accepted | 2026-12-09 |
 | [0081](0081-lumps-by-elemental-composition.md) | Lumps by elemental composition: fractional per-C-mol formulas for biomass and media | Accepted | 2026-12-09 |
+| [0088](0088-td24-from-decomposition-kinetics-and-energetic-group-screen.md) | TD24 from measured decomposition kinetics, and an energetic-group screen | Accepted | 2026-12-09 |
