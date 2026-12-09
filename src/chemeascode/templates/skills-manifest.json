@@ -11,6 +11,11 @@
     "ec39389a2534b3243684ff6516017ea87c9009d6ac2198cb6e3260a0a64e3125"
    ]
   },
+  "aqueous-speciation": {
+   "SKILL.md": [
+    "0ed4e099088d61c19c57df23550a9f56cafda7f5abfc9529180995cbad9f1b4a"
+   ]
+  },
   "area-classification": {
    "SKILL.md": [
     "263621badb5a066205fb217ee32e90f1d6f1a75285857670f15b7a439c33ae7f",
@@ -428,6 +433,7 @@
   },
   "phase-calculation": {
    "SKILL.md": [
+    "3002db606567dce452133dc07e31f6360c5b125c37badd82f2db0df0c7b25bd4",
     "3acd7b0be55a1fef09926e9802f6d11ea037e7ae7d21a0a7fc3068c87c9b3c67",
     "7c4d852b913a3c20f513637728339d54554f8f47a7a4beb4a682dd65b88fb1b1",
     "cd1b329f3e7721babaaf7431ebe4bdb8e6d9c7226e4740c48c8e2edd12bdeea1",
@@ -676,6 +682,7 @@
   },
   "process-simulation": {
    "SKILL.md": [
+    "1ddc023f0ae40fdc42a43017a5da90ecf2721bdc73c9dbc3fb4c2a7cc0aec57e",
     "3ffa6e9ff230144b58147e9955002aa90826fe26dcadbce409616cd3e116e381",
     "1c7c37a48977ffbe81792d692d25394ae89cf35af0b3f10804075d09d45897c6",
     "4b738f4ee6bffb27452ce7c76eb51a07e262a0e1393f457fa617aeccdfa4256b",
@@ -1091,6 +1098,7 @@
   },
   "thermodynamic-model-selection": {
    "SKILL.md": [
+    "573c402c980fa196898e194c5a5e0b1265a4de026a6110cb86b06a7a9a20cb2c",
     "047f5c3837c29ff78ff931062dd71c6ca09d7b74b27460a93b6ad45dc3be9208",
     "d1c11c5daf9932582e62e6392d74686cf1654887d77b894c8a724efe4465c8a6",
     "34abcb8ce3c932a9f926bd0f5a5b04572039f03c1a5df1098569e4292950f866",

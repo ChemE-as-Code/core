@@ -76,6 +76,16 @@
   marked ASSUMED; the dataset is labelled `generation.tier_label: 1b` (new optional field) with
   Tier 1's caps; temperatures and vacuum outside the validity range are refused. Worked example
   `examples/lci-scale-up-tris` (CN113200877A, Example 1); skill `lci-estimate` extended.
+- `cheme chemistry speciation` (ADR 0084, #451): screening aqueous acid-base speciation from the
+  charge balance with sourced pK data (`domains/chemistry/acid_base.yml`: Goldberg et al. 2002,
+  HCN Izatt et al. 1962) and Davies activities: pH, species fractions, apparent pK', buffer
+  capacity, and the acid or base demand of a target pH or a salt formation with its end-point pH
+  (Tris to Tris·HCl). Refused above I = 0.5 mol/kg and outside 0-50 C. Skill `aqueous-speciation`.
+- Electrolyte system `HCl-H2O` (`cheme process electrolyte --system HCl-H2O`): Pitzer and Mayorga
+  (1973) at 298.15 K, up to 5 mol/kg, benchmarked against Hamer and Wu (1972).
+- `charge:` of a component in `process/materials.yaml` (optional): `cheme.reaction-charge-balance`
+  and the charge balance of reactive blocks and steps. Every BFD/PFD needs `cheme process build`
+  once (only `generator_sha256` changes).
 
 ### Fixed
 

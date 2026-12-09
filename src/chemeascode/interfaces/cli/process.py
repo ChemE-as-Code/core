@@ -1168,7 +1168,8 @@ def electrolyte(
 ) -> None:
     """Mean ionic activity coefficient, osmotic coefficient, water activity and vapour
     pressure, and relative enthalpy of a qualified aqueous electrolyte system (electrolytes.yml;
-    today NaCl-H2O) through Pitzer's equations in Cantera (extras `cantera` and `props`).
+    today NaCl-H2O and HCl-H2O) through Pitzer's equations in Cantera (extras `cantera`,
+    `props`).
 
     Inside the claimed range only: anything else (another salt or ion, a charge imbalance, a
     state outside the range, a boiling solution) is refused with exit code 3. Exit 2 on invalid

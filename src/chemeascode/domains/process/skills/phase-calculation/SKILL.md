@@ -72,7 +72,7 @@ already downloaded). Ask before running the fetch: it downloads third-party data
 - An ion (a component with a charge), or a salt, acid or base of `electrolytes.yml` together
   with water (sodium chloride, sulfuric acid, any compound of an alkali or alkaline-earth
   metal, ...), is refused: electrolytes are unsupported by
-  this route. For aqueous NaCl inside its claimed range use `cheme process electrolyte`
+  this route. For aqueous NaCl, or HCl at 25 C, inside its claimed range use `cheme process electrolyte`
   (activity and osmotic coefficients, water vapour pressure, heats of dilution); any other
   electrolyte is unsupported. A component
   thermo does not identify (a petroleum pseudocomponent) is refused. Solids are never formed:

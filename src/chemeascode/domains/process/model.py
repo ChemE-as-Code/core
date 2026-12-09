@@ -258,6 +258,10 @@ class Process:
         """Component id -> formula (empty when not given)."""
         return {c.id: c.formula for c in self.components().values()}
 
+    def charges(self) -> dict[str, int]:
+        """Component id -> ionic charge, for the components that declare a non-zero one."""
+        return {c.id: c.charge for c in self.components().values() if c.charge}
+
     def reactions_of(self, node_id: str) -> tuple[list[Reaction], list[str]]:
         """The reactions taking place in block or step *node_id* (a block's own and those of
         everything drawn inside it), and the ids among them that are not declared."""
@@ -648,6 +652,17 @@ def _reactive_balance(
             a, b = elements_in.get(element, 0.0), elements_out.get(element, 0.0)
             if not _within(a * ATOMIC_MASS[element], b * ATOMIC_MASS[element], tol):
                 result.failing.append(f"element {element} {a:.6g} kmol/h in, {b:.6g} kmol/h out")
+    charges = process.charges()
+    if any(n in charges for n in names):  # ions declared: charge in and out (ADR 0084)
+        q_in = sum(charges.get(n, 0) * v for n, v in moles_in.items())
+        q_out = sum(charges.get(n, 0) * v for n, v in moles_out.items())
+        # relative to the charge the ions carry in and out (kmol/h), as tol.rel is to the mass
+        scale = max(
+            sum(abs(charges.get(n, 0)) * v for n, v in moles.items())
+            for moles in (moles_in, moles_out)
+        )
+        if abs(q_in - q_out) > tol.rel * scale + 1e-9:
+            result.failing.append(f"charge {q_in:+.6g} kmol/h in, {q_out:+.6g} kmol/h out")
     reactions, unknown = process.reactions_of(node)
     if unknown:
         result.missing += [f"reaction {r}" for r in unknown]
@@ -923,7 +938,9 @@ def _materials_rules(out: _Out) -> None:
 def _reaction_rules(out: _Out) -> None:
     process = out.process
     if process.reactions is not None:
-        out.findings += reaction_rules(process.reactions, process.reactions_doc, process.formulas())
+        out.findings += reaction_rules(
+            process.reactions, process.reactions_doc, process.formulas(), process.charges()
+        )
     fs = process.flowsheet
     declared = process.reactions.by_id() if process.reactions else {}
     for key, items in (("blocks", fs.blocks), ("steps", fs.steps)):

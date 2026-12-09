@@ -110,6 +110,12 @@ class Component(Strict):
     id: str
     name: str
     formula: str = ""
+    charge: int | None = Field(
+        default=None,
+        description="Ionic charge (Na+: 1, SO4-2: -2); unset is neutral. Reactions and reactive "
+        "balances check the charge with it (cheme.reaction-charge-balance, ADR 0084).",
+        exclude_if=lambda value: value is None,
+    )
     cas: str = ""
     chebi: str = ""
     inchikey: str | None = Field(

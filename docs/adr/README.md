@@ -128,3 +128,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0078](0078-batch-still-jacket-boilup-and-activity-coefficients.md) | Batch still: a jacket's boil-up and UNIFAC activity coefficients; no reaction in a still | Proposed | 2026-11-19 |
 | [0079](0079-activated-sludge-snapshot-review.md) | Read-only activated-sludge snapshot review with partial inputs | Proposed | 2026-11-19 |
 | [0085](0085-tier-1b-lab-recipe-scale-up.md) | Tier 1b: a lab or patent recipe scaled up to an industrial LCI (Piccinno et al. 2016) | Accepted | 2026-12-09 |
+| [0084](0084-aqueous-speciation-and-component-charge.md) | Aqueous acid-base speciation (pK, charge balance, Davies), a qualified HCl-H2O system and a component's charge | Accepted | 2026-12-09 |
