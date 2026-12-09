@@ -57,7 +57,7 @@ da952010dd8ea1038d24c9d4643b36e9df2928b3b7f76bb30e8627a0b9088535  .claude/skills
 0e9a218768187cb3b8a23e50035a8cd1378818c5c03f937730840caa34565986  .claude/skills/lci-estimate/SKILL.md
 a1d78705578a62202b7aeefcb1da09059bdb145c8823d186b12b468a9dbea5fd  .claude/skills/lists-sync/SKILL.md
 8ffa494dc7e7c107d3d52645f61a2565b67eed67633653f5f76e1a180daf9f8a  .claude/skills/materials/SKILL.md
-3994103321585e09c41e73b7dc2550db4894ca30b241529428d2bd5eb133bbc8  .claude/skills/mto-estimate/SKILL.md
+5d524009bde31e53ef5e74c3660f96c0cb4b3c692121420a4dce8d03d7f4d481  .claude/skills/mto-estimate/SKILL.md
 a2c652c6e12a24951884b38d3a9148d0fcb740c2cedd5a4569669442da020343  .claude/skills/pfd-drawing/SKILL.md
 2a35c8a2205a1c5e9b867cc2fa143934b40d5eac15df922700148d35b3fe3b54  .claude/skills/pharma-green-metrics/SKILL.md
 3002db606567dce452133dc07e31f6360c5b125c37badd82f2db0df0c7b25bd4  .claude/skills/phase-calculation/SKILL.md
@@ -85,7 +85,7 @@ ed36603db6734e32930ef55c9ba1a2e25ceab1faf1e3fdf34a7d1dd8617f4384  .claude/skills
 771684b58e778357e31557c225ef37dd287d2ae93915546003b2ed14a53b474f  .claude/skills/process-safety/SKILL.md
 1ddc023f0ae40fdc42a43017a5da90ecf2721bdc73c9dbc3fb4c2a7cc0aec57e  .claude/skills/process-simulation/SKILL.md
 84d5c490233fdf8d3994b8a9165f51893a98333a51235866612df29b3f231e0f  .claude/skills/process-simulation/SOURCE.md
-f118f60b78205a962f18c1647be57abcedea6dcc20594a4c671bd87f7f21e5ff  .claude/skills/property-retrieval/SKILL.md
+9f6610266f4a7367380e1f8ed2e232f37ade7cee0d5a8b226f1d73de2492492d  .claude/skills/property-retrieval/SKILL.md
 9398b2729cbd73ec43a612f056b2232527807bfc0ea4bdd71b5af9521767ca42  .claude/skills/reaction-calorimetry-and-energetic-materials/SKILL.md
 c988a79afb5375b0769a8d910e49da67e676efaec3698e2e19c9f3db524b6a97  .claude/skills/reaction-evidence-search/SKILL.md
 e6f00238b92c05c80271febfa678b5260f7fcda61ddc4f2036e48f1c252d3d41  .claude/skills/reactions/SKILL.md
@@ -96,9 +96,9 @@ d9a933a159b9d1b93aaa4075fc0fc1afa70164a6aceb1d0657812bb9afd7c3d6  .claude/skills
 5e3621de18ea20842ce11f2d4b64e17612b5df5b24b52819eea82b272ae7ffa7  .claude/skills/separation-method-selection/SKILL.md
 84194ebd9a1871e7281461cca6336744f21b92c2b46f435194252634c7ca1371  .claude/skills/skid-design/SKILL.md
 dbf6eb70599d14693dc33e8d4a34ff5622f4c9af41d81b0c25fb25fd7bb60999  .claude/skills/structures-access/SKILL.md
-10b081327859fe7013bb83c47c3ab251e9377e79b835c5ce61b7efc82550802c  .claude/skills/tea/SKILL.md
-c94475adbc779df265d133d7d586ab4c6d8079232a64aedfdcd8d9b2ceba7f96  .claude/skills/tech-bioprocessing/SKILL.md
-eb194bdbfecd84817c0586ffb5ab91646fa1ab6829ded47744ef10a67ec05c69  .claude/skills/tech-fine-chemicals-and-api/SKILL.md
+327b29b0e76a95d5df551a67d43049f2a7f8a874cbdd206795297af621ec870b  .claude/skills/tea/SKILL.md
+c2eb5dfb6210a19b3bb72e491506ffc74a30d471f9ebe8bb08b35014f9739d4a  .claude/skills/tech-bioprocessing/SKILL.md
+f8c36d08eb9104818f439f9bde6b9f54aafc175c870a209f587d53c6995e959a  .claude/skills/tech-fine-chemicals-and-api/SKILL.md
 3abcb35e87f810a284b8bc9867a4402536edbf0fb02396ce40bbcaae88f75915  .claude/skills/tech-gas-acid-gas-removal/SKILL.md
 e6b782a209d6ed84ad92b2416b0eac57b32e3bb686f680fe5d81011d29708b1c  .claude/skills/tech-gas-dehydration/SKILL.md
 0b22b57cdb53faac47397c310341fcc365c2dc09a022ef3600248f6626489b46  .claude/skills/tech-gas-inlet-and-separation/SKILL.md

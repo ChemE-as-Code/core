@@ -133,10 +133,10 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0084](0084-aqueous-speciation-and-component-charge.md) | Aqueous acid-base speciation (pK, charge balance, Davies), a qualified HCl-H2O system and a component's charge | Accepted | 2026-12-09 |
 | [0085](0085-tier-1b-lab-recipe-scale-up.md) | Tier 1b: a lab or patent recipe scaled up to an industrial LCI (Piccinno et al. 2016) | Accepted | 2026-12-09 |
 | [0086](0086-green-chemistry-metrics.md) | Green chemistry metrics (PMI, E-factors, atom economy, RME) from the flowsheet, with declared component classes | Accepted | 2026-12-09 |
+| [0087](0087-gas-fed-on-demand-with-kla-limited-uptake.md) | A gas fed on demand at constant pressure, its uptake limited by kLa | Accepted | 2026-12-09 |
 | [0088](0088-td24-from-decomposition-kinetics-and-energetic-group-screen.md) | TD24 from measured decomposition kinetics, and an energetic-group screen | Accepted | 2026-12-09 |
-| [0091](0091-antisolvent-solubility-tables-and-hydrate-water.md) | Antisolvent solubility tables over temperature and solvent fraction, and a hydrate's bound water at the dryer | Accepted | 2026-12-09 |
 | [0089](0089-batch-plant-cost-classes-labour-qc-and-campaign.md) | Batch plant TEA: cross-checked cost classes, labour per batch, QC/QA share and the campaign | Accepted | 2026-12-09 |
 | [0090](0090-bioprocess-recipe-seed-train-sterilisation-and-solutions.md) | Bioprocess recipe: seed train, sterilisation, CIP/SIP uses and solutions | Accepted | 2026-12-09 |
+| [0091](0091-antisolvent-solubility-tables-and-hydrate-water.md) | Antisolvent solubility tables over temperature and solvent fraction, and a hydrate's bound water at the dryer | Accepted | 2026-12-09 |
 | [0092](0092-estimated-properties-and-a-dilute-aqueous-package.md) | Estimated properties with range-limited methods (Joback, Lastovka), and a dilute-aqueous property package | Accepted | 2026-12-09 |
 | [0093](0093-gmp-facility-utilities.md) | GMP facility utilities: cleanroom grades in the layout, their energy in assessment | Accepted | 2026-12-09 |
-| [0087](0087-gas-fed-on-demand-with-kla-limited-uptake.md) | A gas fed on demand at constant pressure, its uptake limited by kLa | Accepted | 2026-12-09 |
