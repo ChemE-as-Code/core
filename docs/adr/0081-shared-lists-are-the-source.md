@@ -106,5 +106,19 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
 
 ## Evidence
 
-The process library at b0f2b792 (158 plants), before and after `cheme migrate --to plant-formats
---write`: see the pull request for the per-command numbers.
+The process library at b0f2b792 (158 plants; 2053 equipment items, 1001 lines, 691
+instruments, 102 special items). Per plant: the parsed lists, `validate`'s findings (without
+line numbers and `cheme.hazop-input-changed`), the equipment estimate, the layout model's
+document (6 plants with layout files) and the datasheet report.
+
+- Not migrated, origin/main against this change: all 158 identical in every output.
+- Migrated (`cheme migrate --to plant-formats --write`): 154 plants rewrite their lists (146
+  three, 8 four), 3 have none, hydrogen-peroxide-1 is refused whole (a line and an item tagged
+  A-201, refused by ADR 0080's migration too). Before against after: lists, estimate, layout and
+  datasheets identical for all 158; validate identical for 155. aniline-1 and soda-ash-1 lose an
+  info `cheme.decision-unknown` that took a decanter tag in a line end (D-101, D-601) for a
+  decision (the end is an id now); co2-electrolysis-bpm-1 gains two `pac.*` warnings on its
+  design basis (ADR 0080's part of the migration). No plant goes from no validate error to one.
+- A second run: "Nothing to migrate" for the 157 that migrate.
+- asu-1 as ADR 0080 left it (96a696ab): its three derived copies removed, the manifest
+  repointed, every output identical, `cheme validate` exit 0 before and after.
