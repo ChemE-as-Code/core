@@ -112,7 +112,7 @@ left out; a warning where its MTSR is above the MTT or the TD24, info otherwise)
 ``hazard.td24``), ``-energetic`` (a reactor holding a component with an energetic group and no
 TD24: a warning, info where the UN oxygen-balance screening exempts it; info on
 ``process/materials.yaml`` for such a component in no screened reactor, or without RDKit),
-``-toxic`` (info on ``process/materials.yaml``: a cyanide). With
+``-toxic`` (info on ``process/materials.yaml``: a cyanide),
 ``-gas-limited`` (warning, ADR 0087: a gas fed on demand whose gas-liquid transfer limits the
 reaction for part of the batch, ``feed_limited_by``: the dosed reactant accumulates). With
 the vent blocked the gas
