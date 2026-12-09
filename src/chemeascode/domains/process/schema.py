@@ -176,6 +176,15 @@ class Component(Strict):
         "substance dissolved. A stream's dry solid is the sum of its solid components, the rest "
         "is liquid (mother liquor or moisture): see chemeascode.domains.process.solids.",
     )
+    pmi_class: Literal["reagent", "solvent", "water"] | None = Field(
+        default=None,
+        description="The class the component counts in when it enters the plant, for the "
+        "process mass intensity (cheme assess metrics; ACS GCI Pharmaceutical Roundtable): "
+        "reagent (reactants, reagents, catalysts, raw materials), solvent or water. Unset: "
+        "water for formula H2O, reagent for a reactant of process/reactions.yaml, else "
+        "unclassified (cheme.metrics-unclassified).",
+        exclude_if=lambda value: value is None,  # a component's dump stays as it was
+    )
 
 
 class Template(Strict):

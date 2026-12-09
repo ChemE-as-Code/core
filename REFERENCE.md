@@ -139,6 +139,7 @@ cheme assess equipment [--write]              # equipment costs from published c
 cheme assess tea [--write] [--compare REV]    # TEA: capex build-up, cash flow, NPV/IRR/LCOP, drivers
 cheme assess lca [--write | --check]          # LCA per functional unit; lca/dataset.yaml, results
 cheme assess lca --write --case B             # case B's own LCI dataset: lca/datasets/<id>-b.yaml
+cheme assess metrics [--by-step] [--json]     # PMI by class and step, E-factors, atom economy, RME
 cheme datasheets draft [--tag T]              # draft datasheets for items without one (sources, TBD)
 cheme datasheets fill [--tag T] [--param k=v] # calculated sizes with their basis into the drafts
 cheme schema [equipment]                      # JSON Schema of a YAML file kind (none: list them)
@@ -432,6 +433,25 @@ and `provenance`; never over a file it did not generate, `cheme.lca-dataset-not-
 undeclared case exits 2 and lists the declared ones. The study's own case is
 `lca/dataset.yaml`, unchanged. Details:
 [docs/framework/lci-scenarios.md](docs/framework/lci-scenarios.md), ADR 0045.
+
+**Green chemistry metrics.** `cheme assess metrics` gives the mass efficiency per kg of the
+reference product (`functional_unit.product` of `lca/lca.yaml`, `--product`, or the one product
+of category `product`; `--component` for the product's component in its streams): the process
+mass intensity in total and by class (reagents, solvents, water, consumables; ACS GCI
+Pharmaceutical Roundtable, Jimenez-Gonzalez et al. 2011), the complete (cEF = PMI - 1) and
+simple (sEF, without solvents and water) E-factors of Roschangar et al. 2015, solvent and water
+intensity, the solvent leaving the plant recovered, incinerated, to other waste treatment,
+emitted, in the product or of unknown fate (from the product's `category` or its `treatment` in
+`lca/lca.yaml`), the atom economy of each reaction (Trost 1991) and the reaction mass efficiency
+of each reactive block or step (Constable et al. 2002). A component's class is declared
+(`pmi_class: reagent | solvent | water` in `process/materials.yaml`) or follows a stated rule
+(formula H2O is water, a reactant of `process/reactions.yaml` a reagent); any other is
+`cheme.metrics-unclassified` and counted unclassified. Utility feeds are left out; consumables
+of `lca/lca.yaml` count in a mass unit only. `--by-step` adds each top-level block's own PMI per
+kg of the final product and its cumulative PMI with every block upstream (convergent routes).
+`--write` writes `checks/metrics.json` and `checks/metrics.md`; `--check` exits 1 when they are
+stale. Findings `cheme.metrics-*`; a negative sEF or an atom economy or RME above 1 is refused,
+not reported. Skill `pharma-green-metrics`, ADR 0086.
 
 **Techno-economic analysis.** `cheme assess tea` evaluates the economics against the decision
 `estimate/tea.yaml` states (npv, irr, lcop or cash cost and a threshold). It works for continuous
@@ -2679,6 +2699,7 @@ skills in `.claude/skills/`:
 | `structures-access` | what goes on a steel structure, frames, cold boxes and enclosures, platforms, ladders and stairs for manways and valves above 2.5 m, escape routes, maintenance envelopes |
 | `tea` | techno-economic analysis: `estimate/tea.yaml` (decision, basis, capex build-up from the estimate, prices with sources, fixed opex, finance, uncertainty, scenarios), `cheme assess tea`, the dominating premises and break-even values, `--compare` on a shared basis |
 | `area-classification` | `layout/zones.yaml`: hazardous, oxygen-enriched and oxygen-deficient zones from release sources (release grade, substance) and the ASSUMED radius table, keep-clear and escape zones; review by a competent person |
+| `pharma-green-metrics` | PMI by class (reagents, solvents, water, consumables) and by step, cEF and sEF, solvent and water intensity, solvent recovered vs incinerated, atom economy and RME with `cheme assess metrics`; what counts, literature ranges and pitfalls (recycles, process water, fermentation media) |
 
 Agents edit the XML files directly. There is deliberately no MCP server and no edit-operation
 API: the experiment is how far direct file editing with validation goes. `copy` and `fragment`

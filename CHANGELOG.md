@@ -58,6 +58,17 @@
 - Skill `utility-steam-and-condensate`: trap failure rates and a pressure-graded test interval,
   flash-steam recovery and the energy left in returned condensate, from the US DOE AMO steam
   tip sheets #1, #8 and #12 (2012), restated in our own words with the source cited.
+- `cheme assess metrics [--json] [--by-step] [--write | --check]` (ADR 0086,
+  `domains/assessment/metrics.py`): green chemistry metrics per kg of product from the
+  flowsheet's feeds and products and `lca/lca.yaml`'s consumables: PMI in total and by class
+  (reagents, solvents, water, consumables; ACS GCI Pharmaceutical Roundtable), per top-level
+  block and cumulative for convergent routes, complete and simple E-factors (Roschangar et al.
+  2015), solvent and water intensity, solvent recovered vs incinerated, atom economy (Trost
+  1991) and reaction mass efficiency (Constable et al. 2002). `--write` puts
+  `checks/metrics.json` and `checks/metrics.md` beside the other checks. Findings
+  `cheme.metrics-*`. New optional component field `pmi_class: reagent | solvent | water` in
+  `process/materials.yaml`; without it, H2O is water and a reactant a reagent, anything else a
+  finding. Skill `pharma-green-metrics` (domains/assessment).
 
 ### Fixed
 

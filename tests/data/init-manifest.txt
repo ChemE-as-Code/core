@@ -57,6 +57,7 @@ a1d78705578a62202b7aeefcb1da09059bdb145c8823d186b12b468a9dbea5fd  .claude/skills
 8ffa494dc7e7c107d3d52645f61a2565b67eed67633653f5f76e1a180daf9f8a  .claude/skills/materials/SKILL.md
 3994103321585e09c41e73b7dc2550db4894ca30b241529428d2bd5eb133bbc8  .claude/skills/mto-estimate/SKILL.md
 a2c652c6e12a24951884b38d3a9148d0fcb740c2cedd5a4569669442da020343  .claude/skills/pfd-drawing/SKILL.md
+2a35c8a2205a1c5e9b867cc2fa143934b40d5eac15df922700148d35b3fe3b54  .claude/skills/pharma-green-metrics/SKILL.md
 3acd7b0be55a1fef09926e9802f6d11ea037e7ae7d21a0a7fc3068c87c9b3c67  .claude/skills/phase-calculation/SKILL.md
 4ef5c54a8890f6f778be56133c31c65cbcffda06560eb1abedb905fbd9f7ecd8  .claude/skills/pid-design-compressors/SKILL.md
 2480c2a6f2526bc5c8ea3bf45ecef756b04c1230dbc4f416c4c71c7a85205ea1  .claude/skills/pid-design-compressors/SOURCE.md

@@ -170,6 +170,7 @@ def test_init_installs_skills_under_dot_claude(tmp_path):
         "process-safety-lopa-and-sil",
         "relief-scenarios",
         "safeguard-crediting",
+        "pharma-green-metrics",
     }
     assert all(f".claude/skills/{s}/SKILL.md" in names for s in skills)
 
@@ -303,6 +304,7 @@ def test_bundled_skills_live_with_their_owners():
         "process-safety-lopa-and-sil": "safety",
         "relief-scenarios": "safety",
         "safeguard-crediting": "safety",
+        "pharma-green-metrics": "assessment",
     }
 
 
