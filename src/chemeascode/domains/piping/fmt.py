@@ -112,6 +112,15 @@ def assign_ids(root: etree._Element) -> int:
 
 #: The comment pyDEXPI's serializer writes on top of every document, whatever its version.
 _BANNER = re.compile(r"<!--\s*Generated with pyDEXPI\b")
+#: That comment as a line of a document's bytes.
+_BANNER_LINE = re.compile(rb"<!--\s*Generated with pyDEXPI\b[^>]*-->\r?\n?")
+
+
+def same_document(a: bytes, b: bytes) -> bool:
+    """Whether *a* and *b* are the same document, but for pyDEXPI's ``Generated with pyDEXPI
+    <version>`` comment: the version that wrote a sheet is no part of it, so a pyDEXPI upgrade
+    neither reformats every sheet nor makes a generated one look edited by hand."""
+    return a == b or _BANNER_LINE.sub(b"", a, count=1) == _BANNER_LINE.sub(b"", b, count=1)
 
 
 #: A comment whose text (leading whitespace aside) starts with this is cheme-as-code's own
@@ -264,7 +273,7 @@ def format_file(path: Path, *, check: bool = False) -> FormatResult:
     if is_process_sheet(content):
         return FormatResult(path, False, 0, generated=True)
     formatted, assigned, dropped = format_reporting(content)
-    changed = formatted != content
+    changed = not same_document(formatted, content)
     if changed and not check:
         path.write_bytes(formatted)
     return FormatResult(path, changed, assigned, dropped)

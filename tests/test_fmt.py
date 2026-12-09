@@ -1,3 +1,4 @@
+import re
 import warnings
 from pathlib import Path
 
@@ -222,6 +223,18 @@ def test_the_pydexpi_banner_of_any_version_is_not_reported(tmp_path: Path):
     assert banner.startswith("<!-- Generated with pyDEXPI"), banner
     path.write_text(text.replace(banner, "<!-- Generated with pyDEXPI 0.9.9 - elsewhere -->"))
     assert format_file(path, check=True).dropped == []
+
+
+def test_a_sheet_written_by_another_pydexpi_version_is_formatted(tmp_path: Path):
+    """The banner's version is no part of the document: a pyDEXPI upgrade reformats no sheet."""
+    path = _with(tmp_path, b"")
+    path.write_bytes(format_bytes(path.read_bytes())[0])
+    text = path.read_text(encoding="utf-8")
+    older = re.sub(r"Generated with pyDEXPI [0-9.]+", "Generated with pyDEXPI 2.1.0", text, count=1)
+    assert older != text
+    path.write_text(older, encoding="utf-8")
+    assert not format_file(path, check=True).changed
+    assert not format_file(path).changed and path.read_text(encoding="utf-8") == older
 
 
 def test_sheet_save_reports_the_comments_it_drops(tmp_path: Path):

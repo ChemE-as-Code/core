@@ -520,7 +520,7 @@ requires-dist = [
     { name = "pint", marker = "extra == 'units'", specifier = ">=0.24.4" },
     { name = "plant-formats", git = "https://github.com/ChemE-as-Code/plant-formats?rev=v0.2.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
-    { name = "pydexpi", extras = ["yaml"], git = "https://github.com/process-intelligence-research/pyDEXPI-dev?rev=5f5788f41a601d775f773499b37f3155819163bb" },
+    { name = "pydexpi", extras = ["yaml"], specifier = "==2.2.0" },
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "rdkit", marker = "extra == 'chemistry'", specifier = ">=2024.3.5" },
     { name = "resvg-py", marker = "extra == 'png'", specifier = ">=0.5.0" },
@@ -1675,14 +1675,18 @@ wheels = [
 
 [[package]]
 name = "pydexpi"
-version = "2.1.0"
-source = { git = "https://github.com/process-intelligence-research/pyDEXPI-dev?rev=5f5788f41a601d775f773499b37f3155819163bb#5f5788f41a601d775f773499b37f3155819163bb" }
+version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "lxml" },
     { name = "networkx" },
     { name = "openpyxl" },
     { name = "pandas" },
     { name = "pydantic" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/43/54/7fc539ddfc062c1259c302571c991f1f105dce36ed150705086aa05f4eeb/pydexpi-2.2.0.tar.gz", hash = "sha256:1a8fb41fbe8fac358cadcfe29150c8bba1111948f6dd6b3fdabdb542d72af7aa", size = 8621609, upload-time = "2026-12-09T14:05:02.872Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/dd/0c/e562ca8c46aa9b9219522738b48406564a10db5d325c18f1f4464de60cf9/pydexpi-2.2.0-py3-none-any.whl", hash = "sha256:098a137c87588029ba6a53a35c2090ae5e6acb50578ecc2240fb256a6d67c8e8", size = 877330, upload-time = "2026-12-09T14:05:01.201Z" },
 ]
 
 [package.optional-dependencies]

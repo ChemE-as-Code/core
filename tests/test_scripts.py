@@ -534,6 +534,25 @@ def test_regen_reproduces_and_refuses_hand_edits(generated: Path):
     assert sheet.read_bytes() == written
 
 
+def test_a_sheet_written_by_another_pydexpi_version_is_up_to_date(generated: Path):
+    """Only the banner's version differs after a pyDEXPI upgrade: no drift, no hand edit."""
+    sheet = generated / "pid" / "P-01.xml"
+    older = re.sub(
+        rb"Generated with pyDEXPI [0-9.]+",
+        b"Generated with pyDEXPI 2.1.0",
+        sheet.read_bytes(),
+        count=1,
+    )
+    assert older != sheet.read_bytes()
+    sheet.write_bytes(older)
+    git(generated, "commit", "-q", "-am", "an older pyDEXPI wrote it")
+    result = invoke("regen", "P-01")
+    assert result.exit_code == 0 and "up to date" in result.output, result.output
+    assert sheet.read_bytes() == older
+    findings = json.loads(invoke("validate", "--json").output)["findings"]
+    assert not [f for f in findings if f["rule"] == "cheme.generated-sheet-drift"]
+
+
 def test_regen_writes_a_script_change(generated: Path):
     script = generated / "scripts" / "draft_P-01.py"
     script.write_text(GENERATOR.replace('"T-2"', '"T-3"'))

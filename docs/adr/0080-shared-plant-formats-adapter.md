@@ -18,8 +18,8 @@ cheme-as-code reads its own formats everywhere: `plant.yaml` (sheets, stages, ga
 (64 call sites read them), `process/*.yaml` (the generators and simulators fingerprint them),
 DEXPI XML through `domains/piping/dexpi_io.py` and, for the text tools, lxml. A rewrite of all of
 that onto the shared formats at once would touch every domain and every plant repository, and
-the shared formats are still 0.x. Neither plant-formats nor the pyDEXPI notation is released on
-PyPI yet.
+the shared formats are still 0.x. When this was decided neither plant-formats nor the pyDEXPI
+notation was released on PyPI; pyDEXPI 2.2.0 (2026-12-09) ships the notation.
 
 Options considered: (a) a big-bang move of cheme-as-code's types onto plant-formats' types;
 (b) shared documents as exports only, never checked by cheme; (c) an adapter layer: plant-formats
@@ -29,10 +29,12 @@ P&IDs accept the YAML notation. (c) is decided.
 
 ## Decision
 
-1. **Dependencies.** `plant-formats` and `pydexpi[yaml]` are base dependencies, installed from
-   their git repositories (plant-formats at tag `v0.2.0`, pyDEXPI at commit `5f5788f` of the
-   private pyDEXPI-dev main, with PRs #73 and #74 merged). Both pins are temporary until the
-   releases. `plant_formats` is imported only in `integrations/plant_formats.py`, inside
+1. **Dependencies.** `plant-formats` and `pydexpi[yaml]` are base dependencies. pyDEXPI is
+   pinned exactly to 2.2.0 from PyPI, the first release with the YAML notation (ADR 0004).
+   plant-formats is installed from its git repository at tag `v0.2.0`, a temporary pin until it
+   is released on PyPI. The version in pyDEXPI's `Generated with pyDEXPI` comment is no part of a
+   sheet: `fmt`, `regen` and the drift check compare without it, so the upgrade from 2.1.0
+   rewrites no sheet of the library. `plant_formats` is imported only in `integrations/plant_formats.py`, inside
    functions (`tests/test_boundaries.py`: `LIBRARIES`, `LAZY_ONLY`, `OPTIONAL`); a plant without
    shared-format files never loads it.
 2. **Shared checks first.** `cheme validate` (`project.validate.validate_workspace`) first runs
@@ -137,7 +139,8 @@ P&IDs accept the YAML notation. (c) is decided.
     their C14N provenance, the `dexpi-xml`, `pid-edit` and `pid-draft` skills and the snippets;
   - finding lines on drawing objects in the drawing file; a `cheme pid yaml export --replace`
     that also points `plant.yaml` at the YAML, rewrites the `accept:` ids and removes the XML;
-  - release plant-formats and pyDEXPI with the notation, and pin releases instead of git.
+  - release plant-formats on PyPI and pin the release instead of git (pyDEXPI is pinned to its
+    2.2.0 release).
 
 ## Evidence
 

@@ -17,8 +17,12 @@
   `cheme pid yaml export|import` with a round-trip check; `validate`, `render`, the viewer, the
   layout model and the datasheet nozzles read YAML sheets; `fmt`, `show` and the authoring
   commands stay XML-only and say so.
-- Temporary: pyDEXPI is installed from pyDEXPI-dev (commit 5f5788f of its main, its YAML notation) and
-  plant-formats from its git tag v0.2.0, until both are released.
+- pyDEXPI 2.2.0 from PyPI (`pydexpi[yaml]==2.2.0`), the first release with the YAML notation.
+  Temporary: plant-formats is installed from its git tag v0.2.0 until it is released on PyPI.
+- `cheme fmt`, `cheme regen` and `cheme.generated-sheet-drift` compare a sheet without pyDEXPI's
+  `Generated with pyDEXPI <version>` comment: after a pyDEXPI upgrade, `fmt --check` failed on
+  every sheet, `regen` called every generated sheet edited by hand and `validate` reported it as
+  drifting, though only that version differed. `fmt` leaves such a sheet as it is.
 
 - Skill `tech-bioprocessing` (domains/process): fermentation and cell culture (batch,
   fed-batch, continuous, perfusion; yields, titres, productivities; oxygen transfer, heat of
