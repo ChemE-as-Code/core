@@ -235,6 +235,38 @@ def columns(
         raise typer.Exit(1)
 
 
+@process_app.command("fermenter")
+def fermenter(
+    node: Annotated[
+        str | None, typer.Argument(help="The block or step (default: every fermenter).")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="As JSON.")] = False,
+) -> None:
+    """Each aerobic fermenter (fermenter:, ADR 0082) per batch: the black-box stoichiometry
+    from the yields and maintenance closed by element balance (substrate, nitrogen source, O2,
+    CO2, water), the peak and mean OUR, CER and RQ, C* from Henry's law and the required kLa
+    against the declared one, the air rate and vent water, the gassed P/V, the metabolic heat
+    plus agitation against the cooling, and the electricity. Exit 1 on an error finding (O2
+    transfer or heat removal limits, a refused balance or range)."""
+    from chemeascode.domains.process.fermenter import UnknownNode, fermenter_report, report_text
+
+    workspace = _workspace()
+    try:
+        report = fermenter_report(workspace.root, node)
+    except UnknownNode as failure:
+        typer.echo(str(failure), err=True)
+        raise typer.Exit(2) from failure
+    loading = [f for f in report.findings if not f.rule.startswith("cheme.process-fermenter")]
+    _refuse_unloaded(report.process, loading)
+    typer.echo(report.to_json() if as_json else report_text(report))
+    if not as_json:
+        for finding in report.findings:
+            if finding.rule.startswith("cheme.process-fermenter"):
+                typer.echo(finding.format())
+    if any(f.level == "error" for f in report.findings):
+        raise typer.Exit(1)
+
+
 @process_app.command("reactor-uncertainty")
 def reactor_uncertainty(
     node: Annotated[str, typer.Argument(help="The reactor block or step.")],
