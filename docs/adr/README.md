@@ -135,3 +135,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0086](0086-green-chemistry-metrics.md) | Green chemistry metrics (PMI, E-factors, atom economy, RME) from the flowsheet, with declared component classes | Accepted | 2026-12-09 |
 | [0088](0088-td24-from-decomposition-kinetics-and-energetic-group-screen.md) | TD24 from measured decomposition kinetics, and an energetic-group screen | Accepted | 2026-12-09 |
 | [0091](0091-antisolvent-solubility-tables-and-hydrate-water.md) | Antisolvent solubility tables over temperature and solvent fraction, and a hydrate's bound water at the dryer | Accepted | 2026-12-09 |
+| [0089](0089-batch-plant-cost-classes-labour-qc-and-campaign.md) | Batch plant TEA: cross-checked cost classes, labour per batch, QC/QA share and the campaign | Accepted | 2026-12-09 |

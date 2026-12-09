@@ -84,7 +84,12 @@ estimate of the bulk materials, a comparison of two layouts by their quantities,
    units within it and say so, or a quotation), `estimate-equipment-partial` (purchased cost
    only: the package data has no material or bare module factor for it, e.g. aluminium, a
    CS/SS combination, a tank: give `fm`, `fp` or `fbm` from the printed source with its page),
-   `estimate-no-index` (no CEPCI: costs stay in 2001 dollars). A reactor whose datasheet gives
+   `estimate-no-index` (no CEPCI: costs stay in 2001 dollars). Batch plant classes (ADR
+   0089): an autoclave, a jacketed agitated or non-agitated reactor, a batch crystallizer, a
+   tray dryer, a plate and frame or leaf filter have Turton rows (purchased cost only: give
+   `fbm` with `factor_source` for a bare module cost); a glass-lined vessel, a fermenter, a
+   Nutsche filter-dryer, a centrifuge, a chromatography skid or a vacuum dryer has none and is
+   not covered: give its quotation (`cost`, `currency`, `year`, `status`, `source`). A reactor whose datasheet gives
    `catalyst_mass_kg` or `catalyst_volume_m3` gets a line `<TAG>/catalyst`: the first fill,
    priced from `price: {value, unit (USD/kg or USD/m3), year, provenance, source}` of the
    catalyst its linked step names in `process/catalysts.yaml`, with no installation factor (a
