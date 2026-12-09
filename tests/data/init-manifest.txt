@@ -98,7 +98,7 @@ d9a933a159b9d1b93aaa4075fc0fc1afa70164a6aceb1d0657812bb9afd7c3d6  .claude/skills
 dbf6eb70599d14693dc33e8d4a34ff5622f4c9af41d81b0c25fb25fd7bb60999  .claude/skills/structures-access/SKILL.md
 327b29b0e76a95d5df551a67d43049f2a7f8a874cbdd206795297af621ec870b  .claude/skills/tea/SKILL.md
 656f57c8bd22c8c7bd84f792be49d5288c4aa550ae8eafd4bd943392038fd3cc  .claude/skills/tech-bioprocessing/SKILL.md
-f8c36d08eb9104818f439f9bde6b9f54aafc175c870a209f587d53c6995e959a  .claude/skills/tech-fine-chemicals-and-api/SKILL.md
+fd28ef0ce237fa62876eff136101029d3895f6c72103abb8acb14449b4b0c02d  .claude/skills/tech-fine-chemicals-and-api/SKILL.md
 3abcb35e87f810a284b8bc9867a4402536edbf0fb02396ce40bbcaae88f75915  .claude/skills/tech-gas-acid-gas-removal/SKILL.md
 e6b782a209d6ed84ad92b2416b0eac57b32e3bb686f680fe5d81011d29708b1c  .claude/skills/tech-gas-dehydration/SKILL.md
 0b22b57cdb53faac47397c310341fcc365c2dc09a022ef3600248f6626489b46  .claude/skills/tech-gas-inlet-and-separation/SKILL.md
