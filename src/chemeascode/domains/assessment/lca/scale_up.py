@@ -73,10 +73,10 @@ from chemeascode.domains.assessment.lca.schemas import (
     RecipeStep,
     SystemBoundary,
 )
-from chemeascode.domains.chemistry.formulas import molar_mass
 from chemeascode.domains.process.screening_balance import (
     Chemistry,
     load_chemistry,
+    molar_mass,
     stoichiometric_balance,
 )
 from chemeascode.foundation.findings import Finding
