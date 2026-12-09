@@ -239,9 +239,9 @@ _DIMENSION_SOURCES = {
 
 
 def _flow(value: Mapping[str, Any]) -> str:
-    return yaml.safe_dump(
-        dict(value), default_flow_style=True, width=10**9, allow_unicode=True, sort_keys=False
-    ).strip()
+    from chemeascode.foundation.yamlsource import yaml_flow
+
+    return yaml_flow(dict(value))
 
 
 def _raw_tool(entry: Mapping[str, Any], tool: Mapping[str, Any]) -> dict[str, Any]:

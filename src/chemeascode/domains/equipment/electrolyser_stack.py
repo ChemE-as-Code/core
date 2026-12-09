@@ -2833,11 +2833,11 @@ def _flow(mapping: dict[str, Any], scalar: Callable[[Any], str] = _scalar) -> st
 
 
 def _yaml_scalar(value: Any) -> str:
-    """*value* (a mapping too) as YAML on one line, quoted where plain text would read otherwise."""
-    text = yaml.safe_dump(
-        [value], default_flow_style=True, width=10**9, allow_unicode=True, sort_keys=False
-    )
-    return text.strip().removeprefix("[").removesuffix("]")
+    """*value* (a mapping too) as YAML on one line, quoted where a YAML 1.1 or 1.2 reader would
+    read plain text otherwise."""
+    from chemeascode.foundation.yamlsource import yaml_flow
+
+    return yaml_flow(value)
 
 
 def _end(node: Any) -> int:

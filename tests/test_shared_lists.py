@@ -971,3 +971,17 @@ def test_a_copy_edit_outside_the_compared_fields_is_found(lists: Path, name, ent
     migration = plan_migration(lists)
     errors = [f for f in migration.findings if f.level == "error" and f.file == copy]
     assert errors and edit in errors[0].message
+
+
+@pytest.mark.parametrize("number", ["1e3", "0o17", "-1E-3", "0x1F", ".inf", "NO", "~"])
+def test_an_identifier_a_yaml_1_2_reader_takes_for_a_number_is_quoted(tmp_path: Path, number):
+    write(
+        tmp_path,
+        "piping/line-list.yaml",
+        f"lines:\n  - {{number: '{number}', from: BL, to: BL, nominal_diameter: '{number}'}}\n",
+    )
+    changes, findings, _ = migrate_lists(tmp_path)
+    assert not findings
+    text = changes[0].after
+    quoted = "'" + number + "'"
+    assert f"LineNumber: {quoted}" in text and f"NominalDiameterRepresentation: {quoted}" in text

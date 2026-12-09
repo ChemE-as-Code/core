@@ -245,9 +245,11 @@ def ucum(unit: str) -> str:
 
 
 def scalar(value: Any) -> str:
-    """*value* as one YAML scalar that is safe in a flow mapping too (quoted where needed)."""
-    text = yaml.safe_dump([value], default_flow_style=True, width=10**9, allow_unicode=True)
-    return text.strip().removeprefix("[").removesuffix("]")
+    """*value* as one YAML scalar that is safe in a flow mapping too, quoted where a YAML 1.1 or
+    1.2 reader would read it otherwise."""
+    from chemeascode.foundation.yamlsource import yaml_scalar
+
+    return yaml_scalar(value)
 
 
 def unit_text(unit: str) -> str:
