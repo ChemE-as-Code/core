@@ -137,6 +137,19 @@
   25, 1-4-butanediol-1 and acrylic-acid-1 11 each, plastic-pyrolysis-1 9, hydrogen-fluoride-1
   7, cement-clinker-1 and vcm-1 5 each, fcc-1 and tert-butanol-1 4 each, bio-ethylene-1 3,
   hydrocracking-1 2; dmf-1 and urea-1 none).
+- **TEA for low-volume batch products** (core#456, ADR 0089). The equipment estimate gains
+  seven Turton Table A.1 rows, each cross-checked against two open transcriptions: jacketed
+  agitated and non-agitated reactors, autoclave, batch crystallizer, tray dryer, plate and
+  frame and leaf filters (purchased cost only, refused outside their range). Glass-lined
+  vessels, fermenters, Nutsche filter-dryers, centrifuges, chromatography skids and vacuum
+  dryers are no longer costed as a plain vessel: they stay uncovered until their quotation is
+  given in `estimate/cost-basis.yaml`. A recipe operation may give `operators`; `cheme process
+  recipe` reports the operator-hours per batch, and `fixed_opex.labour_per_batch` costs labour
+  from them (or given operator-hours) x batches x cost per hour. `fixed_opex.qc_qa` adds QC/QA
+  as a share of the operating labour by facility class (chemical: 0.15 ASSUMED from Peters,
+  Timmerhaus and West 2003; pharma and biopharma: given with a source). `operation.batch.campaign`
+  gives the cost per kg at the product's share of the train's year, bearing the whole train or
+  (`campaign_allocation: share`) its share of it.
 
 ## 1.13.0 (2026-11-19)
 

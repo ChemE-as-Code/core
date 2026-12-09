@@ -91,7 +91,11 @@ uniform `low`/`high` multipliers.
   `process/recipe.yaml` (`cheme process recipe`, ADR 0051); the flowsheet's rates are then the
   recipe's year averages, so `basis_hours` is hours / batches and `trains` 1 (the recipe's
   parallel units are in its cycle). A recipe on other hours than `hours_per_year`, or one that
-  gives no cycle, is `cheme.tea-batch-recipe`.
+  gives no cycle, is `cheme.tea-batch-recipe`. `campaign` (ADR 0089) is the share of the
+  train's year this product uses: its batches are the train's times it, and the LCOP and the
+  cash cost are the cost per unit at that campaign. With `campaign_allocation: train` (the
+  default) the product bears the whole train's capital, fixed cost and events; with `share`
+  only its campaign share of them (a multipurpose train).
 
 ### Capital
 
@@ -153,6 +157,16 @@ uniform `low`/`high` multipliers.
 - **`fixed_opex`**:
   - `maintenance` and `insurance_tax`: x fixed capital;
   - `labour`: `operators` x `cost_per_operator`, plus `supervision`;
+  - `labour_per_batch` (batch plant, instead of `labour`, ADR 0089): `{operator_hours |
+    recipe: true, cost_per_hour, supervision}`: operator-hours per batch (given, or the
+    recipe's: the `operators` of its operations, `cheme process recipe`) x cost per hour x
+    (1 + supervision), per batch made at each year's load; `cheme.tea-labour-per-batch` when
+    there is no batch operation or the recipe gives no operator-hours;
+  - `qc_qa`: `{facility: chemical | pharma | biopharma, share}`: QC/QA as a share of the
+    operating labour. Without `share` a chemical facility takes 0.15, ASSUMED (the middle of
+    the laboratory charges of 10-20 % of operating labour, Peters, Timmerhaus and West 2003;
+    info `cheme.tea-qc-qa`); pharma and biopharma (GMP) have no default, an error until the
+    share is given with its source;
   - `overheads`: x (labour + maintenance);
   - `items`: own annual costs, each with an id and an optional price path.
 - **`events`**: `[{id, kind, cost | fraction_of_isbl, every_years | every_hours, first_year,
@@ -205,11 +219,11 @@ break-even move:
   only for `emission:<id>` and `allowance:carbon` (their price is `price:carbon`),
   `price:carbon`, `conversion:<line>`;
 - `capex:isbl`, `capex:osbl`, `capex:owners_cost`, `capex:contingency`;
-- `opex:maintenance`, `opex:labour`, `opex:insurance_tax`, `opex:overheads`, `opex:<item>`,
-  `event:<id>`;
+- `opex:maintenance`, `opex:labour` (headcount or per batch), `opex:qc_qa`, `opex:insurance_tax`,
+  `opex:overheads`, `opex:<item>`, `event:<id>`;
 - `operation:hours_per_year`. In batch operation: `operation:cycle_time` or
-  `operation:batches_per_year`, and `operation:success_rate` (with a derived batch count the
-  hours stay an input too);
+  `operation:batches_per_year`, `operation:success_rate` and `operation:campaign` (with a
+  derived batch count the hours stay an input too);
 - `operation:utilisation`, and `operation:throughput` with `rate_mode: throughput`;
 - `finance:discount_rate`, `finance:wc:<days>`.
 

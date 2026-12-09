@@ -134,7 +134,13 @@ decision depends on the economics.
   success_rate, source}` (the flowsheet's rates are those of one batch over `basis_hours`), or,
   with a batch recipe in `process/recipe.yaml`, `operation.batch: {recipe: true, source}`: the
   cycle time and batches per year then come from `cheme process recipe` and the flowsheet's
-  rates are its year averages. Variable items may be `per: batch`, or `per: hour` (an amount per
+  rates are its year averages. For a batch product also consider (ADR 0089):
+  `fixed_opex.labour_per_batch: {recipe: true, cost_per_hour, supervision}` (give `operators`
+  on the recipe's operations; or `operator_hours` per batch) instead of a headcount;
+  `fixed_opex.qc_qa: {facility, share}` (a pharma or biopharma facility needs `share` with its
+  source; a chemical one defaults to 0.15 ASSUMED); and `operation.batch.campaign` (share of
+  the train's year) with `campaign_allocation: train | share` for the cost per kg at the
+  campaign. Variable items may be `per: batch`, or `per: hour` (an amount per
   operating hour). Use it for a quantity the flowsheet holds only as a volume, such as a
   wastewater flow and its loads that `cheme process simulate` (QSDsan) writes to
   `state.<case>.calculated`, which the TEA does not read: `{id: discharge, per: hour, amount:
