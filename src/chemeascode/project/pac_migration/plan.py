@@ -293,6 +293,7 @@ def plan_migration(root: Path) -> Migration:
                 continue
             migration.findings += problems
         migration.changes.append(change)
+    migration.findings += lists.affected(root, [c.name for c in list_changes])
 
     texts, found, _ = documents.derived(root)
     migration.findings += found

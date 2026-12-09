@@ -744,3 +744,30 @@ def test_a_stale_derived_copy_is_removed_with_a_warning(lists: Path):
     assert copy.name in {Path(c.name).name for c in migration.changes if c.removes}
     (warning,) = [f for f in migration.findings if f.file == "pac/instrument-list.yaml"]
     assert warning.level == "warning" and "changed since it was derived" in warning.message
+
+
+def test_the_migration_says_what_reads_the_lists_as_text(lists: Path):
+    write(
+        lists,
+        "checks/checks.yaml",
+        "checks:\n  - id: c1\n    command: \"grep -q 'tag: PIC-1101,' control/instrument-list.yaml\"\n",
+    )
+    write(lists, "scripts/sizing.py", "import yaml\n\nPRESSURE = 'design_pressure_barg'\n")
+    write(
+        lists,
+        "lca/dataset.yaml",
+        "inputs:\n  equipment/equipment-list.yaml: sha256:0123456789abcdef\n",
+    )
+    migration = plan_migration(lists)
+    notes = {
+        (f.file, f.level, f.line)
+        for f in migration.findings
+        if f.rule == "cheme.migrate-note"
+        and f.file in ("checks/checks.yaml", "scripts/sizing.py", "lca/dataset.yaml")
+    }
+    assert notes == {
+        ("checks/checks.yaml", "info", 3),
+        ("scripts/sizing.py", "info", 3),
+        ("lca/dataset.yaml", "warning", None),
+    }
+    assert not migration.refused

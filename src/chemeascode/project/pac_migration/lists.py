@@ -13,6 +13,7 @@ whose ``pac/`` copies were derived from the lists, loses those copies.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -555,3 +556,102 @@ def _same(reader: Any, key: str, ours: Any, theirs: Any) -> bool:
 def shared_after_kinds(shared_after: Mapping[str, str]) -> list[str]:
     back = {alias: kind for kind, alias in ALIASES.items()}
     return [back[a] for a in shared_after if a in back]
+
+
+#: cheme-as-code's list fields a script or command that reads a list as text would name.
+_CHEME_KEYS = re.compile(
+    r"\b(design_pressure_barg|design_temperature_degc|set_pressure_barg|nominal_diameter|"
+    r"pressure_class|relief_case|from_area|to_area|piping_items)\b"
+)
+#: Where a recorded fingerprint of a list is rewritten, by the start of the file's path.
+_REWRITTEN_BY = (
+    ("lca/", "cheme assess lca --write"),
+    ("layout/plant-model.yaml", "cheme layout build"),
+    ("checks/maturity.json", "cheme maturity --write"),
+)
+#: What ``cheme validate`` reports itself once the files are written (HAZOP, reviews).
+_VALIDATE_REPORTS = ("safety/", "reviews/")
+
+
+def affected(root: Path, names: list[str]) -> list[Any]:
+    """What the lists' new text affects beyond cheme-as-code's reading of them, as
+    ``cheme.migrate-note`` findings: the check commands and the plant's scripts that read a list
+    as text (they may look for cheme-as-code's spelling), and the generated files that record a
+    list's fingerprint (stale once it is rewritten, until their command runs again)."""
+    from chemeascode.project.pac_migration.common import NOTE
+
+    changed = set(names)  # what the migration writes or removes itself
+    names = [n for n in names if n in ALIASES_BY_FILE]
+    if not names:
+        return []
+    found: list[Any] = []
+    checks = root / "checks" / "checks.yaml"
+    if checks.is_file():
+        for number, line in enumerate(_lines(checks), 1):
+            if line.lstrip().startswith(("command:", "- command:")):
+                named = [n for n in names if n in line]
+                if named:
+                    found.append(
+                        finding(
+                            "checks/checks.yaml",
+                            "info",
+                            NOTE,
+                            f"a check command reads {', '.join(named)} as text: it may look for "
+                            "cheme-as-code's spelling, which the shared list writes otherwise",
+                            line=number,
+                            hint="check the command against the shared list after migrating",
+                        )
+                    )
+    scripts = root / "scripts"
+    for path in sorted(scripts.rglob("*")) if scripts.is_dir() else []:
+        if not path.is_file() or path.suffix not in (".py", ".sh", ".md", ".json", ".yaml"):
+            continue
+        for number, line in enumerate(_lines(path), 1):
+            named = [n for n in names if n in line] or _CHEME_KEYS.findall(line)
+            if named:
+                found.append(
+                    finding(
+                        str(path.relative_to(root)),
+                        "info",
+                        NOTE,
+                        f"names {', '.join(dict.fromkeys(named))}: a script that reads or writes "
+                        "a list in cheme-as-code's format",
+                        line=number,
+                        hint="move it to the shared fields (skill lists-sync), or read the lists "
+                        "through cheme-as-code",
+                    )
+                )
+                break  # once per script
+    for path in sorted(root.rglob("*")):
+        relative = path.relative_to(root).as_posix()
+        if (
+            not path.is_file()
+            or path.suffix not in (".yaml", ".yml", ".json", ".csv", ".md")
+            or relative in changed
+            or relative.startswith((".", "build/", *_VALIDATE_REPORTS))
+            or "/." in relative
+        ):
+            continue
+        lines = [line for line in _lines(path) if "sha256:" in line]
+        recorded = [n for n in names if any(n in line for line in lines)]
+        if recorded:
+            command = next((c for start, c in _REWRITTEN_BY if relative.startswith(start)), None)
+            found.append(
+                finding(
+                    relative,
+                    "warning",
+                    NOTE,
+                    f"records the fingerprint of {', '.join(recorded)}, which the migration "
+                    "rewrites: stale until "
+                    + (f"`{command}` writes it again" if command else "it is written again"),
+                    hint=f"run `{command}` after migrating" if command else "regenerate it",
+                )
+            )
+    return found
+
+
+def _lines(path: Path) -> list[str]:
+    try:
+        return path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError):
+        return []
