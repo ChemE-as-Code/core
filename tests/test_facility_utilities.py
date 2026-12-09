@@ -323,3 +323,36 @@ def test_the_function_needs_neither_typer_nor_fastapi(cleanroom: Path, tmp_path:
         "assert not {'typer', 'fastapi'} & set(sys.modules)\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True, cwd=tmp_path)
+
+
+def test_a_refused_unit_names_its_line_in_the_hvac_file(cleanroom: Path):
+    # review of #483: the refusal of an air handling unit had no line
+    hvac = cleanroom / "layout" / "hvac.yaml"
+    hvac.write_text("# the units\n" + HVAC.replace("sfp_w_per_m3s: 1500", "sfp_w_per_m3s: 99999"))
+    workspace = Workspace(cleanroom)
+    write_model(workspace, build_model(workspace))
+    report = facility_utilities_report(cleanroom)
+    (refused,) = [f for f in report.findings if f.ids == ["AHU-1"]]
+    assert refused.rule == "cheme.facility-out-of-range" and refused.file == "layout/hvac.yaml"
+    assert refused.line == 3
+
+
+def test_batches_per_year_unlike_the_recipes_are_a_warning(tmp_path: Path):
+    # review of #483: the facility's batches per year against process/recipe.yaml's (1000)
+    from tests.test_assessment_tea import EXAMPLE
+    from tests.test_tea_batch_costs import _recipe
+
+    root = tmp_path / "batch"
+    shutil.copytree(EXAMPLE, root)
+    (root / "process/recipe.yaml").write_text(yaml.safe_dump(_recipe(), sort_keys=False))
+    (root / "lca").mkdir(exist_ok=True)
+    path = root / FACILITY_FILE
+    path.write_text("cooling_cop: 4\nbatches_per_year: 1005\n")
+    found = facility_utilities_report(root).findings
+    assert not [f for f in found if f.ids == ["batches_per_year"]]  # within 1 %
+    path.write_text("cooling_cop: 4\nbatches_per_year: 900\n")
+    report = facility_utilities_report(root)
+    (found,) = [f for f in report.findings if f.ids == ["batches_per_year"]]
+    assert found.level == "warning" and found.line == 2 and found.hint
+    assert "900" in found.message and "1000" in found.message
+    assert "process/recipe.yaml" in report.source.fingerprints

@@ -1471,7 +1471,9 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   refused (the message gives what it draws), what it does not draw leaves by the vent, else with
   the liquid (a note). `process reactors` gives `on_demand` (`drawn_kmol_h`, `drawn_kg_h`,
   `peak_kmol_s`, `peak_kg_h`, `peak_kmol_s_m3`, `peak_time_s`, `gas_limited_s`,
-  `gas_limited_fraction`, `feed_limited_by`, `profile`); the cooling-failure potential leaves
+  `gas_limited_fraction`, `feed_limited_by`, `profile`), the amounts and the peak per hour of
+  charge; `process recipe` gives them per batch (`gases`: `peak_rate` kmol/s, `peak_kg_h`,
+  `peak_time`, `kmol`, `kg`), as its vents; the cooling-failure potential leaves
   the gas's supply open (it never limits an extent). `reactor-hazards` gives `on_demand` and
   `cheme.reactor-hazard-gas-limited` (warning: the transfer limits the reaction for part of the
   batch, the dosed reactant accumulating); `cheme.process-reactor` (warning) where the stream's

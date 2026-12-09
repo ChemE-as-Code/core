@@ -1848,6 +1848,18 @@ class Builder:
             from chemeascode.domains.process.recipe import RECIPE_FILE, recipe_report
 
             result = recipe_report(self.root)
+            errors = [f for f in result.findings if f.level == "error"] if result else []
+            if errors:  # a partial sum of the operations that did evaluate is no labour figure
+                self.problem(
+                    "error",
+                    "cheme.tea-labour-per-batch",
+                    f"labour_per_batch.recipe: {RECIPE_FILE} has {len(errors)} error(s) "
+                    f"({errors[0].message}): its operator-hours per batch are not known",
+                    "fix the recipe's errors (cheme process recipe), or give "
+                    "labour_per_batch.operator_hours",
+                    "labour_per_batch",
+                )
+                return 0.0
             hours = result.operator_hours if result is not None else None
             if not hours:
                 self.problem(

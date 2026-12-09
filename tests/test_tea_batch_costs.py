@@ -270,6 +270,23 @@ def test_labour_per_batch_needs_operator_hours_and_a_batch(plant: Path):
         )
 
 
+def test_labour_per_batch_refuses_a_recipe_with_errors(plant: Path):
+    # review of #483: a recipe that fails sums the operator-hours of what did evaluate only
+    recipe = _recipe({"charge": 2, "run": 0.5, "clean": 2})
+    ops = recipe["unit_procedures"][0]["operations"]
+    ops.insert(2, {"id": "dose", "kind": "dose", "from": "NOPE", "operators": 1})
+    (plant / "process/recipe.yaml").write_text(yaml.safe_dump(recipe, sort_keys=False))
+    assert recipe_report(plant).operator_hours == pytest.approx(7)  # the partial sum
+    data = _batch_tea(labour_per_batch={"recipe": True, "cost_per_hour": _v(50)})
+    data["operation"]["batch"] = {"cycle_time": _v(8), "basis_hours": 8, "source": "fixture"}
+    write(plant, data)
+    report = tea_report(plant)
+    assert not report.loaded
+    (found,) = [f for f in report.findings if f.rule == "cheme.tea-labour-per-batch"]
+    assert found.level == "error" and "error(s)" in found.message and "not known" in found.message
+    assert found.file == "estimate/tea.yaml" and found.line and found.hint
+
+
 def test_batch_labour_follows_the_load():
     batch = model.Batch(cycle_time=10.0, basis_hours=10.0)
     p = Premises(

@@ -698,7 +698,8 @@ def kinetics_lines(tank: dict[str, Any]) -> list[str]:
             f"    {gas['gas']} on demand at {gas['pressure_kPa']:.4g} kPa(a), kLa "
             f"{gas['kla_1_s']:.4g} 1/s (x* {gas['solubility_mole_fraction']:.3g}): drawn "
             f"{gas['drawn_kmol_h']:.4g} kmol{kg} per hour of charge, peak "
-            f"{gas['peak_kmol_s']:.4g} kmol/s{peak} at {gas['peak_time_s']:.6g} s; the "
+            f"{gas['peak_kmol_s']:.4g} kmol/s{peak} per hour of charge at "
+            f"{gas['peak_time_s']:.6g} s (cheme process recipe: per batch); the "
             f"gas-liquid transfer limits {gas['gas_limited_fraction']:.3g} of the batch time"
             + (f" (feed_limited_by: {gas['feed_limited_by']})" if gas["feed_limited_by"] else "")
         )

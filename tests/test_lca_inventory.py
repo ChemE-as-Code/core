@@ -297,10 +297,9 @@ def test_a_consumable_per_batch_follows_the_recipe(plant: Path) -> None:
         )
 
 
-def test_a_consumable_from_the_recipe_takes_its_uses_per_batch(plant: Path) -> None:
-    """ADR 0090: 50 kg of NaOH a cip uses and the steam a sip takes per batch (1000 kJ/K of
-    metal heated 96 K over 2163.5 kJ/kg), 1000 batches of 8 h in 8000 h: per batch x 1/8 h.
-    Fixture figures."""
+def uses_recipe(plant: Path) -> dict:
+    """A recipe whose cip uses 50 kg of NaOH and whose sip takes steam per batch, and the
+    lca.yaml with consumables caustic and steam from it (the scope written, returned)."""
     hours = {"provenance": "assumed"}
     recipe = {
         "schema": "cheme/recipe/v1",
@@ -342,6 +341,14 @@ def test_a_consumable_from_the_recipe_takes_its_uses_per_batch(plant: Path) -> N
             {"id": item, "unit": "kg", "from_recipe": keys, "factor": "sieve", "source": "fixture"}
         )
     _write(plant, scope)
+    return scope
+
+
+def test_a_consumable_from_the_recipe_takes_its_uses_per_batch(plant: Path) -> None:
+    """ADR 0090: 50 kg of NaOH a cip uses and the steam a sip takes per batch (1000 kJ/K of
+    metal heated 96 K over 2163.5 kJ/kg), 1000 batches of 8 h in 8000 h: per batch x 1/8 h.
+    Fixture figures."""
+    scope = uses_recipe(plant)
     report = lca_report(plant)
     assert report.loaded, [f.format() for f in report.findings]
     assert not [f for f in report.findings if f.rule == "cheme.lca-per-batch"]
@@ -355,3 +362,14 @@ def test_a_consumable_from_the_recipe_takes_its_uses_per_batch(plant: Path) -> N
     report = lca_report(plant)
     (finding,) = [f for f in report.findings if f.rule == "cheme.lca-per-batch"]
     assert "matches no use" in finding.message
+
+
+def test_a_consumable_from_the_recipe_counts_its_initial_charge(plant: Path) -> None:
+    # review of #483: the initial charge over the life, as for a consumable per batch
+    scope = uses_recipe(plant)
+    scope["consumables"][-2]["initial_charge"] = 400  # kg of caustic, over 20 a of 8000 h
+    _write(plant, scope)
+    report = lca_report(plant)
+    rows = {r.key: r for r in report.inventory.rows}
+    expected = (50 / 8 + 400 / 20 / 8000) * 2.5
+    assert rows["consumable:caustic"].quantity == pytest.approx(expected)

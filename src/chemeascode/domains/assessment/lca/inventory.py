@@ -1613,7 +1613,7 @@ def _supplies(
             if item.initial_charge:
                 per_year += item.initial_charge / operation.life_years
             per_hour = per_year * per / operation.hours_per_year
-        if item.per_batch is not None and item.initial_charge:
+        if (item.per_batch is not None or item.from_recipe is not None) and item.initial_charge:
             per_hour += item.initial_charge * per / operation.life_years / operation.hours_per_year
         consumed = DatasetExchange(
             key=f"consumable:{item.id}",

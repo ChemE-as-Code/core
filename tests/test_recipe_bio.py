@@ -391,3 +391,40 @@ def test_the_solutions_command(tmp_path, monkeypatch):
     assert out.exit_code == 0 and '"mass_kg"' in out.output
     (ws.root / "process/solutions.yaml").unlink()
     assert runner.invoke(app, ["process", "solutions"]).exit_code == 2
+
+
+def test_the_seed_stages_operators_count_in_the_operator_hours(tmp_path):
+    # review of #483: the seed stages' operations with operators were left out of the sum
+    ferm = copy.deepcopy(FERMENTER)
+    for op in ferm["seed_train"][0]["operations"]:
+        op["operators"] = 2
+    for op in ferm["operations"]:
+        op["operators"] = 1
+    result = _evaluate(_bio_plant(tmp_path, [ferm]))
+    own = sum(s.end - s.start for s in result.steps if s.procedure == "FERM")
+    first = sum(s.end - s.start for s in result.steps if s.procedure == "FERM/S1")
+    assert result.operator_hours == pytest.approx(own + 2 * first)
+    (info,) = [f for f in result.findings if f.rule == "cheme.recipe-operators"]
+    assert "FERM/S2.sterilise" in info.message and "FERM/S1" not in info.message
+    assert info.level == "info"
+    # a stage given as a duration: its operator-hours are not counted, said
+    ferm["seed_train"][1] = {"id": "S2", "volume": 10, "duration": _hours(26)}
+    result = _evaluate(_bio_plant(tmp_path / "duration", [ferm]))
+    (said,) = [
+        f for f in result.findings if f.rule == "cheme.recipe-operators" and "FERM/S2" in f.message
+    ]
+    assert "not counted" in said.message and said.line and said.hint
+    assert result.operator_hours == pytest.approx(own + 2 * first, rel=1e-6)
+
+
+def test_a_sterilisation_without_its_volume_takes_the_given_vessels_working_volume(tmp_path):
+    # review of #483: the unit's vessel.volume x fill fraction, as the seed train's last stage
+    ferm = copy.deepcopy(FERMENTER)
+    del ferm["seed_train"]
+    ferm["operations"][1]["sterilise"].pop("volume")
+    result = _evaluate(_bio_plant(tmp_path, [ferm]))
+    assert not [f for f in result.findings if f.level == "error"], [
+        f.format() for f in result.findings
+    ]
+    done = next(s for s in result.sterilisations if s.operation == "sterilise")
+    assert done.volume == pytest.approx(160 * 0.8)

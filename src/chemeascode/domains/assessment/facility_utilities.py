@@ -565,6 +565,51 @@ def _line(text: str, loc: tuple[Any, ...]) -> int | None:
     return line
 
 
+#: The HVAC input of the layout, where the air handling units are declared.
+HVAC_FILE = "layout/hvac.yaml"
+#: The batch recipe, whose batches per year the facility's should agree with.
+RECIPE_FILE = "process/recipe.yaml"
+
+
+def _hvac_unit_line(root: Path, unit: str) -> int | None:
+    """The line of air handling unit *unit* in layout/hvac.yaml's ``units:``, or None."""
+    from chemeascode.foundation.yamlsource import _compose, _yaml_line
+
+    document = _compose(root / HVAC_FILE)
+    if document is None:
+        return None
+    try:
+        units = (yaml.safe_load((root / HVAC_FILE).read_text(encoding="utf-8")) or {})["units"]
+        k = next(k for k, u in enumerate(units) if isinstance(u, dict) and u.get("id") == unit)
+    except (KeyError, TypeError, StopIteration, yaml.YAMLError):
+        return None
+    return _yaml_line(document, ("units", k))
+
+
+def _recipe_batches(root: Path, batches: float, text: str) -> list[Finding]:
+    """A warning when process/recipe.yaml's batches per year differ from the facility's
+    *batches* by more than 1 %: the per-batch figures would not match the recipe's."""
+    from chemeascode.domains.process.recipe import recipe_report
+
+    result = recipe_report(root)  # a recipe that does not evaluate: its own command says why
+    recipe = result.batches_per_year if result is not None else None
+    if not recipe or abs(batches - recipe) <= 0.01 * recipe:
+        return []
+    return [
+        Finding(
+            FACILITY_FILE,
+            "warning",
+            "cheme.facility-input",
+            f"batches_per_year {batches:g} differs from the {recipe:.4g} batches per year of "
+            f"{RECIPE_FILE} by more than 1 %",
+            line=_line(text, ("batches_per_year",)),
+            ids=["batches_per_year"],
+            hint="give the recipe's batches per year (cheme process recipe), or say why the "
+            "facility's differ",
+        )
+    ]
+
+
 def facility_utilities_report(root: Path) -> FacilityReport:
     """The facility utilities of the plant repository at *root* (see the module text)."""
     root = Path(root)
@@ -611,15 +656,24 @@ def facility_utilities_report(root: Path) -> FacilityReport:
     report.loaded = True
     report.batches_per_year = config.batches_per_year
     report.cooling_cop = config.cooling_cop
+    if config.batches_per_year and (root / RECIPE_FILE).is_file():
+        inputs.append(RECIPE_FILE)
+        findings += _recipe_batches(root, config.batches_per_year, text)
 
-    def refuse(message: str, loc: tuple[Any, ...], ids: list[str], file: str = FACILITY_FILE):
+    def refuse(
+        message: str,
+        loc: tuple[Any, ...],
+        ids: list[str],
+        file: str = FACILITY_FILE,
+        line: int | None = None,
+    ):
         findings.append(
             Finding(
                 file,
                 "error",
                 "cheme.facility-out-of-range",
                 f"{message}: refused, not counted",
-                line=_line(text, loc) if file == FACILITY_FILE else None,
+                line=_line(text, loc) if file == FACILITY_FILE else line,
                 ids=ids,
                 hint="give a value within the range of data/gmp-utilities.yaml (cheme-as-code), "
                 "or count this utility outside the tool with its own source",
@@ -720,7 +774,13 @@ def facility_utilities_report(root: Path) -> FacilityReport:
         try:
             report.units.append(unit_energy(unit, hours, climate))
         except OutOfRange as failure:
-            refuse(f"unit {unit['id']}: {failure}", (), [unit["id"]], "layout/hvac.yaml")
+            refuse(
+                f"unit {unit['id']}: {failure}",
+                (),
+                [unit["id"]],
+                HVAC_FILE,
+                _hvac_unit_line(root, unit["id"]),
+            )
     served = {u.unit for u in report.units}
     report.rooms = [
         {

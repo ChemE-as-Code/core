@@ -5,6 +5,7 @@ batch the gas-liquid transfer limits, and the hazard flag ``feed_limited_by``. T
 
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -171,3 +172,76 @@ def test_reactors_report_names_the_gas_on_demand():
     assert "drawn 6 kmol" in line and "peak" in line
     data = yaml.safe_load((EXAMPLE / "process/flowsheet.yaml").read_text())
     assert data["steps"][0]["batch"]["dosing"][1]["on_demand"]["gas"] == "H2"
+
+
+def _recipe(root: Path, shortest: bool = False) -> None:
+    """A recipe of two hours of the example's flows per batch (its slurry S4)."""
+    jacket = {"u": 500, "coolant_temperature": 290, "provenance": "assumed"}
+    recipe = {
+        "schema": "cheme/recipe/v1",
+        "kind": "recipe",
+        "title": "hydrogenation",
+        "batch_size": {"value": 2 * 1134.99, "unit": "kg", "stream": "S4", "provenance": "assumed"},
+        "hours_per_year": {"value": 8000, "provenance": "assumed"},
+        "unit_procedures": [
+            {
+                "id": "UP1",
+                "unit": "HYDROGENATION",
+                "vessel": {
+                    "jacket": jacket | {"shortest_dosing": shortest},
+                    "provenance": "assumed",
+                },
+                "operations": [
+                    {"id": "charge", "kind": "charge", "duration": _hours(0.5)},
+                    {"id": "react", "kind": "react", "from": "R1"},
+                ],
+            }
+        ],
+    }
+    (root / "process/recipe.yaml").write_text(yaml.safe_dump(recipe, sort_keys=False))
+
+
+def _hours(value: float) -> dict:
+    return {"value": value, "unit": "h", "provenance": "assumed"}
+
+
+def test_the_recipe_reports_the_gas_peak_per_batch_as_its_vents(tmp_path):
+    # review of #483: the model's peak is per hour of charge; the recipe's figures per batch
+    from chemeascode.domains.process.reactors import kinetics_entry, kinetics_lines
+    from chemeascode.domains.process.recipe import recipe_report, recipe_text
+
+    root = _copy(tmp_path, 1.0)
+    _recipe(root)
+    result = recipe_report(root)
+    (gas,) = result.gases
+    model = _solve().on_demand
+    assert (gas.procedure, gas.unit, gas.gas) == ("UP1", "R1", "H2")
+    assert gas.peak_rate == pytest.approx(2 * model["peak_kmol_s"], rel=1e-6)
+    assert gas.peak_kg_h == pytest.approx(2 * model["peak_kg_h"], rel=1e-6)
+    assert gas.kmol == pytest.approx(2 * model["drawn_kmol_h"], rel=1e-6)
+    assert "H2 on demand to R1 (UP1): peak" in recipe_text(result)
+    assert "per batch" in recipe_text(result)
+    assert result.as_dict()["gases"][0]["peak_kg_h"] == gas.peak_kg_h
+    (line,) = [x for x in kinetics_lines(kinetics_entry(_solve())) if "on demand" in x]
+    assert "kg/h) per hour of charge" in line
+
+
+def test_a_semibatch_fed_only_on_demand_has_no_shortest_dosing(tmp_path):
+    # review of #483: no dosing time to shorten when the gas follows its uptake
+    from chemeascode.domains.process.recipe import recipe_report, recipe_text
+
+    root = _copy(tmp_path, 1.0)
+    path = root / "process/flowsheet.yaml"
+    # the nitro solution charged with the water: the hydrogen is the only dose
+    text = path.read_text().replace("        - {stream: S2, time: 7200}\n", "")
+    text = re.sub(r"  - id: S2\n.*?(?=  - id: S3\n)", "", text, flags=re.S)
+    text = text.replace("flow: {value: 30.17,", "flow: {value: 47.17,").replace(
+        "{H2O: 0.994365, NI: 0.005635}", "{H2O: 0.953996, NI: 0.003604, NITRO: 0.0424}"
+    )
+    path.write_text(text)
+    _recipe(root, shortest=True)
+    result = recipe_report(root)
+    (limit,) = result.dosing
+    assert limit.shortest is None and limit.runs == 0
+    assert "fed on demand" in limit.reason and "kLa" in limit.reason
+    assert "none: every dose is fed on demand" in recipe_text(result)

@@ -2436,8 +2436,10 @@ def _on_demand_results(
     components: Mapping[str, Any],
 ) -> None:
     """The gas fed on demand (ADR 0087) into *result*: what the liquid drew (kmol and kg per
-    hour of charge: times the recipe's batch hours, one batch's), its peak rate (kmol/s on the
-    batch's basis and per m3 of the content at the end, for the compressor or regulator), the
+    hour of charge: times the recipe's batch hours, one batch's), its peak rate (kmol/s and
+    ``peak_kg_h``, kg/h, per hour of charge like the amounts: times the batch hours, one
+    batch's, which ``cheme process recipe`` reports; and per m3 of the content at the end, for
+    the compressor or regulator), the
     share of the batch time the gas-liquid transfer limited the reaction (``feed_limited_by``:
     the gas, for the reactor-hazards screen) and the supply the batch did not draw, which
     leaves by the vent, else with the liquid."""

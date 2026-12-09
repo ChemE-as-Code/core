@@ -745,6 +745,21 @@ class VentResult:
 
 
 @dataclass
+class GasDemand:
+    """A gas fed on demand (ADR 0087) per batch, as the vent is: the model's peak and amount
+    per hour of charge times the batch's hours of flows, for the regulator and compressor."""
+
+    procedure: str
+    unit: str
+    gas: str
+    peak_rate: float  # kmol/s at the peak, one batch
+    peak_kg_h: float | None  # kg/h at the peak, one batch (None without the gas's molar mass)
+    peak_time: float  # s from the batch's start (the step's model)
+    kmol: float  # drawn per batch
+    kg: float | None  # drawn per batch
+
+
+@dataclass
 class DosingLimit:
     """The shortest dosing of a semi-batch step its vessel's jacket allows (ADR 0073,
     ``vessel.jacket.shortest_dosing``): its schedule stretched in time until the peak duty of
@@ -878,6 +893,40 @@ def _vent(
         leaving,
         solved.pressure,
     )
+
+
+def _gas_demands(process: Any, recipe: Recipe, up: UnitProcedure, case: str) -> list[GasDemand]:
+    """The gas fed on demand of each of *up*'s semibatch steps per batch (ADR 0087): the
+    model's figures per hour of charge times the batch's hours of flows, as :func:`_vent`
+    scales the vent; nothing for a step without one or that does not solve."""
+    from chemeascode.domains.process.stirred_tank import TankError, solve_node, tank_inlet
+
+    found: list[GasDemand] = []
+    for unit in _tanks(process, up):
+        node = process.nodes.get(unit)
+        if not any(d.on_demand is not None for d in node.batch.dosing):
+            continue
+        try:
+            hours = batch_hours(process, recipe, case)
+            solved, _ = solve_node(process, node, tank_inlet(node, _inlets(process, unit)), case)
+        except (TankError, ValueError):
+            continue
+        gas = solved.on_demand
+        if not gas:
+            continue
+        found.append(
+            GasDemand(
+                up.id,
+                unit,
+                gas["gas"],
+                gas["peak_kmol_s"] * hours,
+                gas["peak_kg_h"] * hours if gas["peak_kg_h"] is not None else None,
+                gas["peak_time_s"],
+                gas["drawn_kmol_h"] * hours,
+                gas["drawn_kg_h"] * hours if gas["drawn_kg_h"] is not None else None,
+            )
+        )
+    return found
 
 
 def _nodes(process: Any, up: UnitProcedure) -> list[Any]:
@@ -1228,6 +1277,12 @@ def _dosing_limit(
         return None
     declared = dosing_time(node) / 3600.0
     found = DosingLimit(up.id, step, declared, vessel.removable)
+    if node.batch.dosing and all(d.on_demand is not None for d in node.batch.dosing):
+        found.reason = (  # ADR 0087: no dosing time to shorten
+            "every dose is fed on demand: the gas follows its uptake, limited by kLa and the "
+            "pressure, not by a dosing time"
+        )
+        return found
     if vessel.removable is None:
         found.reason = "no vessel.jacket.coolant_temperature"
         return found
@@ -1814,10 +1869,12 @@ class RecipeResult:
     seed: list[SeedResult] = field(default_factory=list)
     sterilisations: list[SterilisationResult] = field(default_factory=list)
     uses: list[UseResult] = field(default_factory=list)
+    #: ADR 0087: the gases fed on demand per batch, as ``vents``
+    gases: list[GasDemand] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
         found = asdict(self)
-        for name in ("seed", "sterilisations", "uses"):
+        for name in ("seed", "sterilisations", "uses", "gases"):
             if not found[name]:
                 del found[name]  # a recipe without them reports as in 1.12.0
         found["findings"] = [f.format() for f in self.findings]
@@ -1937,6 +1994,7 @@ def evaluate(
     clock_end = 0.0
     failed = False
     unstaffed: list[str] = []  # operations without operators (ADR 0089)
+    uncounted: list[tuple[str, list[Any], list[str]]] = []  # seed stages given as a duration
     for k, up in enumerate(recipe.unit_procedures):
         at = ["unit_procedures", k]
         if up.id in seen:
@@ -2223,11 +2281,14 @@ def evaluate(
                 continue
             if op.sterilise is not None:  # ADR 0090
                 try:
+                    working = found.working_volume if found is not None else None
+                    if working is None and up.vessel is not None and up.vessel.volume is not None:
+                        working = up.vessel.volume * up.vessel.fill_fraction  # as the seed train
                     done = _sterilised(
                         up.id,
                         op,
                         up.vessel,
-                        found.working_volume if found is not None else None,
+                        working,
                         found.volume if found is not None else None,
                     )
                 except ValueError as failure:
@@ -2324,6 +2385,19 @@ def evaluate(
                 working = up.vessel.volume * up.vessel.fill_fraction
             seeds, broken = _seed_train(process, up, working, at, add, result)
             failed |= broken
+            for name, stage, _, stage_ops in seeds:  # ADR 0089: the stages' operators
+                spec = next(s for s in up.seed_train if s.id == stage)
+                if spec.operations is None:
+                    loc = [*at, "seed_train", up.seed_train.index(spec), "duration"]
+                    uncounted.append((name, loc, [up.id, stage]))
+                    continue
+                for op, hours, _ in stage_ops:
+                    if op.operators is not None:
+                        result.operator_hours = (result.operator_hours or 0.0) + (
+                            hours * op.operators
+                        )
+                    else:
+                        unstaffed.append(f"{name}.{op.id}")
             begin, seeded = _place_seeds(seeds, ops, begin)
             result.steps += seeded
             for name, stage, parallel, stage_ops in seeds:
@@ -2365,6 +2439,7 @@ def evaluate(
             result.vessels.append(cake)
             _vessel_findings(up, cake, at, add, jacket=False)
         result.vents += _vents(process, recipe, up, case)
+        result.gases += _gas_demands(process, recipe, up, case)
         clock_end = max(clock_end, clock)
     _coupling_findings(process, recipe, result, add)
     _coupled_limits(process, result)
@@ -2378,6 +2453,17 @@ def evaluate(
             "give operators: 0 where none attends, else the operators the operation needs",
             unstaffed,
         )
+    if result.operator_hours is not None:
+        for name, loc, ids in uncounted:
+            add(
+                "info",
+                "operators",
+                f"{name}: the seed stage is given as a duration; its operator-hours are not "
+                "counted",
+                loc,
+                "give the stage's operations with their operators",
+                ids,
+            )
     if failed:
         return result
     slowest = max(result.units, key=lambda u: u.cycle)
@@ -3210,6 +3296,14 @@ def recipe_text(result: RecipeResult) -> str:
             + f"; {g.kg:.4g} kg per batch ("
             + ", ".join(f"{n} {v:.4g} kmol" for n, v in g.kmol.items())
             + ")"
+        )
+    for g in result.gases:
+        kg = f" ({g.peak_kg_h:.4g} kg/h)" if g.peak_kg_h is not None else ""
+        lines.append(
+            f"  {g.gas} on demand to {g.unit} ({g.procedure}): peak {g.peak_rate:.4g} kmol/s{kg} "
+            f"at {g.peak_time / 3600:.4g} h of one batch; {g.kmol:.4g} kmol"
+            + (f" ({g.kg:.4g} kg)" if g.kg is not None else "")
+            + " per batch"
         )
     lines += [f.format() for f in result.findings]
     if not lines:
