@@ -243,7 +243,11 @@ def claimed_range(process: Process) -> ApplicationRange:
     pairs = validated.pairs
     if own.pairs is not None and pairs is not None:
         pairs = [p for p in own.pairs if p in pairs]
+    solute = validated.max_solute_mass_fraction
+    if solute is not None and own.max_solute_mass_fraction is not None:
+        solute = min(solute, own.max_solute_mass_fraction)
     return ApplicationRange(
+        max_solute_mass_fraction=solute,
         temperature=narrow(own.temperature, validated.temperature),
         pressure=narrow(own.pressure, validated.pressure),
         vle_pressure=narrow(own.vle_pressure, validated.vle_pressure),
@@ -262,6 +266,8 @@ def elsewhere(process: Process, cas: set[str], inputs: Inputs | None = None) -> 
     best: tuple[tuple[int, int, int], Package, list[str]] | None = None
     by_cas = _by_cas(process, inputs) if inputs is not None else None
     for package in packages.PACKAGES:
+        if not package.auto and package is not own:
+            continue  # used only when recorded: its claim also limits the solutes' mass fraction
         gaps = packages.component_gaps(package, cas)
         regions: list[str] = []
         if not gaps and inputs is not None:
@@ -296,6 +302,17 @@ def component_problems(
     comps = process.components()
     found: list[tuple[str, str]] = []
     cas_set = {getattr(comps.get(n), "cas", "") or "" for n in fractions}
+    if package.solvent is not None:
+        gaps = packages.component_gaps(package, cas_set, claim)
+        if gaps:
+            return [
+                (
+                    "property-unsupported",
+                    f"{gaps[0]} is not in the stream: package {package.id} claims solutions in "
+                    f"it only; {elsewhere(process, cas_set, inputs)}",
+                )
+            ]
+        return []
     for name in fractions:
         comp = comps.get(name)
         cas = getattr(comp, "cas", "")
@@ -345,6 +362,8 @@ def range_problems(process: Process, inputs: Inputs) -> list[tuple[str, str]]:
                 f"pressure {inputs.pressure:g} kPa(a) outside the claimed {lo:g} to {hi:g} kPa(a)",
             )
         )
+    if not found and package.solvent is not None:
+        found += solute_problems(process, inputs, claim)
     if not found:
         by_cas = _by_cas(process, inputs)
         limits = packages.limit_gaps(package, by_cas, claim)
@@ -370,6 +389,58 @@ def range_problems(process: Process, inputs: Inputs) -> list[tuple[str, str]]:
     return found
 
 
+def solution_masses(
+    process: Process, fractions: dict[str, float]
+) -> tuple[float, dict[str, float], list[str]]:
+    """For a solvent package: the solvent's mass and each solute's (component id -> kg per kmol
+    of mixture) of the mole *fractions*, and the solutes without a ``molar_mass``."""
+    package = package_of(process)
+    comps = process.components()
+    solvent = 0.0
+    solutes: dict[str, float] = {}
+    lacking: list[str] = []
+    for name, x in fractions.items():
+        comp = comps.get(name)
+        cas = getattr(comp, "cas", "") or ""
+        if cas == package.solvent:
+            solvent += x * package.molar_masses[cas]
+            continue
+        mw = getattr(comp, "molar_mass", None)
+        if not mw:
+            lacking.append(name)
+            continue
+        solutes[name] = x * mw
+    return solvent, solutes, lacking
+
+
+def solute_problems(
+    process: Process, inputs: Inputs, claim: ApplicationRange
+) -> list[tuple[str, str]]:
+    """Why the solutes of *inputs* are outside a solvent package's claim: a solute without a
+    molar mass, or their total mass fraction above ``claim.max_solute_mass_fraction``."""
+    package = package_of(process)
+    solvent, solutes, lacking = solution_masses(process, inputs.fractions)
+    if lacking:
+        return [
+            (
+                "property-unsupported",
+                f"the solute mass fraction needs the molar_mass of {', '.join(sorted(lacking))} "
+                f"(process/materials.yaml); package {package.id} limits it",
+            )
+        ]
+    top = claim.max_solute_mass_fraction
+    w = sum(solutes.values()) / (solvent + sum(solutes.values()))
+    if top is not None and w > top + packages.X_ROUND_OFF:
+        return [
+            (
+                "property-out-of-range",
+                f"solutes ({', '.join(sorted(solutes))}) at mass fraction {w:.4g}: package "
+                f"{package.id} claims dilute solutions up to {top:g}",
+            )
+        ]
+    return []
+
+
 def _by_cas(process: Process, inputs: Inputs) -> dict[str, float]:
     """The mole fractions of *inputs* by CAS number (components without one left out)."""
     comps = process.components()
@@ -384,7 +455,7 @@ def _by_cas(process: Process, inputs: Inputs) -> dict[str, float]:
 #: Range fields added with property packages: left out of the fingerprint while unset, so the
 #: values of a method recorded before them stay current. ``package`` and ``benchmark`` are a label
 #: and evidence (the package's models and range are in the other fields): never in it.
-_ADDED_RANGE_FIELDS = ("component_regions", "pairs", "pair_limits")
+_ADDED_RANGE_FIELDS = ("component_regions", "pairs", "pair_limits", "max_solute_mass_fraction")
 
 
 def method_fingerprint(method: PropertyMethod) -> str:
@@ -479,10 +550,15 @@ def adapter_for(process: Process) -> Any:
     """The adapter of the process's property package: :class:`Adapter` (thermo) or
     :class:`~chemeascode.domains.process.props_feos.FeosAdapter` (feos); :class:`Unsupported`
     when the package is unknown or its library is not installed."""
-    if package_of(process).adapter == "feos":
+    adapter = package_of(process).adapter
+    if adapter == "feos":
         from chemeascode.domains.process.props_feos import FeosAdapter
 
         return FeosAdapter(process)
+    if adapter == "iapws":
+        from chemeascode.domains.process.props_aqueous import AqueousAdapter
+
+        return AqueousAdapter(process)
     return Adapter(process)
 
 
@@ -494,6 +570,8 @@ def versions(package: Package | None = None) -> dict[str, str]:
         from chemeascode.integrations.feos import versions as feos_versions
 
         return feos_versions()
+    if package is not None and package.adapter == "iapws":
+        return {"chemicals": version("chemicals")}
     return {name: version(name) for name in ("thermo", "chemicals")}
 
 
@@ -501,6 +579,10 @@ def method_label(package: Package) -> str:
     """The library and equation of state in the source of a calculated value."""
     if package.adapter == "feos":
         return f"feos {versions(package)['feos']}, PC-SAFT"
+    if package.adapter == "iapws":
+        return (
+            f"chemicals {versions(package)['chemicals']}, IAPWS-95 water + generic solute (ASSUMED)"
+        )
     return f"thermo {versions()['thermo']}, PR"
 
 

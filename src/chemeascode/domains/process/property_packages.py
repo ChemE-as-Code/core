@@ -52,6 +52,12 @@ class Package:
     molar_masses: dict[str, float] = field(default_factory=dict)
     #: whether the package claims enthalpy (False: densities only, nothing energy-based)
     enthalpy: bool = True
+    #: a solvent package (CAS number of the solvent): every other component counts as a solute,
+    #: up to ``validated.max_solute_mass_fraction`` in total (ADR 0092); None: components only
+    solvent: str | None = None
+    #: whether :func:`choose` may pick it for a process that records no package (False: only
+    #: when materials.yaml ``property_method.package`` names it)
+    auto: bool = True
 
     @property
     def vapor_only(self) -> bool:
@@ -352,8 +358,89 @@ WATER_METHANOL = Package(
     enthalpy=False,
 )
 
+# -- dilute aqueous solutions (liquid): IAPWS-95 water and a generic solute ---------------------
+
+#: Total dissolved-solute mass fraction up to which a solution is claimed (broths, buffers,
+#: mother liquors; ADR 0092). The benchmark holds its tolerances up to here.
+DILUTE_MAX_SOLUTE = 0.05
+#: The generic solute's apparent specific volume, m3/kg, and heat capacity, kJ/(kg K): ASSUMED,
+#: chosen to centre the apparent values of the 13 Melinder (2010) aqueous solutions of the
+#: benchmark (0.05 to 1.44 L/kg and -3 to +6.5 kJ/(kg K) at 275-313 K up to 5 wt%, salts to
+#: alcohols), so that the largest deviation among them is smallest. Not a property of any solute.
+SOLUTE_SPECIFIC_VOLUME = 0.75e-3
+SOLUTE_HEAT_CAPACITY = 1.8
+#: The stream's pressure must be at least this times water's saturation pressure at T unless its
+#: phase is given or assumed liquid (then at least water's saturation pressure): ASSUMED margin
+#: for a volatile solute's share of the bubble pressure (about +25 % for 5 wt% ethanol at 363 K,
+#: from Raoult's law with an infinite-dilution activity coefficient of about 6). No VLE claimed.
+BUBBLE_MARGIN = 1.5
+#: Water's molar mass, kg/kmol (IAPWS-95, Wagner and Pruss 2002).
+WATER_MOLAR_MASS = 18.015268
+DILUTE_AQUEOUS = Package(
+    id="dilute-aqueous-iapws-liquid",
+    title="Dilute aqueous solutions (broths, buffers, mother liquors), liquid only: IAPWS-95 "
+    f"water plus a generic solute up to {DILUTE_MAX_SOLUTE:g} mass fraction",
+    adapter="iapws",
+    eos="IAPWS-95 for water (Wagner and Pruss, J. Phys. Chem. Ref. Data 31, 387, 2002; "
+    "chemicals iapws95_properties)",
+    binary_interaction="none: an ideal solution of water and one generic solute (additive "
+    "specific volumes and heat capacities by mass fraction)",
+    phase_models={
+        "phase": "liquid only: liquid where the pressure is at least bubble_pressure_factor "
+        "times water's saturation pressure (IAPWS-95), or at least that pressure for a phase "
+        "given or assumed liquid; vapour, two-phase and VLE are not claimed",
+        "liquid_density": "1/rho = (1 - w) / rho_water(T, P) + w v_s, w the solutes' total mass "
+        f"fraction, v_s = {SOLUTE_SPECIFIC_VOLUME:g} m3/kg (ASSUMED generic solute)",
+        "enthalpy": "water: IAPWS-95 h(T, P) - h(298.15 K, ideal gas), the ideal-gas state "
+        "from IAPWS-95 itself at 298.15 K and 1 Pa; solutes: cp_s (T - 298.15 K), cp_s = "
+        f"{SOLUTE_HEAT_CAPACITY:g} kJ/(kg K) (ASSUMED generic solute), on the dissolved solute "
+        "at 298.15 K, which cancels in any balance where the solutes' flows are conserved",
+    },
+    components={WATER: "water"},
+    validated=ApplicationRange(
+        temperature=(273.16, 373.15),
+        pressure=(1.0, 1000.0),
+        phases=["liquid"],
+        components=[WATER],
+        max_solute_mass_fraction=DILUTE_MAX_SOLUTE,
+    ),
+    benchmark=Benchmark(
+        test="tests/test_property_packages_aqueous.py",
+        reference="Water: CoolProp 8.0.0 (HEOS) Wagner-JPCRD-2002 (IAPWS-95), evaluated by the "
+        "test; ideal-gas offset against the CODATA key values (Cox, Wagman, Medvedev 1989) "
+        "dfH(H2O, g) - dfH(H2O, l) = 44.004 kJ/mol. Solutions: CoolProp 8.0.0 incompressible "
+        "mass-based fits (INCOMP::MNA, MCA, MMG, MLI, MKA, MKC, MKF, MAM, MGL, MEG, MPG, MEA, "
+        "MMA) of the tables of A. Melinder, Properties of Secondary Working Fluids for Indirect "
+        "Systems, IIF-IIR 2010, evaluated by the test at 275.15-313.15 K (ethylene and "
+        "propylene glycol to 373.15 K, ammonia to 303.15 K) up to the claimed mass fraction",
+        tolerances={
+            "water_density_rel": 1e-4,
+            "water_heat_capacity_rel": 1e-3,
+            "density_rel": 0.04,
+            "heat_capacity_rel": 0.06,
+            "bubble_pressure_factor": BUBBLE_MARGIN,
+        },
+    ),
+    liquid_density="IAPWS-95 water with a generic solute's additive volume",
+    notes=[
+        f"liquid only, a solutes' total mass fraction up to {DILUTE_MAX_SOLUTE:g}: no VLE, "
+        "boiling, solubility or crystallization; a stream holding a solid component is refused",
+        "the solute correction is generic (ASSUMED values): any solute counts alike, so the "
+        "claim is the benchmark's deviation over salts, polyols and alcohols, 4 % in density "
+        "and 6 % in heat capacity; a solute far from them (e.g. a heavy salt) may deviate more",
+        "above 313.15 K the solute correction is benchmarked against the two glycols only",
+        "solute enthalpies are on the dissolved solute at 298.15 K, not the ideal gas: no "
+        "heat of solution, dilution or reaction; a reacting balance is refused as for every "
+        "package",
+        "chosen only when recorded: property_method.package: dilute-aqueous-iapws-liquid",
+    ],
+    molar_masses={WATER: WATER_MOLAR_MASS},
+    solvent=WATER,
+    auto=False,
+)
+
 #: The registry, in order of preference on a tie.
-PACKAGES: tuple[Package, ...] = (AIR, SYNGAS, WATER_METHANOL)
+PACKAGES: tuple[Package, ...] = (AIR, SYNGAS, WATER_METHANOL, DILUTE_AQUEOUS)
 #: Component names by CAS number, over every package.
 NAMES = {cas: name for p in PACKAGES for cas, name in p.components.items()}
 #: The package of a ``property_method`` recorded before packages existed.
@@ -366,8 +453,14 @@ def get(package_id: str) -> Package | None:
 
 def component_gaps(package: Package, cas: set[str], claim: ApplicationRange | None = None):
     """What *package* lacks for a mixture of *cas* (``None`` for a component without a CAS
-    number): components outside it, then pairs it has not benchmarked; empty when covered."""
+    number): components outside it, then pairs it has not benchmarked; empty when covered. A
+    solvent package covers any mixture holding its solvent (the rest are solutes, limited by mass
+    fraction in ``props.range_problems``)."""
     claim = claim or package.validated
+    if package.solvent is not None:
+        if package.solvent in cas:
+            return []
+        return [f"component {package.name(package.solvent)} ({package.solvent}), the solvent"]
     names = {c: package.name(c) for c in cas if c}
     missing = [
         f"component {names.get(c, 'without a CAS number')} ({c or 'no CAS'})"
@@ -473,7 +566,8 @@ def choose(recorded: str | None, legacy: bool, mixtures: list[set[str]]) -> Choi
     """The package of a process: *recorded* (materials.yaml ``property_method.package``), else
     the release-1 package when a method was configured before packages existed (*legacy*),
     else the one covering the most of *mixtures* (the CAS sets of the streams; first in
-    :data:`PACKAGES` on a tie), else the one sharing the most components with them."""
+    :data:`PACKAGES` on a tie), else the one sharing the most components with them. A package
+    with ``auto=False`` is used only when recorded."""
     if recorded:
         found = get(recorded)
         if found is None:
@@ -486,14 +580,15 @@ def choose(recorded: str | None, legacy: bool, mixtures: list[set[str]]) -> Choi
         return Choice(found, "recorded in property_method.package", recorded=True)
     if legacy:
         return Choice(LEGACY, "property_method configured before packages: the release-1 one")
-    scores = [sum(not component_gaps(p, m) for m in mixtures) for p in PACKAGES]
+    candidates = [p for p in PACKAGES if p.auto]
+    scores = [sum(not component_gaps(p, m) for m in mixtures) for p in candidates]
     best = max(scores, default=0)
     if best > 0:
-        package = PACKAGES[scores.index(best)]
+        package = candidates[scores.index(best)]
         return Choice(
             package, f"covers {best} of the {len(mixtures)} component sets of the streams"
         )
     every = set().union(*mixtures) if mixtures else set()
-    overlap = [len(every & set(p.components)) for p in PACKAGES]
-    package = PACKAGES[overlap.index(max(overlap))]
+    overlap = [len(every & set(p.components)) for p in candidates]
+    package = candidates[overlap.index(max(overlap))]
     return Choice(package, "covers no stream's components; the nearest by shared components")
