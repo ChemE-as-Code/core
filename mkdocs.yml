@@ -240,4 +240,5 @@ nav:
       - "0095 The shared lists are the source": adr/0095-shared-lists-are-the-source.md
       - "0096 UCUM units and the shared provenance words": adr/0096-ucum-units-and-the-shared-provenance-words.md
       - "0097 Aspen Plus and Aspen Dynamics as project-worker adapters": adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md
+      - "0098 Consistency rules across layers and recorded dependencies": adr/0098-consistency-rules-across-layers-and-recorded-dependencies.md
       - Template: adr/template.md

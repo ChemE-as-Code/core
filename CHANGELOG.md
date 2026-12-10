@@ -4,6 +4,42 @@
 
 ### Added
 
+- Consistency rules across layers (ADR 0098). They close the fault classes the platform
+  paper's ammonia evaluation found unreported (held-out faults H01-H04, H06, H08, H09, negative
+  controls N1 and N2, the H-101 duty, line velocities). Each compares two values the plant
+  already states, or a value with the code limit it is bound by:
+  - Errors: `cheme.datasheet-design-pressure` (design below the highest operating pressure of
+    the sheet or of the streams leaving the item; ASME VIII-1 UG-21), `cheme.datasheet-mdmt`
+    (MDMT warmer than the coldest operating temperature or the design temperature; UG-20(b)),
+    `cheme.relief-set-pressure` (a relief device set above the design pressure of what it
+    protects; UG-134(a)/UG-153 with UG-98) and `cheme.estimate-total` (the estimate's total and
+    summary rows against their parts).
+  - Warnings: `cheme.datasheet-material-temperature` (carbon steel, not impact tested, below
+    -29 degC; UG-20(f)), `cheme.datasheet-process-mismatch` (a datasheet value that names its
+    flowsheet stream, or a duty its one energy stream, beyond tolerance),
+    `cheme.datasheet-spare-mismatch` (installed identical items, A/B, with different duties),
+    `cheme.line-velocity` (screening velocity of the linked streams against Towler & Sinnott's
+    typical values or the plant's `line_velocities` in the design basis),
+    `cheme.control-fail-open-letdown` (a level valve failing open across a drop in design
+    pressure; gas blowby), `cheme.design-basis-delivery-phase` and
+    `cheme.design-basis-delivery-mismatch` (a product's delivery state against its phase and
+    its terminal stream), and `cheme.lca-exergy-mismatch` (an allocation exergy against the
+    stream's calculated or IAPWS-95 exergy).
+  - `cheme.datasheet-mismatch` now also compares the equipment list's material with the
+    datasheet's.
+
+  The tolerances are plant data in `tolerances:` of checks/checks.yaml. The phase and density
+  screenings (`domains/process/phase_screen.py`) take a component's missing boiling point or
+  critical constants from `chemicals` by CAS number where the `props` extra is installed.
+- `cheme impact` reads the dependencies the files already state and reports, as info,
+  `cheme.upstream-changed`: an entity a file rests on differs from what it was at the file's
+  last commit. Edges run from a datasheet to its list entry and its streams, from a spare's
+  datasheet to its duty pump's, from the electrical list's `driven` motors, the cost basis and
+  the equipment estimate to their datasheets, and from the line list and P&IDs to their
+  streams. It also reports `cheme.upstream-stale` where a stream a datasheet rests on has stale
+  calculated values. A re-rated P-301A now names P-301B, the electrical list, the cost basis
+  and the equipment estimate.
+
 - Aspen Plus as a project-worker adapter, experimental and not yet run against Aspen (ADR 0097,
   first part; the verify-live checklist, `docs/framework/aspen-verify-live.md`, is the next
   step): `simulator: aspen-plus` runs a reviewed `.bkp` through core's own Windows worker
@@ -24,6 +60,9 @@
   errors refuse the run before any transport starts and are reported by `cheme validate`.
   `Backend.molecular` is split from `translates`. The publication lock lives in
   `foundation/locks.py`.
+- The datasheet fill-staleness and reference checks and `cheme impact`'s process findings
+  no longer stop when the process has error findings (an unbalanced flowsheet), only when it
+  cannot be loaded. The layers below are checked against the values they state (ADR 0098).
 
 ### Fixed
 
