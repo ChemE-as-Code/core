@@ -5,7 +5,8 @@
  * - A physical sky (three's Preetham `Sky` with clouds) as the background, its sun the scene's
  *   sun, and the environment light pre-filtered from the same sky over a ground of the
  *   landscape's colour, so reflections and skylight match what is seen.
- * - Procedural surface detail in the shaders, by material hint ({@link PHOTO_GRAIN}): 3D noise in
+ * - Procedural surface detail in the shaders, by material hint ({@link PHOTO_GRAIN}, as uniforms of
+ *   one shared program): 3D noise in
  *   world space (no texture coordinates, so it does not stretch along a long pipe) varies the
  *   colour and the roughness and bumps the normal (paint orange peel, dented cladding, cast
  *   concrete), with grime near the ground and dust on surfaces that face up. The noise fades by
@@ -119,8 +120,6 @@ const SITE_GROUND_COLOR = "#8e8a80";
 const LAND: Grain = { scale: 1.5, bump: 0.006, rough: 0.04, tint: 0.3, dirt: 0, dust: 0 };
 const LAND_COLOR = "#6f7550";
 
-const f = (v: number) => v.toFixed(6);
-
 /** Value noise and its octaves in world space, shared by every patched material. */
 const NOISE = /* glsl */ `
 varying vec3 vPhotoWorld;
@@ -166,11 +165,41 @@ vec3 photoPerturb(vec3 pos, vec3 n, vec2 dHdxy, float faceDir) {
 }
 `;
 
-/** The shader patch of a grain (for `material.onBeforeCompile`). */
-export function grainShader(grain: Grain, origin: THREE.Vector3 = new THREE.Vector3()): (shader: THREE.WebGLProgramParametersWithUniforms) => void {
+/** The uniforms of a grain: its parameters and the local origin of its noise. */
+export interface GrainUniforms {
+  [name: string]: THREE.IUniform;
+  /** scale, bump, rough, tint. */
+  photoGrainA: THREE.IUniform<THREE.Vector4>;
+  /** dirt, dust. */
+  photoGrainB: THREE.IUniform<THREE.Vector2>;
+  photoOrigin: THREE.IUniform<THREE.Vector3>;
+}
+
+export function grainUniforms(grain: Grain, origin: THREE.Vector3 = new THREE.Vector3()): GrainUniforms {
+  const u: GrainUniforms = {
+    photoGrainA: { value: new THREE.Vector4() },
+    photoGrainB: { value: new THREE.Vector2() },
+    photoOrigin: { value: new THREE.Vector3() },
+  };
+  return setGrainUniforms(u, grain, origin);
+}
+
+function setGrainUniforms(u: GrainUniforms, grain: Grain, origin: THREE.Vector3): GrainUniforms {
+  u.photoGrainA.value.set(grain.scale, grain.bump, grain.rough, grain.tint);
+  u.photoGrainB.value.set(grain.dirt, grain.dust);
   // The noise is sampled about a local origin, so large site coordinates keep its precision.
-  const o = `vec3(${f(origin.x)}, ${f(origin.y)}, 0.0)`;
+  u.photoOrigin.value.set(origin.x, origin.y, 0);
+  return u;
+}
+
+/**
+ * The shader patch of the grain (for `material.onBeforeCompile`). The grain's parameters are
+ * uniforms, so every grain shares one program per material variant: the look compiles a handful
+ * of programs, not one per material hint.
+ */
+export function grainShader(uniforms: GrainUniforms): (shader: THREE.WebGLProgramParametersWithUniforms) => void {
   return (shader) => {
+    Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vPhotoWorld;\nvarying vec3 vPhotoNormal;")
       .replace(
@@ -186,50 +215,63 @@ export function grainShader(grain: Grain, origin: THREE.Vector3 = new THREE.Vect
 }`,
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${NOISE}`)
+      .replace("#include <common>", `#include <common>\nuniform vec4 photoGrainA;\nuniform vec2 photoGrainB;\nuniform vec3 photoOrigin;\n${NOISE}`)
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-vec3 photoLocal = vPhotoWorld - ${o};
+vec3 photoLocal = vPhotoWorld - photoOrigin;
 float photoFoot = length(fwidth(vPhotoWorld));
-float photoFine = photoFbm(photoLocal, ${f(grain.scale)}, photoFoot);
-float photoBlot = photoNoise(photoLocal * ${f(grain.scale * 0.11)} + 7.0);
-diffuseColor.rgb *= 1.0 + ${f(grain.tint)} * ((photoBlot - 0.5) * 2.0 + (photoFine - 0.5));
-float photoGrime = ${f(grain.dirt)} * (1.0 - smoothstep(0.0, 1.4, vPhotoWorld.z)) * (0.55 + 0.9 * photoBlot);
+float photoFine = photoFbm(photoLocal, photoGrainA.x, photoFoot);
+float photoBlot = photoNoise(photoLocal * photoGrainA.x * 0.11 + 7.0);
+diffuseColor.rgb *= 1.0 + photoGrainA.w * ((photoBlot - 0.5) * 2.0 + (photoFine - 0.5));
+float photoGrime = photoGrainB.x * (1.0 - smoothstep(0.0, 1.4, vPhotoWorld.z)) * (0.55 + 0.9 * photoBlot);
 diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.52, 0.47, 0.41), clamp(photoGrime, 0.0, 1.0));
-float photoDust = ${f(grain.dust)} * smoothstep(0.75, 0.98, vPhotoNormal.z) * smoothstep(0.3, 0.8, photoBlot);
+float photoDust = photoGrainB.y * smoothstep(0.75, 0.98, vPhotoNormal.z) * smoothstep(0.3, 0.8, photoBlot);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.52, 0.47), clamp(photoDust, 0.0, 1.0));`,
       )
       .replace(
         "#include <roughnessmap_fragment>",
         `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor + ${f(grain.rough)} * ((photoFine - 0.5) * 2.0 + (photoBlot - 0.5)) + 0.35 * photoGrime + 0.4 * photoDust, 0.04, 1.0);`,
+roughnessFactor = clamp(roughnessFactor + photoGrainA.z * ((photoFine - 0.5) * 2.0 + (photoBlot - 0.5)) + 0.35 * photoGrime + 0.4 * photoDust, 0.04, 1.0);`,
       )
       .replace(
         "#include <normal_fragment_maps>",
-        grain.bump > 0
-          ? `#include <normal_fragment_maps>
-{
-  float photoH = ${f(grain.bump)} * photoFbm(photoLocal, ${f(grain.scale)}, photoFoot);
+        // The bump's height is the colour's noise (no second evaluation); no bump leaves the normal.
+        `#include <normal_fragment_maps>
+if (photoGrainA.y > 0.0) {
+  float photoH = photoGrainA.y * photoFine;
   normal = photoPerturb(-vViewPosition, normal, vec2(dFdx(photoH), dFdy(photoH)), faceDirection);
-}`
-          : "#include <normal_fragment_maps>",
+}`,
       );
   };
 }
 
-/** A cache key that tells the grains apart (for `material.customProgramCacheKey`). */
-export function grainKey(grain: Grain, origin?: THREE.Vector3): string {
-  return `photo:${grain.scale},${grain.bump},${grain.rough},${grain.tint},${grain.dirt},${grain.dust}@${origin ? `${f(origin.x)},${f(origin.y)}` : "0"}`;
-}
+/** The program key of every grain-patched material. */
+export const GRAIN_PROGRAM = "photo-grain";
+
+/** Grain uniforms by material: outside `userData`, which exports would copy into glTF extras. */
+const grainState = new WeakMap<THREE.Material, GrainUniforms>();
 
 /** Give a material a grain (its noise about `origin`), or take it away (`null`). */
-export function setGrain(material: THREE.Material, grain: Grain | null, origin?: THREE.Vector3): void {
-  const key = grain ? grainKey(grain, origin) : "";
-  if ((material.userData.grain ?? "") === key) return;
-  material.userData.grain = key;
-  material.onBeforeCompile = grain ? grainShader(grain, origin) : () => {};
-  material.customProgramCacheKey = () => key;
+export function setGrain(material: THREE.Material, grain: Grain | null, origin: THREE.Vector3 = new THREE.Vector3()): void {
+  const current = grainState.get(material);
+  if (!grain) {
+    if (!current) return;
+    grainState.delete(material);
+    material.onBeforeCompile = () => {};
+    material.customProgramCacheKey = () => "";
+    material.needsUpdate = true;
+    return;
+  }
+  if (current) {
+    // Only the uniforms change: no recompile.
+    setGrainUniforms(current, grain, origin);
+    return;
+  }
+  const uniforms = grainUniforms(grain, origin);
+  grainState.set(material, uniforms);
+  material.onBeforeCompile = grainShader(uniforms);
+  material.customProgramCacheKey = () => GRAIN_PROGRAM;
   material.needsUpdate = true;
 }
 
@@ -353,7 +395,7 @@ export function createPhoto(renderer: THREE.WebGLRenderer, scene: THREE.Scene, c
   const landGeometry = frame(groundBox, options.centre, reach);
   const landMaterial = new THREE.MeshStandardMaterial({ color: LAND_COLOR, roughness: 0.97, metalness: 0 });
   // The land fades into the horizon's haze towards its edge.
-  const fadeGrain = grainShader(LAND, options.centre);
+  const fadeGrain = grainShader(grainUniforms(LAND, options.centre));
   landMaterial.onBeforeCompile = (shader) => {
     fadeGrain(shader);
     shader.uniforms.photoCentre = { value: options.centre };
@@ -417,6 +459,8 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, photoHorizon, smoothstep(0.55, 0.98, le
     render(cam) {
       renderPass.camera = cam;
       ao.setCamera(cam);
+      // No haze in the plan view: an orthographic camera's depth does not change with its zoom.
+      scene.fog = "isPerspectiveCamera" in cam && cam.isPerspectiveCamera === true ? fog : null;
       finish.uniforms.seed!.value = (finish.uniforms.seed!.value + 17.13) % 1000;
       composer.render();
     },

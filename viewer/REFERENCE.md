@@ -261,11 +261,11 @@ changes the architecture adds an ADR there.
   once into a cube map for the background and pre-filters the same sky over a ground of the
   land's colour (PMREM) as the environment, so reflections match what is seen; the sky is y-up and
   the site z-up, so `scene.backgroundRotation` and `scene.environmentRotation` turn them. Surface
-  detail is a shader patch on the realistic materials (`onBeforeCompile`, keyed by
-  `customProgramCacheKey` per grain, `PHOTO_GRAIN` by material hint): value noise in world space
+  detail is a shader patch on the realistic materials (`onBeforeCompile`; the grain of each
+  material hint, `PHOTO_GRAIN`, is in uniforms, so all share one program per variant): value noise in world space
   about a local origin (no texture coordinates, so nothing stretches along a long pipe) varies
   colour and roughness and bumps the normal, faded by the pixel's footprint. Exponential fog in
-  the sky's horizon colour, GTAO, bloom, ACES filmic tone mapping and a lens-finish pass complete it. `e2e/realism.spec.ts`
+  the sky's horizon colour (off in the orthographic plan view), GTAO, bloom, ACES filmic tone mapping and a lens-finish pass complete it. `e2e/realism.spec.ts`
   measures the frame rate at full detail on the ASU fixture (`LAYOUT_SHOTS=<dir>` saves
   screenshots, `LAYOUT_FPS_MIN` sets the bound); `e2e/shots.spec.ts` saves close-ups, trays,
   cable routes, ducts (also in the photo look) and the take-off page for checking by eye (`LAYOUT_SHOTS=<dir>` only).

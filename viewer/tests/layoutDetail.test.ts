@@ -9,7 +9,7 @@ import type { LayoutModel, ModelEquipment, ModelPart } from "@/api";
 import { buildModelScene, frustumCorners, lodOf, partPrim, primBounds, ringBasis, type MeshSpec, type Prim } from "@/lib/layoutModel";
 import { detailCell, instanceable, primGeometry, primInstance } from "@/lib/layoutThree";
 import { gratingTexture, REAL_SURFACE } from "@/lib/layoutRealism";
-import { grainKey, grainShader, photoGrain, PHOTO_GRAIN, siteToSky } from "@/lib/layoutPhoto";
+import { GRAIN_PROGRAM, grainShader, grainUniforms, photoGrain, PHOTO_GRAIN, setGrain, siteToSky } from "@/lib/layoutPhoto";
 import { layoutQuery, parseLayoutQuery } from "@/lib/layoutUrl";
 
 const base = { refs: {}, source: "generated" as const };
@@ -348,20 +348,20 @@ describe("photo look", () => {
     expect(photoGrain("concrete")!.bump).toBeGreaterThan(photoGrain("stainless")!.bump);
   });
 
-  it("keys the shader programs by grain", () => {
-    const keys = new Set(["stainless", "concrete", "painted", "insulation", "galvanised", "no-such-hint"].map((m) => grainKey(photoGrain(m)!)));
-    expect(keys.size).toBe(6);
-    expect(grainKey(photoGrain("painted")!)).toBe(grainKey(photoGrain("shell")!));
-    // A different origin is a different program.
-    const concrete = photoGrain("concrete")!;
-    expect(grainKey(concrete, new THREE.Vector3(100, 0, 0))).not.toBe(grainKey(concrete));
+  it("gives each grain its uniforms, about a local origin", () => {
+    const u = grainUniforms(photoGrain("concrete")!, new THREE.Vector3(1200, -350, 7));
+    const c = photoGrain("concrete")!;
+    expect(u.photoGrainA.value.toArray()).toEqual([c.scale, c.bump, c.rough, c.tint]);
+    expect(u.photoGrainB.value.toArray()).toEqual([c.dirt, c.dust]);
+    // The noise about a local origin in plan, so large site coordinates keep their precision.
+    expect(u.photoOrigin.value.toArray()).toEqual([1200, -350, 0]);
   });
 
-  it("patches three's physical shader where its chunks are", () => {
+  it("patches three's physical shader where its chunks are, one program for every grain", () => {
     const physical = THREE.ShaderLib.physical;
-    const patch = (grain: NonNullable<ReturnType<typeof photoGrain>>, origin?: THREE.Vector3) => {
+    const patch = (grain: NonNullable<ReturnType<typeof photoGrain>>) => {
       const shader = { vertexShader: physical.vertexShader, fragmentShader: physical.fragmentShader, uniforms: THREE.UniformsUtils.clone(physical.uniforms) };
-      grainShader(grain, origin)(shader as unknown as THREE.WebGLProgramParametersWithUniforms);
+      grainShader(grainUniforms(grain))(shader as unknown as THREE.WebGLProgramParametersWithUniforms);
       return shader;
     };
     const concrete = patch(photoGrain("concrete")!);
@@ -372,12 +372,28 @@ describe("photo look", () => {
     expect(concrete.fragmentShader).toContain("float photoFine = photoFbm(");
     expect(concrete.fragmentShader).toMatch(/#include <roughnessmap_fragment>\nroughnessFactor = /);
     expect(concrete.fragmentShader).toContain("normal = photoPerturb(");
-    // No bump: no perturbed normal.
-    const flat = patch(photoGrain("grating")!);
-    expect(photoGrain("grating")!.bump).toBe(0);
-    expect(flat.fragmentShader).not.toContain("normal = photoPerturb(");
-    expect(flat.fragmentShader).toContain("float photoFine");
-    // The noise about a local origin, so large site coordinates keep their precision.
-    expect(patch(photoGrain("concrete")!, new THREE.Vector3(1200, -350, 7)).fragmentShader).toContain("vec3(1200.000000, -350.000000, 0.0)");
+    expect(concrete.uniforms).toHaveProperty("photoGrainA");
+    // The grain is in the uniforms, not the source: grains share their program.
+    const grating = patch(photoGrain("grating")!);
+    expect(grating.fragmentShader).toBe(concrete.fragmentShader);
+    expect(grating.vertexShader).toBe(concrete.vertexShader);
+  });
+
+  it("gives a material a grain and takes it away, recompiling only then", () => {
+    const m = new THREE.MeshStandardMaterial();
+    const version = () => m.version;
+    const v0 = version();
+    setGrain(m, photoGrain("painted"));
+    expect(m.customProgramCacheKey()).toBe(GRAIN_PROGRAM);
+    const v1 = version();
+    expect(v1).toBeGreaterThan(v0);
+    // Another grain: new uniforms, the same program.
+    setGrain(m, photoGrain("concrete"));
+    expect(version()).toBe(v1);
+    setGrain(m, null);
+    expect(version()).toBeGreaterThan(v1);
+    expect(m.customProgramCacheKey()).toBe("");
+    // Nothing of the grain in userData (exports copy it into glTF extras).
+    expect(m.userData).toEqual({});
   });
 });

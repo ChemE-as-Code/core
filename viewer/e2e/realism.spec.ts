@@ -3,7 +3,7 @@ import { mockApi } from "./fixtures";
 
 /**
  * The realistic and photo looks and the level of detail on the ASU fixture, and the frame rate at full
- * detail. `LAYOUT_SHOTS=<dir>` saves screenshots of both looks for checking by eye. The frame rate must
+ * detail. `LAYOUT_SHOTS=<dir>` saves screenshots of each look for checking by eye. The frame rate must
  * meet the budget of 30 fps at full detail; on CI (`CI` set: software rendering) it is only reported,
  * and `LAYOUT_FPS_MIN` sets it explicitly.
  */
@@ -140,8 +140,8 @@ test.describe("realistic look and detail", () => {
       ["platform", "64,44,16,72,52,11"],
       ["tanks", "110,93,15,124,110,4"],
     ] as const) {
-      for (const look of ["normal", "realistic"]) {
-        await page.goto(`/layout?cam=${cam}&layers=${LAYERS}${look === "realistic" ? "&look=realistic" : ""}`);
+      for (const look of ["normal", "realistic", "photo"]) {
+        await page.goto(`/layout?cam=${cam}&layers=${LAYERS}${look === "normal" ? "" : `&look=${look}`}`);
         await ready(page);
         await shot(page, `${name}-${look}`);
       }
@@ -193,7 +193,11 @@ test.describe("realistic look and detail", () => {
     await page.goto("/layout?detail=full");
     await ready(page);
     const normal = await page.evaluate(() => (globalThis as unknown as Hook).__layoutRenderer!.benchmark(3000));
-    const report = { realistic: real, normal, batches: stats.batches, instanced: stats.instanced, instances: stats.instances, detail: stats.detail };
+    // The photo look (sky, surface noise, bloom, finish) is reported, not held to the budget.
+    await page.goto("/layout?look=photo&detail=full");
+    await ready(page);
+    const photo = await page.evaluate(() => (globalThis as unknown as Hook).__layoutRenderer!.benchmark(3000));
+    const report = { realistic: real, photo, normal, batches: stats.batches, instanced: stats.instanced, instances: stats.instances, detail: stats.detail };
     console.log(`layout fps: ${JSON.stringify(report)}`);
     info.annotations.push({ type: "fps", description: JSON.stringify(report) });
     expect(real.frames).toBeGreaterThan(1);

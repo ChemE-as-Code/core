@@ -1507,7 +1507,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
         const result = measure(measureA, b);
         const line = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...measureA), new THREE.Vector3(...b)]),
-          new THREE.LineBasicMaterial({ color: 0xff8a00, depthTest: false }),
+          new THREE.LineBasicMaterial({ color: 0xff8a00, depthTest: false, fog: false }),
         );
         line.name = "measure-line";
         line.renderOrder = 10;
@@ -1529,7 +1529,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   labelRenderer.domElement.addEventListener("pointerup", onUp);
 
   function marker(p: Vec3, name: string): THREE.Mesh {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(Math.max(span / 600, 0.08), 12, 8), new THREE.MeshBasicMaterial({ color: 0xff8a00, depthTest: false }));
+    const m = new THREE.Mesh(new THREE.SphereGeometry(Math.max(span / 600, 0.08), 12, 8), new THREE.MeshBasicMaterial({ color: 0xff8a00, depthTest: false, fog: false }));
     m.position.set(...p);
     m.name = name;
     m.renderOrder = 10;
@@ -1606,7 +1606,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     if (box) {
       const size: Vec3 = [box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]];
       const geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(Math.max(size[0], 0.05), Math.max(size[1], 0.05), Math.max(size[2], 0.05)));
-      const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: FINDING_COLOR, depthTest: false }));
+      const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: FINDING_COLOR, depthTest: false, fog: false }));
       lines.position.set((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
       lines.name = "finding-box";
       lines.renderOrder = 10;
@@ -1620,7 +1620,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     const group = new THREE.Group();
     group.name = "route";
     // Thin tubes rather than lines (a line is one pixel whatever the zoom), drawn over the model.
-    const material = new THREE.MeshBasicMaterial({ color: ROUTE_COLOR, depthTest: false, transparent: true, opacity: 0.9 });
+    const material = new THREE.MeshBasicMaterial({ color: ROUTE_COLOR, depthTest: false, transparent: true, opacity: 0.9, fog: false });
     const geometry = new THREE.CylinderGeometry(1, 1, 1, 8, 1, false);
     const radius = Math.max(span / 1500, 0.04);
     for (const path of paths)
