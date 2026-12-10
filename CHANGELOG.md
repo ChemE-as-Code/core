@@ -4,15 +4,18 @@
 
 ### Added
 
-- Aspen Plus as a project-worker adapter (ADR 0097, first part): `simulator: aspen-plus` runs a
-  reviewed `.bkp` through core's own Windows worker (`CHEME_ASPEN_PYTHON`, pywin32) and maps
-  it with an `aspen:` section of `writes`, `outputs` and `compare`, each in an explicit Aspen
-  unit. Writes are guarded, read back and proven used; convergence is decided by core from
+- Aspen Plus as a project-worker adapter, experimental and not yet run against Aspen (ADR 0097,
+  first part; the verify-live checklist, `docs/framework/aspen-verify-live.md`, is the next
+  step): `simulator: aspen-plus` runs a reviewed `.bkp` through core's own Windows worker
+  (`CHEME_ASPEN_PYTHON`, pywin32) and maps it with an `aspen:` section of `writes`, `outputs`
+  and `compare`, each in an explicit Aspen unit. Writes are guarded, read back and proven used; convergence is decided by core from
   status codes and iteration counts, never message text; every mapped output is published or
   none. One Aspen run per machine (`%ProgramData%\cheme\aspen.lock`); on a timeout only the
   run's own Aspen processes are killed, after an identity check. The evidence records the
   model's hashes, not a copy. Status codes, unit aliases and tree paths are provisional until
-  the ADR's verify-live session; CI runs against a fake COM tree. Aspen Dynamics follows.
+  the ADR's verify-live session; CI runs against a fake COM tree. A flowsheet with a recycle
+  needs a convergence block the model shows; the worker stops unless it can attribute exactly
+  one Aspen server to the run. Aspen Dynamics follows.
 
 ### Changed
 

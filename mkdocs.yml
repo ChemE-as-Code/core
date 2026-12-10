@@ -100,7 +100,8 @@ nav:
       - "Furnace energy basis (lime calcination)": framework/furnace.md
       - Petroleum assays and pseudocomponents: framework/assay.md
       - "IDAES simulation backend": framework/idaes.md
-      - "Aspen Plus and Aspen Dynamics (draft)": framework/aspen.md
+      - "Aspen Plus and Aspen Dynamics (experimental)": framework/aspen.md
+      - "Aspen verify-live checklist": framework/aspen-verify-live.md
       - 3D layout: guides/layout.md
       - Layout model: framework/layout-model.md
       - Electrical and cable trays: framework/electrical.md

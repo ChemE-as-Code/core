@@ -2,9 +2,10 @@
 
 The shared path implements [ADR 0072](../adr/0072-shared-project-worker-execution-and-results.md)
 and [core#290](https://github.com/ChemE-as-Code/core/issues/290). QSDsan is its first production
-adapter. Aspen Plus and Aspen Dynamics are designed in
-[ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md)
-([draft guide](aspen.md)); HYSYS and Dymola are design targets. None of them is implemented yet.
+adapter. Aspen Plus is implemented after
+[ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) but is
+experimental: it has not yet run against Aspen ([guide](aspen.md)). Aspen Dynamics is designed
+there; HYSYS and Dymola are design targets and not implemented.
 
 ## Adding an adapter
 
@@ -36,8 +37,7 @@ adapter. Aspen Plus and Aspen Dynamics are designed in
 ### Adapter hooks (designed in ADR 0097, which amends ADR 0072)
 
 [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) adds four
-optional `ProjectAdapter` hooks. Their defaults keep the behaviour described above. They are
-not implemented yet.
+optional `ProjectAdapter` hooks. Their defaults keep the behaviour described above.
 
 | Hook | Default | What it is for |
 | --- | --- | --- |
@@ -45,6 +45,7 @@ not implemented yet.
 | `request_configuration(config, process, case, sim_doc=None)` | `config.options` | a resolved plan in the request's `configuration` |
 | `finding_rule(rule)` | `cheme.process-worker` | the adapter's own rule ids for the findings its worker reports |
 | `static_findings(config, process, sim_doc, case)` | none | mapping findings with lines: `worker_run.run` refuses the run's case on an error before any transport starts, and `cheme validate` checks every case (`case=None`) |
+| `located_findings` (attribute) | `False` | `True` when the worker's findings carry lines of `process/simulation.yaml` that the adapter's own plan keyed; otherwise a worker's `line` is ignored |
 
 The same ADR splits the backend's `molecular` flag in two:
 

@@ -1,15 +1,15 @@
-# Aspen Plus and Aspen Dynamics (draft)
+# Aspen Plus and Aspen Dynamics (experimental)
 
-!!! warning "Draft: not implemented yet"
-    This page describes the design of
+!!! warning "Experimental: not yet run against Aspen"
+    `simulator: aspen-plus` is implemented after
     [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md), which is
-    Proposed. `simulator: aspen-plus` and `simulator: aspen-dynamics` are still refused by
-    `cheme process simulate`.
+    Proposed, but it has never run against Aspen Plus. CI tests it against a fake COM tree.
 
-    - The first release will cover Aspen Plus with `.bkp` files. Aspen Dynamics and `.apw`
-      files follow later.
-    - Paths, ProgIDs and constants below are expected values. The ADR's "Verify live" list
-      will confirm them on a licensed V14 machine.
+    - It covers Aspen Plus with `.bkp` files. `simulator: aspen-dynamics` and `.apw` files are
+      still refused; Aspen Dynamics below is design only.
+    - Paths, ProgIDs, status codes and other constants below are expected values. The
+      [verify-live checklist](aspen-verify-live.md) confirms them on a licensed V14 machine;
+      until then do not rely on a published value.
 
 cheme-as-code runs an Aspen Plus model that your engineers built and reviewed. It does not
 build the Aspen flowsheet for you. You commit the model file, and `process/simulation.yaml`
@@ -68,6 +68,10 @@ cheme process simulate --fill
   and Windows session. It never touches an Aspen window you opened yourself. If it cannot tell
   which new Aspen process is its own, it kills none of them and names the candidates in a
   `cheme.aspen-session` finding.
+- Before opening your model, the worker must identify the one Aspen process that its own COM
+  call started. If it cannot (another Aspen started at the same moment, or the process list
+  cannot be read), it stops with `cheme.aspen-session` and does not open, run or close Aspen.
+- `timeout_s` is at least 60 s.
 - If another Windows user created the lock file and you cannot open it, the run is refused.
   Ask an administrator to give the `Users` group modify access to `%ProgramData%\cheme`.
 
@@ -171,6 +175,9 @@ core from what the worker read after it:
    `TOTFLOW` write is checked against `RES_MASSFLOW` or `RES_MOLEFLOW`, following its
    `FLOWBASE` guard, which it therefore needs); other writes must name their `used:` node.
 
+A `TOTFLOW` write needs a `require:` guard on `FLOWBASE` (`MASS` or `MOLE`), and a composition
+write one on `BASIS` with the token of its basis (`MOLE-FRAC` or `MASS-FRAC`).
+
 The model's component list must equal `components:`. A composition write sets every component,
 writing zero for those your case lacks. The write's `basis:` must match your case's composition
 basis.
@@ -179,6 +186,8 @@ basis.
 
 - The declared unit must be the unit that Aspen reports for that node: the unit set of the
   model. A different unit is `cheme.aspen-unit-mismatch`.
+- `sign: -1` is for a duty only: it turns a heat Aspen reports as removed into the duty of
+  your energy stream.
 - Either every mapped output is published, or none is. A missing or empty value is
   `cheme.aspen-output-missing` and stops the run.
 - Outputs are published only into cells that are not given, assumed or another producer's.
@@ -211,8 +220,11 @@ which comes in Aspen's installed language:
 - every convergence block must report success and, where its counts can be read, stop below
   its iteration limit.
 
-Define the model's tear convergence blocks explicitly: a convergence block whose iteration
-count cannot be read fails the run (`cheme.aspen-not-converged`). The engine is reinitialised before each run. An unconverged run is
+Define the model's tear convergence blocks explicitly. cheme finds the loops of your flowsheet
+from `process/flowsheet.yaml`; a run of a flowsheet with a loop that shows no convergence block,
+or a convergence block whose iteration count cannot be read, fails
+(`cheme.aspen-not-converged`). So does a run from which no block could be read. The engine is reinitialised before each run (`keep_estimates: true` is refused until the live
+checks show a run re-executes every block). An unconverged run is
 recorded in `process/simulation-attempts/` and publishes nothing.
 
 ## Aspen Dynamics (later release)

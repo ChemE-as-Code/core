@@ -143,10 +143,14 @@ leaves Aspen running and holding the licence.
      the worker's own Windows session.
   3. After `Run2` it adds the engine children of the recorded server (`apmain.exe`, which
      starts with the run). It repeats that at cleanup.
-  4. If attribution is ambiguous (two or more candidates), it records the candidates as
-     `ambiguous` and reports `cheme.aspen-session`. An ambiguous candidate is never killed
-     automatically: it could be the user's own COM client. The finding names its pid so the
-     user can end it.
+  4. Unless exactly one server is attributed, the worker stops before `InitFromArchive2`
+     (`cheme.aspen-session`): it never opens, runs or quits a server it cannot call its own.
+     - Two or more candidates are recorded as `ambiguous`. An ambiguous candidate is never
+       killed automatically: it could be the user's own COM client. The finding names its pid
+       so the user can end it.
+     - No candidate (the process list could not be read, or COM attached to an Aspen already
+       running) is reported by the transport too: no process was attributed, so none was
+       checked or killed.
 - **Kill.**
   - On timeout, the transport kills each attributed (not ambiguous) process tree, then the
     worker. It kills a
@@ -164,11 +168,16 @@ leaves Aspen running and holding the licence.
     by another: a `PermissionError` on opening it counts as "held" and refuses the run with a
     hint to grant the `Users` group modify access to the folder. Core sets no ACL itself.
   - When a run takes over the lock of a dead run, it reads that run's session file and kills
-    or reports the Aspen processes recorded there, under the same identity checks.
+    or reports the Aspen processes recorded there, under the same identity checks. The lock
+    file is shared, so what it names is trusted only so far: a session file is read only from a
+    `cheme-aspen-*` folder of the current user's temporary directory, and only Aspen's images
+    (`AspenPlus.exe`, `apmain.exe`; `ASPEN_IMAGES`, item 3) in the transport's own Windows
+    session are killed. A recorded identity without a start time never matches.
 - **Timeout.**
   - `timeout_s` defaults to 900 s for Aspen: a hung run holds a licence until the timeout, and
     a reviewed steady-state model that needs more is the exception, which the plant declares.
-    A Dynamics case can set its own value. The hard ceiling stays ADR 0072's 3600 s.
+    A Dynamics case can set its own value. The hard ceiling stays ADR 0072's 3600 s; the floor
+    is 60 s, since the worker stops the engine 15 s before its budget ends.
   - At spawn, the transport hands the worker its remaining budget. The worker stops the Aspen
     Plus engine (`Engine.Stop()`) with a margin before that budget runs out and reports
     `failed`.
@@ -196,7 +205,9 @@ as before.
      units, paths expanded, one key per YAML entry, and that entry's line from `sim_doc`.
    - `finding_rule(rule)`: defaults to `cheme.process-worker`. The Aspen adapters pass their own
      `cheme.aspen-*` ids through. `worker_run._worker_findings` calls this hook instead of
-     hard-coding the id, and places each finding at the YAML line its plan key names.
+     hard-coding the id, and places each finding at the YAML line its plan key names. Only an
+     adapter that sets `located_findings` (Aspen does) has its worker's lines trusted; for any
+     other a worker-supplied `line` is ignored.
    - `static_findings(config, process, sim_doc, case)`: defaults to none. Two callers, each
      once per invocation, so a finding is never repeated per case:
      - `worker_run.run` calls it for the run's case before it chooses the transport. An error
@@ -288,7 +299,9 @@ proven four times:
 
 1. **Guards.** Before writing, each `require: [{path, token}]` guard must read its token: the
    flow basis (`FLOWBASE` = `MASS`), the composition basis (`BASIS` = `MOLE-FRAC`), the
-   condenser type. A guard is only read, never written. Tokens are compared after trimming
+   condenser type. A `TOTFLOW` write requires its `FLOWBASE` guard and a composition write its
+   `BASIS` guard, with the token of its `basis:` (`BASIS_TOKENS`, item 16). A guard is only
+   read, never written. Tokens are compared after trimming
    surrounding whitespace, case-insensitively (Aspen stores keywords in upper case); a
    non-string value never matches.
 2. **Read-back.** The worker writes with `SetValueAndUnit` at the Unit Table column of the
@@ -329,7 +342,8 @@ component, writing zero for those the case lacks, so no component keeps an old f
 
 - An output maps an Aspen path to a cheme stream quantity: `temperature`, `pressure`, `flow`,
   `duty`, or a `composition` assembled from per-component paths. `sign: -1` turns a removed
-  heat into the duty of the flowsheet's energy stream.
+  heat into the duty of the flowsheet's energy stream; it is allowed on a duty only, since it
+  is applied before the unit conversion, which is affine for a temperature.
 - The declared unit must equal the node's `UnitString`. Any other unit is
   `cheme.aspen-unit-mismatch`. There is no reading in a second unit.
 - Every mapped output is published, or none is. An empty, missing or non-numeric `Value` is
@@ -352,6 +366,7 @@ A run is `converged` only when every one of these holds. Otherwise it is `failed
 
 1. **Status codes.** Every block reports a status code that the worker can classify. Blocks
    inside hierarchy blocks count, and so do design specs, Calculators and convergence blocks.
+   A run from which no block was read fails: an empty list proves nothing.
    - Codes are classified as whole values against a table pinned from the type library and
      live runs (items 8 and 9); success is not read from bit 1 alone, because 8324, "completed
      with warnings", fails `& 1`. The results-incompatible bit (16) is the one bit tested on
@@ -371,16 +386,22 @@ A run is `converged` only when every one of these holds. Otherwise it is `failed
      once item 9 shows that the code distinguishes a loop stopped at its cap.
    - A model whose system convergence block cannot be reached either way (`$OLVER01` in #445)
      is refused, with the hint to define the tear convergence block explicitly in the
-     reviewed model. Until item 9 shows how a system block appears in the tree, core checks
-     every block listed under `\Data\Convergence\Convergence`, and a listed block whose
-     counts cannot be read fails the run (`cheme.aspen-not-converged`) with that hint.
+     reviewed model. Core cannot see an unreachable block in the tree, so it finds the loop
+     from the flowsheet: the plan lists the material streams on a loop of
+     `process/flowsheet.yaml` (`recycle`, through block port delegation), and a run with a
+     loop from which no convergence block was read fails (`cheme.aspen-not-converged`) with
+     that hint. Until item 9 shows how a system block appears in the tree, core checks every
+     block listed under `\Data\Convergence\Convergence`, and a listed block whose counts
+     cannot be read fails the run the same way. Aspen's own tear list replaces the topology
+     once it is verified.
    - A block "has results" when its `Output` folder holds a value other than its message
      (`BLKMSG`).
 3. **Deactivated blocks.** These are listed and reported (`cheme.aspen-block-warning`). A
    mapped output that reads from a deactivated block is an error.
 4. **A run really happened.** By default the engine is reinitialised before the run, so no
    result is left over from the stored file. Keeping the stored results as initial estimates
-   (`keep_estimates: true`) is allowed once item 18 shows that `Run2` re-executes the blocks.
+   (`keep_estimates: true`) is allowed once item 18 shows that `Run2` re-executes the blocks;
+   until then it is refused at validation.
 
 `PER_ERROR` and the message texts go into diagnostics only.
 
@@ -461,7 +482,7 @@ without changing the rest of this decision.
    tests stay synthetic, and the library does not host `hda-1.bkp`.
 3. **One simulator.** There is one simulator per `simulation.yaml`.
 4. **Timeout.** The default is 900 s (a hung run holds a licence until it ends), configurable
-   per run and per Dynamics case under a hard ceiling, today ADR 0072's 3600 s.
+   per run and per Dynamics case between 60 s and a hard ceiling, today ADR 0072's 3600 s.
 5. **`Export(10)`.** Creating a `.dynf` from a mapped `.bkp` becomes its own later command. Its
    output goes to the engineer for review, never straight into a run.
 
@@ -522,7 +543,8 @@ without changing the rest of this decision.
 - A mismatch changes the implementation, not this decision, and is recorded as an update to
   this ADR.
 - Items 1–22 gate the first (Aspen Plus) pull request. Items 23–28 gate Aspen Dynamics.
-- The probe steps are in the design notes' checklist.
+- The probe steps are in the [verify-live checklist](../framework/aspen-verify-live.md), with
+  the constant each item pins.
 
 **Aspen Plus**
 
