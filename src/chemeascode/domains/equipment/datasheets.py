@@ -210,6 +210,8 @@ def open_tbd(workspace: Workspace) -> dict[str, list[str]]:
 def check_datasheets(workspace: Workspace, equipment: Any | None) -> list[Finding]:
     """Schema findings for every datasheet, and (with the parsed *equipment* list)
     ``cheme.datasheet-not-listed`` and ``cheme.datasheet-mismatch``."""
+    from chemeascode.domains.equipment.design_checks import material_class_of
+
     findings: list[Finding] = []
     listed = {item.tag.strip(): item for item in equipment.equipment} if equipment else None
     for path in datasheet_paths(workspace):
@@ -305,6 +307,32 @@ def check_datasheets(workspace: Workspace, equipment: Any | None) -> list[Findin
                         hint="change both in the same commit",
                     )
                 )
+        main = sheet.materials.get("main")
+        main_text = getattr(main, "value", main)
+        sheet_class = getattr(main, "material_class", None) or (
+            material_class_of(main_text) if isinstance(main_text, str) else None
+        )
+        list_class = material_class_of(item.material) if item.material else None
+        if (
+            isinstance(main_text, str)
+            and field_state(main_text) == "value"
+            and sheet_class
+            and list_class
+            and sheet_class != list_class
+        ):
+            findings.append(
+                Finding(
+                    loaded.name,
+                    "warning",
+                    "cheme.datasheet-mismatch",
+                    f"{tag}: material {main_text!r} here (materials.main, "
+                    f"{sheet_class.replace('_', ' ')}), {item.material!r} in the equipment list "
+                    f"({list_class.replace('_', ' ')})",
+                    line=_yaml_line(document, ["materials", "main"]),
+                    ids=[tag],
+                    hint="change both in the same commit: procurement reads either",
+                )
+            )
         if sheet.type and item.type and sheet.type != item.type:
             findings.append(
                 Finding(
@@ -1094,9 +1122,9 @@ def reference_findings(workspace: Workspace) -> list[Finding]:
     ]
     if not sheets or not has_process(workspace.root):
         return []
-    process, problems = load_process(workspace.root)
-    if process is None or any(f.level == "error" for f in problems):
-        return []
+    process, _ = load_process(workspace.root)
+    if process is None:
+        return []  # a flowsheet that loads with findings is compared as it stands (ADR 0098)
     cases = [c.id for c in process.flowsheet.cases]
     streams = {s.id for s in process.flowsheet.streams}
     findings: list[Finding] = []
