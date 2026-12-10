@@ -1,7 +1,7 @@
 # 0095. The shared lists are the source: one loader for every list reader
 
-- **Status:** Proposed
-- **Date:** 2026-12-09
+- **Status:** Accepted
+- **Date:** 2026-12-10
 
 ## Context
 
