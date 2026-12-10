@@ -24,23 +24,27 @@ The run goes through the shared project-worker path
 ([ADR 0072](../adr/0072-shared-project-worker-execution-and-results.md)). It gets the same
 fingerprints, staleness, run record and `cheme/adapter-result/v2` outcome as any other worker.
 
-## Before you start: the licence
+## Commit your model with the study
 
-AspenTech's licence terms are understood to treat simulation files and databanks as Software,
-and performance results as proprietary information. Core has not checked this against your
-licence version, so check it yourself before you commit any of these to a repository that
-others can read:
+Commit the reviewed `.bkp` with the plant, next to `process/simulation.yaml` (by convention
+`process/aspen/<plant>.bkp`), in the same repository as the rest of the study. A mapped run is
+only reusable and reproducible if the model it ran is there: the run's evidence records the
+model's hash, not a copy, and the committed file at that revision is the input. Publishing
+models with a study, in a paper's supplement or an open repository, is common practice.
 
-- a `.bkp` file;
-- results;
-- comparisons of Aspen results with other values. A `compare` entry puts Aspen numbers next
-  to yours.
+Two things not to commit:
 
-Core ships no Aspen file, databank or result. Its tests use synthetic data only. The
-process-library cases do not include Aspen models.
+- AspenTech's own shipped example and template files, or captures made from them;
+- databank contents in bulk. A `.bkp` carries the parameters your model retrieved, which is
+  fine; it is not a way to redistribute a databank.
 
-The run's evidence holds the hash of your `.bkp`, not a copy of it. It records your licence
-server's host name only if the machine sets `CHEME_ASPEN_RECORD_LICENCE=1`.
+AspenTech's standard terms list "simulation files" and "databases" in their definition of
+Software. This guide reads that as the files and databanks AspenTech supplies, not a model you
+built, but your institution's licence agreement is what applies: check it once.
+
+Core ships no Aspen file, databank or result; its tests use synthetic data only. The run's
+evidence records your licence server's host name only if the machine sets
+`CHEME_ASPEN_RECORD_LICENCE=1`.
 
 ## Installing on Windows
 
@@ -323,4 +327,4 @@ uv run pytest tests/test_process_aspen_live.py
 
 The live tests open Aspen's own example files and write `cheme/aspen-capture/v1` captures to a
 temporary folder. They compare the structure and constants of each capture with the fake. Do
-not commit captures of a proprietary model.
+not commit captures of AspenTech's example files; core's fake stays synthetic.

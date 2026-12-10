@@ -244,9 +244,10 @@ as before.
 
    Both transports call them. With `archive=False`, the evidence holds
    `cheme-inputs.json` (name, size and sha256 of each input) instead of copies of the native
-   files. This departs from ADR 0072, which keeps opaque native files as evidence: an Aspen
-   model may be licensed Software, and the committed file at the recorded revision and hash
-   is the reproducible input.
+   files. This departs from ADR 0072, which keeps opaque native files as evidence: the model
+   file is committed with the plant (see "Model files are published with the study"), so the
+   committed file at the recorded revision and hash is the reproducible input, and a copy per
+   run would only duplicate it.
 
 ### A mapped model file first
 
@@ -447,19 +448,22 @@ A run is `converged` only when every one of these holds. Otherwise it is `failed
 - **The solver record.** The solver records Aspen's version and the property method that the
   model declares.
 - **Evidence holds hashes, not copies.** The native model is not copied into the evidence: it
-  is hashed in `cheme-inputs.json`. The values read from Aspen (`aspen-reads.json`) are the
+  is hashed in `cheme-inputs.json`, and the committed file at that revision is the input. The values read from Aspen (`aspen-reads.json`) are the
   values the run publishes, together with the compare readings.
-- **The licence caution.** AspenTech's licence terms are understood to class simulation files
-  and databanks as Software, and performance results as proprietary. This ADR did not verify
-  that clause against a specific EULA version, so the guide tells each plant to check its own
-  licence.
-  - The exposure is not only the model file. Compare entries put Aspen results beside authored
-    values, and those authored values may come from another simulator.
-- **What is never published.**
-  - Core ships no Aspen file, databank or captured result. Its tests use synthetic captures
-    only.
-  - No real capture or `.bkp` goes into a public repository. The process library will not
-    host an `hda-1.bkp`.
+- **Model files are published with the study.** The reviewed `.bkp` is committed with the
+  plant, next to its `simulation.yaml` (by convention `process/aspen/`), and lives in the same
+  repository and under the same licence as the rest of the study, public ones included. A
+  mapped run is only reusable, and its results only findable and reproducible (FAIR), if the
+  model it ran is there. This is common practice: models are published as paper supplements
+  and in open repositories. The process library hosts the `.bkp` of its Aspen cases.
+  - What a model file is not used for: shipping AspenTech's own material. AspenTech's
+    standard terms list "simulation files" and "databases" in their definition of Software;
+    that is read here as the example and template files and databanks AspenTech supplies, not
+    a model an engineer built. So AspenTech's shipped example files, and captures made from
+    them, are never committed, and a `.bkp` is never used to redistribute databank contents
+    in bulk. Each institution checks its own licence agreement; the guide says so.
+  - Core itself ships no Aspen file, databank or captured result: its tests use synthetic
+    captures only, so CI needs no licence.
 - **Benchmarking.** No Aspen property method is benchmarked (ADR 0014). Every run reports
   `cheme.process-sim-method-unbenchmarked` (info), and `methods.yml` claims nothing for the
   Aspen route.
@@ -473,13 +477,14 @@ A run is `converged` only when every one of these holds. Otherwise it is `failed
 
 ### Defaults for questions raised in review (revisable)
 
-These are the coordinator's defaults. Artur has not yet confirmed them. Each can be revisited
-without changing the rest of this decision.
+These are the coordinator's defaults; Artur confirmed item 2 (model files are published with
+the study). Each can be revisited without changing the rest of this decision.
 
 1. **Producer switch.** Another producer's calculated cells are never cleared automatically.
    The run is refused, and the finding names the cells to clear.
-2. **Real data.** No real Aspen captures or model files go into public repositories. Core's
-   tests stay synthetic, and the library does not host `hda-1.bkp`.
+2. **Model files.** The reviewed `.bkp` is committed with the plant, public repositories
+   included, and the library hosts its Aspen cases' models. AspenTech's shipped example files
+   and captures from them are never committed. Core's tests stay synthetic.
 3. **One simulator.** There is one simulator per `simulation.yaml`.
 4. **Timeout.** The default is 900 s (a hung run holds a licence until it ends), configurable
    per run and per Dynamics case between 60 s and a hard ceiling, today ADR 0072's 3600 s.

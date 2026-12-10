@@ -11,8 +11,8 @@
   and `compare`, each in an explicit Aspen unit. Writes are guarded, read back and proven used; convergence is decided by core from
   status codes and iteration counts, never message text; every mapped output is published or
   none. One Aspen run per machine (`%ProgramData%\cheme\aspen.lock`); on a timeout only the
-  run's own Aspen processes are killed, after an identity check. The evidence records the
-  model's hashes, not a copy. Status codes, unit aliases and tree paths are provisional until
+  run's own Aspen processes are killed, after an identity check. The reviewed `.bkp` is
+  committed with the study (public repositories included), and the evidence records its hash. Status codes, unit aliases and tree paths are provisional until
   the ADR's verify-live session; CI runs against a fake COM tree. A flowsheet with a recycle
   needs a convergence block the model shows; the worker stops unless it can attribute exactly
   one Aspen server to the run. Aspen Dynamics follows.
