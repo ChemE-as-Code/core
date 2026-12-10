@@ -4,18 +4,26 @@
 
 ### Added
 
-- Aspen Plus as a project-worker adapter, experimental and not yet run against Aspen (ADR 0097,
-  first part; the verify-live checklist, `docs/framework/aspen-verify-live.md`, is the next
-  step): `simulator: aspen-plus` runs a reviewed `.bkp` through core's own Windows worker
+- Aspen Plus as a project-worker adapter, experimental and verified on Aspen Plus V14 build
+  40.0.0.359 (ADR 0097, first part; `docs/framework/aspen-verify-live.md` records the live
+  session): `simulator: aspen-plus` runs a reviewed `.bkp` through core's own Windows worker
   (`CHEME_ASPEN_PYTHON`, pywin32) and maps it with an `aspen:` section of `writes`, `outputs`
   and `compare`, each in an explicit Aspen unit. Writes are guarded, read back and proven used; convergence is decided by core from
   status codes and iteration counts, never message text; every mapped output is published or
   none. One Aspen run per machine (`%ProgramData%\cheme\aspen.lock`); on a timeout only the
   run's own Aspen processes are killed, after an identity check. The reviewed `.bkp` is
-  committed with the study (public repositories included), and the evidence records its hash. Status codes, unit aliases and tree paths are provisional until
-  the ADR's verify-live session; CI runs against a fake COM tree. A flowsheet with a recycle
+  committed with the study (public repositories included), and the evidence records its hash. CI runs against a fake COM tree; live tests
+  (`CHEME_ASPEN_TESTS=1`) run AspenTech's shipped examples on a licensed machine. A flowsheet with a recycle
   needs a convergence block the model shows; the worker stops unless it can attribute exactly
   one Aspen server to the run. Aspen Dynamics follows.
+- The Aspen Plus verify-live session (ADR 0097 items 1–22) pinned the status codes (8321, 9345,
+  129 and 513 clean; 8324 and 132 warnings) and added `F`, `psia`, `lb/hr`, `Btu/hr` and
+  `tonne/hr` to the unit aliases. `keep_estimates: true` is now allowed. It also fixed the worker:
+  it reads the unquoted `LocalServer32` path, passes `SYSTEMDRIVE` (without it COM activation
+  fails), counts unit-table rows from 1, tells results from Aspen's unitless placeholders,
+  records `apmain.exe` at open, and accepts that `Close` ends the server. Amending ADR 0097, a
+  convergence block's `TOT_ITER` is compared only with the block's own `MAXIT`, and otherwise
+  its status code decides: a nested system block counts iterations across the outer loop.
 
 ### Changed
 
