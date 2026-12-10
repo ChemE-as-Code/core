@@ -33,6 +33,29 @@ adapter. Aspen Plus and Aspen Dynamics are designed in
    Keep numerical diagnostics and native output inside the assigned evidence folder. Symlinks,
    junctions, traversal and special files are refused.
 
+### Adapter hooks (designed in ADR 0097, which amends ADR 0072)
+
+[ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) adds four
+optional `ProjectAdapter` hooks. Their defaults keep the behaviour described above. They are
+not implemented yet.
+
+| Hook | Default | What it is for |
+| --- | --- | --- |
+| `request_mode(config, case)` | `config.mode` | a mode per case |
+| `request_configuration(config, process, case)` | `config.options` | a resolved plan in the request's `configuration` |
+| `finding_rule(rule)` | `cheme.process-worker` | the adapter's own rule ids for the findings its worker reports |
+| `static_findings(config, process, sim_doc)` | none | mapping findings with lines, reported by `ProjectWorkerBackend.prepare` before any execution |
+
+The same ADR splits the backend's `molecular` flag in two:
+
+- `translates`: the backend runs cheme's own translation path (DWSIM, IDAES);
+- `molecular`: the backend publishes molecular values. For a project worker this follows from
+  `publication: molecular`.
+
+ADR 0097 also factors `stage_inputs` and `limited_environment` out of `LocalPythonTransport`.
+A transport may then archive only the hashes of native inputs (`cheme-inputs.json`) instead of
+copies of them.
+
 The standard-library-only `examples/process-qsdsan/demo_worker.py` illustrates the exchange.
 `tests/test_process_workers.py` is the simulator-neutral dynamic and molecular example; its
 adapter is registered only within tests. The shared path does not import QSDsan/EXPOsan SDKs.
@@ -132,7 +155,7 @@ links to saved evidence; plotting and live operation remain outside this interfa
 
 | Simulator | Adapter and transport work still needed |
 |---|---|
-| Aspen Plus, Aspen Dynamics | Designed in [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md): a reviewed model file, an `aspen:` mapping with explicit units, a Windows COM session transport that owns the licence and kills Aspen's processes on timeout. |
+| Aspen Plus, Aspen Dynamics | Designed in [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md): a reviewed model file, an `aspen:` mapping whose writes, outputs and units are verified, and a Windows COM session transport that owns the licence and kills Aspen's processes on timeout. The first release covers Aspen Plus with `.bkp` files; Aspen Dynamics follows. |
 | Aspen HYSYS | Native assets, session lifecycle, capabilities declared separately for steady-state/dynamic modes and actual integration/solver diagnostics. |
 | Dymola | Modelica/native assets, initialization and bounded solver options, dynamic time/event data and final snapshot mapping; optional native outputs retained. |
 

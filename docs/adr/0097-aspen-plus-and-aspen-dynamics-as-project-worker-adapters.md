@@ -6,6 +6,9 @@
   [0039](0039-idaes-as-an-optional-second-simulation-backend.md) (out-of-process backend chosen
   in `simulation.yaml`), [0014](0014-dwsim-as-an-out-of-process-simulation-worker.md) (claims
   only where benchmarked)
+- **Amends:** [0072](0072-shared-project-worker-execution-and-results.md): adapters choose the
+  rule ids of their findings, resolve their request and report static findings (four adapter
+  hooks); the backend's `molecular` flag is split in two (see "Changes to the ADR 0072 path")
 
 ## Context
 
@@ -13,270 +16,612 @@ Engineers run Aspen Plus (steady state) and Aspen Dynamics (dynamic) on Windows 
 hold a licence. Core cannot install, ship or run either: they are licensed Windows software
 driven through COM. [ADR 0072](0072-shared-project-worker-execution-and-results.md) prepared
 the seam: a `ProjectAdapter` owns the simulator's semantics, a `WorkerTransport` owns
-execution, and results are `cheme/adapter-result/v2`; it named Aspen Plus as a design target
-and left licence handling, cancellation and native diagnostics to the session transport.
+execution, and results are `cheme/adapter-result/v2`. It named Aspen Plus as a design target
+and left licence handling, cancellation and native diagnostics to a session transport.
 
 Closed pull request [core#445](https://github.com/ChemE-as-Code/core/pull/445) (its ADR 0080,
 "Aspen Plus V14 as a Windows simulation backend") built the flowsheet in a blank Aspen
 document from cheme's translated model, on the v1 path DWSIM and IDAES use. Its live probes on
-V14 are the best evidence available and are reused here: the ProgID `Apwn.Document.40.0`; a
-fresh document defaults to the ENG unit set and MET is K/atm, not degC/bar, so a value without
-a verified unit is silently wrong; `PER_ERROR` is 1 on a clean solve, so it is not an error
-count; a block's `AttributeValue(12)` status bits decide; HEATX's `VALUE` is in Aspen base
-units whatever the unit set; messages come in the installed language. It also shows the cost
-of generating the flowsheet: every unit kind needed its own probing (RSTOIC's table
-dimensions, DSTWU's `COND`, a RadFrac `CONDENSER` that must be written), each a silent
-correction, and none of the 35 library cases translated unchanged. Its transport split
-`CHEME_ASPEN_COMMAND` with `shlex.split`, which drops the backslashes of a Windows path, and
-its timeout killed the Python worker but not Aspen, which COM starts as a separate process.
+V14 are the best evidence available, and this ADR reuses them:
+
+- the ProgID is `Apwn.Document.40.0`;
+- a fresh document defaults to the ENG unit set, and MET is K/atm rather than degC/bar, so a
+  value without a verified unit is silently wrong;
+- `PER_ERROR` is 1 on a clean solve, so it is not an error count;
+- bit 1 of a block's `AttributeValue(12)` marks success and bit 16 marks incompatible results;
+- status 8324 means "completed with warnings", and `8324 & 1 == 0`;
+- a tear loop stopped at its iteration cap left every unit block reporting success. Only the
+  convergence block's text (`ROWSTAT`) showed the failure, and the system convergence block
+  `$OLVER01` was not reachable as a tree path;
+- HEATX's `VALUE` is in Aspen base units whatever the unit set;
+- messages come in the installed language.
+
+#445 also shows the cost of generating the flowsheet. Every unit kind needed its own probing,
+and each probe was a silent correction: RSTOIC's table dimensions, DSTWU's `COND`, a RadFrac
+`CONDENSER` that must be written. None of the 35 library cases translated unchanged. Its
+transport split `CHEME_ASPEN_COMMAND` with `shlex.split`, which drops the backslashes of a
+Windows path. Its timeout killed the Python worker but not Aspen, which COM starts as a separate
+process.
 
 The group's own Aspen code (ProOp-dynamic-simulator, Bayesian_opt, Flowsheet_Extraction,
-Screening-for-Process-Design/Properties) opens a reviewed `.bkp` and writes named Variable
-Explorer paths with `SetValueAndUnit`; it drives Aspen Dynamics through `AD Application`, run
-modes and `Export(9/10)`; and it records the pywin32 failure modes (a stale `gen_py` cache,
-late-binding `ERRORS_BAD_CONTEXT`).
+Screening-for-Process-Design/Properties) does three relevant things:
+
+- it opens a reviewed `.bkp` and writes named Variable Explorer paths with `SetValueAndUnit`;
+- it drives Aspen Dynamics through `AD Application`, run modes and `Export(9/10)`;
+- it records the pywin32 failure modes: a stale `gen_py` cache, and late-binding
+  `ERRORS_BAD_CONTEXT`.
 
 Options considered:
 
-1. **Rework #445**: keep generating the flowsheet from cheme's model on the v1 path. Every
-   block kind is a new probe and a hidden correction; it bypasses ADR 0072's evidence,
-   producer and v2 outcome; it cannot cover Aspen Dynamics, which needs a pressure-driven,
-   controller-equipped model no translation produces.
-2. **A reviewed, mapped model file on ADR 0072** (chosen): the engineer commits the `.bkp`,
-   `.apw` or `.dynf` they reviewed; `simulation.yaml` declares which cheme values go to which
-   Aspen variables and which Aspen results come back, each with an explicit unit. Core owns the
-   mapping, its validation, unit conversion, publication and evidence; Aspen owns the model.
-3. **Flowsheet generation first**: the flowsheet-as-code ideal, but it couples the first usable
+1. **Rework #445**: keep generating the flowsheet from cheme's model on the v1 path.
+   - Every block kind is a new probe and a hidden correction.
+   - It bypasses ADR 0072's evidence, producer and v2 outcome.
+   - It cannot cover Aspen Dynamics, which needs a pressure-driven, controller-equipped model
+     that no translation produces.
+2. **A reviewed, mapped model file on ADR 0072** (chosen): the engineer commits the model they
+   reviewed. `simulation.yaml` declares which cheme values go to which Aspen variables and which
+   Aspen results come back, each with an explicit unit. Core owns the mapping, its validation,
+   unit conversion, publication and evidence. Aspen owns the model.
+3. **Flowsheet generation first**: the flowsheet-as-code ideal. But it couples the first usable
    Aspen route to solving generation for every block kind. It becomes a later ADR that builds
-   on this transport and evidence (see Consequences).
+   on this transport and evidence.
 4. **CAPE-OPEN**: CAPE-OPEN lets a simulator host external unit operations and property
-   packages; it does not let an outside program open, run and read a whole Aspen flowsheet. It
-   could later put cheme's own models inside Aspen, but it is not a route to running the
-   engineer's reviewed model.
+   packages. It does not let an outside program open, run and read a whole Aspen flowsheet. It
+   could later put cheme's own models inside Aspen, but it does not run the engineer's reviewed
+   model.
 
 ## Decision
 
-**Two adapters, one transport.**
+### Scope and phasing
 
-- `simulator: aspen-plus` (`AspenPlusAdapter`, mode `steady-state`) and `simulator:
-  aspen-dynamics` (`AspenDynamicsAdapter`, mode `dynamic`) are `ProjectAdapter`s registered
-  through `ProjectWorkerBackend` in `BACKENDS`. Both publish `molecular` values and emit
-  `cheme/adapter-result/v2`; Dynamics adds a `cheme/trajectory/v1` CSV manifest. Execution
-  failures stay `cheme.process-worker`; Aspen-specific findings use `cheme.aspen-*` rule ids
-  (below), each with `simulation.yaml`, the mapping entry's line, the rule id and a hint.
-- One `AspenSessionTransport` (`integrations/aspen_session.py`) implements `WorkerTransport`
-  for both. It runs core's own worker (`integrations/aspen_worker.py`, standard library and
-  pywin32 only) in the Windows Python that `CHEME_ASPEN_PYTHON` names, outside plant YAML like
-  `CHEME_IDAES_PYTHON`. The path is one argument of an argument list, never split or passed
-  through a shell (#445's `shlex.split` defect); there is no command-string variable. Core
-  never imports `win32com`, `pythoncom` or `winreg` (`tests/test_boundaries.py`).
-- The transport owns the session: licence acquisition (opening the document) and release
-  (`Quit` and process exit); the Aspen process ids, which the worker reports in a session file
-  as soon as COM has started the server; a hard timeout that kills Aspen's own process tree
-  (the server image from the ProgID's `LocalServer32`, e.g. `AspenPlus.exe` with its engine
-  child, or the Aspen Dynamics server) and then the worker, because COM servers are not
-  children of the worker; cleanup in `finally` that kills recorded Aspen processes still alive
-  after a grace period and reports them; one run at a time per machine (a lock), so process
-  attribution is unambiguous. The worker initialises a single-threaded COM apartment on its
-  main thread, uses `DispatchEx` (a new server, never the user's open Aspen) with late binding
-  (no `gen_py` cache), and touches COM from no other thread.
-- The worker checks the session before opening the model: the ProgID for the declared release
-  (`release: V14` resolves to `Apwn.Document.40.0`) is registered, the server's file version
-  matches the release, and numeric values travel as doubles. It records the Windows UI
-  language and user locale and never matches message text: success, failure and adjustments
-  are decided from status bits, error codes (HRESULT) and read-back values. Message text
-  (`BLKMSG`) travels as data in findings.
+- This ADR designs both adapters. The **first implementation pull request covers Aspen Plus
+  with `.bkp` files only**.
+- `.apw` follows once its open call is verified (`InitFromFile2` is likely).
+- Aspen Dynamics follows in a later pull request, after its own verify-live items (23–28)
+  pass. Its section below is designed but not yet implemented.
+- Cut from this design:
+  - creating a `.dynf` with `Export(9/10)` (a later command of its own);
+  - archiving the solved native file;
+  - reading values in a unit other than the node's own;
+  - string comparisons and a configurable comparison level;
+  - a licence-HRESULT table in the plan;
+  - a separate mapping hash: the `aspen:` section is already part of the worker fingerprint.
 
-**A mapped model file first.**
+### Two adapters, one transport
 
-- The `aspen:` section of `process/simulation.yaml` declares `release`, the model (`input`
-  and `files`, staged and hashed as bytes per ADR 0072), `components` (cheme id to Aspen
-  component id), native-to-cheme `mappings` for streams, units and instruments (ADR 0072's
-  shape, validated against `flowsheet.yaml` and the instrument list), `inputs`, `outputs` and
-  `compare`. Inline, not a separate file: it is already a fingerprinted input of every
-  simulated value and gets schema validation with line numbers.
-- An **input** maps a cheme value to an Aspen path with an explicit Aspen unit: a stream
-  quantity of the run's case (`from: {stream, quantity, component?}`) or a literal value with
-  provenance and source. Core converts it to the declared unit (`foundation.units`, through an
-  explicit Aspen-unit alias table; an unknown Aspen unit is refused at validation). The worker
-  writes it with `SetValueAndUnit` at the Unit Table column of that unit, reads it back, and
-  refuses the run if the value or the unit differs (`cheme.aspen-input-adjusted`,
-  `cheme.aspen-unit-mismatch`). Inputs the model already holds are not touched.
-- An **output** maps an Aspen path and unit to a cheme stream quantity (`temperature`,
-  `pressure`, `flow`, `duty`, or a `composition` assembled from per-component paths). The
-  worker reads the value in the declared unit and the node's `UnitString`; core checks the two
-  agree after conversion and publishes only into cells that are not given, assumed or another
-  producer's (a protected target is `cheme.aspen-mapping-target-protected` at validation). A
-  composition must sum to 1 within 1e-8; it is never renormalised silently.
-- A **compare** entry reads an Aspen path and checks it against an authored cheme value with a
-  tolerance, never publishing (`cheme.aspen-deviation`): this is how a reviewed model's
-  pressures and specifications are held to `DESIGN.md`.
-- Convergence is decided by status bits: every block and convergence block of the model must
-  report success without the results-incompatible bit; `PER_ERROR` only corroborates. A block
-  warning is `cheme.aspen-block-warning`; an unconverged block makes the result `failed`
-  (`cheme.aspen-not-converged`) and it is never published. Any adjustment, by Aspen or by the
-  worker, is a finding, never a silent message.
+- `simulator: aspen-plus` (`AspenPlusAdapter`, mode `steady-state`) and
+  `simulator: aspen-dynamics` (`AspenDynamicsAdapter`, mode per case) are `ProjectAdapter`s,
+  registered through `ProjectWorkerBackend` in `BACKENDS`.
+  - Both have `publication: molecular`: they publish temperature, pressure, flow, duty and
+    composition into the flowsheet's stream cells, the same cells DWSIM fills.
+  - Both emit `cheme/adapter-result/v2`.
+  - Execution failures stay `cheme.process-worker`. Aspen-specific findings use the
+    `cheme.aspen-*` rule ids below. Each finding names `simulation.yaml`, the line of the
+    mapping entry, the rule id and a hint.
+- One `AspenSessionTransport` (`integrations/aspen_session.py`) implements `WorkerTransport`.
+  - It runs core's own worker, `integrations/aspen_worker.py`, which uses only the standard
+    library and pywin32.
+  - The worker runs in the Windows Python that `CHEME_ASPEN_PYTHON` names (falling back to
+    `CHEME_WORKER_PYTHON`). Like `CHEME_IDAES_PYTHON`, this is set outside the plant YAML.
+  - The path is one element of an argument list. It is never split and never passed through a
+    shell, which fixes #445's `shlex.split` defect. There is no command-string variable.
+  - Core never imports `win32com`, `pythoncom`, `pywintypes` or `winreg`
+    (`tests/test_boundaries.py`).
+- The worker starts a new Aspen server with late binding only:
+  `win32com.client.dynamic.Dispatch(pythoncom.CoCreateInstanceEx(clsid, None,
+  CLSCTX_LOCAL_SERVER, None, (IID_IDispatch,))[0])`.
+  - `DispatchEx` is not used, because pywin32 picks up a `gen_py` cache if one exists.
+  - It never attaches to the user's open Aspen.
+  - It runs in a single-threaded COM apartment on the main thread, and no other thread touches
+    COM.
+  - It appends `DISP_E_EXCEPTION` to `win32com.client.dynamic.ERRORS_BAD_CONTEXT` at run time,
+    and only if verify-live item 22 shows that this is needed. Site-packages are never edited.
+- Before opening the model, the worker checks the session:
+  - the ProgID of the declared release (`release: V14` resolves to `Apwn.Document.40.0`) is
+    registered, and the server's file version matches the release;
+  - it records the Windows UI language and Aspen's own language. Aspen's message language
+    follows its installed language pack, not Windows.
+- It never matches message text. Success, failure and adjustments are decided from status
+  codes, iteration counts, HRESULTs and read-back values. Message text (`BLKMSG`, `ROWSTAT`)
+  travels only as data in findings.
 
-**Aspen Dynamics.**
+### The session: processes, licence, timeout
 
-- The engineer supplies a curated, pressure-driven `.dynf`. The worker runs `Initialization`,
-  then `Steady State` or `Dynamic` to the case's `end_time`, as declared per case under
-  `aspen.dynamics.cases`. Recorded output variables (`aspen.dynamics.record`) are sampled from their `History` at the
-  declared interval into the v2 trajectory CSV, with stable stream, unit and instrument
-  references; the last row is the final instantaneous snapshot ADR 0072 publishes to that
-  case's stream state. A dynamic scenario is therefore a flowsheet case.
-- Disturbances and events come from cheme's case data: an event at time `t` sets a mapped
-  input to a stream quantity of a named case (e.g. the `turndown` case's feed flow) or to a
-  literal with provenance. The worker pauses at `t`, records a `before` row, writes the value,
-  records an `after` row (ADR 0072's event sides) and resumes.
-- Creating the `.dynf` from a mapped `.bkp` with `Export(10)` (pressure-driven) is optional
-  and verify-live; its file lands in evidence only, and becomes a model input only after the
-  engineer reviews and commits it.
+The transport owns the session: licence acquisition and release, Aspen's processes, the hard
+timeout and cleanup. COM servers are not children of the worker, so killing the worker alone
+leaves Aspen running and holding the licence.
 
-**Testability without Aspen.** The worker takes its COM connection as a parameter. A fake COM
-tree in the tests models the `IHapp`/`IHNode` subset (`FindNode`, `Value`, `UnitString`,
-`SetValueAndUnit`, `AttributeValue`, `Elements`, the Unit Table, the engine) and Aspen
-Dynamics' `Simulation`, `Flowsheet`, blocks, variables and `History`, with scripted failures
-(hangs, HRESULTs, clamped writes, unit mismatches). A live session writes a
-`cheme/aspen-capture/v1` JSON capture (environment, touched nodes with units and status bits,
-the status-bit constants, history samples) that the fake replays. CI runs everything but the
-live tests, which need `CHEME_ASPEN_TESTS=1` and `CHEME_ASPEN_PYTHON` on a licensed machine.
+- **Attribution.** The worker identifies Aspen's processes in four steps:
+  1. Before connecting, it writes a snapshot of the running server images to the session file
+     (`session.json`).
+  2. After connecting, it records the new server process as (pid, image, creation time,
+     Windows session id, command line). It takes them from `CoGetServerPID` if verify-live
+     item 3 confirms that call; otherwise from the processes that are new since the snapshot,
+     have the server image from the ProgID's `LocalServer32`, carry `-Embedding` and belong to
+     the worker's own Windows session.
+  3. After `Run2` it adds the engine children of the recorded server (`apmain.exe`, which
+     starts with the run). It repeats that at cleanup.
+  4. If attribution is ambiguous (two candidates), it records both. It also reports
+     `cheme.aspen-session`, and the transport kills only processes whose whole identity still
+     matches.
+- **Kill.**
+  - On timeout, the transport kills each recorded process tree, then the worker. It kills a
+    recorded process only if its pid, image, creation time and session id still match, which
+    guards against pid reuse.
+  - In `finally`, it waits a grace period, then kills any recorded process that is still alive
+    and reports it as leaked.
+  - The worker itself never kills. It calls `Close` and `Quit` in `finally`.
+- **Lock.** One Aspen run at a time per machine, so attribution among cheme runs is
+  unambiguous.
+  - The lock is an operating-system file lock: `msvcrt.locking`, through the helper behind
+    ADR 0072's publication lock. Windows releases it when its holder dies.
+  - The lock file sits at a machine-wide path (`%ProgramData%\cheme\aspen.lock`), not under
+    the per-user `%LOCALAPPDATA%`.
+  - When a run takes over the lock of a dead run, it reads that run's session file and kills
+    or reports the Aspen processes recorded there, under the same identity checks.
+- **Timeout.**
+  - `timeout_s` defaults to 3600 s for Aspen. A Dynamics case can set its own value. The hard
+    ceiling stays ADR 0072's 3600 s.
+  - At spawn, the transport hands the worker its remaining budget. The worker stops the Aspen
+    Plus engine (`Engine.Stop()`) with a margin before that budget runs out and reports
+    `failed`.
+  - Aspen Dynamics' `Run(True)` blocks the apartment, so only the transport can stop it.
+  - The transport's state for an expired run is ADR 0072's `timed-out`.
+- **Licence.** The licence is checked out at the call that verify-live item 5 identifies. A
+  failure there is `cheme.aspen-licence-unavailable`.
+  - The session record says that a licence was obtained, and gives the HRESULT when it was
+    not. The licence server's host name and token counts are not recorded unless the plant
+    opts in.
+  - After a kill, the transport waits for the licence according to verify-live item 4.
 
-**Provenance and evidence.** Each run's evidence holds `aspen-session.json`: release, server
-file version and build, ProgID and CLSID, locale, the licence server or token information
-where the session exposes it, process ids and how the session ended (quit, killed), the model
-file hashes and the mapping hash (sha256 of the canonical JSON of `aspen:`). The solver
-records Aspen's version and the property method the model declares. The solved native file is
-archived in evidence only when the plant sets `archive_solved: true`
-(`cheme.aspen-native-archived`, info, with the licence caution). Core ships no Aspen file,
-databank or captured result. AspenTech's licence terms class simulation files and databanks
-as Software and performance results as proprietary; a plant decides what it commits, and the
-docs tell it to check its licence first. No Aspen property method is benchmarked (ADR 0014):
-every run reports `cheme.process-sim-method-unbenchmarked` (info) and `methods.yml` claims
-nothing for the Aspen route.
+### Changes to the ADR 0072 path (amends 0072)
 
-**Rule ids.** `cheme.aspen-mapping-invalid`, `cheme.aspen-mapping-target-protected`,
-`cheme.aspen-unit-unknown` (validation); `cheme.aspen-session` (ProgID, release, locale,
-leaked process), `cheme.aspen-licence-unavailable`, `cheme.aspen-unit-mismatch`,
-`cheme.aspen-input-adjusted`, `cheme.aspen-not-converged`, `cheme.aspen-block-warning`,
-`cheme.aspen-deviation`, `cheme.aspen-native-archived` (run).
+These changes are additive. With their defaults, QSDsan and the generic `worker` adapter behave
+as before.
 
-**Out of scope.** Generating an Aspen flowsheet from cheme's model (a later ADR, block by
-block, each correction a finding, reusing #445's probe results); HYSYS; remote or scheduled
-transports; #445's simulator decision gate (`simulator_selection`), which would be a separate
-pull request if wanted.
+1. `ProjectAdapter` gets four hooks:
+   - `request_mode(config, case)`: defaults to `config.mode`. Aspen Dynamics returns the
+     case's run mode.
+   - `request_configuration(config, process, case)`: defaults to `config.options`. The Aspen
+     adapters return the resolved plan: values already in Aspen units, paths expanded, one key
+     per YAML entry.
+   - `finding_rule(rule)`: defaults to `cheme.process-worker`. The Aspen adapters pass their own
+     `cheme.aspen-*` ids through. `worker_run._worker_findings` calls this hook instead of
+     hard-coding the id, and places each finding at the YAML line its plan key names.
+   - `static_findings(config, process, sim_doc)`: defaults to none.
+     `ProjectWorkerBackend.prepare` adds these findings to its `Translation.findings`, so
+     `cheme process validate`, `simulate --check` and the run record report the mapping rules
+     with lines before any execution. They never come from `backends.model_findings`, which
+     project workers do not reach.
+2. `Backend.molecular` is split into two flags:
+   - `translates`: the backend runs cheme's translation path. It is true for DWSIM and IDAES
+     and false for project workers.
+   - `molecular`: the backend publishes molecular values. For a `ProjectWorkerBackend` it is
+     true when `adapter.publication == "molecular"`.
+
+   The current readers move as follows:
+   - `translate.py`, `record.py` and `sheets.py` choose between translating and
+     `prepare()` on `translates`.
+   - `model_basis.py` counts a step as simulated when the backend is `molecular` and either it
+     translates, or the last run record lists the step as converged (Aspen reports its mapped
+     blocks as unit rows).
+   - `maturity.py` keeps "Dynamic process model without a molecular property package" for
+     non-molecular workers. For the Aspen adapters it reports `predictive.property-package` and
+     `predictive.property-regime` as `unsupported`, with the property method named in the last
+     run record and the reason "not benchmarked by core (ADR 0014)". The method is never
+     reported as a pass.
+3. Two parts of `LocalPythonTransport.execute` are extracted, with unchanged behaviour:
+   - `stage_inputs(root, request, stage, archive=True)`;
+   - `limited_environment()`.
+
+   Both transports call them. With `archive=False`, the evidence holds
+   `cheme-inputs.json` (name, size and sha256 of each input) instead of copies of the native
+   files.
+
+### A mapped model file first
+
+The `aspen:` section of `process/simulation.yaml` holds the following keys:
+
+- `release`;
+- `model`, `input` and `files`: staged and hashed as bytes, as in ADR 0072;
+- `components`: cheme id to Aspen component id;
+- `mappings`: ADR 0072's native-to-cheme ids for streams, units and instruments, validated
+  against `flowsheet.yaml` and the instrument list;
+- `writes`, `outputs` and `compare`.
+
+The section is inline rather than in a file of its own, because `simulation.yaml` is already a
+fingerprinted input of every simulated value and is validated with line numbers. The key is
+`writes`, not `inputs`: `WorkerConfiguration.inputs` already names the list of model files that
+are hashed and staged.
+
+**Units.**
+
+- Every write, output and compare entry declares an Aspen unit. Mole and mass fractions take
+  none.
+- Core converts through an explicit alias table from Aspen spellings to cheme spellings
+  (ADR 0096: writers keep cheme's spelling, so `C` becomes `°C` and `kPa` becomes `kPa(a)`; a
+  bare `C` is never handed to the UCUM reader, which would read it as the coulomb).
+- An alias enters the table only with a test that checks Aspen's own Unit Table factor
+  (captured live) against `foundation.units`. The first table holds the SI family and `C`, `hr`,
+  `bar` and `atm`. Calorie, Btu, °F, psia and lb wait for that check, because Pint's calorie is
+  the thermochemical one.
+- Aspen pressures are absolute. Gauge units are refused, and so are gauge pressure units in the
+  flowsheet of an Aspen route (`cheme.aspen-unit-unknown`).
+- Temperature differences are never mapped. A `compare` with `expect` is evaluated in its
+  declared unit without conversion, so no offset can be applied to a difference.
+
+**What paths may be mapped.** Only node kinds on a verified list may be mapped. A kind joins the
+list when verify-live item 12 shows that its `Value` and `UnitString` change together when the
+unit set changes. The first list:
+
+- feed stream specifications: `TEMP`, `PRES`, `TOTFLOW`, `FLOW`;
+- stream results: `RES_TEMP`, `RES_PRES`, `RES_MASSFLOW`, `RES_MOLEFLOW`, `MOLEFRAC`,
+  `MASSFRAC`;
+- block results: `QCALC`, `BRAKE_POWER`, `REB_DUTY`, `COND_DUTY`.
+
+A path of any other kind is refused at validation (`cheme.aspen-mapping-invalid`). HEATX
+`VALUE`, which #445 found in base units, is refused until item 14 passes.
+
+**Writes.** A write puts a cheme value into the reviewed model, with an explicit Aspen unit.
+The value is either a stream quantity of the run's case (`from: {stream, quantity}`) or a
+literal with provenance and source. Values the model already holds are not touched. A write is
+proven four times:
+
+1. **Guards.** Before writing, each `require: [{path, token}]` guard must read its token: the
+   flow basis (`FLOWBASE` = `MASS`), the composition basis (`BASIS` = `MOLE-FRAC`), the
+   condenser type. A guard is only read, never written.
+2. **Read-back.** The worker writes with `SetValueAndUnit` at the Unit Table column of the
+   declared unit and reads the value back. A different value or unit refuses the run before it
+   starts (`cheme.aspen-write-adjusted`, `cheme.aspen-unit-mismatch`).
+3. **Re-read after the run.** A design spec, Calculator, Transfer or sensitivity block can
+   overwrite a written value during the run, so every written path is read again after the run
+   and must be unchanged.
+4. **Use.** Each write names the result node that shows the value Aspen actually used, as
+   `used: {path, unit}`, for example `RES_TEMP` for a feed's `TEMP`. The used value must equal
+   the written one within the declared tolerance. Defaults are supplied for the feed
+   specification nodes. This catches a `TEMP` written to a stream that is specified by `P` and
+   `VFRAC`: the write reads back correctly, but Aspen ignores it.
+
+The worker also lists the model's design specs, Calculators, Transfers and sensitivity blocks.
+It refuses a model in which one of them writes a mapped path, wherever the tree exposes their
+targets (verify-live item 15). The re-read and the used value cover the rest.
+
+**Components.** The worker lists the model's component ids and requires the set to equal the
+values of `components:` (`cheme.aspen-mapping-invalid`). A composition write sets every
+component, writing zero for those the case lacks, so no component keeps an old fraction.
+
+**Composition basis.**
+
+- A composition write or output declares `basis: mole_fraction` or `mass_fraction`.
+- For a write, the case's composition must already have that basis, and a guard must show the
+  matching Aspen token.
+- An output reads `MOLEFRAC` or `MASSFRAC` to match, and publishes with that basis.
+- A composition must sum to 1 within 1e-8 and is never renormalised.
+
+**Outputs.**
+
+- An output maps an Aspen path to a cheme stream quantity: `temperature`, `pressure`, `flow`,
+  `duty`, or a `composition` assembled from per-component paths. `sign: -1` turns a removed
+  heat into the duty of the flowsheet's energy stream.
+- The declared unit must equal the node's `UnitString`. Any other unit is
+  `cheme.aspen-unit-mismatch`. There is no reading in a second unit.
+- Every mapped output is published, or none is. An empty, missing or non-numeric `Value` is
+  `cheme.aspen-output-missing` (error), and the run publishes nothing. A skipped output must
+  never let ADR 0072's publication delete the previous cell.
+- `to:` takes no `case`: outputs always go to the run's case.
+- An output whose cell is given, assumed or another producer's is refused at validation
+  (`cheme.aspen-mapping-target-protected`). The finding names every such cell and says to clear
+  it. Cells are never cleared automatically.
+
+**Compare.** A compare entry reads an Aspen path and checks it within a tolerance against an
+authored cheme value, either a stream quantity (`against`) or a literal with its source
+(`expect`). It never publishes. A miss is `cheme.aspen-deviation` (warning). This is how a
+reviewed model's pressures and specifications are held to `DESIGN.md`.
+
+### Convergence without message text
+
+A run is `converged` only when every one of these holds. Otherwise it is `failed`
+(`cheme.aspen-not-converged`) and nothing is published.
+
+1. **Status codes.** Every block reports a status code that the worker can classify. Blocks
+   inside hierarchy blocks count, and so do design specs, Calculators and convergence blocks.
+   - Codes are classified against a table pinned from the type library and live runs
+     (items 8 and 9). The table is not a bit test: 8324, "completed with warnings", fails
+     `& 1`.
+   - A warning code is `cheme.aspen-block-warning`, and the run continues.
+   - An unknown code fails the run and names the code.
+   - The results-incompatible bit (16) always fails.
+2. **Iteration counts.** Every convergence block, user-defined or system-generated, reports
+   an iteration count below its maximum (`TOT_ITER < MAXIT`, item 9), or a status code that
+   the pinned table classifies as converged.
+   - A model whose system convergence block cannot be reached that way (`$OLVER01` in #445) is
+     refused, with the hint to define the tear convergence block explicitly in the reviewed
+     model.
+3. **Deactivated blocks.** These are listed and reported (`cheme.aspen-block-warning`). A
+   mapped output that reads from a deactivated block is an error.
+4. **A run really happened.** By default the engine is reinitialised before the run, so no
+   result is left over from the stored file. Keeping the stored results as initial estimates
+   (`keep_estimates: true`) is allowed once item 18 shows that `Run2` re-executes the blocks.
+
+`PER_ERROR` and the message texts go into diagnostics only.
+
+### Aspen Dynamics (designed; a later pull request)
+
+- **The model.** The engineer supplies a curated, pressure-driven `.dynf`.
+- **The run.** The worker:
+  1. opens the model and writes the `writes:` entries, proven as for Aspen Plus;
+  2. runs `Initialization`;
+  3. runs `Steady State` or `Dynamic` to the case's `end_time`, as declared under
+     `aspen.dynamics.cases`.
+- **Fixed variables only.** Every write and event target must be a Fixed variable (its `Spec`,
+  item 25). A Free or Initial variable is refused, because only a Fixed variable keeps a written
+  value.
+- **Recorded variables** (`aspen.dynamics.record`).
+  - They are sampled from their `History` into a CSV in Aspen's units, with stable stream, unit
+    or instrument references.
+  - Core then converts every column to the flowsheet's unit, in cheme's spelling, and the time
+    column to `time_unit`. It rewrites the CSV and hashes it, and only then writes the
+    `cheme/trajectory/v1` manifest. A published final value therefore equals the last row, in
+    the published unit, as ADR 0072's evidence check requires.
+- **Time.** The model's own time unit is read and must equal the declared `time_unit`
+  (item 26).
+  - The grid has no sample row at an event time, only the event's `before` and `after` rows.
+  - The last row's time is snapped to `end_time` once the model reports reaching it within a
+    tolerance. ADR 0072 compares `achieved_end` with `requested_end` exactly.
+- **A dynamic scenario is a flowsheet case.** An event at time `t` sets a Fixed variable to a
+  stream quantity of a named case or to a literal with provenance. The worker:
+  1. runs to `t`;
+  2. writes a `before` row;
+  3. writes the value;
+  4. writes an `after` row;
+  5. resumes.
+
+### Provenance, evidence and the licence
+
+- **The session record.** Each run's evidence holds `aspen-session.json`:
+  - release, server file version and build, ProgID and CLSID;
+  - the Windows and Aspen languages;
+  - whether a licence was obtained;
+  - the process identities, and how the session ended (quit, killed, leaked);
+  - the model file hashes.
+- **The solver record.** The solver records Aspen's version and the property method that the
+  model declares.
+- **Evidence holds hashes, not copies.** The native model is not copied into the evidence: it
+  is hashed in `cheme-inputs.json`. The values read from Aspen (`aspen-reads.json`) are the
+  values the run publishes, together with the compare readings.
+- **The licence caution.** AspenTech's licence terms are understood to class simulation files
+  and databanks as Software, and performance results as proprietary. This ADR did not verify
+  that clause against a specific EULA version, so the guide tells each plant to check its own
+  licence.
+  - The exposure is not only the model file. Compare entries put Aspen results beside authored
+    values, and those authored values may come from another simulator.
+- **What is never published.**
+  - Core ships no Aspen file, databank or captured result. Its tests use synthetic captures
+    only.
+  - No real capture or `.bkp` goes into a public repository. The process library will not
+    host an `hda-1.bkp`.
+- **Benchmarking.** No Aspen property method is benchmarked (ADR 0014). Every run reports
+  `cheme.process-sim-method-unbenchmarked` (info), and `methods.yml` claims nothing for the
+  Aspen route.
+
+### Rule ids
+
+| Stage | Rule ids |
+| --- | --- |
+| Validation (static findings) | `cheme.aspen-mapping-invalid`, `cheme.aspen-mapping-target-protected`, `cheme.aspen-unit-unknown` |
+| Run | `cheme.aspen-session`, `cheme.aspen-licence-unavailable`, `cheme.aspen-unit-mismatch`, `cheme.aspen-write-adjusted`, `cheme.aspen-output-missing`, `cheme.aspen-not-converged`, `cheme.aspen-block-warning`, `cheme.aspen-deviation` |
+
+### Defaults for questions raised in review (revisable)
+
+These are the coordinator's defaults. Artur has not yet confirmed them. Each can be revisited
+without changing the rest of this decision.
+
+1. **Producer switch.** Another producer's calculated cells are never cleared automatically.
+   The run is refused, and the finding names the cells to clear.
+2. **Real data.** No real Aspen captures or model files go into public repositories. Core's
+   tests stay synthetic, and the library does not host `hda-1.bkp`.
+3. **One simulator.** There is one simulator per `simulation.yaml`.
+4. **Timeout.** The default is 3600 s, configurable per Dynamics case under a hard ceiling,
+   today ADR 0072's 3600 s.
+5. **`Export(10)`.** Creating a `.dynf` from a mapped `.bkp` becomes its own later command. Its
+   output goes to the engineer for review, never straight into a run.
+
+### Out of scope
+
+- Generating an Aspen flowsheet from cheme's model: a later ADR that goes block by block,
+  reports each correction as a finding and reuses #445's probe results.
+- HYSYS.
+- Remote or scheduled transports.
+- #445's simulator decision gate (`simulator_selection`), which would be a separate pull
+  request if wanted.
+- Archiving the solved native file.
 
 ## Consequences
 
-- Positive: a plant can run the Aspen model its engineers reviewed, with cheme's provenance,
-  evidence, staleness and v2 outcomes, and Aspen Dynamics results arrive as trajectories with
-  stable references. No commercial software is needed in CI.
-- Positive: no value crosses the boundary without a declared and verified unit, and no
-  adjustment is silent: the two classes of #445 defect (unit sets, quiet corrections) are
-  closed by construction.
-- Negative: the mapping is hand-written and must follow the model; a renamed Aspen block
-  breaks it (refused, with the path). Mapped mode checks what is mapped, not the whole model:
-  the reviewed `.bkp` stays the engineer's responsibility.
-- Negative: results depend on the licensed binary and its databanks; two installs can differ.
-  The evidence records which one ran.
-- Negative: switching a plant from DWSIM to Aspen leaves DWSIM's calculated cells, which ADR
-  0072 protects; they must be cleared before Aspen can publish into them (open question 1).
-- Breaking? No, under [ADR 0032](0032-semantic-versioning-from-1-0-0.md): `aspen-plus` and
-  `aspen-dynamics` were refused simulator names and become accepted ones; the `aspen:` section
-  is a new optional field of `cheme/simulation/v1`; the new rule ids and the environment
-  variable are additions. Results use v2, whose breaking label from ADR 0072 is unchanged and
-  not widened: no existing consumer reads Aspen results. A minor release.
-- Limitations: one simulator per `simulation.yaml`, so a plant cannot keep a DWSIM and an
-  Aspen route side by side; the worker timeout is capped at 3600 s (ADR 0072); Windows only,
-  local machine only.
+- **Positive.**
+  - A plant can run the Aspen Plus model its engineers reviewed, with cheme's provenance,
+    evidence, staleness and v2 outcomes.
+  - The later Aspen Dynamics results arrive as trajectories with stable references, in the
+    flowsheet's units.
+  - CI needs no commercial software.
+- **Positive.**
+  - No value crosses the boundary without a declared and verified unit.
+  - No write is trusted until Aspen is shown to have used it.
+  - No convergence is claimed from message text or from a single bit.
+  - The two classes of #445 defect, unit sets and quiet corrections, are closed by
+    construction, and its tear-loop false success is caught by the iteration counts.
+- **Negative.**
+  - The mapping is hand-written and must follow the model. A renamed Aspen block breaks it: the
+    run is refused, with the path.
+  - Mapped mode checks what is mapped, not the whole model. The reviewed `.bkp` stays the
+    engineer's responsibility.
+  - The verified list of path kinds and the unit table start small.
+- **Negative.**
+  - Results depend on the licensed binary and its databanks, and two installs can differ. The
+    evidence records which one ran.
+  - A plant that switches from DWSIM must clear DWSIM's calculated cells and `propagate`'s
+    cells by hand, and the refusal names them.
+- **Breaking?** No, under [ADR 0032](0032-semantic-versioning-from-1-0-0.md):
+  - `aspen-plus` and `aspen-dynamics` were refused simulator names and become accepted ones;
+  - the `aspen:` section is a new optional field of `cheme/simulation/v1`;
+  - the rule ids, the adapter hooks and the environment variable are additions;
+  - splitting `molecular` changes no result of an existing backend.
 
-### Open questions (before Accepted)
-
-1. Switching simulator: should `cheme process simulate --fill` offer to clear the previous
-   producer's calculated cells (with a finding per cell), or must the engineer clear them by
-   hand?
-2. Captures: may a plant (or core's tests) commit a capture with real Aspen numbers, given the
-   licence's proprietary-results clause? This ADR assumes core's fixtures are synthetic.
-3. Side by side: is one simulator per `simulation.yaml` enough, or does a plant need a DWSIM
-   and an Aspen route at once (a later change to the simulation file, not to the adapters)?
-4. Dynamics run length: is ADR 0072's 3600 s cap enough for Aspen Dynamics cases, or should an
-   adapter be allowed a larger declared cap?
-5. `Export(10)`: an option of `simulate`, or its own command that writes a `.dynf` for review?
+  Aspen's values land in the same flowsheet cells, with the same shape, that maturity, heat
+  integration and the stream table already read, and they carry a new producer. Those readers
+  change in nothing but the maturity requirement described above. v2 keeps the breaking label
+  ADR 0072 gave it, and this ADR does not widen it. This is a minor release.
+- **Limitations.**
+  - One simulator per `simulation.yaml`.
+  - A run lasts at most 3600 s.
+  - Windows only, local machine only, `.bkp` only in the first release.
 
 ### Verify live (Aspen Plus V14 and Aspen Dynamics V14, Windows)
 
-Each item is decided in code only after a live session confirms it; the expected value is
-what is known today. A mismatch changes the implementation, not this decision, and is recorded
-as an update to this ADR.
+- Each item is decided in code only after a live session confirms it. The expected value is
+  what is known today.
+- A mismatch changes the implementation, not this decision, and is recorded as an update to
+  this ADR.
+- Items 1–22 gate the first (Aspen Plus) pull request. Items 23–28 gate Aspen Dynamics.
+- The probe steps are in the design notes' checklist.
 
-1. Aspen Plus ProgID: `Apwn.Document.40.0` is registered and `DispatchEx` starts a new
-   `AspenPlus.exe` (#445, registry).
-2. Aspen Dynamics ProgID: `AD Application` (group code); whether a versioned ProgID exists
-   for V14, and which server image it starts (expected `AspenModeler.exe`).
-3. Process names to kill: the server image from `LocalServer32` and its children (expected
-   `AspenPlus.exe` with `apmain.exe`; the Dynamics server); whether `apwn.exe` still exists in
-   V14; whether a server started by COM carries `-Embedding` in its command line.
-4. Licence release on kill: after `taskkill /T /F` of the server, a new session can check out
-   a licence immediately (expected), or only after the licence manager's timeout (then the
-   transport waits and reports `cheme.aspen-licence-unavailable` with the wait).
-5. Licence failure: the HRESULT or error number when no licence is available, and whether the
-   session exposes the licence server or token count.
-6. `SuppressDialogs = 1` before `InitFromArchive2` suppresses every modal dialog of a mapped
-   `.bkp` open and run (expected: yes; #445 used it before `InitNew`), and its equivalent for
-   Aspen Dynamics.
-7. `Engine.Run2(1)` returns at once and `Engine.IsRunning` falls to false at the end
-   (asynchronous), and `Engine.Stop()` stops a running solve.
-8. The status-bit constants of `HAP_COMPSTATUS` (`AttributeValue(12)`): success 1,
-   results-incompatible 16 (#445); the values for warnings, errors and input incomplete,
-   read from the type library once and pinned.
-9. `PER_ERROR` on a clean solve (expected 1 on `testprob.bkp`, #445) and on a failed one.
-10. `UnitString` paths: `\Data\Streams\<S>\Output\RES_TEMP` reads `K` under SI;
-    `RES_PRES` `N/sqm`; `RES_MASSFLOW` `kg/sec`; `MOLEFRAC\MIXED\<c>` has no unit; block
-    `Output\QCALC` `Watt`; `BRAKE_POWER` `Watt` (#445); RadFrac `Output\REB_DUTY` and
-    `COND_DUTY` (group code) and their units.
-11. `SetValueAndUnit(value, unitcol)` with the column from `\Unit Table\<quantity>` (group
-    code) writes a feed `TEMP\MIXED` in `C` that reads back in `K` as value + 273.15, and
-    `AttributeValue` for the unit row of a node (`HAP_UNITROW`) gives the row to look up.
-12. HEATX `VALUE`: whether `SetValueAndUnit` honours the column there, given #445 found it in
-    base units (degC, kcal/hr) whatever the unit set.
-13. RadFrac condenser keyword: `PARTIAL-V` (accepted on V14, #445) versus `PARTIAL-V-L`
-    (vapour and liquid distillate) versus `PARTIAL-VL` (rejected on V14, #445): which tokens
-    `CONDENSER` accepts, so a compare entry against a reviewed column checks the right one.
-14. Locale: a German or Chinese Windows UI changes `BLKMSG` text but not status bits, HRESULTs
-    or numeric values (#445 saw Chinese messages).
-15. `Export(10, path)` (pressure-driven) and `Export(9, path)` (flow-driven) work through COM
-    from a converged document and write a `.dynf` (group code; expected yes, possibly with
-    dialogs that `SuppressDialogs` must cover).
-16. Aspen Dynamics run control: `Simulation.RunMode` takes `Initialization`, `Steady State`,
-    `Dynamic`; `Simulation.EndTime` and `Simulation.Run(True)` block until done; the property
-    that reports a successful run and the current time.
-17. Aspen Dynamics `History`: setting `Record = True` on a variable before the run, the
-    history's start, end and interval, and reading a value at a time; the variable property
-    that gives its unit (`Value` is in base units: C, bar, kmol/hr expected).
-18. Aspen Dynamics pause and resume at an event time without reinitialising.
-19. Late binding with `DispatchEx`: whether the `DISP_E_EXCEPTION` (-2147352567) "bad
-    context" errors of the group's notes occur, and whether adding the code to
-    `win32com.client.dynamic.ERRORS_BAD_CONTEXT` at run time (never by editing
-    site-packages) clears them.
-20. `SaveAs`/`WriteArchive2` of the solved document into the evidence folder (for
-    `archive_solved`).
-21. Feed stream input nodes: `\Data\Streams\<S>\Input\TEMP\MIXED`, `PRES\MIXED`,
-    `TOTFLOW\MIXED` with its basis node `FLOWBASE\MIXED` (`MASS`, `MOLE`), and the component
-    values `FLOW\MIXED\<c>` with the composition basis node `BASIS\MIXED` (`MOLE-FRAC`,
-    `MASS-FRAC`): the node names and tokens, and that fractions written there are not
-    renormalised by Aspen.
-22. Reading in a declared unit: whether `IHNode.ValueForUnit(row, column)` exists on V14 and
-    returns the value in that Unit Table column. Without it an output's declared unit must equal
-    the node's `UnitString`, and any other unit is `cheme.aspen-unit-mismatch`.
+**Aspen Plus**
+
+1. **ProgID and late binding.** `Apwn.Document.40.0` is registered. `CoCreateInstanceEx` with
+   `IID_IDispatch` wrapped in `dynamic.Dispatch` starts a new `AspenPlus.exe` and uses no
+   `gen_py` module (#445, registry).
+2. **Opening files.** `InitFromArchive2` opens a `.bkp`. Which call opens an `.apw`
+   (`InitFromFile2` expected).
+3. **Processes.** Use `Get-CimInstance Win32_Process` (wmic is gone) to read the image,
+   `ParentProcessId`, `CommandLine`, `SessionId` and `CreationDate` of each Aspen process:
+   - whether the COM-started server carries `-Embedding`;
+   - whether `CoGetServerPID` returns the server's pid;
+   - when `apmain.exe` starts (expected at `Run2`, not at open) and which process is its
+     parent;
+   - whether `apwn.exe` still exists in V14.
+4. **Licence release after a kill.** Record the licence mode (local file, network server or
+   tokens). After `taskkill /T /F` of the server, retry a new session every 10 s for up to
+   10 min, and record when the licence comes back. Expected: at once for a local licence, and
+   after the server's timeout for a network licence. The transport's wait follows what is
+   observed.
+5. **Licence checkout.** At which call the licence is checked out (`CoCreateInstanceEx`,
+   `InitFromArchive2` or `Run2`), and the HRESULT when none is available.
+6. **Dialogs.**
+   - Whether `SuppressDialogs = 1` before `InitFromArchive2` suppresses every modal dialog.
+     Provoke the dialogs by opening a `.bkp` saved by an older release (the upgrade prompt),
+     and one that references a missing user databank.
+   - Whether `Quit` after unsaved writes raises a save prompt, and whether `Close` without
+     saving avoids it.
+7. **Asynchronous run.**
+   - `Engine.Run2(1)` returns at once, and `Engine.IsRunning` falls to false at the end.
+   - `Engine.Stop()` stops a running solve.
+   - Whether polling `IsRunning` raises `RPC_E_CALL_REJECTED` (-2147418111). If it does, the
+     worker registers a COM message filter.
+8. **Status codes.**
+   - Read the status enumeration (`HAP_COMPSTATUS` and the `AttributeValue(12)` values) from
+     the type library.
+   - Reproduce a clean block, a block with warnings (expected 8324), an error block and an
+     input-incomplete block (2105410 seen in #445).
+   - Pin the classification table.
+9. **Tear loop at its cap.** In a recycle model, lower the tear convergence block's maximum
+   iterations (#445 saw the failure at WEG_MAXIT 200) until the loop stops at the cap. Then
+   find a signal that is not text:
+   - `TOT_ITER` against `MAXIT` on a user-defined convergence block;
+   - its status code;
+   - whether a system-generated block (`$OLVER01`) can be reached by enumerating
+     `\Data\Convergence` or a results summary.
+10. **`PER_ERROR`.** Its value on a clean solve (expected 1 on `testprob.bkp`, #445) and on a
+    failed one. Diagnostics only.
+11. **Output paths and units.** Under SI, record the `UnitString` of each result:
+    - `\Data\Streams\<S>\Output\RES_TEMP`: `K`;
+    - `RES_PRES`: `N/sqm`;
+    - `RES_MASSFLOW`: `kg/sec`;
+    - `MOLEFRAC\MIXED\<c>`: no unit;
+    - block `Output\QCALC`: `Watt`;
+    - `BRAKE_POWER`: `Watt` (#445);
+    - RadFrac `Output\REB_DUTY` and `COND_DUTY` (group code).
+12. **Unit-set swap and factors.**
+    - For every node kind on the verified list, change the output unit set (SI, then ENG,
+      then a custom set) and confirm that `Value` and `UnitString` change together.
+    - Capture the Unit Table's conversion factors for every alias, and the ones waiting
+      (calorie, Btu, °F, psia, lb), and check them against `foundation.units`.
+13. **Writing in a unit.** `AttributeValue(HAP_UNITROW)` gives a node's unit row. The `C`
+    column of `\Unit Table\TEMPERATURE` with `SetValueAndUnit(30, column)` on a feed's
+    `TEMP\MIXED` reads back as 303.15 `K`, or as 30 with `UnitString` `C`.
+14. **HEATX `VALUE`.** Whether `SetValueAndUnit` honours the column there. #445 found it in base
+    units whatever the unit set.
+15. **Overwritten and ignored writes.**
+    - A `TEMP` written to a stream specified by `P` and `VFRAC` reads back unchanged, but
+      `RES_TEMP` differs.
+    - A design spec or Calculator that varies a written path changes it during the run.
+    - How a design spec's, Calculator's, Transfer's and sensitivity block's targets can be
+      listed from the tree.
+16. **Feed input nodes and components.**
+    - The names `TEMP\MIXED`, `PRES\MIXED`, `TOTFLOW\MIXED` and `FLOW\MIXED\<c>` exist, and so
+      do the basis nodes `FLOWBASE\MIXED` (`MASS`, `MOLE`) and `BASIS\MIXED` (`MOLE-FRAC`,
+      `MASS-FRAC`).
+    - Fractions written there are not renormalised, and components that are not written keep
+      their old values.
+    - Find the path that lists the model's component ids (expected
+      `\Data\Components\Specifications\Input\TYPE`).
+17. **Unset values.** What `Value` returns for an unset input, and for an output of a block that
+    did not run (expected `None` or an empty string).
+18. **Re-execution.**
+    - Whether `Run2` after `InitFromArchive2`, with unchanged inputs, re-executes the blocks.
+    - A signal that a run took place, such as an iteration or run counter.
+    - What `Engine.Reinit` takes to reinitialise everything.
+19. **Side files.** Which files Aspen writes beside the staged `.bkp` and in its working folder,
+    and whether `Close` or `Quit` modifies the staged `.bkp`.
+20. **Language.** Run the same model with the Windows UI and Aspen's language pack in English,
+    and then each in another language (German or Chinese). `BLKMSG` and `ROWSTAT` text follows
+    Aspen's installed language, not Windows. Status codes, HRESULTs and numbers stay equal.
+21. **RadFrac `CONDENSER` tokens** for `require` guards: `TOTAL`, `PARTIAL-V` and `NONE`
+    accepted, `PARTIAL-VL` rejected (#445), `PARTIAL-V-L` unknown.
+22. **`ERRORS_BAD_CONTEXT`.**
+    - The group's note does not name the failing call. It records `com_error -2147352567` with
+      source `AspenModeler` and "A string value was expected", so it comes from Aspen Dynamics.
+    - Reproduce it with a late-bound read and write of `Flowsheet.Blocks("<id>").<var>.Value`
+      and a `RunMode` assignment, with and without the run-time append.
+    - Check that the Aspen Plus calls the worker uses do not need it.
+
+**Aspen Dynamics** (before its pull request)
+
+23. **ProgID and server.** `AD Application` (group code), whether a versioned ProgID exists for
+    V14, and which server image it starts (expected `AspenModeler.exe`), with the same process
+    facts as item 3.
+24. **Run control.**
+    - `Simulation.RunMode` takes `Initialization`, `Steady State` and `Dynamic`.
+    - `Simulation.EndTime` with `Simulation.Run(True)` blocks until done.
+    - Find the properties that report success and the current time.
+25. **Variable specs.** A variable's `Spec` (Fixed, Free, Initial) can be read, and only a
+    Fixed variable keeps a value written before `Initialization`.
+26. **Time and history.**
+    - The model's time unit (expected hours) and its communication interval.
+    - `Record = True` before the run.
+    - The history's start, end and interval, and its capacity.
+    - Reading a value at a time.
+    - The unit property of a variable (`Value` in base units: C, bar, kmol/hr expected).
+27. **Pause and resume.** Run to an event time, write a Fixed variable, and resume without
+    reinitialising.
+28. **`OpenDocument` and closing.** `OpenDocument` on a staged `.dynf` and its side files, and
+    `CloseDocument(False)` without a prompt.
 
 ## Evidence
 
-- To be implemented: `src/chemeascode/domains/process/simulation/aspen.py` (adapters,
-  mapping validation, unit alias table, normalisation), `aspen_schema.py` (the `aspen:`
-  section), `src/chemeascode/integrations/aspen_session.py` (transport),
-  `src/chemeascode/integrations/aspen_worker.py` (Windows worker), `tests/aspen_fake.py`,
-  `tests/test_process_aspen_*.py`, `tests/data/aspen/*.json`, `tests/test_boundaries.py`.
-- User documentation: [Aspen Plus and Aspen Dynamics](../framework/aspen.md);
+- To be implemented in the first pull request (Aspen Plus, `.bkp`):
+  - `src/chemeascode/domains/process/simulation/aspen.py`: the adapters, static findings, the
+    unit alias table, the plan and normalisation;
+  - `aspen_schema.py`: the `aspen:` section;
+  - `src/chemeascode/integrations/aspen_session.py`: the transport;
+  - `src/chemeascode/integrations/aspen_worker.py`: the Windows worker;
+  - the hooks and the `translates`/`molecular` split in `worker_adapters.py`, `worker_run.py`,
+    `backends.py`, `translate.py`, `record.py`, `sheets.py`, `model_basis.py` and
+    `project/maturity.py`;
+  - `stage_inputs` and `limited_environment` in `integrations/workers.py`;
+  - `tests/aspen_fake.py`, `tests/test_process_aspen_*.py`, `tests/data/aspen/*.json` and
+    `tests/test_boundaries.py`.
+- User documentation: [Aspen Plus and Aspen Dynamics](../framework/aspen.md) and the
   [adapter author guide](../framework/project-workers.md).
 - Review material: closed pull request #445 (its ADR 0080 and live probe notes); the group's
-  Aspen code listed in Context (read, not copied).
+  Aspen code listed in Context, read and not copied; an independent review of this ADR's first
+  draft.
