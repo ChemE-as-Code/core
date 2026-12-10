@@ -8,12 +8,17 @@
   paper's ammonia evaluation found unreported (held-out faults H01-H04, H06, H08, H09, negative
   controls N1 and N2, the H-101 duty, line velocities). Each compares two values the plant
   already states, or a value with the code limit it is bound by:
-  - Errors: `cheme.datasheet-design-pressure` (design below the highest operating pressure of
-    the sheet or of the streams leaving the item; ASME VIII-1 UG-21), `cheme.datasheet-mdmt`
-    (MDMT warmer than the coldest operating temperature or the design temperature; UG-20(b)),
-    `cheme.relief-set-pressure` (a relief device set above the design pressure of what it
-    protects; UG-134(a)/UG-153 with UG-98) and `cheme.estimate-total` (the estimate's total and
-    summary rows against their parts).
+  - Errors where the violation is unambiguous, else warnings:
+    `cheme.datasheet-design-pressure` (design below the highest operating pressure of the sheet
+    or of the streams leaving the item; ASME VIII-1 UG-21; an error only for the item's own
+    pressure in the design case above 1.03 barg, a warning for a column bottom, one side of an
+    exchanger, another case or an atmospheric tank) and `cheme.relief-set-pressure` (an error
+    for a device set above 110 % of the MAWP its protected item's datasheet states in
+    `design.mawp_barg`, a warning above that MAWP or, with none stated, above the design
+    pressure; UG-134(a)/UG-153 with UG-98).
+  - Errors: `cheme.datasheet-mdmt` (MDMT warmer than the coldest operating temperature or the
+    design temperature; UG-20(b)) and `cheme.estimate-total` (the estimate's total and summary
+    rows against their parts). A value without a unit is not compared.
   - Warnings: `cheme.datasheet-material-temperature` (carbon steel, not impact tested, below
     -29 degC; UG-20(f)), `cheme.datasheet-process-mismatch` (a datasheet value that names its
     flowsheet stream, or a duty its one energy stream, beyond tolerance),
@@ -25,8 +30,9 @@
     `cheme.design-basis-delivery-mismatch` (a product's delivery state against its phase and
     its terminal stream), and `cheme.lca-exergy-mismatch` (an allocation exergy against the
     stream's calculated or IAPWS-95 exergy).
-  - `cheme.datasheet-mismatch` now also compares the equipment list's material with the
-    datasheet's.
+  - `cheme.datasheet-mismatch` now also compares the equipment list's material class with the
+    datasheet's (carbon steel against low-temperature carbon steel; wording alone is not a
+    mismatch).
 
   The tolerances are plant data in `tolerances:` of checks/checks.yaml. The phase and density
   screenings (`domains/process/phase_screen.py`) take a component's missing boiling point or

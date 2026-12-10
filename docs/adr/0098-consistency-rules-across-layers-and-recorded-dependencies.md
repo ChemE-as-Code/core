@@ -72,19 +72,19 @@ is a screening heuristic: the plant may have a reason, recorded with `accept:` a
 
 | Rule | Level | Inputs | Test | Source |
 |---|---|---|---|---|
-| `cheme.datasheet-design-pressure` | error | datasheet `design.pressure_barg`, or the equipment list's `design_pressure_barg`; the highest operating pressure the sheet states and the pressures of the streams leaving the flowsheet node that links the tag (only a node linking one item); for vessels, tanks, drums and columns not the inlet pressure, which may be let down at the nozzle | design < operating gauge - 0.01 bar | ASME BPVC VIII-1 UG-21 |
-| `cheme.datasheet-mdmt` | error | `design.minimum_design_metal_temperature_degc`; the coldest `operating.*temperature*`; `design.temperature_degc` | MDMT > coldest operating + 0.01 K, or MDMT > design temperature | ASME BPVC VIII-1 UG-20(b) |
-| `cheme.relief-set-pressure` | error | `set_pressure_barg` of a special item; the design pressure of the equipment its own `line` starts at (not through other lines, and not a machine: a pump or compressor is the pressure source) | set > design + 0.01 bar | ASME BPVC VIII-1 UG-134(a)/UG-153 with UG-98 (set at or below the MAWP) |
+| `cheme.datasheet-design-pressure` | error, else warning | datasheet `design.pressure_barg`, or the equipment list's `design_pressure_barg`; the highest operating pressure the sheet states (with its unit: a value without one, or in bare `kPa`, is not read) and the pressures of the streams leaving the flowsheet node that links the tag (only a node linking one item); for vessels, tanks, drums and columns not the inlet pressure, which may be let down at the nozzle | design < operating gauge - 0.01 bar. An error only for the item's own pressure in the flowsheet's design case, above 1.03 barg. A warning for another case; a column's bottom (`bottom_pressure`, an outlet below its top, its `outlet_pressure`), where static head adds to a design pressure stated at the top; one side of an exchanger or boiler node with more than one outlet and one design pressure; a design at or below 1.03 barg (15 psig) | ASME BPVC VIII-1 UG-21; U-1(c)(2)(h) below 15 psig (API 650/620 tanks) |
+| `cheme.datasheet-mdmt` | error | `design.minimum_design_metal_temperature_degc`; the coldest `operating.*temperature*` that states its unit; `design.temperature_degc` | MDMT > coldest operating + 0.01 K, or MDMT > design temperature | ASME BPVC VIII-1 UG-20(b); a coincident-pressure MDMT (UCS-66(b)) is not considered |
+| `cheme.relief-set-pressure` | error, else warning | `set_pressure_barg` of a special item; the equipment its own `line` starts at (`from`, a nozzle `V-501 N4` read as its tag; not through other lines, and not a machine: a pump or compressor is the pressure source); that item's MAWP from its datasheet (`design.mawp_barg`), else its design pressure | error: set > 110 % of a stated MAWP + 0.01 bar (no device may be set there). Warning: set above the stated MAWP (allowed for an additional device up to 105 %, a fire device up to 110 %), or, with no MAWP stated, above the design pressure (the MAWP from the mechanical design is often higher) | ASME BPVC VIII-1 UG-134(a)/UG-153 with UG-98 |
 | `cheme.estimate-total` | error | `estimate/estimate.md` summary rows; `estimate/estimate.csv` cost column by section | total differs from direct + indirect + contingency by more than 0.015, or a summary row from its section's sum by more than 0.005 per row added | arithmetic |
 | `cheme.datasheet-material-temperature` | warning | list `material` or datasheet `materials.main.material_class`, read as plain carbon steel (not impact tested); MDMT or the coldest operating temperature | below -29 degC (-20 degF) | ASME BPVC VIII-1 UG-20(f) exemption limit; UCS-66 decides below it |
-| `cheme.datasheet-mismatch` (extended) | warning | list `material` against the datasheet's main material | different material classes | list and datasheet agree (existing rule) |
+| `cheme.datasheet-mismatch` (extended) | warning | list `material` against the datasheet's main material, each read as a class (`material_class_of`: carbon steel, low-temperature carbon steel), or the datasheet's `materials.main.material_class` | both classes known and different; wording alone, or a material the classifier does not know, gives nothing | list and datasheet agree (existing rule) |
 | `cheme.datasheet-process-mismatch` | warning | a datasheet value whose `source` names `process/flowsheet.yaml stream S (case C)` (as `cheme datasheets fill` writes it); a `duty_kw` on a sheet whose `process_streams` hold exactly one energy stream | relative difference > `tolerances.datasheet_process_relative` (1 %), temperatures > `datasheet_process_kelvin` (1 K) | the value's own stated source |
-| `cheme.datasheet-spare-mismatch` | warning | datasheets of tags that differ only in a final letter (P-301A, P-301B) and share a type | same operating key, relative difference > `tolerances.spare_relative` (1 %) | installed spares are identical |
+| `cheme.datasheet-spare-mismatch` | warning | datasheets of tags that differ only in a final letter (P-301A, P-301B) and share a type | same operating key, relative difference > `tolerances.spare_relative` (1 %) | installed spares are identical. Shells in series (E-101A/B) or staged A/B items also share a final letter and are flagged: accepted with a basis, hence a warning |
 | `cheme.line-velocity` | warning | lines linked by a flowsheet stream: mass flow, phase and density of each case; DN at schedule 40 | velocity above the limit of the service | Towler & Sinnott 2013, sect. 5.6 typical velocities; or the plant's `line_velocities` |
 | `cheme.control-fail-open-letdown` | warning | a level loop's final element with `fail: open`, drawn on a line whose upstream vessel (through header lines, and back through a pump to its suction) has a higher design pressure than the downstream equipment | always, when the combination exists | API 521 / ISO 23251 gas blowby |
 | `cheme.design-basis-delivery-phase` | warning | a product with `terminal` and `delivery.phase`; its delivery T and P | liquid above the estimated bubble point (or vapour below the dew point) by more than 2 K | Raoult screening with the two-point Clausius-Clapeyron vapour pressure |
 | `cheme.design-basis-delivery-mismatch` | warning | the product's delivery T and P; the terminal stream's T and P | differ beyond the datasheet tolerances | the product's stated terminal |
-| `cheme.lca-exergy-mismatch` | warning | `allocation.properties.<product>.exergy`; the stream's calculated exergy, or IAPWS-95 for pure water | relative difference > `tolerances.lca_exergy_relative` (10 %) | Szargut reference environment, IAPWS-95 |
+| `cheme.lca-exergy-mismatch` | warning | `allocation.properties.<product>.exergy`, read as per kg (kJ/kg, the basis of the mass allocation); the stream's calculated exergy, or IAPWS-95 for pure water | relative difference > `tolerances.lca_exergy_relative` (10 %) | Szargut reference environment, IAPWS-95 |
 
 Thresholds the plant may tighten or relax live in `checks/checks.yaml`:
 
@@ -176,7 +176,9 @@ is `downstream file <- (upstream file, entity)`:
 
 Git is the fingerprint store. For each edge, `cheme impact` compares the upstream entity (the
 YAML entry or stream, not the whole file) at the downstream file's last commit with its current
-value. If it differs, it reports `cheme.upstream-changed` (info), naming the downstream file,
+value. It parses only where the upstream file's blob differs, and reads a list through core's
+list reader (`plant_lists.read_lists`), so the same entry written in either list format
+(ADR 0095) compares equal and a format migration names nothing. If it differs, it reports `cheme.upstream-changed` (info), naming the downstream file,
 the entity and the upstream file. No fingerprint is written into the plant's files. So hand-written files take part
 without change, and an agent cannot forget to update one. A plant outside git gets the stale
 signal but not the changed one.
@@ -192,12 +194,17 @@ signal but not the changed one.
   constants in code.
 - Negative: the four new errors can block a plant's gates (`pids-valid` fails on any validate
   error). On the 158 plants of the process library none of them fires (Evidence). Errors stay
-  errors only where the violation is unambiguous (UG-21, UG-20(b), UG-98/UG-134, arithmetic),
-  and the inputs of each were narrowed until the library run gave no false positive.
+  errors only where the violation is unambiguous (UG-21 for the item's own pressure in the
+  design case above 15 psig, UG-20(b), set above 110 % of a stated MAWP, arithmetic), and the
+  inputs of each were narrowed until the library run gave no false positive. Everything the
+  rule cannot tell apart (a column bottom, one side of an exchanger, another case, a tank, a
+  set pressure judged against the design pressure) is a warning.
 - Negative: the phase and density screenings are approximate. Velocity findings on polar
   liquids err high, and the messages say "screening".
 - Negative: `cheme.upstream-changed` reads the upstream file at each downstream file's last
-  commit. On the ammonia plant (559 edges) it adds about 5 s to `cheme impact`.
+  commit (where its blob differs from the current one). On the ammonia plant (559 edges) it
+  adds about 1-2 s to `cheme impact` (18.5 s on main); the consistency rules add under 1 s to
+  `cheme validate` (48 s).
 - Limitation: the rules reach only what plants state. In the library, 4 of 158 plants have
   datasheets, 7 link streams to lines and 7 give relief set pressures (37 of their 90 devices
   sit on a line that starts at the equipment they protect).
