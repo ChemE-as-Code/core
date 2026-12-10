@@ -218,6 +218,14 @@ _READ_KEYS = {
     "piping_items": {"TagName", "type", "line", "sheet", "set pressure", "note"},
 }
 _ALWAYS = {"id", TOOL_KEY, "provenance", "source"}
+#: The source of the dimensions a tool sized to hold a volume (``domains.equipment.
+#: electrolyser_stack.STACK_MARK``, which this layer may not import; a test keeps them equal):
+#: their ``diameter`` is that of a flat-ended cylinder holding the volume, the wall not added,
+#: so an inside diameter, not the outside one cheme-as-code's ``diameter`` is otherwise.
+VOLUME_SIZED = "cheme process stack"
+#: The ``x-cheme`` dimension that says which face a diameter kept there is (``inside``).
+DIAMETER_FACE = "diameter_face"
+_FACES = ("inside", "outside")
 #: The shared dimension -> cheme-as-code's, and its unit.
 _DIMENSIONS = {
     "outside diameter": ("diameter", "m"),
@@ -624,6 +632,7 @@ class _Reader:
         for key, value in tool.items():
             if isinstance(value, Mapping) and key == "dimensions":
                 merged = dict(entry.get(key) or {})
+                value = self.face(kind, (*where, key), value)
                 for inner, inner_value in value.items():
                     if self.agrees(
                         kind, (*where, key, inner), inner, inner_value, merged.get(inner)
@@ -633,6 +642,27 @@ class _Reader:
             elif self.agrees(kind, (*where, key), key, value, entry.get(key)):
                 entry[key] = copy.deepcopy(value)
         return _drop_none(entry)
+
+    def face(
+        self, kind: str, where: tuple[Any, ...], value: Mapping[str, Any]
+    ) -> Mapping[str, Any]:
+        """The ``x-cheme`` dimensions *value* without its :data:`DIAMETER_FACE`, which says
+        which face the diameter kept beside it is (``inside``: no shared field holds it, as the
+        shared list has only an ``outside diameter``); cheme-as-code's ``diameter`` takes it as
+        written, its face told by its source (:func:`diameter_face`). A face that is neither
+        ``inside`` nor ``outside`` is a problem."""
+        if DIAMETER_FACE not in value:
+            return value
+        found = value[DIAMETER_FACE]
+        if found not in _FACES:
+            self.problem(
+                kind,
+                (*where, DIAMETER_FACE),
+                f"x-cheme {DIAMETER_FACE}: {found!r} is not read: a diameter's face is inside "
+                "or outside",
+                "write inside or outside, or remove it",
+            )
+        return {k: v for k, v in value.items() if k != DIAMETER_FACE}
 
     def agrees(self, kind: str, where: tuple[Any, ...], key: str, value: Any, read: Any) -> bool:
         """Whether the ``x-cheme`` *value* of *key* applies over *read*, what the shared fields
@@ -649,6 +679,14 @@ class _Reader:
             "remove the value from x-cheme (the shared field is read)",
         )
         return False
+
+
+def diameter_face(dimensions: Mapping[str, Any] | None) -> str:
+    """Which face cheme-as-code's ``dimensions.diameter`` is: ``inside`` for one a tool sized to
+    hold a volume (its ``source`` starts with :data:`VOLUME_SIZED`), else ``outside`` (the
+    schema's outside shell diameter, as given or filled from a datasheet)."""
+    source = str((dimensions or {}).get("source") or "").strip()
+    return "inside" if source.startswith(VOLUME_SIZED) else "outside"
 
 
 def _drop_none(entry: dict[str, Any]) -> dict[str, Any]:
@@ -839,15 +877,18 @@ def shared_entry(
                 shared_dims["provenance"] = "assumed"
             if dimensions.get("source"):
                 shared_dims["source"] = Source(dimensions["source"], texts.get("dimensions.source"))
+            # the shared list's one diameter is the outside one: an inside diameter (a volume's,
+            # cheme process stack) stays under x-cheme with its face (tool_data)
+            outside = diameter_face(dimensions) == "outside"
             for cheme, shared, unit in (
-                ("diameter", "outside diameter", "m"),
+                ("diameter", "outside diameter" if outside else None, "m"),
                 ("height", "height", "m"),
                 ("length", "length", "m"),
                 ("width", "width", "m"),
                 ("weight", "dry weight", "t"),
                 ("lift_weight", "lift weight", "t"),
             ):
-                if _as_number(dimensions.get(cheme)) is not None:
+                if shared is not None and _as_number(dimensions.get(cheme)) is not None:
                     shared_dims[shared] = SharedQuantity(
                         _number_source(dimensions[cheme], texts.get(f"dimensions.{cheme}")), unit
                     )
@@ -1005,4 +1046,20 @@ def tool_data(
             differs[name] = inner
         else:
             differs[name] = value
+    dimensions = original.get("dimensions")
+    kept = differs.get("dimensions")
+    if (
+        isinstance(dimensions, Mapping)
+        and isinstance(kept, dict)
+        and kept.get("diameter") is not None
+        and diameter_face(dimensions) == "inside"
+    ):
+        # no shared field holds an inside diameter: x-cheme keeps it and says, next to it, which
+        # face it is
+        faced: dict[str, Any] = {}
+        for key, value in kept.items():
+            faced[key] = value
+            if key == "diameter":
+                faced[DIAMETER_FACE] = "inside"
+        differs["dimensions"] = faced
     return differs

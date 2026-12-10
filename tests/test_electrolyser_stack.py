@@ -1546,7 +1546,15 @@ def test_a_shared_list_gets_the_same_dimensions(tmp_path):
     assert written.written["equipment/equipment-list.yaml"]
     assert _read_list(shared) == _read_list(own)
     after = (shared / "equipment/equipment-list.yaml").read_text()
-    assert "schema: pac/equipment-list/" in after and "outside diameter" in after
+    assert "schema: pac/equipment-list/" in after
+    # a tank's diameter holds the volume, an inside one: not the shared outside diameter
+    tank = next(e for e in yaml.safe_load(after)["equipment"] if e["TagName"] == "T-101")
+    assert "outside diameter" not in tank["dimensions"]
+    assert tank["x-cheme"]["dimensions"]["diameter_face"] == "inside"
+    assert (
+        tank["x-cheme"]["dimensions"]["diameter"]
+        == _read_list(own)["T-101"]["dimensions"]["diameter"]
+    )
     # written again: nothing outdated, the file as it is
     again = stack_report(shared)
     assert not any(e.status == "outdated" for s in again.stacks for e in s.equipment)

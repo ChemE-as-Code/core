@@ -73,7 +73,7 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
      `FluidCode` (cheme-as-code's line has none, and a number's prefix is no sure one);
      dimensions as `outside diameter`, `height`, `length`, `width`, `dry weight`, `lift weight`,
      `head type`, `support type`, `orientation`, `source`, their `assumed` as the dimensions'
-     provenance;
+     provenance (amended below: a volume's inside diameter stays under `x-cheme`);
    - **`x-cheme`** holds what the shared fields do not say, in cheme-as-code's field names:
      fields without a shared place (`relief_case`, `from_area`, `variant`, `fingerprint`,
      `depth`, a `support: none`, a line end that is no listed item) and cheme-as-code's own
@@ -218,3 +218,49 @@ unread, so a plant could not correct one.
   cheme-as-code keeps the text, and its migration derives the boundary from it again. A
   boundary outside the five stays unread (plant-formats refuses it before).
 - The way back is unchanged and exact: the description is cheme-as-code's end text as written.
+
+## Amendment (2026-12-10): a diameter's face, a quantity's basis and a unit not read
+
+A design review of co2-electrolysis-bpm-1 (2026-12-10-design-r6#1 to #3) read the migrated
+documents as a reader of the shared formats reads them, without cheme-as-code's round trip.
+
+- **A diameter's face.** cheme-as-code's `dimensions.diameter` is the outside shell diameter
+  (the equipment schema; the datasheets and the layout read it so), except for a tank
+  `cheme process stack` sizes: that is the diameter of a flat-ended cylinder that holds the
+  volume over its whole height, the wall not added, so an inside one (T-101: 1470 L at D 1.077 m
+  and H 1.615 m). Decision 3 wrote every diameter as the shared `outside diameter`. Now a
+  diameter whose dimensions' `source` starts with `cheme process stack`
+  (`shared_lists.VOLUME_SIZED`, kept equal to the stack's mark by a test, since `integrations`
+  may not import the domain) is not written there: the shared equipment list
+  (`pac/equipment-list/0.2`) has no inside diameter, so it stays under `x-cheme` with
+  `diameter_face: inside` (`x-cheme: {dimensions: {diameter: 1.077, diameter_face: inside,
+  ...}}`). The reader takes the diameter as cheme-as-code's `diameter`, its face told by its
+  source as before, and reports a face other than `inside` or `outside`
+  (`cheme.shared-list-value`). `cheme process stack --write` writes a shared list through the
+  same mapping. A list migrated before, with the volume's diameter as `outside diameter`,
+  reads as it did; a second `cheme migrate` leaves a shared list alone, so such an entry is
+  corrected by writing its dimensions again (`cheme process stack --write` once they change, or
+  by hand). Once plant-formats has an inside diameter on the list, the migration
+  writes it there.
+- **A quantity's basis in the design basis** (ADR 0080 decision 5's in-place rewrite): a shared
+  quantity has no `basis` and takes no tool data, so `purity: {value: 0.99, unit: mol/mol,
+  basis: dry}` failed plant-formats' check (`pac.field-unknown`) and a shared reader read the
+  purity without its basis. The migration writes the basis as the quantity's `scope` (`dry
+  basis`, a field a shared reader reads) and keeps it for cheme-as-code under the enclosing
+  mapping's `x-cheme` (`x-cheme: {purity: {basis: dry}}`, on its own line after the quantity's,
+  or before a flow mapping's closing brace). The design basis reader (`DesignBasis`) applies a
+  mapping's `x-cheme` to its quantities again; a field the quantity states already is not
+  overwritten. cheme-as-code's read differs from before only by the `scope`. A basis that is no
+  text, beside a `scope`, or in a mapping with an `x-cheme` already, is left with a
+  `cheme.migrate-unconverted` warning. The migration refuses a rewrite whose read loses a basis.
+- **A unit plant-formats does not read** (`sccm/cm2`): the value stays as given, and the
+  migration now says so (`cheme.migrate-unconverted`, warning; for a standard volume, that its
+  reference state has no place in the shared notation). A converted value beside it, with its
+  reference state, is the owner's decision; no number is changed.
+
+Evidence: the process library at 92beda5d (174 plants, 171 with a shared equipment list),
+main against this change: every list and every design basis reads identically, with the
+same findings. `cheme migrate --to plant-formats` plans a change for co2-electrolysis-bpm-1
+alone (its design basis: the purity's basis as above, and the `sccm/cm2` warning); the mapping
+writes three entries otherwise, T-101, T-201 and T-202 of the same plant, whose diameters
+move from `outside diameter` to `x-cheme` and read back identically.

@@ -2,7 +2,7 @@
 
 from typing import Any, Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from chemeascode.foundation.schema_base import Strict, optional_schema
 
@@ -38,9 +38,51 @@ class LineVelocity(Strict):
     source: str = Field(min_length=3, description="Where the criterion comes from (DESIGN.md).")
 
 
+#: The key of cheme-as-code's own values in a mapping of the design basis (ADR 0095's x-cheme).
+TOOL_KEY = "x-cheme"
+
+
+def with_tool_values(value: Any) -> Any:
+    """*value* (a free-form part of the design basis) with each mapping's ``x-cheme`` applied:
+    ``x-cheme: {purity: {basis: dry}}`` gives the mapping's ``purity`` the fields the shared
+    notation has no place for (``cheme migrate --to plant-formats`` writes them there, ADR
+    0095). A field the mapping states already is not overwritten: what is written there is
+    read, and the ``x-cheme`` value that says otherwise stays as it is; the rest of ``x-cheme``
+    is removed once applied."""
+    if isinstance(value, list):
+        return [with_tool_values(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    out = {k: with_tool_values(v) for k, v in value.items()}
+    tool = out.get(TOOL_KEY)
+    if not isinstance(tool, dict):
+        return out
+    left: dict[Any, Any] = {}
+    for key, fields in tool.items():
+        target = out.get(key)
+        if not isinstance(target, dict) or not isinstance(fields, dict):
+            left[key] = fields
+            continue
+        rest = {}
+        for name, field_value in fields.items():
+            if name not in target:
+                target[name] = field_value
+            elif target[name] != field_value:
+                rest[name] = field_value
+        if rest:
+            left[key] = rest
+    if left:
+        out[TOOL_KEY] = left
+    else:
+        del out[TOOL_KEY]
+    return out
+
+
 class DesignBasis(Strict, optional_schema("design_basis")):
     """Capacity, feeds, products, utilities and site. Values are free-form mappings; a feed or
-    a product may name the flowsheet feed or product it is (``terminal``)."""
+    a product may name the flowsheet feed or product it is (``terminal``). A mapping's
+    ``x-cheme`` gives its quantities what the shared notation has no place for (a purity's
+    ``basis``), as the migration to the shared formats writes it."""
 
     provenance: Literal["specified", "given", "assumed", "calculated"] | None = Field(
         default=None,
@@ -71,3 +113,17 @@ class DesignBasis(Strict, optional_schema("design_basis")):
         description="The project's line velocity criteria by service; a service not given "
         "keeps the package's screening value (cheme.line-velocity, ADR 0098).",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _tool_values(cls, data: Any) -> Any:
+        if not isinstance(data, dict):
+            return data
+        return {
+            key: with_tool_values(value) if key in _FREE_FORM else value
+            for key, value in data.items()
+        }
+
+
+#: The free-form sections of the design basis, whose mappings may carry ``x-cheme``.
+_FREE_FORM = ("capacity", "feeds", "products", "utilities", "site")

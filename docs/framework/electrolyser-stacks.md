@@ -93,7 +93,7 @@ series, the stacks on the one reservoir) over its horizon:
 
 | tag | gets | from |
 | --- | --- | --- |
-| reservoir | list `dimensions` (diameter, height, `head: flat`, `support: none`) | the largest volume over the duty times one plus the margin, a vertical cylinder of the stated H/D |
+| reservoir | list `dimensions` (diameter, height, `head: flat`, `support: none`) | the largest volume over the duty times one plus the margin, a vertical cylinder of the stated H/D; its diameter holds the volume, the wall not added (an inside diameter: a shared list keeps it under `x-cheme` with `diameter_face: inside`, ADR 0095) |
 | dosing tank | list `dimensions` | the solution dosed over the campaign, or with a `refill_interval` the most dosed in any window of min(campaign, interval), with the margin; the fills per campaign `ceil(campaign / interval)` |
 | bleed tank | list `dimensions` | the bleed over the campaign, or with an `empty_interval` the most bled in any window of min(campaign, interval), with the margin; the emptyings per campaign |
 | the duty's reservoir volume | `process/duties.yaml` `reservoir.volume`, when the duty states `reservoir.size: to_horizon` | the exact volume that reaches the duty's horizon (plus its time margin) at the pH threshold, `V0 Q(target) / Q*` ([duties](electrolysis-duties.md#the-reservoir-volume-that-reaches-the-horizon)), written rounded up to 4 significant figures |

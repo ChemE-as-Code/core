@@ -46,6 +46,26 @@
   calculated values. A re-rated P-301A now names P-301B, the electrical list, the cost basis
   and the equipment estimate.
 
+### Fixed
+
+- `cheme migrate --to plant-formats` and `cheme process stack --write` no longer write the
+  diameter of a tank `cheme process stack` sized to hold a volume as the shared equipment
+  list's `outside diameter`: it is the diameter of the flat-ended cylinder that holds the
+  volume, the wall not added, so an inside one, and the shared list has no inside diameter. It
+  stays under the entry's `x-cheme` with `diameter_face: inside`; cheme-as-code reads it back as
+  its `diameter`, unchanged. A diameter given otherwise is the outside one, as the equipment
+  schema says (which now says this too). A list migrated before (the diameter as `outside
+  diameter`) reads as before. (Design review 2026-12-10-design-r6#1, ADR 0095 amendment.)
+- The migration of the design basis writes a quantity's `basis` (`purity: {value: 0.99, unit:
+  mol/mol, basis: dry}`), which a shared quantity has no field for, as its `scope` (`dry
+  basis`), so a reader of the shared document reads it, and keeps it under the enclosing
+  mapping's `x-cheme`, from which cheme-as-code's design basis reader gives the quantity its
+  basis again. No value changes. (2026-12-10-design-r6#2)
+- The migration of the design basis warns (`cheme.migrate-unconverted`) about a unit
+  plant-formats does not read, such as `sccm/cm2`, instead of leaving only plant-formats'
+  `pac.value-invalid`: a standard volume carries a reference state the shared notation has no
+  place for. The value stays as given. (2026-12-10-design-r6#3)
+
 ## 1.15.0 (2026-12-10)
 
 Minor release. Aspen Plus becomes an experimental project-worker adapter (ADR 0097): a reviewed

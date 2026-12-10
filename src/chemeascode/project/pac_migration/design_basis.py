@@ -12,6 +12,14 @@ declares the file as a document without a header, whose quantities plant-formats
 Provenance: a design basis states the owner's requirements, so the file's default is
 ``specified`` (one top-level ``provenance: specified``); a value the source marks ASSUMED is
 ``assumed`` (see ``common`` for how markers are read).
+
+A quantity's ``basis`` (``purity: {value: 0.99, unit: mol/mol, basis: dry}``) is no field of a
+shared quantity, which takes no tool data either: it is written as the quantity's ``scope``
+(``dry basis``), which a reader of the shared document reads, and kept for cheme-as-code under
+the enclosing mapping's ``x-cheme`` (``x-cheme: {purity: {basis: dry}}``), which cheme-as-code's
+reader applies again (``DesignBasis``). A unit plant-formats does not read (``sccm/cm2``) is left
+as it is, with a warning: the shared notation has no place for a standard volume's reference
+state, and converting the value is the owner's decision.
 """
 
 from __future__ import annotations
@@ -32,21 +40,26 @@ from chemeascode.project.pac_migration.common import (
     apply,
     compose,
     composition_suffix,
+    content_end,
     finding,
     is_number,
     legacy_unit,
     line_comment,
+    line_end,
     mapping_items,
     marker,
     numbers,
     quantity_text,
     raw,
+    scalar,
     unit_suffix,
     unit_text,
 )
 
 FILE = "process/design-basis.yaml"
 DEFAULT = "specified"
+#: The key of cheme-as-code's own values in a mapping of the design basis (ADR 0095's x-cheme).
+TOOL_KEY = "x-cheme"
 
 
 class _Rewriter:
@@ -56,6 +69,8 @@ class _Rewriter:
         self.edits: list[Edit] = []
         self.findings: list[Any] = []
         self.entries_noted: set[int] = set()
+        #: the path and basis of every quantity whose basis moved to its mapping's x-cheme
+        self.bases: list[tuple[list[str], str]] = []
 
     def note(self, level: str, rule: str, message: str, node: yaml.Node, hint: str, key: str):
         self.findings.append(
@@ -115,11 +130,13 @@ class _Rewriter:
         if "value" in names and "unit" in names:  # already a quantity: only its unit spelling
             for key, _, value in items:
                 if key == "unit" and isinstance(value, yaml.ScalarNode):
-                    self.unit(value)
+                    self.unit(value, "/".join(keys))
             return
         if {"basis", "values"} <= names:  # already a composition
             return
         taken: set[str] = set()
+        tool: dict[str, dict[str, str]] = {}  # x-cheme of this mapping: quantity -> its basis
+        last: yaml.Node | None = None  # the last quantity whose basis moved
         for key, key_node, value in items:
             path = [*keys, key]
             where = "/".join(path)
@@ -188,7 +205,7 @@ class _Rewriter:
                 )
                 continue
             if key == "unit" and isinstance(value, yaml.ScalarNode):
-                self.unit(value)
+                self.unit(value, where)
                 continue
             if is_number(value):
                 pressure = re.search(r"_(k|m)?pa$|_m?bar$", key, re.IGNORECASE)
@@ -210,7 +227,77 @@ class _Rewriter:
                     where,
                 )
                 continue
+            basis = self.basis(node, names, value, path)
+            if basis is not None:
+                tool[key] = {"basis": basis}
+                last = value
             self.walk(value, path, entry)
+        if tool and last is not None:
+            self.tool(node, _key_column(node), tool, last)
+
+    def basis(
+        self, parent: yaml.MappingNode, names: set[str], value: yaml.Node, path: list[str]
+    ) -> str | None:
+        """The ``basis`` of the quantity *value* (``purity: {value, unit, basis: dry}``) when it
+        is written as its ``scope`` (``dry basis``), for its mapping's ``x-cheme``; None for
+        any other value, and for a basis left as it is (with a warning)."""
+        if not isinstance(value, yaml.MappingNode):
+            return None
+        fields = {k: (k_node, v) for k, k_node, v in mapping_items(value)}
+        if not {"value", "unit", "basis"} <= set(fields):
+            return None
+        key_node, basis = fields["basis"]
+        where = "/".join(path)
+        problem = (
+            "its basis is no text"
+            if not isinstance(basis, yaml.ScalarNode) or is_number(basis) or not basis.value
+            else "it states a scope already"
+            if "scope" in fields
+            else f"its mapping has an {TOOL_KEY} already"
+            if TOOL_KEY in names
+            else None
+        )
+        if problem:
+            self.note(
+                "warning",
+                UNCONVERTED,
+                f"{where}: basis left as it is: a shared quantity has no basis, and {problem}; "
+                "a reader of the shared document does not read it",
+                key_node,
+                "state the basis in the quantity's scope (scope: dry basis), or keep it here "
+                "for cheme-as-code alone",
+                where,
+            )
+            return None
+        text = str(basis.value)
+        self.edits.append(
+            Edit(
+                key_node.start_mark.index,
+                basis.end_mark.index,
+                f"scope: {scalar(f'{text} basis')}",
+            )
+        )
+        self.bases.append((path, text))
+        return text
+
+    def tool(
+        self, node: yaml.MappingNode, indent: int, tool: dict[str, Any], last: yaml.Node
+    ) -> None:
+        """*node* with ``x-cheme: <tool>``: in a flow mapping before its closing brace, in a
+        block mapping on a line of its own after the line *last* ends on."""
+        from chemeascode.foundation.yamlsource import yaml_flow
+
+        entry = f"{TOOL_KEY}: {yaml_flow(tool)}"
+        if node.flow_style:
+            at = node.end_mark.index - 1
+            if self.text[at : at + 1] == "}":
+                self.edits.append(Edit(at, at, f", {entry}"))
+            return
+        newline = "\r\n" if "\r\n" in self.text else "\n"
+        at = line_end(self.text, content_end(last))
+        if self.text[at - 1 : at] == "\r":
+            at -= 1
+        self.edits.append(Edit(at, at, f"{newline}{' ' * indent}{entry}"))
 
     def composition(
         self,
@@ -251,12 +338,38 @@ class _Rewriter:
         new = f"{new_key}: {{basis: {basis}, unit: {unit_text(unit)}, values: {{{values}}}}}"
         self.edits.append(Edit(key_node.start_mark.index, value.end_mark.index, new))
 
-    def unit(self, node: yaml.ScalarNode) -> None:
+    def unit(self, node: yaml.ScalarNode, where: str) -> None:
+        from chemeascode.integrations.plant_formats import unit_problem
+
         replacement = legacy_unit(str(node.value))
         if replacement:
             self.edits.append(
                 Edit(node.start_mark.index, node.end_mark.index, unit_text(replacement))
             )
+            return
+        problem = unit_problem(str(node.value))
+        if problem is None:
+            return
+        standard = re.match(r"^\s*(sccm|slpm|slm|scfm|scfh|scf|nm3|nl)\b", str(node.value), re.I)
+        self.note(
+            "warning",
+            UNCONVERTED,
+            f"{where}: left as it is: {problem}; a reader of the shared document cannot read "
+            "the value"
+            + (
+                " (a standard volume carries a reference state, which the shared notation has "
+                "no place for)"
+                if standard
+                else ""
+            ),
+            node,
+            "keep it as given (cheme-as-code reads it as written); a converted value in a UCUM "
+            "unit beside it, with its reference state stated, is the owner's decision"
+            if standard
+            else "write a UCUM unit (cheme schema design_basis), converting the value only "
+            "with the owner's agreement",
+            where,
+        )
 
     def walk(self, node: yaml.Node, keys: list[str], entry: yaml.Node | None) -> None:
         if isinstance(node, yaml.MappingNode):
@@ -266,6 +379,23 @@ class _Rewriter:
                 self.walk(
                     item, [*keys, str(index)], item if isinstance(item, yaml.MappingNode) else entry
                 )
+
+
+def _key_column(node: yaml.MappingNode) -> int:
+    """The column of the keys of the block mapping *node*."""
+    return node.value[0][0].start_mark.column if node.value else 0
+
+
+def _at(data: Any, path: list[str], key: str) -> Any:
+    """``data[path...][key]``, or None where the path does not lead."""
+    for step in [*path, key]:
+        if isinstance(data, dict):
+            data = data.get(step)
+        elif isinstance(data, list) and step.isdigit() and int(step) < len(data):
+            data = data[int(step)]
+        else:
+            return None
+    return data
 
 
 def _with_default(text: str, data: dict[str, Any]) -> str:
@@ -354,6 +484,19 @@ def migrate_design_basis(root: Path, components: Any) -> tuple[Change | None, li
                 INVALID,
                 f"the rewrite does not read back: {detail}",
                 hint="report this as a bug of cheme migrate; the file is left as it is",
+            ),
+        ]
+    read = LIST_SCHEMAS["design_basis"].model_validate(data).model_dump()
+    lost = [path for path, basis in rewriter.bases if _at(read, path, "basis") != basis]
+    if lost:
+        return None, [
+            *rewriter.findings,
+            finding(
+                FILE,
+                "error",
+                INVALID,
+                f"the rewrite would lose the basis of {'/'.join(lost[0])}; not written",
+                hint="report this as a bug of cheme migrate",
             ),
         ]
     if numbers(data) != numbers(before):

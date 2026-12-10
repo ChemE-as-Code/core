@@ -31,7 +31,7 @@ unit:
 | equipment `tag`, `service`, `material`, `notes` | `TagName`, `EquipmentDescription`, `MaterialOfConstructionCode`, `note` |
 | `design_pressure_barg: 10` | `UpperLimitDesignPressure: {value: 10, unit: "bar{g}"}` |
 | `design_temperature_degc: 180` (below 0 C: the minimum) | `UpperLimitDesignTemperature: {value: 180, unit: Cel}` (`LowerLimitDesignTemperature` for a minimum) |
-| `dimensions: {diameter, height, length, width}` (m) | `dimensions: {outside diameter, height, length, width}` as `{value, unit: m}` |
+| `dimensions: {diameter, height, length, width}` (m) | `dimensions: {outside diameter, height, length, width}` as `{value, unit: m}`; a tank's diameter `cheme process stack` sized to hold a volume is an inside one: `x-cheme: {dimensions: {diameter, diameter_face: inside}}` |
 | `dimensions: {weight, lift_weight}` (t), `head`, `support` | `dry weight`, `lift weight` (`{value, unit: t}`), `head type`, `support type` |
 | line `number`, `nominal_diameter`, `pressure_class`, `insulation`, `fluid`, `notes` | `LineNumber`, `NominalDiameterRepresentation`, `PipingClassCode`, `InsulationType`, `service`, `note` (a `FluidCode` is read as the fluid when there is no `service`) |
 | line `from: P-101`, `to: BL` | `from: eq_p101`, `to: {boundary: battery_limit}` |
