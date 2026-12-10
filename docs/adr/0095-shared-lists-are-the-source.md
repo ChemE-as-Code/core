@@ -181,7 +181,7 @@ instruments, 102 special items). Per plant: the parsed lists, `validate`'s findi
 line numbers and `cheme.hazop-input-changed`), the equipment estimate, the layout model's
 document (6 plants with layout files) and the datasheet report.
 
-- Not migrated, origin/main (328f25a0) against this change: all 158 identical in every output.
+- Not migrated, origin/main (d978acc4) against this change: all 158 identical in every output.
 - The migration reads its plan back (values and comments) before writing: neither check
   refuses a plant of the library.
 - Migrated (`cheme migrate --to plant-formats --write`): 154 plants rewrite their lists (146
