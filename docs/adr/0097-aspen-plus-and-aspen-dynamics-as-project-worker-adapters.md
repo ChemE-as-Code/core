@@ -1,6 +1,7 @@
 # 0097. Aspen Plus and Aspen Dynamics as project-worker adapters on a reviewed, mapped model file
 
-- **Status:** Proposed
+- **Status:** Proposed (verified live on Aspen Plus V14 on 2026-12-10; rule 2 of "Convergence
+  without message text" changed, so this ADR is not yet accepted)
 - **Date:** 2026-12-10
 - **Builds on:** [0072](0072-shared-project-worker-execution-and-results.md) (worker contract),
   [0039](0039-idaes-as-an-optional-second-simulation-backend.md) (out-of-process backend chosen
@@ -372,37 +373,39 @@ A run is `converged` only when every one of these holds. Otherwise it is `failed
      live runs (items 8 and 9); success is not read from bit 1 alone, because 8324, "completed
      with warnings", fails `& 1`. The results-incompatible bit (16) is the one bit tested on
      its own: it always fails.
-   - The table is provisional until item 8 pins it. The first entries are expectations:
-     `1` (clean) is assumed from #445's bit test and must be confirmed as the exact code of a
-     clean block; 8324 is a warning only when the block has results, and 8324 without results
-     (a block fed nothing, #445) fails.
+   - The table is pinned from V14 (items 8 and 9): 8321 (clean), 9345 (clean RadFrac), 129 (a
+     user convergence block, converged) and 513 (a system one, converged) are clean; 8324 and
+     132 are warnings. `1` never occurs. 8324 is a warning only when the block has results;
+     8324 without results (a block fed nothing) fails.
    - A warning code is `cheme.aspen-block-warning`, and the run continues.
    - An unknown code fails the run and names the code.
 2. **Iteration counts.** Every convergence block, user-defined or system-generated, must
    classify as converged *and*, wherever its iteration count and limit are readable, report
-   `TOT_ITER < MAXIT` (item 9). The limit is the block's own maximum for its method
-   (`MAXIT`), or the global default of that method when the block leaves it unset
-   (`WEG_MAXIT` for Wegstein, and the Broyden, Newton and secant equivalents named in item 9).
-   - A status code alone is accepted only for a block whose counts cannot be read, and only
-     once item 9 shows that the code distinguishes a loop stopped at its cap.
+   `TOT_ITER < MAXIT` (item 9) against the block's own `MAXIT`.
+   - *Changed by the verify-live session.* The draft fell back on the method's global default
+     (`WEG_MAXIT` and its equivalents) when the block left `MAXIT` unset. On V14 a system block
+     has no `Input` folder, and a nested one counts its iterations across the outer loop
+     (`TOT_ITER` 50 against `SEC_MAXIT` 30 on a clean run; 35 and 153 on the cumene example),
+     so comparing it with the method default fails clean runs. Item 9 also showed that the code
+     alone tells a loop at its cap (160) from a converged one (129, 513). A block without its
+     own `MAXIT` is therefore judged by its status code alone.
    - A model whose system convergence block cannot be reached either way (`$OLVER01` in #445)
      is refused, with the hint to define the tear convergence block explicitly in the
      reviewed model. Core cannot see an unreachable block in the tree, so it finds the loop
      from the flowsheet: the plan lists the material streams on a loop of
      `process/flowsheet.yaml` (`recycle`, through block port delegation), and a run with a
      loop from which no convergence block was read fails (`cheme.aspen-not-converged`) with
-     that hint. Until item 9 shows how a system block appears in the tree, core checks every
-     block listed under `\Data\Convergence\Convergence`, and a listed block whose counts
-     cannot be read fails the run the same way. Aspen's own tear list replaces the topology
-     once it is verified.
-   - A block "has results" when its `Output` folder holds a value other than its message
-     (`BLKMSG`).
+     that hint. System blocks are listed under `\Data\Convergence\Convergence` with the user
+     blocks (item 9), and core checks every block listed there.
+   - A block "has results" when its `Output` folder holds a number with a unit (`UnitString`)
+     other than its message (`BLKMSG`). Without results, V14 still fills `Output` with unitless
+     placeholders (item 8).
 3. **Deactivated blocks.** These are listed and reported (`cheme.aspen-block-warning`). A
    mapped output that reads from a deactivated block is an error.
 4. **A run really happened.** By default the engine is reinitialised before the run, so no
    result is left over from the stored file. Keeping the stored results as initial estimates
-   (`keep_estimates: true`) is allowed once item 18 shows that `Run2` re-executes the blocks;
-   until then it is refused at validation.
+   (`keep_estimates: true`) is allowed: item 18 showed that `Run2` re-executes every block
+   after a write, starting from the stored solution.
 
 `PER_ERROR` and the message texts go into diagnostics only.
 
@@ -550,6 +553,17 @@ the study). Each can be revisited without changing the rest of this decision.
 - Items 1–22 gate the first (Aspen Plus) pull request. Items 23–28 gate Aspen Dynamics.
 - The probe steps are in the [verify-live checklist](../framework/aspen-verify-live.md), with
   the constant each item pins.
+- **Run on 2026-12-10** on Aspen Plus V14 (40.0.0.359), with AspenTech's shipped examples.
+  The checklist records what each item showed. In short:
+  - Items 1–19, 21 and 22 ran; item 5's licence-unreachable HRESULT and item 20 (no second
+    language pack) did not. Items 23–28 did not run: Aspen Dynamics is not installed there.
+  - Matched: items 1, 2, 4, 6 (dialogs), 7, 11, 14, 16–19, 21 and 22.
+  - Differed, changing the implementation only: `apmain.exe` starts at open, not at `Run2`
+    (3); `Close` alone ends the server (6); the status codes and the has-results test (8);
+    `PER_ERROR` is a table (10); the unit-row attribute counts from 1 (13).
+  - Not anticipated, changing the implementation: the `LocalServer32` value is unquoted, and
+    COM activation needs `SYSTEMDRIVE` in the worker's environment (1).
+  - **Changed this decision:** item 9 (rule 2 of "Convergence without message text").
 
 **Aspen Plus**
 

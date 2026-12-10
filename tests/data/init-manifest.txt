@@ -9,8 +9,8 @@ ec39389a2534b3243684ff6516017ea87c9009d6ac2198cb6e3260a0a64e3125  .claude/skills
 40cf4af3d70f1216f18674d1a556eed10c6773ece6caa15ec9e1da710d8825b8  .claude/skills/control-sequences/SKILL.md
 ec69eda29e47763b1567e1f1341428b489b0955b0f619b7f193343758a7196f3  .claude/skills/datasheets/SKILL.md
 2001a212033e6c089af765e6e63ced1e5591be3a4262de637510c25920c65194  .claude/skills/dexpi-xml/NOTICE.md
-52bb00f0ef1468e9b23a4a5aa2ddf05bea50c0ddb10eb730735330c6d792b7db  .claude/skills/dexpi-xml/SKILL.md
-7b6388c85c935d92968854b7edf14df7637b96b322459fbf1b200f4a68f9dfa6  .claude/skills/dexpi-xml/shapes.md
+e5c447db54be6190098368b0c3847de21fe2ddb8b99ee2428c998fe613074236  .claude/skills/dexpi-xml/SKILL.md
+f49d702c6fa931a4e9595ac91dafbfd838e16f77cbc927998f9d618a424c2549  .claude/skills/dexpi-xml/shapes.md
 e6735745548f3ffccd869bcdbe45931b0ed65a9281a2921010e007d7f4a89be7  .claude/skills/dexpi-xml/snippets/actuating-system-drawing.xml
 b879fe7a27fd7059a175c99afef5e214e98cbee3c73fa2a367375afd9c9f77c0  .claude/skills/dexpi-xml/snippets/actuating-system.xml
 b38942eebf5b10b7dad318ea80a541feed1eabedbd5eb198b5b8e75080c2b135  .claude/skills/dexpi-xml/snippets/empty-sheet.xml

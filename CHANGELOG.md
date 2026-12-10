@@ -4,6 +4,14 @@
 
 ### Added
 
+- Relief devices in the P&ID authoring API (ADR 0099): `cheme fragment valve --class` and the
+  authoring API's `valve()` take the DEXPI classes `SpringLoadedGlobeSafetyValve` (ISO 10628-2
+  X2124, spring above the pipe), `SpringLoadedAngleGlobeSafetyValve` (the reference's angle
+  safety valve, X2125: inlet from below, outlet to the side; `fragment valve` only, as it turns
+  the flow) and `BreatherValve` (pressure and vacuum relief, `BREATHER_VALVE_SHAPE` drawn by
+  cheme-as-code), besides `RuptureDisc`. A plant need no longer draw a relief valve as a
+  `CheckValve`, and the shared special-item list then publishes the relief class as its `type`.
+  The equipment-leak estimate counts a breather valve as a relief valve.
 - Consistency rules across layers (ADR 0098). They close the fault classes the platform
   paper's ammonia evaluation found unreported (held-out faults H01-H04, H06, H08, H09, negative
   controls N1 and N2, the H-101 duty, line velocities). Each compares two values the plant
@@ -46,8 +54,27 @@
   calculated values. A re-rated P-301A now names P-301B, the electrical list, the cost basis
   and the equipment estimate.
 
+### Changed
+
+- Aspen Plus is verified on Aspen Plus V14 build 40.0.0.359 (ADR 0097 items 1–22;
+  `docs/framework/aspen-verify-live.md` records the session). The session pinned the status
+  codes (8321, 9345, 129 and 513 clean; 8324 and 132 warnings) and added `F`, `psia`, `lb/hr`,
+  `Btu/hr` and `tonne/hr` to the unit aliases; `keep_estimates: true` is now allowed. Live tests
+  (`CHEME_ASPEN_TESTS=1`) run AspenTech's shipped examples on a licensed machine. Amending
+  ADR 0097, a convergence block's `TOT_ITER` is compared only with the block's own `MAXIT`, and
+  otherwise its status code decides: a nested system block counts iterations across the outer
+  loop.
+
 ### Fixed
 
+- `cheme fragment valve --tag` and `valve(tag=)` set a safety valve's, breather valve's,
+  rupture disc's or flame arrestor's tag as its `PositionNumber`. They wrote
+  `PipingComponentNumber`, which DEXPI does not give a `SafetyValveOrFitting`, so pyDEXPI
+  dropped the tag and `cheme fmt` refused the sheet.
+- The Aspen Plus worker, as found live: it reads the unquoted `LocalServer32` path, passes
+  `SYSTEMDRIVE` (without it COM activation fails), counts unit-table rows from 1 (writes in a
+  declared unit used the wrong unit), tells results from Aspen's unitless placeholders, records
+  `apmain.exe` at open, and accepts that `Close` ends the server.
 - `cheme migrate --to plant-formats` and `cheme process stack --write` no longer write the
   diameter of a tank `cheme process stack` sized to hold a volume as the shared equipment
   list's `outside diameter`: it is the diameter of the flat-ended cylinder that holds the

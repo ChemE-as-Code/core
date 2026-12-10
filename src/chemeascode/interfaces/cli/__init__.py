@@ -1640,8 +1640,9 @@ def fragment(
         str | None,
         typer.Option(
             "--class",
-            help="valve: GlobeValve (default), BallValve, GateValve, Silencer, ...; "
-            "equipment: the DEXPI class, e.g. CentrifugalCompressor.",
+            help="valve: GlobeValve (default), BallValve, GateValve, Silencer, ...; relief: "
+            "SpringLoadedGlobeSafetyValve, SpringLoadedAngleGlobeSafetyValve, BreatherValve, "
+            "RuptureDisc; equipment: the DEXPI class, e.g. CentrifugalCompressor.",
         ),
     ] = None,
     at: Annotated[str | None, typer.Option(help="Position X,Y (sheet mm, Y down).")] = None,
@@ -1669,7 +1670,8 @@ def fragment(
     tag: Annotated[
         str | None,
         typer.Option(
-            help="valve: PipingComponentNumber; tee: its tag; equipment: K-1101; instrument: "
+            help="valve: PipingComponentNumber (PositionNumber for a safety valve, breather "
+            "valve, rupture disc or flame arrestor); tee: its tag; equipment: K-1101; instrument: "
             "PIC-4101; nozzle: SubTagName."
         ),
     ] = None,

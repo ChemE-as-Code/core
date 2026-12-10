@@ -10,10 +10,8 @@ import pytest
 from lxml import etree
 
 from chemeascode.domains.piping.authoring.fragment import (
-    INLINE_HALF,
-    VALVE_HALF,
-    VALVE_SCALE,
     VALVE_SHAPES,
+    inline_ports,
 )
 from chemeascode.domains.piping.authoring.shapes import (
     ADDED_SHAPES,
@@ -119,10 +117,8 @@ def test_inline_library_symbols_end_where_the_valve_fragment_puts_the_pipe():
         if shape is None or not shape.ports:
             continue
         inlet, outlet = shape.ports
-        half = INLINE_HALF.get(cls, VALVE_HALF / VALVE_SCALE)
-        assert [inlet.x, inlet.y, outlet.x, outlet.y] == pytest.approx(
-            [-half, 0, half, 0], abs=0.02
-        )
+        (ix, iy), (ox, oy), _ = inline_ports(cls)
+        assert [inlet.x, inlet.y, outlet.x, outlet.y] == pytest.approx([ix, iy, ox, oy], abs=0.02)
 
 
 def test_step_symbols_follow_the_step_class_and_its_bases():
