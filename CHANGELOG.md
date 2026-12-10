@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## 1.16.0 (2026-12-10)
+
+Minor release. Consistency rules across layers (ADR 0098) close the gaps the platform paper's
+fault injection found: datasheets are checked against the streams and the list they rest on
+(design pressure, MDMT, material against temperature, spare against duty), relief set
+pressures against the protected item, a let-down valve failing open, the estimate's total, line
+velocities, the product's delivery phase and the LCA's exergy. Errors are kept to unambiguous
+code or arithmetic violations; the rest are warnings. `cheme impact` names what rests on a
+changed or stale upstream value. Relief devices get their DEXPI classes in the P&ID authoring
+API (ADR 0099). Aspen Plus is verified live on V14 (ADR 0097). The shared-format export no
+longer loses a volume-sized diameter's face or a purity's basis. No BFD/PFD or layout generator
+changed; LCA manifests record the new version, and the equipment-leak estimate now counts a
+breather valve as a relief valve. On the library the new rules add warnings only (stale
+datasheet values in ammonia-1, line velocities in lng-terminal-1, an E-701 material question,
+spare duties in asu-1), no error.
+
 ### Added
 
 - Relief devices in the P&ID authoring API (ADR 0099): `cheme fragment valve --class` and the
