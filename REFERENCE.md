@@ -2738,6 +2738,19 @@ first key is `schema: pac/...`, and reports its findings with their own rule ids
 (`pac.unit-legacy`, `pac.ref-unresolved`, `pac.provenance-missing`, ...), then cheme-as-code's
 rules. A plant without such files is checked exactly as before.
 
+The equipment, line, instrument and special-item lists may be written in the shared format at
+their own paths (ADR 0095): `schema: pac/equipment-list/...`, `pac/line-list/...`,
+`pac/instrument-list/...`, `pac/special-item-list/...` (`cheme init` writes its equipment, line
+and instrument lists so; it writes no special-item list). Such a list
+is the source every tool reads, through one loader, as cheme-as-code's list: its fields map to
+cheme-as-code's (`TagName` is `tag`, `UpperLimitDesignPressure` in any pressure unit is
+`design_pressure_barg`, ids name the items a line connects), and `x-cheme:` holds what the shared
+fields have no place for, never overriding them. What cheme-as-code cannot read of it is
+`cheme.shared-list-value` (a unit, a reference, an id, an `x-cheme` value the shared field
+contradicts) or `cheme.shared-list-unread` (a value it has no place for, an entry or list it
+cannot read). `cheme schema <kind>` prints the shared schema in such a plant; skill `lists-sync`
+gives the field table.
+
 `cheme migrate [PLANT] --to plant-formats` prints what it would change, its findings and a diff;
 `--write` writes it:
 
@@ -2746,10 +2759,19 @@ rules. A plant without such files is checked exactly as before.
   become UCUM (`bar(a)` -> `bar{a}`, `°C` -> `Cel`), a composition keyed by formulas becomes one
   keyed by component ids, and the provenance comes from the file's markers (default
   `specified`; `assumed` where its comment or entry says ASSUMED);
-- `pac/components.yaml`, `pac/simulation-basis.yaml`, `pac/equipment-list.yaml`,
-  `pac/line-list.yaml`, `pac/instrument-list.yaml` derived from cheme-as-code's files, which
-  stay the sources (`# cheme-derived-from:` lines; `cheme.pac-derived-outdated` once they change);
-- `plant.pac.yaml`, declaring them and the YAML P&IDs.
+- the equipment, line, instrument and special-item lists in place, in the shared format: the
+  source from then on (ADR 0095). Every value and comment is carried (a byte order mark is not
+  written back); before anything is written the plan is read back, values and comments, and a
+  list it would not carry exactly refuses the migration on the source line. All the lists or
+  none: one that does not read, or that lists a tag twice, keeps them all as they are. ADR
+  0080's derived copies in `pac/` are removed, unless one was edited by hand (compared whole,
+  comments too, with what ADR 0080 derives now): then the migration is refused on it. The plan
+  names the check commands and scripts that read a list as text and the generated files whose
+  recorded fingerprint goes stale (`cheme.migrate-note`);
+- `pac/components.yaml` and `pac/simulation-basis.yaml` derived from cheme-as-code's files, which
+  stay their sources (`# cheme-derived-from:` lines; `cheme.pac-derived-outdated` once they
+  change);
+- `plant.pac.yaml`, declaring them, the lists and the YAML P&IDs.
 
 What it does not convert safely it reports: `cheme.migrate-unconverted`, `cheme.migrate-dropped`,
 `cheme.migrate-provenance`, `cheme.migrate-note`. `cheme pid yaml export pid/P-01.xml` writes

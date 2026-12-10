@@ -243,23 +243,56 @@ class Workspace:
         self, kinds: tuple[str, ...] = ("equipment", "lines", "instruments", "piping_items")
     ) -> dict[str, Any]:
         """The engineering lists of *kinds* that exist and follow their schema, parsed; a list
-        that does not parse is left out (``cheme validate`` reports it)."""
-        from pydantic import ValidationError
+        that does not parse is left out (``cheme validate`` reports it). A list written in the
+        shared format is read as cheme-as-code's model (ADR 0095, :meth:`read_lists`)."""
+        return {
+            kind: read.model
+            for kind, read in self.read_lists(kinds).items()
+            if read.model is not None
+        }
 
-        from chemeascode.schemas import LIST_SCHEMAS
+    def list_text(self, kind: str) -> tuple[str, str] | None:
+        """``(name, text)`` of the list of *kind*, or None when the plant has none (or it is
+        no UTF-8 text, which ``cheme validate`` reports)."""
+        path = self.list_file(kind)
+        if path is None:
+            return None
+        try:
+            from chemeascode.foundation.yamlsource import strip_bom
 
-        parsed = {}
-        for kind in kinds:
-            path = self.list_file(kind)
-            if path is None:
-                continue
-            try:
-                parsed[kind] = LIST_SCHEMAS[kind].model_validate(
-                    yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-                )
-            except (ValidationError, yaml.YAMLError, OSError, UnicodeDecodeError):
-                continue
-        return parsed
+            return self.relative(path), strip_bom(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def read_lists(self, kinds: tuple[str, ...]) -> dict[str, Any]:
+        """The lists of *kinds* the plant has, each as a ``plant_lists.ListRead``: the model
+        (None when it does not read) and the findings. The equipment, line, instrument and
+        special-item lists are read together when one of them is in the shared format, since a
+        line's ends name the others' ids (ADR 0095)."""
+        from chemeascode.foundation.plant_lists import SHARED_KINDS, is_shared, read_lists
+
+        texts = {kind: self.list_text(kind) for kind in kinds}
+        if any(v is not None and is_shared(k, v[1]) for k, v in texts.items()):
+            for kind in SHARED_KINDS:
+                if kind not in texts:
+                    texts[kind] = self.list_text(kind)
+            return read_lists(texts, kinds, self._resolver())
+        return read_lists(texts, kinds)
+
+    def list_key(self, kind: str) -> str:
+        """The key of the entries of the plant's list of *kind* (``special_items`` for a shared
+        special-item list, else *kind*), to find an entry's line."""
+        from chemeascode.foundation.plant_lists import entries_key
+
+        found = self.list_text(kind)
+        return entries_key(kind, found[1] if found else None)
+
+    def _resolver(self) -> Any:
+        """Reads a ``{ref}`` of a shared list against the documents of the plant's shared
+        manifest (None when the plant has none)."""
+        from chemeascode.integrations.plant_formats import reference_resolver
+
+        return reference_resolver(self.root)
 
     def layout_file(self, kind: str) -> Path | None:
         """The layout file of *kind* (a key of :data:`LAYOUT_FILES`), when the repo has one."""

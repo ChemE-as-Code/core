@@ -1,3 +1,5 @@
-# Equipment list. Schema: `cheme schema equipment`.
-schema: cheme/equipment/v1
+# Equipment list, in the format shared with Plant as Code (ADR 0095 of cheme-as-code).
+# Schema: `cheme schema equipment`; the fields: skill lists-sync.
+schema: pac/equipment-list/0.2
+provenance: assumed
 equipment: []

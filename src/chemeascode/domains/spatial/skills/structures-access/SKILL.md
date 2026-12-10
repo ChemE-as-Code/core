@@ -182,7 +182,8 @@ review.
    (`layout-access-blocked`); add `maintenance` and `laydown` zones for crane access, removal
    routes and laydown areas. Look at them in a plan (`cheme layout render --plan --png`) and
    a section through the structure (`--section x=.. --png`).
-7. **Lifting.** Give heavy items their `weight` (t) in the equipment list's `dimensions`. An
+7. **Lifting.** Give heavy items their `weight` (t) in the equipment list's `dimensions`
+   (`dry weight` in a list in the shared format, skill `lists-sync`). An
    item of `heavy_lift_t` (5 t) or more needs a crane: inside a building its overhead crane
    (`crane: {capacity_t}` at least the item's weight), outside a `crane_pad` zone (`kind:
    crane_pad`, a box where the mobile crane stands, with its `reach_m`) within reach (the

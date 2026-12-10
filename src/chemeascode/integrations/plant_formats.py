@@ -46,11 +46,25 @@ def header(text: str) -> str | None:
 
 
 def _head(path: Path) -> str:
+    """The start of *path*, read on while it holds only comments (a long comment header before
+    the ``schema:`` key)."""
     try:
         with path.open("rb") as handle:
-            return handle.read(_HEAD_BYTES).decode("utf-8", errors="replace")
+            head = handle.read(_HEAD_BYTES)
+            while len(head) % _HEAD_BYTES == 0 and head and _only_comments(head):
+                more = handle.read(_HEAD_BYTES)
+                if not more:
+                    break
+                head += more
+            return head.decode("utf-8-sig", errors="replace")  # a byte order mark aside
     except OSError:
         return ""
+
+
+def _only_comments(head: bytes) -> bool:
+    """Whether every whole line of *head* is blank or a comment."""
+    lines = head.split(b"\n")[:-1]  # the last may be cut short
+    return all(not line.strip() or line.lstrip().startswith(b"#") for line in lines)
 
 
 def manifest_path(root: Path) -> Path | None:
@@ -200,3 +214,93 @@ def version() -> str:
     import plant_formats
 
     return str(plant_formats.__version__)
+
+
+def parse_unit(unit: str) -> tuple[Any | None, str | None]:
+    """*unit* (a legacy spelling read as its UCUM code) as plant-formats' ``Unit``, with
+    ``to_si`` and ``pressure_reference``; ``(None, why)`` when it is no unit plant-formats reads."""
+    from plant_formats.units import UnitError, legacy_replacement, parse
+
+    try:
+        return parse(legacy_replacement(unit) or unit), None
+    except UnitError as failure:
+        return None, str(failure)
+
+
+def unit_dimension(unit: Any) -> str | None:
+    """The dimension of a parsed *unit* among those the lists use: ``pressure``,
+    ``temperature``, ``length`` or ``mass``; None for any other."""
+    from plant_formats.units import DIMENSIONS
+
+    for name in ("pressure", "temperature", "length", "mass"):
+        if DIMENSIONS[name] == unit.vector:
+            return name
+    return None
+
+
+def validate_list_text(text: str, name: str) -> tuple[Any | None, list[Any]]:
+    """A shared list's text parsed and checked by plant-formats alone (the file's own rules):
+    its data (None when it has an error), and plant-formats' findings."""
+    import yaml
+
+    found = document_findings(text, name)
+    if any(f.level == "error" for f in found):
+        return None, found
+    try:
+        return yaml.safe_load(text) or {}, found
+    except yaml.YAMLError:
+        return None, found
+
+
+def reference_resolver(root: Path) -> Any:
+    """A function that reads a ``{ref: "<alias>#<path>"}`` of the plant at *root* against the
+    documents its shared manifest declares (read once, inside the repository only), returning
+    the value, or the reference itself when it does not resolve; None when the plant has no
+    manifest."""
+    import yaml
+
+    manifest = manifest_path(root)
+    if manifest is None:
+        return None
+    try:
+        data = yaml.safe_load(manifest.read_text(encoding="utf-8")) or {}
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
+        return None
+    declared_docs = data.get("documents") if isinstance(data, dict) else None
+    if not isinstance(declared_docs, dict):
+        return None
+    loaded: dict[str, Any] = {}
+    base = root.resolve()
+
+    def documents() -> dict[str, Any]:
+        if not loaded:
+            for alias, rel in declared_docs.items():
+                path = (manifest.parent / str(rel)).resolve()
+                if not path.is_relative_to(base) or not path.is_file():
+                    continue
+                try:
+                    loaded[str(alias)] = yaml.safe_load(path.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, yaml.YAMLError):
+                    continue
+        return loaded
+
+    def resolve(text: str) -> Any:
+        from plant_formats.refs import RefError
+        from plant_formats.refs import resolve as resolve_ref
+
+        try:
+            return resolve_ref(text, documents())
+        except RefError:
+            return {"ref": text}
+
+    return resolve
+
+
+def format_schema(name: str) -> dict[str, Any] | None:
+    """The JSON Schema of the newest version of format *name* (``equipment-list``), or None."""
+    from plant_formats.documents import formats
+
+    newest = format_version(name)
+    if newest is None:
+        return None
+    return formats()[name][newest].model_json_schema(by_alias=True)

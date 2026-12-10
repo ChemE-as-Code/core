@@ -5,12 +5,15 @@ What it does, in this order:
 1. **The design basis in place** (``design_basis``): units out of key names, legacy unit
    spellings to UCUM, compositions keyed by component ids, provenance from the file's markers;
    comments and layout kept. cheme-as-code reads the result as before.
-2. **Derived shared documents** in ``pac/`` (``documents``): ``pac/components`` from the
-   materials, ``pac/simulation-basis`` from the simulation and the flowsheet's cases and units,
-   and the ``pac/equipment-list``, ``pac/line-list`` and ``pac/instrument-list`` from the lists.
+2. **The lists in place** (``lists``, ADR 0095): the equipment, line, instrument and
+   special-item lists rewritten in the shared format at their own paths; they are the source
+   cheme-as-code reads from then on, exactly as before. ADR 0080's derived copies of them in
+   ``pac/`` are removed. All or none: a list that does not read keeps every list as it is.
+3. **Derived shared documents** in ``pac/`` (``documents``): ``pac/components`` from the
+   materials, ``pac/simulation-basis`` from the simulation and the flowsheet's cases and units.
    cheme-as-code's tools keep reading their own files; each derived document records its
    sources' fingerprints.
-3. **The shared manifest** ``plant.pac.yaml``: every document above, the P&IDs in pyDEXPI's
+4. **The shared manifest** ``plant.pac.yaml``: every document above, the P&IDs in pyDEXPI's
    YAML notation (``cheme pid yaml export`` writes them), and their order.
 
 Every document it writes is checked with plant-formats first; one that does not pass is not
@@ -28,7 +31,7 @@ from typing import Any
 import yaml
 
 from chemeascode.foundation.workspace import PLANT_FILE, Workspace
-from chemeascode.project.pac_migration import design_basis, documents
+from chemeascode.project.pac_migration import design_basis, documents, lists
 from chemeascode.project.pac_migration.common import (
     INVALID,
     NOTE,
@@ -47,11 +50,6 @@ _ALIASES = (
     ("components", documents.COMPONENTS),
     ("design_basis", design_basis.FILE),
     ("simulation_basis", documents.SIMULATION),
-)
-_LIST_ALIASES = (
-    ("equipment_list", documents.EQUIPMENT),
-    ("line_list", documents.LINES),
-    ("instrument_list", documents.INSTRUMENTS),
 )
 
 _UNIT_VALUE = re.compile(
@@ -139,9 +137,6 @@ def _legacy_units(root: Path, skip: set[str]) -> list[Any]:
 _SOURCES = {
     documents.COMPONENTS: documents.MATERIALS_FILE,
     documents.SIMULATION: documents.SIMULATION_FILE,
-    documents.EQUIPMENT: documents.EQUIPMENT_FILE,
-    documents.LINES: documents.LINES_FILE,
-    documents.INSTRUMENTS: documents.INSTRUMENTS_FILE,
 }
 
 
@@ -218,7 +213,7 @@ def _plant_check(root: Path, workspace: Workspace, changes: list[Change], paths:
     it comes from: the migration does not turn a plant that validates into one that does not."""
     import tempfile
 
-    planned = {change.name: change.after for change in changes}
+    planned = {change.name: change.after for change in changes if not change.removes}
     if MANIFEST not in planned:
         return []
     names = {*paths, *planned}
@@ -234,11 +229,17 @@ def _plant_check(root: Path, workspace: Workspace, changes: list[Change], paths:
             {n: planned[n] if n == MANIFEST else None for n in names},
             Path(scratch) / "before",
         )
+    # a list rewritten in place: its lines in a message are of a text not written yet
+    moved = {c.name for c in changes if c.after is not None and c.before is not None}
+    moved &= set(lists.ALIASES_BY_FILE)
     refusals = []
     for key, problem in after.items():
         if key in before:
             continue
         source = _SOURCES.get(problem.file, problem.file)
+        message = _in_sources(problem.message)
+        for name in moved:
+            message = re.sub(rf"\b{re.escape(name)}:\d+", name, message)
         # the shared ids (ln_a_201) are made up; the tags the message names are not
         tags = re.findall(r"\b[A-Z][A-Z0-9]*-[A-Z0-9-]*\d", problem.message)
         refusals.append(
@@ -246,10 +247,9 @@ def _plant_check(root: Path, workspace: Workspace, changes: list[Change], paths:
                 source,
                 "error",
                 UNCONVERTED,
-                f"plant-formats would refuse the migrated plant: {problem.rule}: "
-                + _in_sources(problem.message),
+                f"plant-formats would refuse the migrated plant: {problem.rule}: " + message,
                 line=_source_line(root, source, [*tags, *problem.ids])
-                if source != problem.file
+                if source != problem.file or source in moved
                 else problem.line,
                 ids=problem.ids,
                 key=f"{problem.rule}:{problem.key}",
@@ -272,6 +272,28 @@ def plan_migration(root: Path) -> Migration:
     migration.findings += found
     if change is not None:
         migration.changes.append(change)
+
+    # the lists, rewritten in place as the shared source (ADR 0095)
+    list_changes, found, shared_lists = lists.migrate_lists(root)
+    migration.findings += found
+    for change in list_changes:
+        if change.after is not None:
+            problems = list(to_findings(document_findings(change.after, change.name), root))
+            if any(f.level == "error" for f in problems):
+                migration.findings += problems
+                migration.findings.append(
+                    finding(
+                        change.name,
+                        "error",
+                        INVALID,
+                        "not written: plant-formats finds errors in its shared form",
+                        hint="report this as a bug of cheme migrate",
+                    )
+                )
+                continue
+            migration.findings += problems
+        migration.changes.append(change)
+    migration.findings += lists.affected(root, [c.name for c in list_changes])
 
     texts, found, _ = documents.derived(root)
     migration.findings += found
@@ -317,7 +339,7 @@ def plan_migration(root: Path) -> Migration:
         if p in written or (root / p).is_file() and p == design_basis.FILE
     ]
     aliases += [(_sheet_alias(p), p) for p in yaml_sheets]
-    aliases += [(a, p) for a, p in _LIST_ALIASES if p in written]
+    aliases += list(shared_lists.items())
     if aliases:
         try:
             name = str(workspace.config().name or root.name)

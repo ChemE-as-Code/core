@@ -245,9 +245,11 @@ def ucum(unit: str) -> str:
 
 
 def scalar(value: Any) -> str:
-    """*value* as one YAML scalar that is safe in a flow mapping too (quoted where needed)."""
-    text = yaml.safe_dump([value], default_flow_style=True, width=10**9, allow_unicode=True)
-    return text.strip().removeprefix("[").removesuffix("]")
+    """*value* as one YAML scalar that is safe in a flow mapping too, quoted where a YAML 1.1 or
+    1.2 reader would read it otherwise."""
+    from chemeascode.foundation.yamlsource import yaml_scalar
+
+    return yaml_scalar(value)
 
 
 def unit_text(unit: str) -> str:
@@ -277,12 +279,42 @@ def is_number(node: yaml.Node) -> bool:
 
 
 def line_comment(text: str, node: yaml.Node) -> str:
-    """The comment on the line where *node* ends, after it (``''`` when none)."""
+    """The comment on the line where *node* ends, after it (``''`` when none); a ``#`` inside a
+    quoted value later on the line (a flow mapping's next value) is no comment."""
     end = node.end_mark.index
     stop = text.find("\n", end)
     rest = text[end : len(text) if stop < 0 else stop]
-    at = rest.find("#")
+    at = comment_start(rest, after_value=True)
     return rest[at + 1 :].strip() if at >= 0 else ""
+
+
+def comment_start(line: str, after_value: bool = False) -> int:
+    """Where the comment of *line* starts, or -1: a ``#`` outside quotes, at the line's start
+    or after a blank. A quote opens a string only where a value starts (after ``:``, ``,``,
+    ``[``, ``{``, ``-`` or at the start), so the apostrophe of ``it's`` opens none. With
+    *after_value*, *line* starts just after a value (no value starts at its first character)."""
+    quote = ""
+    previous = "x" if after_value else ""
+    i = 0
+    while i < len(line):
+        char = line[i]
+        if quote:
+            if char == quote:
+                if quote == "'" and line[i + 1 : i + 2] == "'":
+                    i += 2
+                    continue
+                quote = ""
+            elif char == "\\" and quote == '"':
+                i += 2
+                continue
+        elif char in "'\"" and previous in ("", ":", ",", "[", "{", "-", "?"):
+            quote = char
+        elif char == "#" and (i == 0 and not after_value or line[i - 1 : i] in (" ", "\t")):
+            return i
+        if not char.isspace():
+            previous = char
+        i += 1
+    return -1
 
 
 def marker(comment: str) -> str | None:
@@ -352,11 +384,15 @@ def apply(text: str, edits: Iterable[Edit]) -> str:
 
 
 def leading_comments(text: str) -> list[str]:
-    """The comment lines a file starts with (before its first key)."""
+    """The comment lines a file starts with (before its first key; a ``---`` document start
+    among them is passed over)."""
     lines = []
     for line in text.splitlines():
         if line.startswith("#"):
             lines.append(line)
+        elif line.rstrip() == "---" or line.startswith("--- #"):
+            if "#" in line:
+                lines.append(line[line.index("#") :])  # ``--- # header``: the comment
         elif line.strip():
             break
     return lines
@@ -364,12 +400,45 @@ def leading_comments(text: str) -> list[str]:
 
 def content_end(node: yaml.Node) -> int:
     """Where *node*'s own text ends. A block mapping or sequence ends, for the YAML parser, where
-    the next token starts, after the comment lines that follow it; its last value ends here."""
+    the next token starts, after the comment lines that follow it; its last value ends here. A
+    block scalar (``|``, ``>``) ends with its last line indented as its text, before any comment
+    or blank line after it."""
     if isinstance(node, yaml.MappingNode) and not node.flow_style and node.value:
         return content_end(node.value[-1][1])
     if isinstance(node, yaml.SequenceNode) and not node.flow_style and node.value:
         return content_end(node.value[-1])
+    if isinstance(node, yaml.ScalarNode) and node.style in ("|", ">"):
+        return _block_scalar_end(node)
     return node.end_mark.index
+
+
+def _block_scalar_end(node: yaml.ScalarNode) -> int:
+    text = node.end_mark.buffer
+    if not isinstance(text, str):
+        return node.end_mark.index
+    start, end = node.start_mark.index, node.end_mark.index
+    lines = text[start:end].split("\n")
+    indent = None  # the indentation of the block's text
+    # the indicator, after a tag or an anchor too (``!!str |2``, ``&n |2``)
+    indicator = re.search(r"(?:^|\s)(?:[|>][+-]?([1-9])|[|>]([1-9])[+-]?)", lines[0])
+    if indicator:
+        # an explicit indentation indicator: the text is that much deeper than its parent's
+        # line, whatever its first line starts with
+        own = text.rfind("\n", 0, start) + 1
+        parent = len(text[own:start]) - len(text[own:start].lstrip())
+        indent = parent + int(indicator.group(1) or indicator.group(2))
+    last = start + len(lines[0])  # after the indicator line (an empty block)
+    at = start + len(lines[0]) + 1
+    for line in lines[1:]:
+        if line.strip():
+            width = len(line) - len(line.lstrip())
+            if indent is None:
+                indent = width
+            if width < indent:
+                break  # a less-indented line (a comment) is after the block
+            last = at + len(line)
+        at += len(line) + 1
+    return min(last, end)
 
 
 def line_end(text: str, index: int) -> int:
@@ -377,6 +446,49 @@ def line_end(text: str, index: int) -> int:
     (a comment on that line belongs to what ends there)."""
     stop = text.find("\n", index)
     return len(text) if stop < 0 else stop
+
+
+def string_lines(text: str) -> dict[int, int]:
+    """The 0-based lines of *text* a multi-line value spans, each with the column from which a
+    comment may start on it: none on a block scalar's text lines (``|``, ``>``) or inside a
+    quoted or plain value; after the value's end on its last line."""
+    try:
+        root = yaml.compose(text)
+    except yaml.YAMLError:
+        return {}
+    found: dict[int, int] = {}
+    stack = [root] if root is not None else []
+    never = 10**9
+    while stack:
+        node = stack.pop()
+        if isinstance(node, yaml.MappingNode):
+            stack += [n for pair in node.value for n in pair]
+        elif isinstance(node, yaml.SequenceNode):
+            stack += node.value
+        elif isinstance(node, yaml.ScalarNode) and node.end_mark.line > node.start_mark.line:
+            if node.style in ("|", ">"):
+                last = text.count("\n", 0, content_end(node))
+                found.update(dict.fromkeys(range(node.start_mark.line + 1, last + 1), never))
+            else:
+                end = node.end_mark.line
+                found.update(dict.fromkeys(range(node.start_mark.line + 1, end), never))
+                found[end] = node.end_mark.column
+    return found
+
+
+def comment_lines(text: str) -> list[tuple[int, str]]:
+    """``(line, comment)`` of every comment of *text* (1-based lines, the text after ``#``):
+    outside quotes, block scalars and multi-line values."""
+    inside = string_lines(text)
+    found = []
+    for number, line in enumerate(text.splitlines()):
+        start = inside.get(number, 0)
+        if start >= len(line):
+            continue
+        at = comment_start(line[start:], after_value=start > 0)
+        if at >= 0:
+            found.append((number + 1, line[start + at + 1 :].strip()))
+    return found
 
 
 def comments_between(text: str, start: int, end: int) -> list[str]:
@@ -401,19 +513,25 @@ def item_line(node: yaml.Node) -> int:
 
 @dataclass
 class Change:
-    """One file the migration writes: rewritten in place (``before`` set) or created."""
+    """One file the migration writes: rewritten in place (``before`` set), created, or removed
+    (``after`` None)."""
 
     path: Path
     name: str
-    after: str
+    after: str | None
     before: str | None
     what: str
 
+    @property
+    def removes(self) -> bool:
+        return self.after is None
+
     def diff(self) -> str:
         before = (self.before or "").splitlines(keepends=True)
-        after = self.after.splitlines(keepends=True)
+        after = (self.after or "").splitlines(keepends=True)
         old = f"a/{self.name}" if self.before is not None else "/dev/null"
-        return "".join(difflib.unified_diff(before, after, old, f"b/{self.name}"))
+        new = f"b/{self.name}" if self.after is not None else "/dev/null"
+        return "".join(difflib.unified_diff(before, after, old, new))
 
 
 class WriteFailed(Exception):
@@ -475,6 +593,8 @@ class Migration:
                 target = change.path.resolve() if change.path.is_symlink() else change.path
                 if not target.resolve().is_relative_to(root):
                     raise OSError(0, "it is a symlink out of the repository; not written")
+                if change.removes:
+                    continue  # removed after every other file is staged (below)
                 for folder in reversed([target.parent, *target.parent.parents]):
                     if not folder.exists() and folder not in created:
                         created.append(folder)
@@ -492,6 +612,15 @@ class Migration:
                 before = target.read_bytes() if target.exists() else None
                 os.replace(temporary, target)
                 done.append((target, before, None))
+            for change in self.changes:
+                if not change.removes:
+                    continue
+                current = change
+                target = change.path
+                if target.is_file():
+                    before, mode = target.read_bytes(), stat.S_IMODE(target.stat().st_mode)
+                    target.unlink()
+                    done.append((target, before, mode))
             for path in self.removals:
                 where = path.resolve()
                 name = (
@@ -526,7 +655,7 @@ class Migration:
                     f"`{self.command}` again",
                 )
             ) from failure
-        removed = set(self.removals)
+        removed = {*self.removals, *(c.path for c in self.changes if c.removes)}
         return [path for path, _, _ in done if path not in removed]
 
 

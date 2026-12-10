@@ -233,7 +233,7 @@ const BALANCE_KEYS: (keyof ProcessBalance)[] = [
   "streams_out",
 ];
 const NODE_KEYS: (keyof ProcessNode)[] = ["id", "kind", "title", "block", "links"];
-const YAML_KEYS: (keyof YamlDoc)[] = ["data", "kind", "schema"];
+const YAML_KEYS: (keyof YamlDoc)[] = ["data", "kind", "schema", "entries"];
 const REPORT_KEYS: (keyof ValidationReport)[] = ["files", "compared", "findings"];
 const FINDING_KEYS: (keyof Finding)[] = ["file", "level", "rule", "message", "line", "ids", "hint", "id", "key", "box", "crop", "accepted", "measured"];
 const IMPACT_KEYS: (keyof ImpactReport)[] = ["commit", "findings"];
