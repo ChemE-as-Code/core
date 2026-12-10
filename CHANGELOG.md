@@ -54,12 +54,27 @@
   calculated values. A re-rated P-301A now names P-301B, the electrical list, the cost basis
   and the equipment estimate.
 
+### Changed
+
+- Aspen Plus is verified on Aspen Plus V14 build 40.0.0.359 (ADR 0097 items 1–22;
+  `docs/framework/aspen-verify-live.md` records the session). The session pinned the status
+  codes (8321, 9345, 129 and 513 clean; 8324 and 132 warnings) and added `F`, `psia`, `lb/hr`,
+  `Btu/hr` and `tonne/hr` to the unit aliases; `keep_estimates: true` is now allowed. Live tests
+  (`CHEME_ASPEN_TESTS=1`) run AspenTech's shipped examples on a licensed machine. Amending
+  ADR 0097, a convergence block's `TOT_ITER` is compared only with the block's own `MAXIT`, and
+  otherwise its status code decides: a nested system block counts iterations across the outer
+  loop.
+
 ### Fixed
 
 - `cheme fragment valve --tag` and `valve(tag=)` set a safety valve's, breather valve's,
   rupture disc's or flame arrestor's tag as its `PositionNumber`. They wrote
   `PipingComponentNumber`, which DEXPI does not give a `SafetyValveOrFitting`, so pyDEXPI
   dropped the tag and `cheme fmt` refused the sheet.
+- The Aspen Plus worker, as found live: it reads the unquoted `LocalServer32` path, passes
+  `SYSTEMDRIVE` (without it COM activation fails), counts unit-table rows from 1 (writes in a
+  declared unit used the wrong unit), tells results from Aspen's unitless placeholders, records
+  `apmain.exe` at open, and accepts that `Close` ends the server.
 
 ## 1.15.0 (2026-12-10)
 

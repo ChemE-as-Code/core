@@ -296,6 +296,10 @@ class AspenSessionTransport:
         )
         req.write_text(request.model_dump_json(by_alias=True), encoding="utf-8", newline="\n")
         env = limited_environment(temp)
+        # Without SYSTEMDRIVE, COM never gets Aspen's server: activation fails after 30 s with
+        # CO_E_SERVER_EXEC_FAILURE (verify-live, V14). It names a drive, not a secret.
+        if os.environ.get("SYSTEMDRIVE"):
+            env["SYSTEMDRIVE"] = os.environ["SYSTEMDRIVE"]
         if os.environ.get("CHEME_ASPEN_RECORD_LICENCE") == "1":
             env["CHEME_ASPEN_RECORD_LICENCE"] = "1"
         budget = request.timeout_s - (time.monotonic() - start)
