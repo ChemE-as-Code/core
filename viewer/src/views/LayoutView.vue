@@ -318,7 +318,7 @@ async function mount(): Promise<void> {
     for (const t of TOGGLES) if (!shown.value.has(t)) r.setLayer(t, false);
     r.setColorMode(state.mode);
     r.setXray(state.xray);
-    r.setLook(state.realistic ? "realistic" : "normal");
+    r.setLook(state.look);
     r.setDetail(state.detail);
     // For the end-to-end tests (frame rate) and the console; cleared with the renderer.
     window.__layoutRenderer = r;
@@ -375,8 +375,8 @@ watch(
   (on) => renderer.value?.setXray(on),
 );
 watch(
-  () => state.realistic,
-  (on) => renderer.value?.setLook(on ? "realistic" : "normal"),
+  () => state.look,
+  (look) => renderer.value?.setLook(look),
 );
 watch(
   () => state.detail,
@@ -462,6 +462,11 @@ const sectionBounds = computed<Box3 | null>(() => {
   const [z0, z1] = pad(Math.min(b.min[2], 0), b.max[2] + 1);
   return { min: [x0, y0, z0], max: [x1, y1, z1] };
 });
+/** Turn a look on, or back to flat when it is on already (the looks exclude each other). */
+function toggleLook(look: "realistic" | "photo"): void {
+  state.look = state.look === look ? "normal" : look;
+}
+
 function toggleSection(): void {
   const b = sectionBounds.value;
   state.section = state.section || !b ? null : { min: [...b.min], max: [...b.max] };
@@ -714,7 +719,10 @@ const LAYOUT_FILES = ["layout/site-plan.yaml", "layout/building.yaml", "layout/e
           <option v-for="d in DETAIL_MODES" :key="d" :value="d">{{ DETAIL_TITLES[d] }}</option>
         </select>
       </label>
-      <button type="button" class="btn" :class="{ active: state.realistic }" :aria-pressed="state.realistic" title="Materials, shadows and ambient occlusion" @click="state.realistic = !state.realistic">Realistic</button>
+      <div class="seg" role="group" aria-label="Look">
+        <button type="button" class="btn" :class="{ active: state.look === 'realistic' }" :aria-pressed="state.look === 'realistic'" title="Materials, shadows and ambient occlusion" @click="toggleLook('realistic')">Realistic</button>
+        <button type="button" class="btn" :class="{ active: state.look === 'photo' }" :aria-pressed="state.look === 'photo'" title="Near-photographic: daylight sky, surface detail, haze and a camera's finish" @click="toggleLook('photo')">Photo</button>
+      </div>
       <button type="button" class="btn" :class="{ active: state.xray }" :aria-pressed="state.xray" title="See through solids" @click="state.xray = !state.xray">X-ray</button>
       <button type="button" class="btn" :class="{ active: !!state.section }" :aria-pressed="!!state.section" title="Cut the model with a box" @click="toggleSection">Section box</button>
       <span class="sep" />

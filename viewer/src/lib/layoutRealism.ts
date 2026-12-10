@@ -140,29 +140,16 @@ export function createRealism(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
   const composer = new EffectComposer(renderer, target);
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
-  const ao = new GTAOPass(scene, camera, width, height);
-  // Metres: the AO reaches about a pipe's or a beam's size.
-  ao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 2, scale: 1.8, samples: 16, screenSpaceRadius: false });
-  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 10, rings: 3, samples: 16 });
-  ao.blendIntensity = 1;
-  composer.addPass(ao);
+  const ao = ambientOcclusion(scene, camera, width, height);
+  composer.addPass(ao.pass);
   composer.addPass(new OutputPass());
   composer.setSize(width, height);
-  let perspective: boolean | null = null;
 
   return {
     environment,
     render(cam) {
       renderPass.camera = cam;
-      ao.camera = cam;
-      const isPerspective = "isPerspectiveCamera" in cam && cam.isPerspectiveCamera === true;
-      if (perspective !== isPerspective) {
-        perspective = isPerspective;
-        ao.gtaoMaterial.defines.PERSPECTIVE_CAMERA = isPerspective ? 1 : 0;
-        ao.gtaoMaterial.needsUpdate = true;
-        ao.depthRenderMaterial.defines.PERSPECTIVE_CAMERA = isPerspective ? 1 : 0;
-        ao.depthRenderMaterial.needsUpdate = true;
-      }
+      ao.setCamera(cam);
       composer.render();
     },
     setSize(w, h) {
@@ -170,10 +157,33 @@ export function createRealism(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
       composer.setSize(w, h);
     },
     dispose() {
-      ao.dispose();
+      ao.pass.dispose();
       composer.dispose();
       target.dispose();
       environment.dispose();
+    },
+  };
+}
+
+/** Screen-space ambient occlusion (GTAO) sized for a plant, and how to point it at a camera. */
+export function ambientOcclusion(scene: THREE.Scene, camera: THREE.Camera, width: number, height: number): { pass: GTAOPass; setCamera(camera: THREE.Camera): void } {
+  const ao = new GTAOPass(scene, camera, width, height);
+  // Metres: the AO reaches about a pipe's or a beam's size.
+  ao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 2, scale: 1.8, samples: 16, screenSpaceRadius: false });
+  ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 10, rings: 3, samples: 16 });
+  ao.blendIntensity = 1;
+  let perspective: boolean | null = null;
+  return {
+    pass: ao,
+    setCamera(cam) {
+      ao.camera = cam;
+      const isPerspective = "isPerspectiveCamera" in cam && cam.isPerspectiveCamera === true;
+      if (perspective === isPerspective) return;
+      perspective = isPerspective;
+      ao.gtaoMaterial.defines.PERSPECTIVE_CAMERA = isPerspective ? 1 : 0;
+      ao.gtaoMaterial.needsUpdate = true;
+      ao.depthRenderMaterial.defines.PERSPECTIVE_CAMERA = isPerspective ? 1 : 0;
+      ao.depthRenderMaterial.needsUpdate = true;
     },
   };
 }

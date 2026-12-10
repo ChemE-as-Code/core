@@ -4,7 +4,7 @@ import { mepLayout, mockApi, mtoMep, reactionsBedCooled, reactionsUnbalanced, si
 
 /**
  * Screenshots for checking by eye, only with `LAYOUT_SHOTS=<dir>`: a pump close up, the tank's
- * spiral stair, the cold box's stairs and proposals, the realistic look, trays and a cable route,
+ * spiral stair, the cold box's stairs and proposals, the realistic and photo looks, trays and a cable route,
  * ducts, a wall penetration, the take-off page, the LCA page, the TEA page (the ASU's and the blocks
  * example's), the simulation tab and the reactions page (light and dark).
  */
@@ -30,18 +30,23 @@ test.describe("screenshots", () => {
   test("the ASU close up", async ({ page }) => {
     await mockApi(page);
     await shot(page, `/layout?cam=62.6,53.6,2.4,66,57,0.6&layers=${NO_ZONES}&look=realistic`, "asu-pump-closeup-realistic");
+    await shot(page, `/layout?cam=62.6,53.6,2.4,66,57,0.6&layers=${NO_ZONES}&look=photo`, "asu-pump-closeup-photo");
     await shot(page, `/layout?cam=62.6,53.6,2.4,66,57,0.6&layers=${NO_ZONES}`, "asu-pump-closeup");
     await shot(page, `/layout?cam=104,92,14,118,106,5&layers=${NO_ZONES}&look=realistic`, "asu-tank-stair-realistic");
+    await shot(page, `/layout?cam=104,92,14,118,106,5&layers=${NO_ZONES}&look=photo`, "asu-tank-stair-photo");
     await shot(page, `/layout?cam=190,-15,60,133,44,22&layers=${NO_ZONES}&mode=provenance`, "asu-coldbox-stairs-provenance");
     await shot(page, `/layout?cam=190,-15,60,133,44,22&layers=${NO_ZONES}&look=realistic`, "asu-coldbox-stairs-realistic");
+    await shot(page, `/layout?cam=190,-15,60,133,44,22&layers=${NO_ZONES}&look=photo`, "asu-coldbox-stairs-photo");
     await shot(page, `/layout?cam=150,30,14,140,41,10&layers=${NO_ZONES}&look=realistic&select=platform:CB-1/stair-to-E20`, "asu-coldbox-stair-proposal");
     await shot(page, `/layout?cam=40,-15,75,110,60,5&layers=${NO_ZONES},buildings,labels&look=realistic`, "asu-iso-realistic");
+    await shot(page, `/layout?cam=40,-15,75,110,60,5&layers=${NO_ZONES},buildings,labels&look=photo`, "asu-iso-photo");
   });
 
   test("a wall penetration and an engineering finding", async ({ page }) => {
     await mockApi(page);
     await shot(page, `/layout?cam=27,22,8,36.1,29,3.7&select=penetration:B1/AIR-1001&layers=${NO_ZONES},buildings`, "asu-penetration");
     await shot(page, `/layout?cam=27,22,8,36.1,29,3.7&layers=${NO_ZONES},buildings&look=realistic`, "asu-penetration-realistic");
+    await shot(page, `/layout?cam=27,22,8,36.1,29,3.7&layers=${NO_ZONES},buildings&look=photo`, "asu-penetration-photo");
   });
 
   test("operators, the hatch H1 and the lifting study", async ({ page }) => {
@@ -68,6 +73,7 @@ test.describe("screenshots", () => {
     await shot(page, `/layout?cam=2,-8,16,22,14,4&layers=${noBuildings}&select=PT-101`, "mep-cable-route-instrument");
     await shot(page, `/layout?cam=16,-6,14,26,7,3&layers=${noBuildings}`, "mep-ducts");
     await shot(page, `/layout?cam=16,-6,14,26,7,3&layers=${noBuildings}&look=realistic&detail=full`, "mep-ducts-realistic");
+    await shot(page, `/layout?cam=16,-6,14,26,7,3&layers=${noBuildings}&look=photo&detail=full`, "mep-ducts-photo");
     await shot(page, `/layout?cam=16,-6,14,26,7,3&layers=${noBuildings}&select=hvac_room:HALL`, "mep-room-ducts");
   });
 
