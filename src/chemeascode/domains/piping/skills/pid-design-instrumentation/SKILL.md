@@ -59,6 +59,39 @@ indicator or loop.
 - A gauge has no signal line; a transmitter does and sits in the field.
 - Trips and interlocks are recorded in `control/cause-effect.yaml` (see `pid-draft`).
 
+**Metering so the plant can be balanced.** Once running, a plant's material balance is checked
+by reconciling its meters: weighted least squares adjusts each reading within its accuracy until
+the balances close, and a gross-error test names the meter or loss that will not fit
+(Narasimhan and Jordache, *Data Reconciliation and Gross Error Detection*, Gulf 2000, Ch 3, 5).
+What the drawing provides decides whether that works. Ask, for each balance envelope the
+project cares about (the plant, a unit, a yield or loss account):
+- *Every stream crossing the envelope is metered*, or has an estimate with an uncertainty.
+  Vents, drains, purges, samples and flushes add up. One unmetered stream with no estimate
+  absorbs the whole imbalance and leaves that envelope with nothing to test.
+- *A mass basis is possible.* A volumetric meter (magnetic, vortex on liquid, turbine,
+  ultrasonic, DP on liquid) needs a density: an inline density, or temperature and composition
+  on the same line feeding a known relation. Volumes are not conserved where streams of different
+  density or temperature meet. Mass meters (Coriolis, weigh feeders) need none.
+- *Every vessel inside the envelope has a level* and a known volume against level (geometry or
+  strapping), so inventory changes enter the balance.
+- *Composition* is measured or fixed on every crossing stream if a component balance is wanted.
+  One stream without it skips that balance.
+- *Evidence outside the balance*: where flow tracks a control valve's position in normal
+  operation and the valve is not in that meter's own flow loop, a meter whose change follows
+  its valve reads the real flow, and one that leaves it is the likely error. On a tight flow
+  loop on that meter the valve chases the meter's reading, so the check says nothing. An analyser on a utility return (condensate
+  conductivity, cooling-water conductivity) shows where a process leak is going. A meter error
+  and a loss just upstream of that meter look identical to the balance alone.
+
+Typical installed accuracies, as 95 % of reading, for when no data sheet exists: Coriolis about
+0.1 to 0.2 %; positive displacement about 0.2 to 0.5 %; weigh feeders, magnetic and turbine
+about 0.25 to 0.5 %; ultrasonic about
+0.5 to 1 %; vortex about 0.75 to 1.5 %; orifice about 1 to 2 % near design and worse at low flow;
+variable area 2 to 5 % of full scale, which is too coarse for a balance (Duncan,
+`meter_uncertainty.md`). A data sheet or calibration record beats these. This is a
+measurement-design question for the project, not a drawing defect; record the envelope and the
+gaps in `DESIGN.md`.
+
 ## Validation and failure handling
 
 Do not call a thermowell-less or root-valve-less instrument a defect where the type needs none.
@@ -77,3 +110,10 @@ Trip logic and final-element failure state, independence of layers, redundancy.
 CCPS §9.2.1, §9.2.2, §9.2.4, §9.2.8, §9.3, §9.4; Toghraei §8.7.2, §13.11.1.3, §13.13, §14.9,
 §16.7; Bolton Ch 2. Needs review before operational use: all section numbers (inherited); the
 final-element statement has no section citation in the source and is kept as a question.
+
+Metering for balances: Narasimhan, S. and Jordache, C., *Data Reconciliation and Gross Error
+Detection*, Gulf 2000; Duncan, S., *Mass balance skill*, references `methods.md` and
+`meter_uncertainty.md`, https://github.com/ScottDuncanAI/mass-balance-skill (MIT
+licence, December 2026), restated in our own words. The accuracy figures are typical installed
+values from that source, not vendor or standard figures. Needs review before operational use:
+the chapter numbers in Narasimhan and Jordache were taken from that source, not checked.
