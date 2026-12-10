@@ -1398,6 +1398,29 @@ def _sheets_listed_twice(config: Any, plant_yaml: Any) -> list[Finding]:
     return found
 
 
+def _consistency_findings(workspace: Workspace, parsed: dict[str, Any]) -> list[Finding]:
+    """The consistency rules of ADR 0098 that compare values across files: datasheets against
+    their design limits, the flowsheet and their identical spares; lines against their flow.
+    They read the flowsheet as it loads, also when its balances or calculated values are
+    reported (they compare with the last state the files give)."""
+    from chemeascode.domains.equipment.design_checks import design_findings
+    from chemeascode.domains.piping.velocity import velocity_findings
+    from chemeascode.domains.process.model import has_process
+    from chemeascode.domains.process.model import load as load_process
+
+    process = load_process(workspace.root)[0] if has_process(workspace.root) else None
+    from chemeascode.domains.assessment.report_totals import estimate_total_findings
+
+    findings = design_findings(workspace, parsed.get("equipment"), process)
+    findings += velocity_findings(workspace, parsed, process)
+    findings += estimate_total_findings(workspace)
+    if parsed.get("lca") is not None:
+        from chemeascode.domains.assessment.lca.exergy_check import lca_exergy_findings
+
+        findings += lca_exergy_findings(workspace, parsed["lca"], process)
+    return findings
+
+
 def validate_workspace(
     workspace: Workspace, only: Iterable[Path] | None = None, *, generators: bool = False
 ) -> Report:
@@ -1608,6 +1631,9 @@ def validate_workspace(
 
     if targets is None:
         _cross_check_tags(workspace, report, parsed)
+        from chemeascode.domains.piping.relief import relief_findings
+
+        report.findings += relief_findings(workspace, parsed)
     else:
         report.compared["skipped"].append("tags named in texts (only the files given)")
 
@@ -1629,6 +1655,9 @@ def validate_workspace(
         if has_records(workspace, parsed, documents):
             partial = bool(report.compared["not_loaded"])
             report.findings += control_findings(workspace, sheets, parsed, partial, documents)
+            from chemeascode.domains.control.fail_position import fail_position_findings
+
+            report.findings += fail_position_findings(workspace, sheets, parsed)
             report.files += [d.name for d in documents.values() if d.started]
             report.compared["cross_checks"].append(
                 "control records vs lists, P&IDs, C&E and operating cases"
@@ -1686,6 +1715,9 @@ def validate_workspace(
                 report.compared["cross_checks"].append("datasheets vs equipment list")
             report.findings += _datasheet_nozzles(workspace, report)
             report.findings += _datasheet_schedule(workspace, report, parsed, sheets)
+
+    if targets is None:
+        report.findings += _consistency_findings(workspace, parsed)
 
     # Reaction evidence: sources, observations, routes and the model basis.
     from chemeascode.domains.chemistry.evidence import EVIDENCE_FILE

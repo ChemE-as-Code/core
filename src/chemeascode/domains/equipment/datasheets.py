@@ -207,6 +207,11 @@ def open_tbd(workspace: Workspace) -> dict[str, list[str]]:
     return found
 
 
+def _same_material(text: str) -> str:
+    """A material's text as compared: case, hyphens and spacing aside."""
+    return " ".join(text.lower().replace("-", " ").split())
+
+
 def check_datasheets(workspace: Workspace, equipment: Any | None) -> list[Finding]:
     """Schema findings for every datasheet, and (with the parsed *equipment* list)
     ``cheme.datasheet-not-listed`` and ``cheme.datasheet-mismatch``."""
@@ -305,6 +310,26 @@ def check_datasheets(workspace: Workspace, equipment: Any | None) -> list[Findin
                         hint="change both in the same commit",
                     )
                 )
+        main = sheet.materials.get("main")
+        main_text = getattr(main, "value", main)
+        if (
+            item.material
+            and isinstance(main_text, str)
+            and field_state(main_text) == "value"
+            and _same_material(item.material) != _same_material(main_text)
+        ):
+            findings.append(
+                Finding(
+                    loaded.name,
+                    "warning",
+                    "cheme.datasheet-mismatch",
+                    f"{tag}: material {main_text!r} here (materials.main), {item.material!r} "
+                    "in the equipment list",
+                    line=_yaml_line(document, ["materials", "main"]),
+                    ids=[tag],
+                    hint="change both in the same commit: procurement reads either",
+                )
+            )
         if sheet.type and item.type and sheet.type != item.type:
             findings.append(
                 Finding(

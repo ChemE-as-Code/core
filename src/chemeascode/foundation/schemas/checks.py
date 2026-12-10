@@ -344,6 +344,42 @@ class Check(Strict):
         return self
 
 
+class Tolerances(Strict):
+    """How far a value may differ from the value it states it was copied from before a
+    consistency rule reports it (ADR 0098). The defaults are assumptions, not code values: a
+    copied value agrees with its source to its rounding, and 1 % allows three significant
+    digits."""
+
+    datasheet_process_relative: float = Field(
+        default=0.01,
+        gt=0,
+        lt=1,
+        description="cheme.datasheet-process-mismatch: a datasheet pressure (kPa(a)), flow or "
+        "duty against the flowsheet stream it names, relative.",
+    )
+    datasheet_process_kelvin: float = Field(
+        default=1.0,
+        gt=0,
+        description="cheme.datasheet-process-mismatch: a datasheet temperature against the "
+        "flowsheet stream it names, K.",
+    )
+    spare_relative: float = Field(
+        default=0.01,
+        gt=0,
+        lt=1,
+        description="cheme.datasheet-spare-mismatch: a process value of one of a set of "
+        "identical installed items (P-101A/B) against the first, relative.",
+    )
+    lca_exergy_relative: float = Field(
+        default=0.10,
+        gt=0,
+        lt=1,
+        description="cheme.lca-exergy-mismatch: an allocation exergy given in the LCA study "
+        "against the exergy of the product's stream, relative (the dead state and the "
+        "chemical exergy table may differ by a few percent).",
+    )
+
+
 class CheckList(Strict, optional_schema("checks")):
     """Every gate of the plant."""
 
@@ -352,4 +388,10 @@ class CheckList(Strict, optional_schema("checks")):
         default_factory=list,
         description="Warnings and infos accepted everywhere: `cheme validate` reports them "
         "as info with the reason, and no gate fails on them. Errors are never accepted.",
+    )
+    tolerances: Tolerances | None = Field(
+        default=None,
+        description="The plant's own tolerances of the consistency rules that compare a value "
+        "with the value it was copied from (ADR 0098); each defaults to the documented "
+        "assumption.",
     )

@@ -1,0 +1,774 @@
+"""The consistency rules of ADR 0098, each on a small plant that reproduces one fault of the
+platform paper's evaluation (held-out faults H01-H09, negative controls N1-N2) or one of its
+reported gaps (the H-101 duty, line velocities). Expected numbers are worked by hand in the
+comments."""
+
+from __future__ import annotations
+
+import copy
+import json
+import math
+from pathlib import Path
+
+import pytest
+import yaml
+from typer.testing import CliRunner
+
+from chemeascode.domains.assessment.report_totals import estimate_total_findings
+from chemeascode.domains.control import fail_position
+from chemeascode.domains.equipment.design_checks import design_findings, material_class_of
+from chemeascode.domains.piping.relief import relief_findings
+from chemeascode.domains.piping.sheet_query import DrawnItem
+from chemeascode.domains.piping.velocity import velocity_findings
+from chemeascode.domains.process import phase_screen
+from chemeascode.domains.process.delivery import delivery_findings
+from chemeascode.domains.process.model import load
+from chemeascode.foundation.workspace import Workspace
+from chemeascode.interfaces.cli import app
+
+from .conftest import git
+
+runner = CliRunner()
+
+MATERIALS = """\
+schema: cheme/process/v1
+kind: materials
+components:
+  - {id: NH3, name: Ammonia, cas: 7664-41-7, molar_mass: 17.031, normal_boiling_point: 239.82,
+     critical: {Tc: 405.56, Pc: 11363.4, omega: 0.256}}
+  - {id: H2O, name: Water, cas: 7732-18-5, molar_mass: 18.015, normal_boiling_point: 373.12,
+     critical: {Tc: 647.096, Pc: 22064.0, omega: 0.3443}}
+  - {id: N2, name: Nitrogen, cas: 7727-37-9, molar_mass: 28.0134, normal_boiling_point: 77.36,
+     critical: {Tc: 126.192, Pc: 3395.8, omega: 0.0372}}
+  - {id: H2, name: Hydrogen, cas: 1333-74-0, molar_mass: 2.01588, normal_boiling_point: 20.37,
+     critical: {Tc: 33.145, Pc: 1296.4, omega: -0.219}}
+"""
+
+
+def _state(p, t, flow, comp, duty=None):
+    if duty is not None:
+        return {"design": {"duty": {"value": duty, "provenance": "given", "source": "basis"}}}
+    return {
+        "design": {
+            "pressure": {"value": p, "provenance": "given", "source": "basis"},
+            "temperature": {"value": t, "provenance": "given", "source": "basis"},
+            "flow": {"value": flow, "provenance": "given", "source": "basis"},
+            "composition": {"basis": "mole_fraction", "values": comp, "provenance": "given"},
+        }
+    }
+
+
+def _block(node_id, tag, ins, outs):
+    return {
+        "id": node_id,
+        "links": [{"target": "equipment", "ref": tag}],
+        "ports": [{"id": p, "direction": "in"} for p in ins]
+        + [{"id": p, "direction": "out"} for p in outs],
+    }
+
+
+#: A loop separator V-501 at 14,700 kPa(a), its liquid let down to V-502, a heater H-101 with
+#: its energy stream Q9, and steam exported (STEAM).
+FLOWSHEET = {
+    "schema": "cheme/process/v1",
+    "kind": "flowsheet",
+    "title": "Consistency rules",
+    "units": {"pressure": "kPa(a)", "temperature": "K", "flow": "kg/h", "duty": "kW"},
+    "cases": [{"id": "design", "default": True}],
+    "feeds": [
+        {"id": "LOOP", "ports": [{"id": "out", "direction": "out"}]},
+        {"id": "BFW", "ports": [{"id": "out", "direction": "out"}]},
+    ],
+    "products": [
+        {"id": "NH3", "category": "product", "ports": [{"id": "in", "direction": "in"}]},
+        {"id": "GAS", "category": "emission", "ports": [{"id": "in", "direction": "in"}]},
+        {"id": "STEAM", "category": "by_product", "ports": [{"id": "in", "direction": "in"}]},
+    ],
+    "blocks": [
+        _block("V501", "V-501", ["in"], ["gas", "liq"]),
+        _block("V502", "V-502", ["in"], ["out"]),
+        _block("H101", "H-101", ["in"], ["out", "rad"]),
+    ],
+    "streams": [
+        {
+            "id": "S48",
+            "from": "LOOP.out",
+            "to": "V501.in",
+            "state": _state(14700, 263.15, 10000, {"NH3": 0.2, "N2": 0.2, "H2": 0.6}),
+        },
+        {
+            "id": "S49",
+            "from": "V501.gas",
+            "to": "GAS.in",
+            "links": [{"target": "line", "ref": "PG-1"}],
+            "state": _state(14700, 263.15, 6000, {"N2": 0.25, "H2": 0.75}),
+        },
+        {
+            "id": "S52",
+            "from": "V501.liq",
+            "to": "V502.in",
+            "state": _state(14700, 263.15, 4000, {"NH3": 1.0}),
+        },
+        {
+            "id": "S60",
+            "from": "V502.out",
+            "to": "NH3.in",
+            "links": [{"target": "line", "ref": "AL-1"}],
+            "state": _state(110, 240.15, 4000, {"NH3": 1.0}),
+        },
+        {
+            "id": "S64",
+            "from": "BFW.out",
+            "to": "H101.in",
+            "state": _state(4600, 400, 60000, {"H2O": 1.0}),
+        },
+        {
+            "id": "S68",
+            "from": "H101.out",
+            "to": "STEAM.in",
+            "state": _state(4600, 673.15, 60000, {"H2O": 1.0}),
+        },
+        {"id": "Q9", "kind": "energy", "from": "H101.rad", "to": "STEAM.in", "state": None},
+    ],
+}
+FLOWSHEET["streams"][-1] = {
+    "id": "Q9",
+    "kind": "energy",
+    "from": "H101.rad",
+    "to": "GAS.in",
+    "state": _state(None, None, None, None, duty=69829.0),
+}
+
+EQUIPMENT = """\
+schema: cheme/equipment/v1
+equipment:
+  - {tag: V-501, type: Vessel, design_pressure_barg: 161, design_temperature_degc: 20,
+     material: "low-temperature carbon steel, impact tested"}
+  - {tag: V-502, type: Vessel, design_pressure_barg: 26.5, design_temperature_degc: 70,
+     material: "low-temperature carbon steel, impact tested"}
+  - {tag: V-701, type: Vessel, design_pressure_barg: 26.5, design_temperature_degc: 70,
+     material: "low-temperature carbon steel, impact tested"}
+  - {tag: H-101, type: Furnace, design_temperature_degc: 1080}
+  - {tag: P-301A, type: CentrifugalPump, design_temperature_degc: 180}
+  - {tag: P-301B, type: CentrifugalPump, design_temperature_degc: 180}
+"""
+
+LINES = """\
+schema: cheme/lines/v1
+lines:
+  - {number: PG-1, from: V-501, to: flare, nominal_diameter: DN 100}
+  - {number: PG-2, from: PG-1, to: flare, nominal_diameter: DN 100}
+  - {number: AL-1, from: V-502, to: battery limit, nominal_diameter: DN 50}
+  - {number: AL-2, from: V-501 N3, to: V-502, nominal_diameter: DN 50}
+"""
+
+
+def _sheet(tag, type_, operating=None, design=None, materials=None, type_specific=None):
+    data = {"tag": tag, "type": type_, "operating": operating or {}}
+    if design is not None:
+        data["design"] = design
+    if materials is not None:
+        data["materials"] = materials
+    if type_specific is not None:
+        data["type_specific"] = type_specific
+    return data
+
+
+def q(value, unit, source="basis"):
+    return {"value": value, "unit": unit, "source": source}
+
+
+def v501(design_barg=161.0, mdmt=-25.0):
+    return _sheet(
+        "V-501",
+        "Vessel",
+        operating={
+            "inlet_pressure": q(
+                14700.0, "kPa(a)", "process/flowsheet.yaml stream S48 (case design)"
+            ),
+            "inlet_temperature": q(263.15, "K", "process/flowsheet.yaml stream S48 (case design)"),
+            "case": "design",
+        },
+        design={
+            "pressure_barg": q(design_barg, "barg"),
+            "temperature_degc": q(20.0, "degC"),
+            "minimum_design_metal_temperature_degc": q(mdmt, "degC"),
+        },
+        materials={
+            "main": {
+                "value": "low-temperature carbon steel, impact tested",
+                "material_class": "low_temperature_carbon_steel",
+            }
+        },
+    )
+
+
+def pump(tag, pressure):
+    return _sheet(
+        tag,
+        "CentrifugalPump",
+        operating={"operating_pressure": q(pressure, "kPa(a)", "absorber pressure (D-009)")},
+        type_specific={"flow_m3_h": q(800.0, "m3/h"), "shaft_power_kw": q(1539.5, "kW")},
+    )
+
+
+@pytest.fixture
+def unit(plant: Path) -> Path:
+    """The plant with the process, lists and datasheets of the faults' setting."""
+    (plant / "process").mkdir(exist_ok=True)
+    (plant / "process" / "materials.yaml").write_text(MATERIALS)
+    (plant / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(FLOWSHEET, sort_keys=False))
+    (plant / "equipment" / "datasheets").mkdir(parents=True, exist_ok=True)
+    (plant / "equipment" / "equipment-list.yaml").write_text(EQUIPMENT)
+    (plant / "piping" / "line-list.yaml").write_text(LINES)
+    write_sheet(plant, v501())
+    write_sheet(plant, pump("P-301A", 3100.0))
+    write_sheet(plant, pump("P-301B", 3100.0))
+    return plant
+
+
+def write_sheet(root: Path, data: dict) -> None:
+    path = root / "equipment" / "datasheets" / f"{data['tag']}.yaml"
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+
+
+def run_design(root: Path) -> list:
+    workspace = Workspace.find(root)
+    process, _ = load(root)
+    return design_findings(workspace, workspace.parsed_lists(("equipment",))["equipment"], process)
+
+
+def rules(findings, prefix="cheme.") -> list[str]:
+    return sorted(f.rule for f in findings if f.rule.startswith(prefix))
+
+
+# -- screening estimates ------------------------------------------------------------------------
+
+
+def test_boiling_temperature_two_point_clapeyron_by_hand():
+    process_like = yaml.safe_load(MATERIALS)["components"]
+    from chemeascode.domains.process.schema import Component
+
+    nh3 = Component.model_validate(process_like[0])
+    water = Component.model_validate(process_like[1])
+    # NH3: B = ln(11363.4 / 101.325) / (1/239.82 - 1/405.56) = 4.71983 / 1.70404e-3 = 2769.8 K
+    # at 110 kPa(a): 1/T = 1/239.82 - ln(110/101.325) / 2769.8 = 4.16979e-3 - 2.9660e-5
+    # = 4.14013e-3, T = 241.54 K (the plant's thermo value: about 241.6 K)
+    assert phase_screen.boiling_temperature_k(nh3, 110.0) == pytest.approx(241.54, abs=0.02)
+    # water at 200 kPa(a): B = ln(22064/101.325) / (1/373.12 - 1/647.096) = 5.38340 / 1.13469e-3
+    # = 4744.4 K; 1/T = 2.68010e-3 - 0.68017 / 4744.4 = 2.53674e-3, T = 394.21 K (IAPWS 393.36)
+    assert phase_screen.boiling_temperature_k(water, 200.0) == pytest.approx(394.21, abs=0.03)
+    # Rackett, water at 298.15 K: Z_RA = 0.29056 - 0.08775 x 0.3443 = 0.26035; Tr = 0.46075,
+    # 1 + (1 - Tr)^(2/7) = 1.83838; V = 8.314463 x 647.096 / 22064 x 0.26035^1.83838
+    # = 0.243844 x 0.084334 = 0.020564 m3/kmol: 876.0 kg/m3 (true 997: Rackett is a screening)
+    assert phase_screen._liquid_volume(water, 298.15) == pytest.approx(0.020564, rel=2e-3)
+
+
+# -- N2, H03: design pressure and MDMT ----------------------------------------------------------
+
+
+def test_n2_design_pressure_below_operating(unit: Path):
+    assert rules(run_design(unit), "cheme.datasheet-design") == []
+    write_sheet(unit, v501(design_barg=100.0))
+    found = [f for f in run_design(unit) if f.rule == "cheme.datasheet-design-pressure"]
+    # 14700 kPa(a) = (14700 - 101.325) / 100 = 145.99 barg > 100 barg
+    assert len(found) == 1 and found[0].level == "error"
+    assert "145.99 barg" in found[0].message and found[0].file.endswith("V-501.yaml")
+
+
+def test_design_pressure_skips_vacuum_and_sided_designs(unit: Path):
+    sheet = v501(design_barg=-1.0)
+    write_sheet(unit, sheet)
+    assert [f for f in run_design(unit) if f.rule == "cheme.datasheet-design-pressure"] == []
+    sheet = v501(design_barg=100.0)
+    sheet["design"]["shell_pressure_barg"] = q(161.0, "barg")
+    write_sheet(unit, sheet)
+    assert [f for f in run_design(unit) if f.rule == "cheme.datasheet-design-pressure"] == []
+
+
+def test_h03_mdmt_above_minimum_operating(unit: Path):
+    write_sheet(unit, v501(mdmt=-5.0))
+    found = [f for f in run_design(unit) if f.rule == "cheme.datasheet-mdmt"]
+    # -5 degC = 268.15 K > the operating 263.15 K
+    assert len(found) == 1 and found[0].level == "error" and "263.15 K" in found[0].message
+    write_sheet(unit, v501(mdmt=25.0))  # above the design temperature 20 degC as well
+    assert len([f for f in run_design(unit) if f.rule == "cheme.datasheet-mdmt"]) == 2
+
+
+# -- H02: carbon steel below -29 degC -----------------------------------------------------------
+
+
+def test_material_class_of_plain_text():
+    assert material_class_of("carbon steel (grade by the materials review)") == "carbon_steel"
+    assert (
+        material_class_of("low-temperature carbon steel, impact tested (grade by the review)")
+        == "low_temperature_carbon_steel"
+    )
+    assert material_class_of("Killed carbon steel, impact-tested to -46 degC") == (
+        "low_temperature_carbon_steel"
+    )
+    assert material_class_of("carbon steel with stainless cladding") is None
+    assert material_class_of("austenitic stainless steel") is None
+
+
+def test_h02_list_downgraded_to_carbon_steel(unit: Path):
+    sheet = v501(mdmt=-50.0)
+    sheet["tag"] = "V-701"
+    write_sheet(unit, sheet)
+    assert [f for f in run_design(unit) if f.rule == "cheme.datasheet-material-temperature"] == []
+    text = (unit / "equipment" / "equipment-list.yaml").read_text()
+    text = text.replace(
+        "{tag: V-701, type: Vessel, design_pressure_barg: 26.5, design_temperature_degc: 70,\n"
+        '     material: "low-temperature carbon steel, impact tested"}',
+        "{tag: V-701, type: Vessel, design_pressure_barg: 26.5, design_temperature_degc: 70,\n"
+        '     material: "carbon steel (grade by the materials review)"}',
+    )
+    (unit / "equipment" / "equipment-list.yaml").write_text(text)
+    found = [f for f in run_design(unit) if f.rule == "cheme.datasheet-material-temperature"]
+    assert [(f.file, f.level, f.ids) for f in found] == [
+        ("equipment/equipment-list.yaml", "warning", ["V-701"])
+    ]
+    assert "MDMT -50 degC" in found[0].message
+    # and the list and the datasheet now disagree on the material
+    from chemeascode.domains.equipment.datasheets import check_datasheets
+
+    workspace = Workspace.find(unit)
+    mismatch = [
+        f
+        for f in check_datasheets(workspace, workspace.parsed_lists(("equipment",))["equipment"])
+        if f.rule == "cheme.datasheet-mismatch" and "material" in f.message
+    ]
+    assert [f.ids for f in mismatch] == [["V-701"]]
+
+
+def test_carbon_steel_class_on_the_datasheet(unit: Path):
+    sheet = v501(mdmt=-46.0)
+    sheet["materials"]["main"]["material_class"] = "carbon_steel"
+    write_sheet(unit, sheet)
+    found = [f for f in run_design(unit) if f.rule == "cheme.datasheet-material-temperature"]
+    assert len(found) == 1 and found[0].file == "equipment/datasheets/V-501.yaml"
+
+
+# -- N1: identical installed items --------------------------------------------------------------
+
+
+def test_n1_spare_datasheets_disagree(unit: Path):
+    assert [f for f in run_design(unit) if f.rule == "cheme.datasheet-spare-mismatch"] == []
+    write_sheet(unit, pump("P-301A", 310.0))
+    found = [f for f in run_design(unit) if f.rule == "cheme.datasheet-spare-mismatch"]
+    assert len(found) == 1
+    assert found[0].file == "equipment/datasheets/P-301B.yaml"
+    assert "3100 kPa(a) differs from P-301A's 310 kPa(a)" in found[0].message
+
+
+def test_spare_tolerance_from_checks(unit: Path):
+    write_sheet(unit, pump("P-301A", 3110.0))  # 0.3 %: inside the default 1 %
+    assert [f for f in run_design(unit) if f.rule == "cheme.datasheet-spare-mismatch"] == []
+    checks = unit / "checks" / "checks.yaml"
+    data = yaml.safe_load(checks.read_text()) or {}
+    data["tolerances"] = {"spare_relative": 0.001}
+    checks.write_text(yaml.safe_dump(data, sort_keys=False))
+    assert len([f for f in run_design(unit) if f.rule == "cheme.datasheet-spare-mismatch"]) == 1
+
+
+# -- the H-101 duty and values that name their stream ------------------------------------------
+
+
+def test_duty_against_its_energy_stream(unit: Path):
+    sheet = _sheet(
+        "H-101",
+        "Furnace",
+        operating={"case": "design"},
+        type_specific={
+            "duty_kw": q(68616.0, "kW", "absorbed radiant duty = R-101 duty Q9"),
+            "process_streams": [{"stream": "S64", "direction": "in"}, {"stream": "Q9"}],
+        },
+    )
+    write_sheet(unit, sheet)
+    found = [f for f in run_design(unit) if f.rule == "cheme.datasheet-process-mismatch"]
+    # |68616 - 69829| / 69829 = 1.74 % > 1 %
+    assert len(found) == 1 and "Q9" in found[0].message and "69829 kW" in found[0].message
+    sheet["type_specific"]["duty_kw"]["value"] = 69829.0
+    write_sheet(unit, sheet)
+    assert [f for f in run_design(unit) if f.rule == "cheme.datasheet-process-mismatch"] == []
+
+
+def test_value_naming_its_stream(unit: Path):
+    sheet = v501()
+    sheet["operating"]["inlet_pressure"]["value"] = 1470.0  # a factor of ten off S48
+    write_sheet(unit, sheet)
+    found = [f for f in run_design(unit) if f.rule == "cheme.datasheet-process-mismatch"]
+    assert len(found) == 1 and "stream S48" in found[0].message
+    assert found[0].line is not None
+
+
+# -- H06: set pressure above the protected item's design pressure -----------------------------
+
+
+def write_items(root: Path, set_barg: float, line: str = "PG-1") -> None:
+    (root / "piping" / "special-items.yaml").write_text(
+        "piping_items:\n"
+        f"  - {{tag: PSV-1911, type: SpringLoadedGlobeSafetyValve, line: {line}, sheet: P-01,"
+        f" set_pressure_barg: {set_barg}}}\n"
+    )
+
+
+def run_relief(root: Path) -> list:
+    workspace = Workspace.find(root)
+    parsed = workspace.parsed_lists(("equipment", "lines", "piping_items"))
+    return relief_findings(workspace, parsed)
+
+
+def test_h06_set_above_design_pressure(unit: Path):
+    write_items(unit, 161)
+    assert run_relief(unit) == []
+    write_items(unit, 168.5)
+    found = run_relief(unit)
+    assert [(f.rule, f.level, f.ids, f.line) for f in found] == [
+        ("cheme.relief-set-pressure", "error", ["PSV-1911", "V-501"], 2)
+    ]
+    # on a line that starts at another line (a header, or the device's own outlet line): what it
+    # protects is not stated, so nothing is inferred
+    write_items(unit, 168.5, line="PG-2")
+    assert run_relief(unit) == []
+    # on a pump's discharge: the pump is the pressure source, the device protects the piping
+    lines = unit / "piping" / "line-list.yaml"
+    lines.write_text(
+        LINES + "  - {number: AL-9, from: P-301A, to: V-502, nominal_diameter: DN 50}\n"
+    )
+    write_items(unit, 168.5, line="AL-9")
+    assert run_relief(unit) == []
+
+
+# -- H04: a level valve that fails open across a pressure break ---------------------------------
+
+
+LOOPS = """\
+loops:
+  - id: LIC-1903
+    title: Ammonia separator V-501 level
+    variable: level
+    measurement: [{tag: LIC-1903}]
+    controller: LIC-1903
+    final_elements:
+      - {tag: LV-1903, kind: valve, actuator: pneumatic, fail: FAIL}
+"""
+
+
+def test_h04_letdown_fails_open(unit: Path, monkeypatch):
+    drawn = {
+        "LV-1903": [
+            DrawnItem(
+                "LV-1903", "GlobeValve", ("GlobeValve",), "V1", "piping", True, "P-01", "AL-2"
+            )
+        ]
+    }
+    monkeypatch.setattr(
+        "chemeascode.domains.piping.piping_items.drawn_piping_items", lambda sheets: drawn
+    )
+    workspace = Workspace.find(unit)
+    loops = unit / "control" / "loops.yaml"
+    for fail, expected in (("closed", []), ("open", [["LIC-1903", "LV-1903"]])):
+        loops.write_text(LOOPS.replace("FAIL", fail))
+        parsed = workspace.parsed_lists(("equipment", "lines"))
+        from chemeascode.schemas import LIST_SCHEMAS
+
+        parsed["loops"] = LIST_SCHEMAS["loops"].model_validate(yaml.safe_load(loops.read_text()))
+        found = fail_position.fail_position_findings(workspace, {"P-01": None}, parsed)
+        assert [f.ids for f in found] == expected
+    assert "161 barg" in found[0].message and "26.5 barg" in found[0].message
+    assert found[0].line == 8
+
+
+# -- H08: the estimate total --------------------------------------------------------------------
+
+
+ESTIMATE_MD = """\
+# Estimate (bulk materials, factor method)
+
+## Summary
+
+| | XXX |
+|---|---:|
+| materials | 33786.13 |
+| direct (materials and direct factors) | 65003.84 |
+| indirect | 21451.27 |
+| contingency | 12968.27 |
+| **total** | **TOTAL** |
+
+## Factors
+"""
+ESTIMATE_CSV = """\
+section,id,description,quantity,unit,rate,basis,cost,status,source,year
+material,pipe,pipe,1,m,1,pipe,33786.13,ASSUMED,x,2026
+direct,erection,Erection,1,XXX,1,erection,31217.71,ASSUMED,x,2026
+indirect,de,Design,1,XXX,0.33,de,21451.27,ASSUMED,x,2026
+contingency,contingency,Contingency,1,XXX,0.15,contingency,12968.27,ASSUMED,x,2026
+"""
+
+
+def test_h08_estimate_total_with_transposed_digits(plant: Path):
+    (plant / "estimate").mkdir(exist_ok=True)
+    (plant / "estimate" / "estimate.csv").write_text(ESTIMATE_CSV)
+    md = plant / "estimate" / "estimate.md"
+    # 65003.84 + 21451.27 + 12968.27 = 99423.38
+    md.write_text(ESTIMATE_MD.replace("TOTAL", "99423.38"))
+    assert estimate_total_findings(Workspace.find(plant)) == []
+    md.write_text(ESTIMATE_MD.replace("TOTAL", "99432.38"))
+    found = estimate_total_findings(Workspace.find(plant))
+    assert [(f.rule, f.level, f.line) for f in found] == [("cheme.estimate-total", "error", 11)]
+    assert "99423.38" in found[0].message
+    md.write_text(ESTIMATE_MD.replace("TOTAL", "99423.38").replace("21451.27", "21541.27"))
+    assert {f.ids[0] for f in estimate_total_findings(Workspace.find(plant))} == {
+        "total",
+        "indirect",
+    }
+
+
+# -- H09: an enthalpy written for an exergy -----------------------------------------------------
+
+
+LCA = """\
+schema: cheme/lca/v1
+kind: lca
+functional_unit: {product: NH3, amount: 1, unit: kg}
+case: design
+allocation:
+  method: exergy
+  coproducts: [NH3, STEAM]
+  properties:
+    STEAM: {exergy: EXERGY, source: "kJ per kg"}
+"""
+
+
+def test_h09_steam_exergy_replaced_by_its_enthalpy(unit: Path):
+    pytest.importorskip("chemicals")
+    from chemeascode.domains.assessment.lca.exergy_check import lca_exergy_findings, stream_exergy
+    from chemeascode.schemas import LIST_SCHEMAS
+
+    process, _ = load(unit)
+    value, how = stream_exergy(process, "STEAM", "design")
+    # IAPWS-95 at 673.15 K, 4600 kPa(a): h 3203.7, s 6.6947; at 298.15 K, 101.325 kPa: h0 104.93,
+    # s0 0.3672 (kJ/kg, kJ/(kg K)): 3098.8 - 298.15 x 6.3275 = 1212.2 kJ/kg, plus 900 / 18.015 =
+    # 50.0 kJ/kg chemical: 1262 kJ/kg (the plant's own derivation)
+    assert value == pytest.approx(1262.3, abs=1.0) and "IAPWS-95" in how
+    workspace = Workspace.find(unit)
+    (unit / "lca").mkdir(exist_ok=True)
+    for exergy, expected in (("1262", 0), ("3204", 1)):
+        (unit / "lca" / "lca.yaml").write_text(LCA.replace("EXERGY", exergy))
+        study = LIST_SCHEMAS["lca"].model_validate(yaml.safe_load(LCA.replace("EXERGY", exergy)))
+        found = lca_exergy_findings(workspace, study, process)
+        assert len(found) == expected
+    assert found[0].rule == "cheme.lca-exergy-mismatch" and "2.54 times" in found[0].message
+
+
+# -- H01: a liquid product above its boiling point ----------------------------------------------
+
+
+BASIS = """\
+products:
+  - name: Anhydrous liquid ammonia
+    terminal: NH3
+    delivery:
+      pressure: {value: 110, unit: "kPa{a}"}
+      temperature: {value: TEMP, unit: K}
+      phase: liquid
+"""
+
+
+def test_h01_delivery_above_the_boiling_point(unit: Path):
+    basis = unit / "process" / "design-basis.yaml"
+    workspace = Workspace.find(unit)
+    process, _ = load(unit)
+    for temperature, expected in (
+        ("240.15", []),
+        (
+            "245.15",
+            ["cheme.design-basis-delivery-mismatch", "cheme.design-basis-delivery-phase"],
+        ),
+    ):
+        basis.write_text(BASIS.replace("TEMP", temperature))
+        parsed = workspace.parsed_lists(("design_basis",))
+        found = delivery_findings(workspace, parsed["design_basis"], process)
+        assert sorted(f.rule for f in found) == expected
+    # 245.15 K - 2 K margin = 243.15 K > the estimated boiling point 241.54 K at 110 kPa(a)
+    assert "vapor" in [f for f in found if f.rule.endswith("phase")][0].message
+
+
+# -- line velocities ----------------------------------------------------------------------------
+
+
+def run_velocity(root: Path) -> list:
+    workspace = Workspace.find(root)
+    process, _ = load(root)
+    parsed = workspace.parsed_lists(("equipment", "lines", "design_basis"))
+    return velocity_findings(workspace, parsed, process)
+
+
+def test_line_velocity_against_screening_and_plant_limits(unit: Path):
+    # PG-1, DN 100 sch 40: ID = 114.3 - 2 x 6.02 = 102.26 mm, A = 8.2130e-3 m2.
+    # S49 (N2 0.25, H2 0.75, 14,700 kPa(a), 263.15 K): M = 0.25 x 28.0134 + 0.75 x 2.01588
+    # = 8.5153 kg/kmol; ideal gas rho = 14700 x 8.5153 / (8.314463 x 263.15) = 57.21 kg/m3,
+    # Peng-Robinson Z about 1.07: about 53.5 kg/m3; v = 6000 / 3600 / 53.5 / 8.2130e-3
+    # = 3.8 m/s, well inside 30 m/s.
+    assert run_velocity(unit) == []
+    data = copy.deepcopy(FLOWSHEET)
+    data["streams"][1]["state"]["design"]["flow"]["value"] = 60000.0  # 38 m/s
+    (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    found = run_velocity(unit)
+    assert [(f.rule, f.ids) for f in found] == [("cheme.line-velocity", ["PG-1"])]
+    speed = float(found[0].message.split(": ")[1].split(" m/s")[0])
+    rho = phase_screen.density(load(unit)[0], load(unit)[0].flowsheet.streams[1], "design", "vapor")
+    assert speed == pytest.approx(60000 / 3600 / rho / (math.pi * 0.10226**2 / 4), rel=1e-3)
+    assert 50 < rho < 57.3  # below the ideal gas: Z > 1 for hydrogen-rich gas
+    (unit / "process" / "design-basis.yaml").write_text(
+        "line_velocities:\n"
+        "  - {service: gas, max_m_s: 50, source: D-027}\n"
+        "  - {service: gas, max_m_s: 20, lines: ['AL-*'], source: D-027}\n"
+    )
+    assert run_velocity(unit) == []
+
+
+# -- the whole of it, through cheme validate -------------------------------------------------------
+
+
+def test_validate_reports_the_rules(unit: Path, monkeypatch):
+    monkeypatch.chdir(unit)
+    write_sheet(unit, v501(design_barg=100.0, mdmt=-5.0))
+    write_items(unit, 168.5)
+    result = runner.invoke(app, ["validate", "--json"])
+    found = {f["rule"] for f in json.loads(result.output)["findings"]}
+    assert {
+        "cheme.datasheet-design-pressure",
+        "cheme.datasheet-mdmt",
+        "cheme.relief-set-pressure",
+    } <= found
+    assert result.exit_code != 0
+
+
+def test_parallel_lines_share_their_stream(unit: Path):
+    from types import SimpleNamespace as NS
+
+    from chemeascode.domains.piping.velocity import parallel_branches
+
+    def line(number, start, end):
+        return NS(number=number, from_=start, to=end)
+
+    lines = [
+        line("LNG-4001", "LNG-2001 (P-02)", "LNG-5001 (P-05)"),
+        line("LNG-4002", "LNG-3001 (P-03)", "LNG-6001 (P-06)"),
+        line("AIR-1", "V-1", "F-1"),
+        line("AIR-2", "F-1", "E-1"),
+    ]
+    s3, s4 = NS(id="S3"), NS(id="S4")
+    linked = {"LNG-4001": [s3], "LNG-4002": [s3], "AIR-1": [s4], "AIR-2": [s4]}
+    # two loading lines side by side: parallel; AIR-1 ends at F-1 where AIR-2 starts: series
+    assert parallel_branches(lines, linked) == {
+        ("S3", "LNG-4001"): 2,
+        ("S3", "LNG-4002"): 2,
+        ("S4", "AIR-1"): 1,
+        ("S4", "AIR-2"): 1,
+    }
+
+
+def test_velocity_skips_a_stream_at_its_bubble_point(unit: Path):
+    data = copy.deepcopy(FLOWSHEET)
+    # S60, liquid NH3 at 110 kPa(a), 60,000 kg/h in DN 50: about 13 m/s as a liquid
+    data["streams"][3]["state"]["design"]["flow"]["value"] = 60000.0
+    (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    assert [f.ids for f in run_velocity(unit)] == [["AL-1"]]
+    # at 241.5 K it sits on its estimated bubble point (241.54 K): liquid or vapour within 1 K,
+    # a factor of hundreds in density, so it is not judged
+    data["streams"][3]["state"]["design"]["temperature"]["value"] = 241.5
+    (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    assert run_velocity(unit) == []
+
+
+def test_constants_from_chemicals_when_materials_lack_them():
+    pytest.importorskip("chemicals")
+    from types import SimpleNamespace as NS
+
+    bare = NS(id="N2", cas="7727-37-9", normal_boiling_point=None, critical=None)
+    tb, critical = phase_screen.constants(bare)
+    assert tb == pytest.approx(77.355, abs=0.1)
+    assert critical.Tc == pytest.approx(126.2, abs=0.1) and critical.Pc == pytest.approx(
+        3394, abs=5
+    )
+    # what materials.yaml states wins
+    stated = NS(id="N2", cas="7727-37-9", normal_boiling_point=77.0, critical=None)
+    assert phase_screen.constants(stated)[0] == 77.0
+
+
+def test_a_vessel_inlet_let_down_at_the_nozzle_does_not_count(unit: Path):
+    # V-502 (26.5 barg) is fed by S52 at 14,700 kPa(a), let down at its nozzle; it runs at the
+    # pressure of what leaves it, S60 at 110 kPa(a)
+    sheet = _sheet(
+        "V-502",
+        "Vessel",
+        operating={
+            "inlet_pressure": q(
+                14700.0, "kPa(a)", "process/flowsheet.yaml stream S52 (case design)"
+            )
+        },
+        design={"pressure_barg": q(26.5, "barg")},
+    )
+    write_sheet(unit, sheet)
+    assert [f for f in run_design(unit) if f.rule == "cheme.datasheet-design-pressure"] == []
+    # V-501's own outlets are at 14,700 kPa(a): found without any operating value on its sheet
+    sheet = v501(design_barg=100.0)
+    sheet["operating"] = {}
+    write_sheet(unit, sheet)
+    found = [f for f in run_design(unit) if f.rule == "cheme.datasheet-design-pressure"]
+    assert len(found) == 1 and "outlet stream S" in found[0].message
+
+
+def test_a_node_of_several_items_gives_no_outlet_pressure(unit: Path):
+    data = copy.deepcopy(FLOWSHEET)
+    data["blocks"][0]["links"].append({"target": "equipment", "ref": "V-502"})
+    (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    sheet = v501(design_barg=100.0)
+    sheet["operating"] = {}
+    write_sheet(unit, sheet)
+    assert [f for f in run_design(unit) if f.rule == "cheme.datasheet-design-pressure"] == []
+
+
+def test_a_reflux_valve_after_its_pump_is_judged_from_the_drum(unit: Path, monkeypatch):
+    # V-701 (26.5 barg) -> P-301A (pump, its own design pressure set high) -> AL-3 -> V-502
+    # (26.5 barg): one pressure system, no blowby whatever the pump's rating
+    (unit / "piping" / "line-list.yaml").write_text(
+        LINES
+        + "  - {number: AL-3, from: P-301A, to: V-502, nominal_diameter: DN 50}\n"
+        + "  - {number: AL-4, from: V-701, to: P-301A, nominal_diameter: DN 80}\n"
+    )
+    text = (unit / "equipment" / "equipment-list.yaml").read_text()
+    text = text.replace(
+        "{tag: P-301A, type: CentrifugalPump, design_temperature_degc: 180}",
+        "{tag: P-301A, type: CentrifugalPump, design_pressure_barg: 60, "
+        "design_temperature_degc: 180}",
+    )
+    (unit / "equipment" / "equipment-list.yaml").write_text(text)
+    drawn = {
+        "LV-1903": [
+            DrawnItem(
+                "LV-1903", "GlobeValve", ("GlobeValve",), "V1", "piping", True, "P-01", "AL-3"
+            )
+        ]
+    }
+    monkeypatch.setattr(
+        "chemeascode.domains.piping.piping_items.drawn_piping_items", lambda sheets: drawn
+    )
+    from chemeascode.schemas import LIST_SCHEMAS
+
+    workspace = Workspace.find(unit)
+    loops = LIST_SCHEMAS["loops"].model_validate(yaml.safe_load(LOOPS.replace("FAIL", "open")))
+    parsed = workspace.parsed_lists(("equipment", "lines")) | {"loops": loops}
+    assert fail_position.fail_position_findings(workspace, {"P-01": None}, parsed) == []
+    # the drum itself designed above V-502: a pressure break across pump and valve
+    text = text.replace(
+        "{tag: V-701, type: Vessel, design_pressure_barg: 26.5",
+        "{tag: V-701, type: Vessel, design_pressure_barg: 40",
+    )
+    (unit / "equipment" / "equipment-list.yaml").write_text(text)
+    parsed = workspace.parsed_lists(("equipment", "lines")) | {"loops": loops}
+    found = fail_position.fail_position_findings(workspace, {"P-01": None}, parsed)
+    assert len(found) == 1 and "from V-701 (design 40 barg)" in found[0].message

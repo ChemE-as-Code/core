@@ -35,6 +35,16 @@ def _check_list(workspace: Workspace) -> tuple[Any, str | None]:
     return checks, workspace.relative(path)
 
 
+def tolerances(workspace: Workspace) -> Any:
+    """The consistency rules' tolerances (``tolerances:`` of checks/checks.yaml, ADR 0098): the
+    plant's, else the documented defaults."""
+    from chemeascode.foundation.schemas.checks import Tolerances
+
+    checks, _ = _check_list(workspace)
+    found = getattr(checks, "tolerances", None)
+    return found if found is not None else Tolerances()
+
+
 def accepted_entries(workspace: Workspace) -> tuple[list[Any], str | None]:
     """The repository-wide ``accept:`` entries of checks/checks.yaml, and that file's name."""
     checks, name = _check_list(workspace)

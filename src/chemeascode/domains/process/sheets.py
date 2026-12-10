@@ -337,6 +337,10 @@ def workspace_findings(
     findings += _simulation_findings(workspace, process, targets, files)
     findings += _run_stale_findings(workspace, process, targets)
     findings += design_basis_reference_findings(workspace, parsed.get("design_basis"), process)
+    if targets is None:
+        from chemeascode.domains.process.delivery import delivery_findings
+
+        findings += delivery_findings(workspace, parsed.get("design_basis"), process)
     for entry in entries:
         path = workspace.sheet_path(entry.file)
         if path is None or (targets is not None and path.resolve() not in targets):
