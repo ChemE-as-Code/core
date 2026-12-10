@@ -779,7 +779,7 @@ when the symbol is not in the catalogue, e.g. `GATE_VALVE_SHAPE`). Ids derive fr
 |---|---|---|
 | `node` | `--dn 80 [--standard Din2448\|Iso6708\|none] [--at X,Y]` | a `PipingNode` with all DN properties; with `--at`, its `PipingNodePosition` group |
 | `pipe` | `--from ITEM:NODE --to ITEM:NODE [--points x,y;x,y]` | a `Pipe` and its `ConnectorLine` between the two node positions, `--points` the bends |
-| `valve` | `--class GlobeValve\|BallValve\|GateValve\|SwingCheckValve\|ButterflyValve --dn --at X,Y [--rotation R] [--tag]` | the valve with nodes `ID_N1` (in), `ID_N2` (out), its symbol (scale 0.4) and node positions 2 mm either side |
+| `valve` | `--class GlobeValve\|BallValve\|GateValve\|SwingCheckValve\|ButterflyValve\|... --dn --at X,Y [--rotation R] [--tag]` | the valve with nodes `ID_N1` (in), `ID_N2` (out), its symbol (scale 0.4) and node positions 2 mm either side; relief devices below |
 | `tee` | `--dn [--branch-dn] --at X,Y [--rotation R] [--branch up\|down\|left\|right]` | a `PipeTee` with `ID_N1` run in, `ID_N2` run out, `ID_N3` branch, drawn as in the reference (Shape12 dot, positions 0.001 mm apart) |
 | `segment` | `--from ITEM:NODE --to ITEM:NODE [--like SEGMENT] [--number S2] [--dn]` | a `PipingNetworkSegment` with its ends, data copied from `--like`, empty `Connections`/`Items`, and its drawing group |
 | `label` | `--for ID --attribute A [--at X,Y]` | a label (`ValveLabel`, `EquipmentTagNameLabel`, ... by the object's class) showing the attribute |
@@ -791,6 +791,17 @@ when the symbol is not in the catalogue, e.g. `GATE_VALVE_SHAPE`). Ids derive fr
 | `line` | `--number N --dn [--fluid F] [--at X,Y]` | a `PipingNetworkSystem` with empty `Segments`, its drawing and number label |
 | `note` | `--text TEXT --at X,Y` | a `Static` text at the top of the diagram, owned by no object (no `label-literal`) |
 | `shape` | `NAME [--id]` | the catalogue `Shape` to paste into a sheet that lacks it, or which id it has there |
+
+Relief devices are `valve` fragments of their DEXPI class (ADR 0099); `--tag` sets their
+`PositionNumber`, the tag DEXPI gives a `SafetyValveOrFitting`, and the special-item list
+(`piping/special-items.yaml`) names the class as its `type`:
+
+| `--class` | symbol | drawn |
+|---|---|---|
+| `SpringLoadedGlobeSafetyValve` | `SAFETY_VALVE_SPRING_LOADED_SHAPE` (ISO X2124) | inline, spring above the pipe; `--at` on the pipe between its ends |
+| `SpringLoadedAngleGlobeSafetyValve` | `ANGLE_SAFETY_VALVE_SPRING_LOADED_SHAPE` (`Shape9`, ISO X2125) | `--at` is the corner: at `--rotation 0` the inlet comes from below, the outlet leaves to the right (90: inlet from the left, outlet down); not in a `line()` route |
+| `BreatherValve` | `BREATHER_VALVE_SHAPE` (drawn by cheme-as-code) | inline: pressure and vacuum relief (a conservation vent) |
+| `RuptureDisc` | `RUPTURE_DISC_SHAPE` (ISO X8080) | inline, 5 mm long |
 
 `--rotation` is the flow direction in degrees (0 left to right, 90 down, 270 up; Y down). With
 `--sheet` the shape ids come from the sheet's `ShapeCatalogue` (looked up by shape name, else the

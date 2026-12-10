@@ -115,7 +115,7 @@ Do not type it, and do not write a templating script for it (a generator script 
 
   | kind | options | ids it writes |
   |---|---|---|
-  | `valve` | `--class GlobeValve\|BallValve\|GateValve\|SwingCheckValve\|ButterflyValve --dn 80 --at X,Y [--rotation R] [--tag C3]` | `ID`, nodes `ID_N1` (inlet) `ID_N2` (outlet), positions `ID_N1_Position`, `ID_N2_Position` 2 mm either side |
+  | `valve` | `--class GlobeValve\|BallValve\|GateValve\|SwingCheckValve\|ButterflyValve --dn 80 --at X,Y [--rotation R] [--tag C3]`; relief devices `--class SpringLoadedGlobeSafetyValve\|SpringLoadedAngleGlobeSafetyValve\|BreatherValve\|RuptureDisc` (`--tag PSV-101` sets `PositionNumber`; never a `CheckValve` for a relief valve) | `ID`, nodes `ID_N1` (inlet) `ID_N2` (outlet), positions `ID_N1_Position`, `ID_N2_Position` 2 mm either side |
   | `tee` | `--dn 80 [--branch-dn 50] --at X,Y [--rotation R] [--branch up\|down\|left\|right]` | `ID`, `ID_N1` run in, `ID_N2` run out, `ID_N3` branch, positions 0.001 mm apart |
   | `pipe` | `--from ITEM:NODE --to ITEM:NODE [--points x,y;x,y]` (the bends) | `ID`, its ConnectorLine between the two nodes' positions |
   | `segment` | `--from ITEM:NODE --to ITEM:NODE [--like SEGMENT] [--number S2] [--dn 80]` | `ID` with empty `Connections`/`Items` to fill, `ID_Drawing` |

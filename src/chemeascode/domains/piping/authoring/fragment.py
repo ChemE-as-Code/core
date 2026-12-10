@@ -88,10 +88,24 @@ VALVE_SHAPES = {
     "FlameArrestor": ("FLAME_ARRESTOR_SHAPE", None),
     "RuptureDisc": ("RUPTURE_DISC_SHAPE", None),
     "Silencer": ("SILENCER_SHAPE", None),
+    # Relief devices (DEXPI SafetyValveOrFitting, ADR 0099).
+    "SpringLoadedGlobeSafetyValve": ("SAFETY_VALVE_SPRING_LOADED_SHAPE", None),
+    "SpringLoadedAngleGlobeSafetyValve": ("ANGLE_SAFETY_VALVE_SPRING_LOADED_SHAPE", "Shape9"),
+    "BreatherValve": ("BREATHER_VALVE_SHAPE", None),
 }
 #: Half the length of an inline symbol at scale 1 (its ends, the shape's ports): valves are
 #: 10 mm long, the silencer 12 mm, the rupture disc 5 mm and the flame arrestor 4 mm.
 INLINE_HALF = {"Silencer": 6.0, "RuptureDisc": 2.5, "FlameArrestor": 2.0}
+#: Symbols whose ends are not at (-half, 0) and (half, 0): class -> (inlet, outlet, anchor) at
+#: scale 1 in the symbol's frame (Y down). ``--at`` names the anchor, which lies on the pipes: the
+#: middle of a straight-through symbol's ends, the corner where an angle symbol's inlet and
+#: outlet axes meet. The spring-loaded safety valve's body sits below its spring (ISO X2124);
+#: the reference's angle safety valve (Shape9, X2125) has its corner at its origin, the inlet
+#: below and the outlet on the right.
+INLINE_PORTS: dict[str, tuple[tuple[float, float], tuple[float, float], tuple[float, float]]] = {
+    "SpringLoadedGlobeSafetyValve": ((-4.44, 2.78), (4.44, 2.78), (0.0, 2.78)),
+    "SpringLoadedAngleGlobeSafetyValve": ((0.0, 5.0), (5.0, 0.0), (0.0, 0.0)),
+}
 #: Default scale of an inline symbol other than a valve's 0.4.
 INLINE_SCALE = {"Silencer": 0.5}
 TEE_SHAPE = ("T_TYPE_CONNECTION_SHAPE", "Shape12")
@@ -383,6 +397,24 @@ def _node(object_id: str, dn: str, standard: str, at: str | None) -> Fragment:
     return made
 
 
+def inline_ports(
+    valve_class: str,
+) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float]]:
+    """(inlet, outlet, anchor) of *valve_class*'s symbol at scale 1 in its frame (Y down);
+    ``--at`` names the anchor (:data:`INLINE_PORTS`)."""
+    if valve_class in INLINE_PORTS:
+        return INLINE_PORTS[valve_class]
+    half = INLINE_HALF.get(valve_class, VALVE_HALF / VALVE_SCALE)
+    return (-half, 0.0), (half, 0.0), (0.0, 0.0)
+
+
+def turns_flow(valve_class: str) -> bool:
+    """Whether *valve_class*'s symbol has its outlet at an angle to its inlet (an angle valve),
+    so that it cannot sit on a straight leg of a route."""
+    (ix, iy), (ox, oy), _ = inline_ports(valve_class)
+    return abs(iy - oy) > 1e-9 and abs(ix - ox) > 1e-9
+
+
 def _valve(
     object_id: str,
     valve_class: str,
@@ -402,9 +434,15 @@ def _valve(
         object_id,
         f"{valve_class} DN {dn} at {fmt_num(x)},{fmt_num(y)}, rotation {fmt_num(rotation)}",
     )
+    if turns_flow(valve_class):
+        made.notes.append(
+            f"{valve_class} is an angle valve: --at is the corner where its inlet and outlet "
+            "axes meet; at --rotation 0 the inlet comes from below and the outlet leaves to the "
+            "right (90: inlet from the left, outlet down)"
+        )
     std = _standard(dn, standard, made.notes)
     inlet, outlet = f"{object_id}_N1", f"{object_id}_N2"
-    data = [string("PipingComponentNumber", tag)] if tag else []
+    data = [string(tag_attribute(valve_class), tag)] if tag else []
     valve = obj(
         object_id,
         f"Plant/Piping.{valve_class}",
@@ -415,10 +453,13 @@ def _valve(
     name, default = VALVE_SHAPES[valve_class]
     shape_id = _shape(name, default, info, valve_class, shapes)
     scale = scale if scale is not None else INLINE_SCALE.get(valve_class, VALVE_SCALE)
-    half = INLINE_HALF.get(valve_class, VALVE_HALF / VALVE_SCALE) * scale
-    ix, iy = rotate(-half, 0.0, rotation)
-    ox, oy = rotate(half, 0.0, rotation)
+    (inlet_x, inlet_y), (outlet_x, outlet_y), (anchor_x, anchor_y) = inline_ports(valve_class)
+    ix, iy = rotate((inlet_x - anchor_x) * scale, (inlet_y - anchor_y) * scale, rotation)
+    ox, oy = rotate((outlet_x - anchor_x) * scale, (outlet_y - anchor_y) * scale, rotation)
     inlet_at, outlet_at = (x + ix, y + iy), (x + ox, y + oy)
+    # the symbol's origin: --at less the anchor (none but for INLINE_PORTS)
+    dx, dy = rotate(-anchor_x * scale, -anchor_y * scale, rotation)
+    origin = (round(x + dx, 4), round(y + dy, 4)) if (dx, dy) != (0.0, 0.0) else (x, y)
     drawing = obj(
         f"{object_id}_Drawing",
         "Core/Diagram.RepresentationGroup",
@@ -431,7 +472,7 @@ def _valve(
                 "Core/Diagram.Static",
                 comps(
                     "Elements",
-                    shape_usage(f"{object_id}_SymbolShape", shape_id, x, y, rotation, scale),
+                    shape_usage(f"{object_id}_SymbolShape", shape_id, *origin, rotation, scale),
                 ),
             ),
         ),
@@ -741,6 +782,20 @@ def _segment(
     return made
 
 
+def _is_safety_valve_or_fitting(kind: str) -> bool:
+    """Whether DEXPI class *kind* is a SafetyValveOrFitting (a breather valve, a rupture disc)."""
+    from pydexpi.pydexpi_classes import pydexpi_classes as classes
+
+    found = getattr(classes, kind, None)
+    return isinstance(found, type) and issubclass(found, classes.SafetyValveOrFitting)
+
+
+def tag_attribute(valve_class: str) -> str:
+    """The attribute ``--tag`` sets on an inline item: ``PipingComponentNumber``, or
+    ``PositionNumber`` for a SafetyValveOrFitting, which DEXPI gives no component number."""
+    return "PositionNumber" if _is_safety_valve_or_fitting(valve_class) else "PipingComponentNumber"
+
+
 def _label_class(element: etree._Element | None, attribute: str) -> str:
     if element is None:
         return LABEL_BY_ATTRIBUTE.get(attribute, "CustomLabel")
@@ -753,7 +808,7 @@ def _label_class(element: etree._Element | None, attribute: str) -> str:
         return "ActuatingSystemNumberLabel"
     if kind.endswith("Reducer"):
         return "ReducerLabel"
-    if "Safety" in kind:
+    if "Safety" in kind or _is_safety_valve_or_fitting(kind):
         return "SafetyValveOrFittingLabel"
     if kind.endswith("Valve"):
         return "ValveLabel"
