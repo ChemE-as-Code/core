@@ -1,6 +1,21 @@
 # Changelog
 
-## Unreleased
+## 1.14.0 (2026-12-10)
+
+Minor release for the shared plant formats. The shared lists are the source: one loader reads a
+plant's equipment, line, instrument and special-item lists in either format, and `cheme migrate
+--to plant-formats` rewrites them in place behind a model read-back and a comment check
+(ADR 0095; plant-formats 0.3.0 from PyPI). cheme reads UCUM units and the shared provenance words
+(ADR 0096). P&IDs may be in pyDEXPI's YAML notation (pyDEXPI 2.2.0, ADR 0080), and `cheme pid
+yaml export --replace` converts a sheet without changing a result (ADR 0094). Also: an aerobic
+fermenter check (ADR 0082), chromatography and ion-exchange columns (ADR 0083), aqueous
+speciation (ADR 0084), Tier 1b LCI scale-up (ADR 0085), green chemistry metrics (ADR 0086), gas
+fed on demand (ADR 0087), TD24 from decomposition kinetics (ADR 0088), batch plant TEA
+(ADR 0089), bioprocess recipes (ADR 0090), antisolvent solubility tables (ADR 0091), estimated
+properties and a dilute aqueous package (ADR 0092), GMP facility utilities (ADR 0093), lumps by
+elemental composition (ADR 0081) and new skills. Every BFD/PFD needs `cheme process build` once
+and a layout model `cheme layout build` (only the generator code changes). Validated against the
+158 library plants: the findings are unchanged apart from those regeneration warnings.
 
 ### Added
 
