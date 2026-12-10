@@ -87,6 +87,7 @@ def _failed_attempt(root, evidence, request, execution, message):
             allow_nan=False,
         ),
         encoding="utf-8",
+        newline="\n",
     )
     return target
 
@@ -176,7 +177,9 @@ def run(root, case, sim, *, write, save, adapter):
                 result.findings.extend(_worker_findings(response, adapter))
                 _map_results(response, request)
                 (evidence / "cheme-adapter-result.json").write_text(
-                    response.model_dump_json(by_alias=True, indent=2), encoding="utf-8"
+                    response.model_dump_json(by_alias=True, indent=2),
+                    encoding="utf-8",
+                    newline="\n",
                 )
                 worker_evidence.validate(response, request, evidence, identities)
                 content = worker_publication.filled(
@@ -188,7 +191,7 @@ def run(root, case, sim, *, write, save, adapter):
                 result.lines.append(f"{adapter.title} {config.model}: {case}; {response.status}.")
                 result.lines.extend(response.messages)
                 (evidence / "cheme-worker-request.json").write_text(
-                    request.model_dump_json(by_alias=True, indent=2), encoding="utf-8"
+                    request.model_dump_json(by_alias=True, indent=2), encoding="utf-8", newline="\n"
                 )
                 if write:
                     source["fingerprints"][FLOWSHEET_FILE] = worker_model.raw_fingerprint(content)

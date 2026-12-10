@@ -990,7 +990,9 @@ def fill(root: Path, report: AssayReport) -> list[str]:
     data["assays"] = dict(sorted(data["assays"].items()))
     path = root / RECORD_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
     return written
 
 
@@ -1066,7 +1068,7 @@ def prune(root: Path) -> list[str]:
         del data["assays"][assay_id]
     if gone:
         (root / RECORD_FILE).write_text(
-            json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+            json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
         )
     return gone
 

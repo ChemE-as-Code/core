@@ -1332,7 +1332,7 @@ def _specify(unit: Any, u: dict[str, Any], unitops: Any, names: dict[str, str]) 
 
 
 def main() -> int:
-    out = os.fdopen(os.dup(1), "w")
+    out = os.fdopen(os.dup(1), "w", newline="\n")
     os.dup2(2, 1)  # whatever DWSIM prints goes to stderr; stdout carries the result only
     try:
         result = solve(json.loads(sys.stdin.read()))

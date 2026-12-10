@@ -104,6 +104,7 @@ def setup(root: Path, *, hook: bool = True) -> list[str]:
             + ATTRIBUTES_LINE
             + "\n",
             encoding="utf-8",
+            newline="\n",
         )
         done.append(f".gitattributes: {ATTRIBUTES_LINE}")
     driver = f"{command} textconv"

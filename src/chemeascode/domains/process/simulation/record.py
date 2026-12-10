@@ -121,7 +121,9 @@ def write(root: Path, entry: dict[str, Any]) -> None:
     data["cases"] = dict(sorted(data["cases"].items()))
     path = root / RUN_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
 
 
 def excluded(process: Any, sim: Any) -> dict[str, str]:

@@ -646,7 +646,7 @@ def diff(
     if not (as_json or as_list) or html_out is not None:
         out = html_out or workspace.build_dir() / "diff.html"
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(render_html(results), encoding="utf-8")
+        out.write_text(render_html(results), encoding="utf-8", newline="\n")
         if not as_json:
             typer.echo(f"Report: {out}")
     if failed:

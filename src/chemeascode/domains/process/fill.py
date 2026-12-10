@@ -592,7 +592,7 @@ def _write_states(path: Any, doc: Any, case: str, edits: dict[int, dict[str, Any
                 changes.append((start, _last_line(found[1]) + 1, text))
     for start, end, text in sorted(changes, key=lambda c: (c[0], c[1]), reverse=True):
         lines[start:end] = text
-    path.write_text("".join(lines), encoding="utf-8")
+    path.write_text("".join(lines), encoding="utf-8", newline="\n")
 
 
 def _write_method(path: Any, method: PropertyMethod) -> None:
@@ -612,7 +612,7 @@ def _write_method(path: Any, method: PropertyMethod) -> None:
         text = text[: found.start()] + block + text[found.end() :]
     else:
         text = text.rstrip("\n") + "\n" + block
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
 
 
 # -- coverage -----------------------------------------------------------------------------------

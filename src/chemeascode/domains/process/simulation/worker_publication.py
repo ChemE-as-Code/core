@@ -259,7 +259,7 @@ def publish(root, case, entry, evidence, original, content, inputs_before, confi
             shutil.copytree(evidence, temp / "evidence")
             evidence_files(temp / "evidence")
             (temp / "evidence" / "cheme-simulation-entry.json").write_text(
-                json.dumps(entry, indent=2, allow_nan=False), encoding="utf-8"
+                json.dumps(entry, indent=2, allow_nan=False), encoding="utf-8", newline="\n"
             )
             os.replace(temp / "evidence", destination)
             try:

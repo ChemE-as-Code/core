@@ -356,6 +356,8 @@ def test_write_and_check_results_in_checks(route: Path) -> None:
     result = _cli(route, "--write")
     assert result.exit_code == 0, result.output
     assert (route / METRICS_JSON).is_file() and (route / METRICS_MD).is_file()
+    for name in (METRICS_JSON, METRICS_MD):  # LF on every platform (#493)
+        assert b"\r\n" not in (route / name).read_bytes(), name
     written = json.loads((route / METRICS_JSON).read_text(encoding="utf-8"))
     assert written["product"] == "API" and "process/flowsheet.yaml" in written["inputs"]
     assert "commit" not in written

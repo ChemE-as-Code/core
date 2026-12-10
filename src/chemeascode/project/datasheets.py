@@ -196,7 +196,7 @@ def draft_missing(root: Path, tags: list[str] | None = None, write: bool = True)
         result.texts[name] = text
         if write:
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+            path.write_text(text, encoding="utf-8", newline="\n")
         result.written.append(name)
     return result
 
@@ -251,7 +251,7 @@ def drawings(root: Path, tags: list[str] | None = None, write: bool = False) -> 
             if state.state == "current":
                 continue
             path = workspace.root / state.drawing
-            path.write_text(state.text, encoding="utf-8")
+            path.write_text(state.text, encoding="utf-8", newline="\n")
             result.written.append(state.drawing)
     return result
 

@@ -118,7 +118,7 @@ def start_session(
         "transcript_path": str(transcript) if transcript else None,
     }
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8", newline="\n")
     return path, True
 
 
@@ -492,12 +492,14 @@ def record_run(
     folder.mkdir(parents=True)
     data = record.model_dump(by_alias=True, mode="json")
     (folder / "run.yaml").write_text(
-        yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100), encoding="utf-8"
+        yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100),
+        encoding="utf-8",
+        newline="\n",
     )
     if task_text is not None:
-        (folder / "task.md").write_text(task_text, encoding="utf-8")
+        (folder / "task.md").write_text(task_text, encoding="utf-8", newline="\n")
     if report_text is not None:
-        (folder / "report.md").write_text(report_text, encoding="utf-8")
+        (folder / "report.md").write_text(report_text, encoding="utf-8", newline="\n")
     if export_bytes is not None:
         target = outside or folder / EXPORT_FILE
         target.parent.mkdir(parents=True, exist_ok=True)
