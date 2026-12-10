@@ -67,13 +67,14 @@ a57f95f028a2af1377fda4591588dea155a44cc3ce57bc59ac5fed0c2b083857  .claude/skills
 78472c484f33cfa2af9e5a38a829d2cbf6bfb9f8a5e513da9a5079c1dedffdba  .claude/skills/pid-design-control-valve-selection/SOURCE.md
 1918ab22f4f0e2e7edf3977acca2585f7955077f77125a5033334f877d1d2b97  .claude/skills/pid-design-control-valve-station/SKILL.md
 484818d9d96c41738e8eb4b58f71f0df0e987d382dd92bced13c268a1a350933  .claude/skills/pid-design-heat-exchangers/SKILL.md
-d5068a6a8b693997ad7177e8ae4e55dcad72670455149ade163946cb40f61d31  .claude/skills/pid-design-instrumentation/SKILL.md
+7043608345227b3656c6929ef63a8a9795dc94b58a0b02edb198f4973b527216  .claude/skills/pid-design-instrumentation/SKILL.md
 5010e5922a135fd7d1214a446151a2c47676d5563f403110c0754b57f763a194  .claude/skills/pid-design-isolation-vents-drains/SKILL.md
 1f618d18a16e2afa4fa203ae2712571baec2d64fc80862bce45577b624bef051  .claude/skills/pid-design-materials-and-spec-breaks/SKILL.md
 8de5309b8652be194f2dbe172c7e92c77865c8147eb09182a5c46018747ab51f  .claude/skills/pid-design-pressure-relief/SKILL.md
 cae33a1ca894d74c65ad3b118f53ad435cec728064b8245fdefa5cbd6b87e4dc  .claude/skills/pid-design-pumps/SKILL.md
 c751c117802de54b6a04fbbae4cecf8238379683aadf8b05f8f45890dcef04df  .claude/skills/pid-design-vessels-and-tanks/SKILL.md
-e52c79bc9d617f67775a78fd3064a51dcf0110121af37e7c619314ccc66458e2  .claude/skills/pid-design/SKILL.md
+96ab588f7a2d01f0e16d9c55a8752f41d134aef529e23a74a7b75f83ce3c8376  .claude/skills/pid-design/SKILL.md
+82e427475212df333fb62bb7f23e580257b42cc530ef4eab6aa2315e85d3eef5  .claude/skills/pid-digitize/SKILL.md
 dc6a9610f0fde61fc37280deb622ed6f05803cced3fedf03393aae977f83f2ca  .claude/skills/pid-draft/SKILL.md
 e8c89de80aefb49e3f1fd80152105d715c1b642e337d3b01631ade0e3c397af8  .claude/skills/pid-drafting-standards/SKILL.md
 4794f319064640c9651253d17ad70e60839a6b50dbc042275d23b5387228546d  .claude/skills/pid-edit/SKILL.md
@@ -148,7 +149,7 @@ a2fb2860bf57c0de3d49703cbcbbdbaadcefe7be2647c2ef779e11116f627e75  .claude/skills
 ac4f4da29313a45915b57518246ab01a67fafa5e429cf04b41086132aff39bf1  .claude/skills/unit-ops-reactors/SKILL.md
 589860b8ffd085b32bd435736855f25039cd9ab76648b4268eec16648332dcb1  .claude/skills/unit-ops-refrigeration/SKILL.md
 1178328cb18e2095a2f1ed63223f50542f912599e559ae5e80780f92e1ac44c4  .claude/skills/utility-air-and-inert-gas/SKILL.md
-f2221d2722a6b5d21c5ff77428209d1df94f9da650c1ce2d36b5c430b257ed4f  .claude/skills/utility-boiler-feed-water/SKILL.md
+2cd4a0f2e52cd9998253b2115e2516313cfc40ee8105163263ee06465d4c3649  .claude/skills/utility-boiler-feed-water/SKILL.md
 74a1792df19b0c7896e249aee1488c01a4463a5933c32313724cc2dccdc6c753  .claude/skills/utility-cooling-water/SKILL.md
 828e88a74b0d81b27a2a478578202c7c99378d51b9fddf6d8259ce3265fb8032  .claude/skills/utility-fuel-systems/SKILL.md
 0029b937c2a6ac390126c8c749d6dd4ee0349f12ff8c9aaeaca9811e1657dc46  .claude/skills/utility-steam-and-condensate/SKILL.md

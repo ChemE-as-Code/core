@@ -74,6 +74,46 @@ management: see `utility-fuel-systems`. A kettle steam generator raising steam f
 is a boiler in miniature: level control, continuous blowdown, a relief valve to a safe location
 (Karre §11.18).
 
+**Energy recovery around a fired boiler.** These are not safety or code items, so they are asked
+about, never reported as defects. For each, say whether the drawing shows it, does not show it,
+or cannot show it. Mark an item not shown only where the sheet draws that area in enough detail
+to carry it. A sheet that leaves out controls or motor drives cannot show that O₂ trim or a
+variable-speed drive is missing, so mark those unclear. The checklist and this discipline follow
+the boiler audit's drawing review (Duncan, `pid_review.md`):
+- *O₂ trim*: an oxygen analyser in the flue gas with a signal to the combustion controller, which
+  adjusts the air damper, fan speed or fuel. An analyser that only indicates or records is not
+  trim. Combustion efficiency follows flue-gas O₂ and stack temperature (DOE Steam Tip #4).
+- *Combustion control*: separate fuel and air actuators with cross-limiting or ratio, rather
+  than one mechanical linkage (jackshaft) between them. Burner management itself:
+  `utility-fuel-systems`.
+- *Economiser*: an exchanger in the flue path between boiler outlet and stack, heating feed
+  water. Its isolation and relief are above.
+- *Condensing economiser*: a second stage after the economiser, heating a cold stream (make-up
+  or process water) with a condensate drain. Suggest it only where the drawing has such a cold
+  stream to heat.
+- *Condensate return* to the deaerator or a receiver: see `utility-steam-and-condensate`. A
+  deaerator fed only by make-up is the question.
+- *Blowdown heat recovery*: a flash tank on the continuous blowdown, with flash steam to the
+  deaerator, and an exchanger preheating make-up with the residual liquid. Blowdown piped
+  straight to the blowdown vessel or drain is the question.
+- *Automatic blowdown*: a conductivity measurement on boiler water or blowdown with a controller
+  and a valve on the continuous blowdown, rather than a hand-set globe valve.
+- *Deaerator vent condenser*: a small exchanger on the vent, usually cooled by incoming make-up.
+- *Variable-speed drives* on the combustion-air fan (rather than a constant-speed fan with an
+  inlet damper) and on the feed pumps (rather than throttling with a valve and recirculation).
+  These save electricity, not fuel, so rank them after the fuel items.
+The list says only what the drawing shows. It does not size anything or establish that an item
+suits the water chemistry, fuel, load profile or space; each is an option for a feasibility study.
+
+The measurements that let the boiler's efficiency be checked in operation belong on the same
+drawing: gas flow on a standard-volume basis (and the fuel's heating value on the same basis),
+steam flow, steam pressure (and temperature if superheated), feed water temperature upstream of
+the economiser, flue-gas O₂ and stack temperature, blowdown flow or conductivity, and make-up and
+condensate-return flows. Gross efficiency is steam flow times (steam enthalpy minus feed water
+enthalpy) over fuel energy, with blowdown outside the numerator (Duncan, `calculations.md`); each
+missing measurement removes one way of telling a loss from a meter error. Metering for balances
+in general: `pid-design-instrumentation`.
+
 ## Validation and failure handling
 
 Nothing here is checked by cheme. Treat missing items as questions about the regime, pressure or
@@ -84,8 +124,9 @@ the boiler code; the presence of several level measurements does not establish i
 
 The grades used and how identified; the deaerator's steam, vent, overflow, overpressure and vacuum
 protection and its height above the pumps; where each chemical is dosed and how hydrazine is
-handled; the boiler's relief, level trips, blowdown route and burner management; the questions put
-to the project.
+handled; the boiler's relief, level trips, blowdown route and burner management; each
+energy-recovery item as shown, not shown or unclear, with what was seen (tags where possible);
+the questions put to the project.
 
 ## Required human judgment
 
@@ -97,6 +138,12 @@ Water-treatment regime, boiler code compliance, relief and trip integrity, and c
   5, 8 (power-plant handbook; turbine drain pots, regenerative heater trains and unit-size
   polishing thresholds were not carried because they do not transfer to a process plant). Ray and
   Das 2020, Ch 16, 18.
+- Duncan, S., *Boiler Energy Efficiency Audit*, `skills/boiler-audit/references/pid_review.md`
+  and `calculations.md`, https://github.com/ScottDuncanAI/Boiler-Energy-Efficiency-Audit (MIT
+  licence, December 2026). Checklist and boundary definitions restated in our own words. US
+  Department of Energy, Energy Tips: Steam, Tip Sheet #4 *Improve Your Boiler's Combustion
+  Efficiency*, https://www.energy.gov/sites/prod/files/2014/05/f16/steam4_boiler_efficiency.pdf
+  (cited there). Energy-efficiency advice, not design rules.
 - Sources disagree on deaerator pressure and make-up grade. Needs review before operational use:
   the deaerator overpressure/vacuum statement (uncited) and the 40 kg/cm2 polishing threshold,
   which is a rule of thumb for drum boilers.

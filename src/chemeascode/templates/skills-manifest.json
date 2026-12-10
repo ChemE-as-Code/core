@@ -468,6 +468,7 @@
   },
   "pid-design": {
    "SKILL.md": [
+    "96ab588f7a2d01f0e16d9c55a8752f41d134aef529e23a74a7b75f83ce3c8376",
     "e52c79bc9d617f67775a78fd3064a51dcf0110121af37e7c619314ccc66458e2"
    ]
   },
@@ -503,6 +504,7 @@
   },
   "pid-design-instrumentation": {
    "SKILL.md": [
+    "7043608345227b3656c6929ef63a8a9795dc94b58a0b02edb198f4973b527216",
     "d5068a6a8b693997ad7177e8ae4e55dcad72670455149ade163946cb40f61d31"
    ]
   },
@@ -529,6 +531,11 @@
   "pid-design-vessels-and-tanks": {
    "SKILL.md": [
     "c751c117802de54b6a04fbbae4cecf8238379683aadf8b05f8f45890dcef04df"
+   ]
+  },
+  "pid-digitize": {
+   "SKILL.md": [
+    "82e427475212df333fb62bb7f23e580257b42cc530ef4eab6aa2315e85d3eef5"
    ]
   },
   "pid-draft": {
@@ -1246,6 +1253,7 @@
   },
   "utility-boiler-feed-water": {
    "SKILL.md": [
+    "2cd4a0f2e52cd9998253b2115e2516313cfc40ee8105163263ee06465d4c3649",
     "f2221d2722a6b5d21c5ff77428209d1df94f9da650c1ce2d36b5c430b257ed4f"
    ]
   },

@@ -11,7 +11,7 @@ What belongs around an item on a P&ID is a consequence of its service. This skil
 of the member skills and holds the questions common to all of them. The members are concise
 engineering guidance with book citations: questions to put to a design, and conditional
 recommendations, not calculations and not a compliance check. Drawing the result is `pid-draft`
-and `pid-edit`.
+and `pid-edit`; bringing an existing drawing (PDF or scan) into the repository is `pid-digitize`.
 
 | Skill | For |
 |---|---|
