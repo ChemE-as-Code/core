@@ -349,13 +349,19 @@ class Simulation(Strict):
     simulator: str = Field(
         default="dwsim",
         description="The simulator that solves the flowsheet: dwsim (the default), "
-        "qsdsan (a project-defined dynamic process model), or "
+        "qsdsan (a project-defined dynamic process model), aspen-plus (a reviewed Aspen Plus "
+        "model run on Windows, ADR 0097), or "
         "idaes, an optional backend run in the Python CHEME_IDAES_PYTHON names (heater, cooler, "
         "valve, pump, compressor, expander, mixer, splitter, flash, conversion reactor and "
         "recycles; property packages 'IDAES ideal VLE' and 'IDAES Peng-Robinson').",
     )
     qsdsan: QSDsanConfiguration | None = None
     worker: WorkerConfiguration | None = None
+    aspen: AspenConfiguration | None = Field(
+        default=None,
+        description="simulator: aspen-plus: a reviewed Aspen Plus model and its mapping "
+        "(ADR 0097).",
+    )
     property_package: str | None = Field(
         default="Peng-Robinson (PR)",
         description="The simulator's property package name: with dwsim one of the packages the "
@@ -423,6 +429,11 @@ class Simulation(Strict):
             self.property_package = None
         elif self.property_package is None:
             raise ValueError("A molecular simulation requires a property package")
-        elif self.qsdsan is not None or self.worker is not None:
+        elif self.qsdsan is not None or self.worker is not None or self.aspen is not None:
             raise ValueError("Worker configuration requires a registered project-worker adapter")
         return self
+
+
+from .aspen_schema import AspenConfiguration  # noqa: E402 - it extends WorkerConfiguration
+
+Simulation.model_rebuild()

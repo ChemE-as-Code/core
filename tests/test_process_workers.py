@@ -292,7 +292,7 @@ def test_lock_and_concurrent_input_change_refuse_publication(plant, monkeypatch)
 
 
 def test_unregistered_commercial_names_and_host_settings_are_refused():
-    for name in ["aspen-plus", "hysys", "dymola"]:
+    for name in ["aspen-dynamics", "hysys", "dymola"]:
         with pytest.raises(ValueError, match="Unsupported simulator"):
             Simulation.model_validate(
                 {"schema": "cheme/simulation/v1", "kind": "simulation", "simulator": name}

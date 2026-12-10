@@ -19,6 +19,7 @@ from chemeascode.domains.process.simulation import SIMULATION_FILE
 from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.yamlsource import _yaml_line
 
+from .aspen import ASPEN_PLUS
 from .qsdsan import QSDsanAdapter
 
 DWSIM = "dwsim"
@@ -279,6 +280,7 @@ BACKENDS = {
     DWSIM: Backend(),
     IDAES: Backend(),
     QSDSAN: ProjectWorkerBackend(QSDsanAdapter()),
+    ASPEN_PLUS.id: ProjectWorkerBackend(ASPEN_PLUS),
 }
 
 

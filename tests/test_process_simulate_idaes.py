@@ -325,8 +325,10 @@ def test_the_energy_audit_states_the_idaes_enthalpy_reference(hda):
 
 
 def test_every_molecular_simulator_has_an_enthalpy_reference():
-    """A backend added to ``simulator:`` without its reference would crash the energy audit."""
-    simulators = {name for name, backend in backends.BACKENDS.items() if backend.molecular}
+    """A backend added to ``simulator:`` without its reference would crash the energy audit,
+    which runs on cheme's translation path (a molecular project worker such as Aspen Plus
+    reports no enthalpies; ADR 0097)."""
+    simulators = {name for name, backend in backends.BACKENDS.items() if backend.translates}
     assert set(energy_checks.REFERENCES) == simulators
     assert set(energy_checks.FORMATION_REFERENCES) == simulators
 
