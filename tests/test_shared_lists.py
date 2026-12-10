@@ -1468,3 +1468,108 @@ def test_a_derived_copy_whose_comments_moved_is_an_edit(lists: Path):
     migration = plan_migration(lists)
     (error,) = [f for f in migration.findings if f.file == "pac/equipment-list.yaml"]
     assert error.level == "error" and "(moved)" in error.message, error.message
+
+
+# ---- a diameter's face (2026-12-10-design-r6#1) ------------------------------------------------
+
+VOLUME_SIZED = """
+schema: cheme/equipment/v1
+equipment:
+  - tag: T-101
+    type: Tank
+    dimensions:
+      diameter: 1.077  # the volume's
+      height: 1.615
+      head: flat
+      support: none
+      source: "cheme process stack: stack STK-A, duty D-A: 1470 L (working volume 1176 L with its margin)"
+      assumed: true
+      fingerprint: 31aa7fc71981aa4c
+  - {tag: V-121, type: Vessel, dimensions: {diameter: 0.20, height: 0.60, head: ellipsoidal_2_1, support: none, assumed: true}}
+"""
+
+
+def _volume_sized(tmp_path: Path) -> Path:
+    root = tmp_path / "plant"
+    write(root, "plant.yaml", "name: Tanks\n")
+    write(root, "equipment/equipment-list.yaml", VOLUME_SIZED)
+    return root
+
+
+def test_a_volume_s_diameter_is_no_outside_diameter(tmp_path: Path):
+    """A diameter `cheme process stack` sized to hold a volume is an inside one: the shared
+    list, whose one diameter is the outside one, does not get it; x-cheme keeps it and says
+    which face it is. A diameter given otherwise is the outside one, as cheme's schema says."""
+    from chemeascode.integrations.plant_formats import validate_list_text
+
+    root = _volume_sized(tmp_path)
+    before = _dumps(root)
+    assert not _migrate(root)
+    text = (root / "equipment/equipment-list.yaml").read_text()
+    t101, v121 = yaml.safe_load(text)["equipment"]
+    assert "outside diameter" not in t101["dimensions"]
+    assert t101["dimensions"]["height"] == {"value": 1.615, "unit": "m"}
+    assert t101["x-cheme"] == {
+        "dimensions": {
+            "diameter": 1.077,
+            "diameter_face": "inside",
+            "support": "none",
+            "fingerprint": "31aa7fc71981aa4c",
+        }
+    }
+    assert "# dimensions.diameter: the volume's" in text  # its comment, on a line of its own
+    assert v121["dimensions"]["outside diameter"] == {"value": 0.20, "unit": "m"}
+    assert "diameter_face" not in str(v121.get("x-cheme"))
+    data, problems = validate_list_text(text, "equipment/equipment-list.yaml")
+    assert data is not None and not problems
+    # the way back is exact
+    assert _dumps(root) == before
+    reads = Workspace(root).read_lists(("equipment",))
+    assert not reads["equipment"].findings
+
+
+def test_a_list_migrated_with_an_outside_diameter_reads_as_before(tmp_path: Path):
+    """A list migrated before the face was told (the volume's diameter as `outside diameter`)
+    reads as the one written now: the same diameter."""
+    root = _volume_sized(tmp_path)
+    before = _dumps(root)
+    _migrate(root)
+    path = root / "equipment/equipment-list.yaml"
+    old = (
+        path.read_text()
+        .replace(
+            "      height: {value: 1.615, unit: m}\n",
+            "      outside diameter: {value: 1.077, unit: m}\n      height: {value: 1.615, unit: m}\n",
+        )
+        .replace("diameter: 1.077, diameter_face: inside, ", "")
+    )
+    assert "outside diameter: {value: 1.077" in old and "diameter_face" not in old
+    path.write_text(old, encoding="utf-8")
+    assert _dumps(root) == before
+    assert not Workspace(root).read_lists(("equipment",))["equipment"].findings
+
+
+def test_a_diameter_face_that_is_no_face_is_reported():
+    model, findings = _read_equipment(
+        "  - {id: eq_t, TagName: T-1, type: Tank, dimensions: {height: {value: 2, unit: m}},"
+        " x-cheme: {dimensions: {diameter: 1.5, diameter_face: middle}}}\n"
+    )
+    assert model.equipment[0].dimensions.diameter == 1.5
+    assert [(f.rule, f.key) for f in findings] == [
+        (VALUE_RULE, "equipment.0.x-cheme.dimensions.diameter_face")
+    ]
+    model, findings = _read_equipment(
+        "  - {id: eq_t, TagName: T-1, type: Tank, dimensions: {height: {value: 2, unit: m}},"
+        " x-cheme: {dimensions: {diameter: 1.5, diameter_face: inside}}}\n"
+    )
+    assert model.equipment[0].dimensions.diameter == 1.5 and not findings
+
+
+def test_the_volume_sized_mark_is_the_stack_s():
+    from chemeascode.domains.equipment.electrolyser_stack import STACK_MARK
+    from chemeascode.integrations.shared_lists import VOLUME_SIZED, diameter_face
+
+    assert VOLUME_SIZED == STACK_MARK
+    assert diameter_face({"source": f"{STACK_MARK}: stack S, 10 L"}) == "inside"
+    assert diameter_face({"source": "D-012"}) == "outside"
+    assert diameter_face(None) == "outside"

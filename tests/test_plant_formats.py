@@ -1450,3 +1450,121 @@ def test_render_rev_and_diff_follow_a_sheet_across_its_conversion(plant: Path, m
     output = _plain(result.output)
     assert "pid/P-01.xml: now pid/P-01.dexpi.yaml; not compared" in output
     assert "removed" not in output
+
+
+# ---- what the shared notation of the design basis has no place for (2026-12-10-design-r6) -----
+
+DESIGN_BASIS_R6 = """
+# The pilot skid's duty.
+capacity:
+  pilot_skid:
+    product:
+      component: CO
+      purity: {value: 0.99, unit: mol/mol, basis: dry, provenance: assumed, source: "D-008: >= 0.99 mol CO dry"}  # the PSA's
+      pressure: {value: 5.0, unit: "bar{a}", provenance: assumed}
+    co2_feed_per_area: {value: 10, unit: sccm/cm2, provenance: given, source: "the bench ratio, 50 sccm on 5 cm2"}
+    flow: {product: {value: 0.1, unit: kg/h, basis: wet, provenance: assumed}}
+"""
+
+
+def _design_basis_read(root: Path) -> dict:
+    from chemeascode.schemas import LIST_SCHEMAS
+
+    data = yaml.safe_load((root / "process/design-basis.yaml").read_text())
+    return LIST_SCHEMAS["design_basis"].model_validate(data).model_dump()
+
+
+def _migrated_design_basis(root: Path):
+    migration = plan_migration(root)
+    change = next(c for c in migration.changes if c.name == "process/design-basis.yaml")
+    change.path.write_text(change.after, encoding="utf-8")
+    return change.after, migration.findings
+
+
+def test_a_quantity_s_basis_is_its_scope_and_cheme_reads_it_back(mini: Path):
+    """A purity's basis (no field of a shared quantity, which takes no x-cheme) is written as
+    its scope for a reader of the shared document, and under the enclosing mapping's x-cheme
+    for cheme-as-code, whose reader gives the quantity its basis again: nothing is lost, and the
+    value is unchanged."""
+    from plant_formats.validate import raw_quantity_findings
+    from plant_formats.yamlio import load_with_lines
+
+    write(mini, "process/design-basis.yaml", DESIGN_BASIS_R6)
+    before = _design_basis_read(mini)
+    after, _ = _migrated_design_basis(mini)
+    assert (
+        'purity: {value: 0.99, unit: mol/mol, scope: dry basis, provenance: assumed, source: "D-008: >= 0.99 mol CO dry"}  # the PSA\'s\n'
+        "      x-cheme: {purity: {basis: dry}}\n"
+        '      pressure: {value: 5.0, unit: "bar{a}", provenance: assumed}\n'
+    ) in after
+    # in a flow mapping too, before its closing brace
+    assert (
+        "flow: {product: {value: 0.1, unit: kg/h, scope: wet basis, provenance: assumed}, "
+        "x-cheme: {product: {basis: wet}}}"
+    ) in after
+    read = _design_basis_read(mini)
+    purity = read["capacity"]["pilot_skid"]["product"]["purity"]
+    assert purity["basis"] == "dry" and purity["value"] == 0.99 and purity["scope"] == "dry basis"
+    assert read["capacity"]["pilot_skid"]["flow"]["product"]["basis"] == "wet"
+    assert "x-cheme" not in read["capacity"]["pilot_skid"]["product"]
+    # the core read is the one before, with the scope the shared reader gets (and the file's
+    # default provenance)
+    for where in (read, before):
+        where["capacity"]["pilot_skid"]["product"]["purity"].pop("scope", None)
+        where["capacity"]["pilot_skid"]["flow"]["product"].pop("scope", None)
+    assert read["capacity"] == before["capacity"]
+    # a reader of the shared document reads the purity, with its scope
+    data, lines = load_with_lines(after)
+    found = {f.rule for f in raw_quantity_findings(data, lines, "process/design-basis.yaml")}
+    assert "pac.field-unknown" not in found
+    # a second run has nothing to do
+    migration = plan_migration(mini)
+    assert not [c for c in migration.changes if c.name == "process/design-basis.yaml"]
+
+
+def test_a_standard_volume_flow_is_left_as_given_with_a_warning(mini: Path):
+    """sccm is no UCUM unit, and its reference state has no place in the shared notation: the
+    value stays as given (cheme reads it as written), and the migration says a shared reader
+    cannot read it."""
+    write(mini, "process/design-basis.yaml", DESIGN_BASIS_R6)
+    after, findings = _migrated_design_basis(mini)
+    assert (
+        'co2_feed_per_area: {value: 10, unit: sccm/cm2, provenance: given, source: "the bench ratio, 50 sccm on 5 cm2"}'
+        in after
+    )
+    (warning,) = [f for f in findings if f.key == "capacity/pilot_skid/co2_feed_per_area"]
+    assert warning.rule == "cheme.migrate-unconverted" and warning.level == "warning"
+    assert "reference state" in warning.message and "sccm" in warning.message
+    feed = _design_basis_read(mini)["capacity"]["pilot_skid"]["co2_feed_per_area"]
+    assert feed == {
+        "value": 10,
+        "unit": "sccm/cm2",
+        "provenance": "given",
+        "source": "the bench ratio, 50 sccm on 5 cm2",
+    }
+
+
+@pytest.mark.parametrize(
+    "purity, why",
+    [
+        ("{value: 0.99, unit: mol/mol, basis: dry, scope: product}", "scope already"),
+        ("{value: 0.99, unit: mol/mol, basis: 1}", "no text"),
+    ],
+)
+def test_a_basis_the_migration_cannot_move_is_left_with_a_warning(mini: Path, purity, why):
+    write(mini, "process/design-basis.yaml", f"capacity:\n  product:\n    purity: {purity}\n")
+    migration = plan_migration(mini)
+    assert not [c for c in migration.changes if c.name == "process/design-basis.yaml"]
+    (warning,) = [f for f in migration.findings if f.key == "capacity/product/purity"]
+    assert warning.rule == "cheme.migrate-unconverted" and why in warning.message
+
+
+def test_an_x_cheme_value_never_overrides_what_the_mapping_says():
+    from chemeascode.domains.requirements.schemas import with_tool_values
+
+    assert with_tool_values(
+        {"purity": {"value": 0.99, "basis": "wet"}, "x-cheme": {"purity": {"basis": "dry"}}}
+    ) == {"purity": {"value": 0.99, "basis": "wet"}, "x-cheme": {"purity": {"basis": "dry"}}}
+    assert with_tool_values(
+        {"a": [{"q": {"value": 1}, "x-cheme": {"q": {"basis": "dry"}, "gone": 1}}]}
+    ) == {"a": [{"q": {"value": 1, "basis": "dry"}, "x-cheme": {"gone": 1}}]}

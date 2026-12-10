@@ -32,11 +32,20 @@ class Dimensions(Strict):
     bottom of its support to the top of its head) or ``length`` (horizontal, along its axis, over
     both heads or channels). A box-like item (pump, skid, plate exchanger, package) gives
     ``length`` (along its own x), ``width`` (or ``depth``, along its own y) and ``height``.
+
+    A tank ``cheme process stack`` sizes (its ``source`` starts with ``cheme process stack``) is
+    a flat-ended cylinder that holds the volume over its whole height: its ``diameter`` is that
+    cylinder's, the wall not added, so an inside diameter (the shared list keeps it under
+    ``x-cheme`` with ``diameter_face: inside``, ADR 0095).
     """
 
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    diameter: float | None = Field(default=None, description="Outside shell diameter, m.")
+    diameter: float | None = Field(
+        default=None,
+        description="Outside shell diameter, m; one cheme process stack sized to hold a volume "
+        "(its source says so) is the inside diameter, the wall not added.",
+    )
     height: float | None = Field(default=None, description="Overall height, m.")
     length: float | None = Field(default=None, description="Overall length along the axis, m.")
     width: float | None = Field(default=None, description="Extent across (own y), m.")
