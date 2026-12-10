@@ -1,0 +1,25 @@
+# Screening limits of cheme.line-velocity (ADR 0098): the highest velocity, m/s, in a line of
+# each service, the upper end of the usual design ranges. A plant gives its own criteria under
+# line_velocities in process/design-basis.yaml (with the source, usually a DESIGN.md decision);
+# a service it does not give keeps the value here.
+#
+# Basis: general practice as summarised by Towler and Sinnott, Chemical Engineering Design,
+# 2nd ed., Elsevier 2013, pipe sizing (the ranges the unit-ops-fluid-flow-and-mixing skill
+# gives). ASSUMED as screening limits: a line above them is not wrong, it is one to look at
+# against the project's velocity and pressure-drop criteria.
+velocities:
+  liquid:
+    max_m_s: 3.0
+    basis: "Liquids, pump discharge and general service: 1 to 3 m/s (Towler and Sinnott 2013, pipe sizing); the upper end."
+  liquid_pump_suction:
+    max_m_s: 1.5
+    basis: "Liquids, pump suction: 0.3 to 1.5 m/s, every kPa of drop comes off the NPSH available (Towler and Sinnott 2013, pipe sizing); the upper end."
+  gas:
+    max_m_s: 30.0
+    basis: "Gases and vapours at moderate pressure: about 10 to 30 m/s (Towler and Sinnott 2013, pipe sizing); the upper end."
+  steam:
+    max_m_s: 60.0
+    basis: "Superheated steam: about 30 to 60 m/s (Towler and Sinnott 2013, pipe sizing); the upper end."
+  steam_saturated:
+    max_m_s: 40.0
+    basis: "Saturated steam: about 20 to 40 m/s (Towler and Sinnott 2013, pipe sizing); the upper end."

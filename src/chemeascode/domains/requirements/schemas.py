@@ -22,6 +22,22 @@ class ResidenceTime(Strict):
     source: str = Field(default="", description="Where the requirement comes from.")
 
 
+class LineVelocity(Strict):
+    """The project's highest velocity in a line of one service (``cheme.line-velocity``)."""
+
+    service: Literal["liquid", "liquid_pump_suction", "gas", "steam", "steam_saturated"] = Field(
+        description="liquid; liquid_pump_suction (a line ending at a pump); gas (a vapour, "
+        "water vapour aside); steam (superheated water vapour); steam_saturated."
+    )
+    max_m_s: float = Field(gt=0, description="m/s, at most.")
+    lines: list[str] = Field(
+        default_factory=list,
+        description="Line numbers it applies to (globs, e.g. FL-*); none: every line of the "
+        "service. An entry with lines wins over one without.",
+    )
+    source: str = Field(min_length=3, description="Where the criterion comes from (DESIGN.md).")
+
+
 class DesignBasis(Strict, optional_schema("design_basis")):
     """Capacity, feeds, products, utilities and site. Values are free-form mappings; a feed or
     a product may name the flowsheet feed or product it is (``terminal``)."""
@@ -49,4 +65,9 @@ class DesignBasis(Strict, optional_schema("design_basis")):
     residence_times: list[ResidenceTime] = Field(
         default_factory=list,
         description="Required liquid residence times by tag, checked against the datasheets.",
+    )
+    line_velocities: list[LineVelocity] = Field(
+        default_factory=list,
+        description="The project's line velocity criteria by service; a service not given "
+        "keeps the package's screening value (cheme.line-velocity, ADR 0098).",
     )

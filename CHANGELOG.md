@@ -4,26 +4,91 @@
 
 ### Added
 
-- Aspen Plus as a project-worker adapter, experimental and verified on Aspen Plus V14 build
-  40.0.0.359 (ADR 0097, first part; `docs/framework/aspen-verify-live.md` records the live
-  session): `simulator: aspen-plus` runs a reviewed `.bkp` through core's own Windows worker
+- Consistency rules across layers (ADR 0098). They close the fault classes the platform
+  paper's ammonia evaluation found unreported (held-out faults H01-H04, H06, H08, H09, negative
+  controls N1 and N2, the H-101 duty, line velocities). Each compares two values the plant
+  already states, or a value with the code limit it is bound by:
+  - Errors where the violation is unambiguous, else warnings:
+    `cheme.datasheet-design-pressure` (design below the highest operating pressure of the sheet
+    or of the streams leaving the item; ASME VIII-1 UG-21; an error only for the item's own
+    pressure in the design case above 1.03 barg, a warning for a column bottom, one side of an
+    exchanger, another case or an atmospheric tank) and `cheme.relief-set-pressure` (an error
+    for a device set above 110 % of the MAWP its protected item's datasheet states in
+    `design.mawp_barg`, a warning above that MAWP or, with none stated, above the design
+    pressure; UG-134(a)/UG-153 with UG-98).
+  - Errors: `cheme.datasheet-mdmt` (MDMT warmer than the coldest operating temperature or the
+    design temperature; UG-20(b)) and `cheme.estimate-total` (the estimate's total and summary
+    rows against their parts). A value without a unit is not compared.
+  - Warnings: `cheme.datasheet-material-temperature` (carbon steel, not impact tested, below
+    -29 degC; UG-20(f)), `cheme.datasheet-process-mismatch` (a datasheet value that names its
+    flowsheet stream, or a duty its one energy stream, beyond tolerance),
+    `cheme.datasheet-spare-mismatch` (installed identical items, A/B, with different duties),
+    `cheme.line-velocity` (screening velocity of the linked streams against Towler & Sinnott's
+    typical values or the plant's `line_velocities` in the design basis),
+    `cheme.control-fail-open-letdown` (a level valve failing open across a drop in design
+    pressure; gas blowby), `cheme.design-basis-delivery-phase` and
+    `cheme.design-basis-delivery-mismatch` (a product's delivery state against its phase and
+    its terminal stream), and `cheme.lca-exergy-mismatch` (an allocation exergy against the
+    stream's calculated or IAPWS-95 exergy).
+  - `cheme.datasheet-mismatch` now also compares the equipment list's material class with the
+    datasheet's (carbon steel against low-temperature carbon steel; wording alone is not a
+    mismatch).
+
+  The tolerances are plant data in `tolerances:` of checks/checks.yaml. The phase and density
+  screenings (`domains/process/phase_screen.py`) take a component's missing boiling point or
+  critical constants from `chemicals` by CAS number where the `props` extra is installed.
+- `cheme impact` reads the dependencies the files already state and reports, as info,
+  `cheme.upstream-changed`: an entity a file rests on differs from what it was at the file's
+  last commit. Edges run from a datasheet to its list entry and its streams, from a spare's
+  datasheet to its duty pump's, from the electrical list's `driven` motors, the cost basis and
+  the equipment estimate to their datasheets, and from the line list and P&IDs to their
+  streams. It also reports `cheme.upstream-stale` where a stream a datasheet rests on has stale
+  calculated values. A re-rated P-301A now names P-301B, the electrical list, the cost basis
+  and the equipment estimate.
+
+### Changed
+
+- Aspen Plus is verified on Aspen Plus V14 build 40.0.0.359 (ADR 0097 items 1–22;
+  `docs/framework/aspen-verify-live.md` records the session). The session pinned the status
+  codes (8321, 9345, 129 and 513 clean; 8324 and 132 warnings) and added `F`, `psia`, `lb/hr`,
+  `Btu/hr` and `tonne/hr` to the unit aliases; `keep_estimates: true` is now allowed. Live tests
+  (`CHEME_ASPEN_TESTS=1`) run AspenTech's shipped examples on a licensed machine. Amending
+  ADR 0097, a convergence block's `TOT_ITER` is compared only with the block's own `MAXIT`, and
+  otherwise its status code decides: a nested system block counts iterations across the outer
+  loop.
+
+### Fixed
+
+- The Aspen Plus worker, as found live: it reads the unquoted `LocalServer32` path, passes
+  `SYSTEMDRIVE` (without it COM activation fails), counts unit-table rows from 1 (writes in a
+  declared unit used the wrong unit), tells results from Aspen's unitless placeholders, records
+  `apmain.exe` at open, and accepts that `Close` ends the server.
+
+## 1.15.0 (2026-12-10)
+
+Minor release. Aspen Plus becomes an experimental project-worker adapter (ADR 0097): a reviewed
+`.bkp`, committed with the study, runs through core's own Windows worker with guarded, read-back
+writes and a convergence decided by core. It is not yet run against Aspen; the verify-live
+checklist is the next step. Two fixes from the reviews of the shared-format migration: a
+described line end in a shared line list gets the boundary its words name (ADR 0095, amended),
+and review records of one date are ordered by round. Every file cheme writes is LF on every
+platform. No plant needs regeneration: a line list migrated with 1.14.0 reads the same, its
+described ends still written as utility headers.
+
+### Added
+
+- Aspen Plus as a project-worker adapter, experimental and not yet run against Aspen (ADR 0097,
+  first part; the verify-live checklist, `docs/framework/aspen-verify-live.md`, is the next
+  step): `simulator: aspen-plus` runs a reviewed `.bkp` through core's own Windows worker
   (`CHEME_ASPEN_PYTHON`, pywin32) and maps it with an `aspen:` section of `writes`, `outputs`
   and `compare`, each in an explicit Aspen unit. Writes are guarded, read back and proven used; convergence is decided by core from
   status codes and iteration counts, never message text; every mapped output is published or
   none. One Aspen run per machine (`%ProgramData%\cheme\aspen.lock`); on a timeout only the
   run's own Aspen processes are killed, after an identity check. The reviewed `.bkp` is
-  committed with the study (public repositories included), and the evidence records its hash. CI runs against a fake COM tree; live tests
-  (`CHEME_ASPEN_TESTS=1`) run AspenTech's shipped examples on a licensed machine. A flowsheet with a recycle
+  committed with the study (public repositories included), and the evidence records its hash. Status codes, unit aliases and tree paths are provisional until
+  the ADR's verify-live session; CI runs against a fake COM tree. A flowsheet with a recycle
   needs a convergence block the model shows; the worker stops unless it can attribute exactly
   one Aspen server to the run. Aspen Dynamics follows.
-- The Aspen Plus verify-live session (ADR 0097 items 1–22) pinned the status codes (8321, 9345,
-  129 and 513 clean; 8324 and 132 warnings) and added `F`, `psia`, `lb/hr`, `Btu/hr` and
-  `tonne/hr` to the unit aliases. `keep_estimates: true` is now allowed. It also fixed the worker:
-  it reads the unquoted `LocalServer32` path, passes `SYSTEMDRIVE` (without it COM activation
-  fails), counts unit-table rows from 1, tells results from Aspen's unitless placeholders,
-  records `apmain.exe` at open, and accepts that `Close` ends the server. Amending ADR 0097, a
-  convergence block's `TOT_ITER` is compared only with the block's own `MAXIT`, and otherwise
-  its status code decides: a nested system block counts iterations across the outer loop.
 
 ### Changed
 
@@ -32,9 +97,25 @@
   errors refuse the run before any transport starts and are reported by `cheme validate`.
   `Backend.molecular` is split from `translates`. The publication lock lives in
   `foundation/locks.py`.
+- The datasheet fill-staleness and reference checks and `cheme impact`'s process findings
+  no longer stop when the process has error findings (an unbalanced flowsheet), only when it
+  cannot be loaded. The layers below are checked against the values they state (ADR 0098).
 
 ### Fixed
 
+- A described line end in a shared line list gets the boundary its words name (ADR 0095,
+  amended): `cheme migrate --to plant-formats` wrote every end that is no id, tag or boundary
+  word as a `utility_header`, so battery-limit feeds, product rundowns, carrier manifolds and
+  vents became utility headers. A small table (`shared_lists.END_WORDS`) now gives `atmosphere`,
+  `drain`, `road_tanker` or `utility_header` by the end's words, else `battery_limit`. The reader
+  takes a described end of every boundary as its description without a
+  `cheme.shared-list-unread` finding (it reported a described `battery_limit`), and reads it back
+  as the text cheme-as-code wrote.
+- Review records of one date added in one commit (a history import) are ordered by round:
+  `<date>-<topic>` is round 1 and `<date>-<topic>-<n>` or `-r<n>` round *n*, so `-2` comes
+  before `-10`.
+  They were ordered by file name, so the unsuffixed first round counted as the latest and
+  findings later rounds had closed stayed open in `cheme status`, the review gates and sign-off.
 - Every file cheme writes is LF on every platform (#493). The writers opened their outputs in
   text mode with the platform newline, so on Windows `cheme assess lca --write`,
   `cheme assess metrics --write` and the other writing commands produced CRLF files (`lca/*.csv`,

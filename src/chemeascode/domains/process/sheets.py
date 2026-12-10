@@ -300,9 +300,10 @@ def design_basis_reference_findings(
 
 def workspace_findings(
     workspace: Workspace, parsed: dict[str, Any], targets: set[Path] | None
-) -> tuple[list[Finding], list[str], list[str]]:
-    """Findings of the process YAML and of each process sheet, the files read, and the process
-    sheets pyDEXPI loaded."""
+) -> tuple[list[Finding], list[str], list[str], Any]:
+    """Findings of the process YAML and of each process sheet, the files read, the process
+    sheets pyDEXPI loaded, and the process as it loaded (None without one), for the checks that
+    compare with it."""
     from chemeascode.domains.chemistry.catalysts import CATALYSTS_FILE
     from chemeascode.domains.chemistry.reactions import REACTIONS_FILE
     from chemeascode.domains.process import FLOWSHEET_FILE, MATERIALS_FILE
@@ -337,6 +338,10 @@ def workspace_findings(
     findings += _simulation_findings(workspace, process, targets, files)
     findings += _run_stale_findings(workspace, process, targets)
     findings += design_basis_reference_findings(workspace, parsed.get("design_basis"), process)
+    if targets is None:
+        from chemeascode.domains.process.delivery import delivery_findings
+
+        findings += delivery_findings(workspace, parsed.get("design_basis"), process)
     for entry in entries:
         path = workspace.sheet_path(entry.file)
         if path is None or (targets is not None and path.resolve() not in targets):
@@ -365,7 +370,7 @@ def workspace_findings(
             meta = meta_for(workspace, entry, process)
             expected = provenance.source_fingerprint(process, entry.kind, meta)
         findings += fingerprint_findings(name, path.read_bytes(), expected, entry)
-    return findings, files, loaded
+    return findings, files, loaded, process
 
 
 def meta_for(workspace: Workspace, entry: Any, process: Any) -> dict[str, str]:

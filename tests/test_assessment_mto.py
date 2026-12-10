@@ -17,6 +17,7 @@ from chemeascode.domains.assessment.estimate import (
     RATES_FILE,
     estimate,
     estimate_csv,
+    estimate_markdown,
     estimate_report,
 )
 from chemeascode.domains.assessment.gates import mto_gate
@@ -508,6 +509,29 @@ def test_estimate_factor_method():
     lines = {line.id: line for line in result.lines}
     assert lines["valve BallValve DN100 PN16"].status == "QUOTED"
     assert estimate_csv(result).splitlines()[0].startswith("section,id,description,quantity")
+
+
+def test_written_estimate_adds_up(plant):
+    """What cheme assess estimate --write writes passes cheme.estimate-total (ADR 0098): the
+    check reads the writers' own summary table and rows."""
+    from chemeascode.domains.assessment.report_totals import (
+        ESTIMATE_CSV,
+        ESTIMATE_MD,
+        estimate_total_findings,
+    )
+    from chemeascode.foundation.workspace import Workspace
+
+    result = estimate(take_off(small_model()), _rates())
+    (plant / "estimate").mkdir(exist_ok=True)
+    (plant / ESTIMATE_MD).write_text(estimate_markdown(result), encoding="utf-8")
+    (plant / ESTIMATE_CSV).write_text(estimate_csv(result), encoding="utf-8")
+    assert estimate_total_findings(Workspace.find(plant)) == []
+    # and it reads them: a total edited by hand is found
+    total = f"{result.totals()['total']:.2f}"
+    text = (plant / ESTIMATE_MD).read_text(encoding="utf-8")
+    assert total in text
+    (plant / ESTIMATE_MD).write_text(text.replace(total, f"{float(total) + 10:.2f}"))
+    assert [f.ids for f in estimate_total_findings(Workspace.find(plant))] == [["total"]]
 
 
 def test_rates_schema_refuses_wrong_units_and_missing_sources():

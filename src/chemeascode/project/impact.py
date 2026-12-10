@@ -132,9 +132,10 @@ def _process_findings(workspace: Workspace) -> list[Finding]:
 
     if not has_process(workspace.root):
         return []
-    process, findings = load(workspace.root)
-    if process is None or any(f.level == "error" for f in findings):
+    process, _ = load(workspace.root)
+    if process is None:
         return []  # validate reports why; nothing can be compared
+    # a flowsheet that loads with findings is still compared, as it stands (ADR 0098)
     found = []
     for entry in process_entries(workspace):
         path = workspace.sheet_path(entry.file)
@@ -263,6 +264,9 @@ def review_needed(workspace: Workspace) -> list[Finding]:
     found = _review_findings(workspace) + _process_findings(workspace)
     found += _layout_findings(workspace)
     found += _hazop_findings(workspace)
+    from chemeascode.project.dependencies import dependency_findings
+
+    found += dependency_findings(workspace)
     return sorted(found, key=lambda f: (f.file, f.key))
 
 
