@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Aspen Plus as a project-worker adapter (ADR 0097, first part): `simulator: aspen-plus` runs a
+  reviewed `.bkp` through core's own Windows worker (`CHEME_ASPEN_PYTHON`, pywin32) and maps
+  it with an `aspen:` section of `writes`, `outputs` and `compare`, each in an explicit Aspen
+  unit. Writes are guarded, read back and proven used; convergence is decided by core from
+  status codes and iteration counts, never message text; every mapped output is published or
+  none. One Aspen run per machine (`%ProgramData%\cheme\aspen.lock`); on a timeout only the
+  run's own Aspen processes are killed, after an identity check. The evidence records the
+  model's hashes, not a copy. Status codes, unit aliases and tree paths are provisional until
+  the ADR's verify-live session; CI runs against a fake COM tree. Aspen Dynamics follows.
+
+### Changed
+
+- Project-worker adapters (ADR 0072, amended by 0097) get `request_mode`,
+  `request_configuration`, `finding_rule` and `static_findings` hooks; a worker's mapping
+  errors refuse the run before any transport starts and are reported by `cheme validate`.
+  `Backend.molecular` is split from `translates`. The publication lock lives in
+  `foundation/locks.py`.
+
 ## 1.14.0 (2026-12-10)
 
 Minor release for the shared plant formats. The shared lists are the source: one loader reads a
