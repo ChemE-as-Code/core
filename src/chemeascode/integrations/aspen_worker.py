@@ -29,6 +29,7 @@ from typing import Any
 
 READS = "cheme/aspen-reads/v1"
 RPC_E_CALL_REJECTED = -2147418111
+RPC_E_DISCONNECTED = -2147417848
 DISP_E_EXCEPTION = -2147352567
 STOP_MARGIN_S = 15.0
 
@@ -215,20 +216,28 @@ def read(tree: Any, path: str) -> dict[str, Any]:
 
 
 def names(tree: Any, path: str) -> list[str] | None:
+    """The children's names; [] for a leaf (Aspen raises on its ``Elements``). An element can
+    be None (seen beside a block's folders), and is skipped."""
     found = node(tree, path)
     if found is None:
         return None
-    elements = found.Elements
-    return [str(elements.Item(i).Name) for i in range(elements.Count)]
+    try:
+        elements = found.Elements
+        items = [elements.Item(i) for i in range(elements.Count)]
+    except Exception:  # noqa: BLE001 - "an operation specific to a list node on a leaf node"
+        return []
+    return [str(item.Name) for item in items if item is not None]
 
 
 def unit_column(tree: Any, table: str, row: int, unit: str) -> int | None:
-    """The Unit Table column of *unit* in *row* (PROVISIONAL, verify-live item 13)."""
+    """The Unit Table column of *unit* in *row* (verify-live item 13): the unit-row attribute
+    counts from 1 and ``Elements.Item`` from 0, so row 22 (TEMPERATURE) is ``Item(21)``; the
+    unit's node holds its column, which ``SetValueAndUnit`` takes."""
     quantity = node(tree, table)
-    if quantity is None:
+    if quantity is None or type(row) is not int or row < 1:
         return None
     try:
-        column = quantity.Elements.Item(row).Elements.Item(unit).Value
+        column = quantity.Elements.Item(row - 1).Elements.Item(unit).Value
     except Exception:  # noqa: BLE001 - an unknown unit in that row
         return None
     return int(column) if type(column) in (int, float) else None
@@ -354,6 +363,7 @@ def _open(request, plan, host, session, reads):
     app.InitFromArchive2(str(Path(request["input"]).resolve()))
     app.Visible = False
     session.update(licence=True)
+    _engine(host, session)  # the engine starts with the model, not the run (item 3)
     reads["property_method"] = read(app.Tree, plan["tree"]["property_method"])["value"]
     return version, app
 
@@ -379,8 +389,9 @@ def _attribute(host, app, image, before, own, session) -> list[dict[str, Any]]:
 
 
 def _engine(host, session) -> list[dict[str, Any]]:
-    """The engine children (``apmain.exe``) of the recorded server, which start with the run;
-    added to those already recorded, never replacing them (the transport checks each)."""
+    """The children of the recorded server (``apmain.exe``, which starts when the model is
+    opened, and its helpers); added to those already recorded, never replacing them (the
+    transport checks each)."""
     children: list[dict[str, Any]] = list(session.data.get("engine") or [])
     for server in session.data.get("server") or []:
         known = {(c.get("pid"), c.get("created")) for c in children}
@@ -565,13 +576,17 @@ def _blocks(tree, root: str, status: int, layout) -> list[dict[str, Any]]:
 
 
 def _has_results(tree, output: str) -> bool | None:
-    """Whether the block's Output folder holds a value; its message is not a result."""
-    listed = names(tree, output)
-    if listed is None:
-        return False
-    for name in [n for n in listed if n.upper() != "BLKMSG"][:50]:
+    """Whether the block's Output folder holds a result: a number with a unit. Without results
+    Aspen still fills the folder with unitless placeholders (0, 1) and its message, so a value
+    alone proves nothing (verify-live item 8)."""
+    for name in names(tree, output) or []:
+        if name.upper() == "BLKMSG":
+            continue
         got = node(tree, f"{output}\\{name}")
-        if got is not None and value_of(got) not in (None, ""):
+        if got is None or unit_of(got) is None:
+            continue
+        value = value_of(got)
+        if type(value) in (int, float):
             return True
     return False
 
@@ -593,13 +608,6 @@ def _convergence(tree, layout, status: int) -> list[dict[str, Any]]:
         path = f"{root}\\{name}"
         tot = read(tree, f"{path}\\{counts['tot_iter']}")["value"]
         maxit = read(tree, f"{path}\\{counts['maxit']}")["value"]
-        source = "block"
-        if maxit is None:
-            method = read(tree, f"{path}\\{layout['convergence_method']}")["value"]
-            keyword = layout["default_maxit"].get(str(method or "").strip().upper())
-            if keyword:
-                maxit = read(tree, f"{layout['convergence_defaults']}\\{keyword}")["value"]
-                source = keyword
         found.append(
             {
                 "id": name,
@@ -607,7 +615,6 @@ def _convergence(tree, layout, status: int) -> list[dict[str, Any]]:
                 "code": _status(node(tree, path), status),
                 "tot_iter": tot if type(tot) in (int, float) else None,
                 "maxit": maxit if type(maxit) in (int, float) else None,
-                "maxit_source": source,
             }
         )
     return found
@@ -621,11 +628,15 @@ def _close(app, host, session) -> str:
             host.release()
         return "not-opened"
     how = "quit"
+    closed = False
     for step in ("Close", "Quit"):
         try:
             getattr(app, step)()
-        except Exception:  # noqa: BLE001 - the transport reports a process left running
-            how = "error"
+            closed = closed or step == "Close"
+        except Exception as exc:  # noqa: BLE001 - the transport reports a process left running
+            # Close usually ends the server itself, so Quit then finds it gone (item 6)
+            if not (closed and step == "Quit" and hresult(exc) == RPC_E_DISCONNECTED):
+                how = "error"
     with contextlib.suppress(Exception):  # cleanup: the transport reports what is left
         _engine(host, session)
     with contextlib.suppress(Exception):

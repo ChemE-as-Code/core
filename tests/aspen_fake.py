@@ -1,11 +1,15 @@
 """A fake Aspen Plus COM tree, host and process control for the Aspen tests (ADR 0097).
 
 The fake replays a synthetic ``cheme/aspen-capture/v1`` capture: invented numbers and invented
-message texts, never Aspen's own. It keeps the semantics the worker must not get wrong:
-``SetValueAndUnit`` takes a Unit Table column, a clamped write is kept silently, status codes
-and results change only when a run finishes, a server outlives the session unless ``Quit`` ends
-it, and every call is recorded. A capture taken on a licensed machine (verify-live) replaces
-:func:`synthetic` without changing the tests' shape.
+message texts, never Aspen's own. Its structure follows what Aspen Plus V14 (40.0.0.359) did in
+the verify-live session (``docs/framework/aspen-verify-live.md``): the tree paths, the whole
+status codes, the ``UnitString`` spellings and the node kinds. A stored model opens with every
+block not run (2105474) and no results; a block's ``Output`` folder holds unitless placeholders
+(0) whether or not it has results; the unit-row attribute counts from 1 and
+``Unit Table.Elements.Item`` from 0; ``SetValueAndUnit`` takes the unit's column; a clamped
+write is kept silently; codes and results change only when a run finishes; the engine
+(``apmain.exe``) starts when the model is opened; ``Close`` ends the server, so a ``Quit``
+after it fails as disconnected; and every call is recorded.
 """
 
 from __future__ import annotations
@@ -22,6 +26,17 @@ from chemeascode.integrations import aspen_worker
 from chemeascode.integrations.aspen_session import ProcessIdentity
 
 RPC_E_CALL_REJECTED = aspen_worker.RPC_E_CALL_REJECTED
+RPC_E_DISCONNECTED = aspen_worker.RPC_E_DISCONNECTED
+
+#: Whole status codes seen on V14 (verify-live items 8 and 9).
+CLEAN = 8321  # SUCCESS + INPUT_COMPLETE + ENABLED
+WARNINGS = 8324  # WARNINGS + INPUT_COMPLETE + ENABLED
+ERRORS = 8352  # ERRORS + INPUT_COMPLETE + ENABLED
+NOT_RUN = 2105474  # NOT_RUN + ENABLED + INPUT_COMPLETE + NORESULTS
+INPUT_INCOMPLETE = 2105410
+LOOP_CONVERGED = 129  # a user convergence block; a system one ($OLVER) reads 513
+LOOP_AT_CAP = 160
+LOOP_NOT_RUN = 2097282
 
 EXAMPLE = Path(__file__).resolve().parents[1] / "examples/process-simulation"
 FEED = "\\Data\\Streams\\FEED"
@@ -130,7 +145,7 @@ def synthetic() -> dict[str, Any]:
         [
             ("TEMP\\MIXED", {"value": 20.0, "unit_string": "C", "unit_row": 22}),
             ("PRES\\MIXED", {"value": 1.0, "unit_string": "bar", "unit_row": 20}),
-            ("TOTFLOW\\MIXED", {"value": 900.0, "unit_string": "kg/hr", "unit_row": 9}),
+            ("TOTFLOW\\MIXED", {"value": 900.0, "unit_string": "kg/hr", "unit_row": 10}),
             ("FLOWBASE\\MIXED", {"value": "MASS"}),
             ("BASIS\\MIXED", {"value": "MOLE-FRAC"}),
             *[(f"FLOW\\MIXED\\{c}", {"value": 0.3}) for c in air],
@@ -144,8 +159,13 @@ def synthetic() -> dict[str, Any]:
         {"path": "\\Data\\Blocks\\K1\\Output\\BRAKE_POWER", "unit_string": "kW", "after_run": 95.0},
         {"path": "\\Data\\Blocks\\E1\\Output\\QCALC", "unit_string": "kW", "after_run": -82.0},
         {"path": "\\Data\\Blocks\\X1\\Output\\FRAC", "after_run": 0.7},
-        {"path": "\\Data\\Results Summary\\Run-Status\\Output\\PER_ERROR", "after_run": 0},
+        {"path": "\\Data\\Results Summary\\Run-Status\\Output\\PER_ERROR", "after_run": 1},
     ]
+    for block in ("K1", "E1", "X1"):
+        out = f"\\Data\\Blocks\\{block}\\Output"
+        # every block reports its enthalpy balance; a unitless placeholder stays at 0
+        nodes.append({"path": f"{out}\\BAL_ENTH_OUT", "unit_string": "kW", "after_run": 10.0})
+        nodes.append({"path": f"{out}\\ROWSTAT", "value": 0, "placeholder": True})
     return {
         "schema": "cheme/aspen-capture/v1",
         "synthetic": True,
@@ -153,19 +173,20 @@ def synthetic() -> dict[str, Any]:
         "version": "40.0.0.1234",
         "property_method": "PENG-ROB",
         "components": list(air),
+        # rows and column orders as V14 lists them (TEMPERATURE names K twice; the first counts)
         "unit_table": {
-            "MASS-FLOW": {"row": 9, "units": ["kg/sec", "lb/hr", "kg/hr"]},
-            "PRESSURE": {"row": 20, "units": ["N/sqm", "atm", "bar", "kPa"]},
-            "TEMPERATURE": {"row": 22, "units": ["K", "C", "F"]},
+            "MASS-FLOW": {"row": 10, "units": ["kg/sec", "lb/hr", "kg/hr"]},
+            "PRESSURE": {"row": 20, "units": ["N/sqm", "psia", "atm", "lbf/sqft", "bar"]},
+            "TEMPERATURE": {"row": 22, "units": ["K", "F", "K", "C", "R"]},
         },
         "nodes": nodes,
         "blocks": [
-            {"id": "K1", "code_after_run": 1},
-            {"id": "E1", "code_after_run": 1},
-            {"id": "X1", "code_after_run": 1},
+            {"id": "K1", "code_after_run": CLEAN},
+            {"id": "E1", "code_after_run": CLEAN},
+            {"id": "X1", "code_after_run": CLEAN},
         ],
         "convergence": [],
-        "convergence_defaults": {"WEG_MAXIT": 30, "BR_MAXIT": 30},
+        "convergence_defaults": {"WEG_MAXIT": 30, "BR_MAXIT": 30, "SEC_MAXIT": 30},
         "engine": {"run_polls": 2},
     }
 
@@ -181,7 +202,8 @@ class Script:
     unit_override: dict[str, str] = field(default_factory=dict)  # path -> UnitString
     call_rejected_polls: int = 0
     polls: int = 0
-    quit_leaves_server: bool = False
+    quit_leaves_server: bool = False  # the server outlives Close and Quit
+    close_keeps_server: bool = False  # Close leaves the server for Quit (seen after a write)
     calls: list[tuple[Any, ...]] = field(default_factory=list)
 
 
@@ -256,7 +278,6 @@ class FakeEngine:
     def Run2(self, asynchronous: int) -> None:
         self._app.script.calls.append(("Run2", asynchronous))
         self.running, self._done = True, 0
-        self._app.started()
 
     @property
     def IsRunning(self) -> bool:
@@ -291,6 +312,8 @@ class FakeAspenPlus:
         self._codes: dict[str, Any] = {}
         self._coded: list[str] = []
         self._results: set[str] = set()
+        self._placeholders: set[str] = set()
+        self.disconnected = False
         self.SuppressDialogs = 0
         self.visible = True
         self.Tree = self.node("")
@@ -319,27 +342,30 @@ class FakeAspenPlus:
         table.by_int = {}
         for quantity, spec in data.get("unit_table", {}).items():
             row = self.node(f"\\Unit Table\\{quantity}")
-            table.by_int[spec["row"]] = row
+            table.by_int[spec["row"] - 1] = row  # the attribute counts from 1, Item from 0
             self.rows[spec["row"]] = spec["units"]
             for column, unit in enumerate(spec["units"], start=1):
-                self.node(f"\\Unit Table\\{quantity}\\{unit}").value = column
+                made = self.node(f"\\Unit Table\\{quantity}\\{unit}")
+                made.value = made.value if made.value is not None else column
         for name in data.get("components", []):
             self.node(f"\\Data\\Components\\Specifications\\Input\\TYPE\\{name}").value = "CONV"
         self.node("\\Data\\Properties\\Specifications\\Input\\GOPSETNAME").value = data.get(
             "property_method"
         )
-        # The stored file holds the results of its last run: a result node starts at its value
-        # after the run, and a block at its code then, until Reinit clears them.
+        # A stored model opens with no results: a result node starts empty (an input or a
+        # placeholder at its value) and every block not run, until a run finishes.
         for spec in data.get("nodes", []):
             made = self.node(spec["path"])
-            made.value = spec.get("value", spec.get("after_run"))
+            made.value = spec.get("value")
             made.unit_string = spec.get("unit_string")
             made.unit_row = spec.get("unit_row")
+            if spec.get("placeholder"):
+                self._placeholders.add(spec["path"])
             if "after_run" in spec:
                 self._after[spec["path"]] = spec["after_run"]
         for block in data.get("blocks", []):
             path = block.get("path") or f"\\Data\\Blocks\\{block['id']}"
-            self.node(path).code = block.get("code", block.get("code_after_run"))
+            self.node(path).code = block.get("code", NOT_RUN)
             self._coded.append(path)
             self._after[self.node(f"{path}\\Output\\BLKMSG").path] = block.get("message")
             outputs = [c.path for c in self.node(f"{path}\\Output").children]
@@ -351,37 +377,37 @@ class FakeAspenPlus:
             self._codes[path] = block.get("code_after_run")
             if block.get("no_results"):
                 for child in outputs:
-                    self._after[child] = None
+                    if child not in self._placeholders:
+                        self._after[child] = None
             self._after[f"{path}\\Output\\BLKMSG"] = block.get("message")
         for conv in data.get("convergence", []):
             path = f"\\Data\\Convergence\\Convergence\\{conv['id']}"
-            self.node(path).code = conv.get("code_after_run")
+            self.node(path).code = LOOP_NOT_RUN
             self._coded.append(path)
             self._codes[path] = conv.get("code_after_run")
             self._after[self.node(f"{path}\\Output\\TOT_ITER").path] = conv.get("tot_iter")
-            self.node(f"{path}\\Input\\MAXIT").value = conv.get("maxit")
-            self.node(f"{path}\\Input\\METHOD").value = conv.get("method")
+            if conv.get("maxit") is not None:  # a system block ($OLVER) has no Input folder
+                self.node(f"{path}\\Input\\MAXIT").value = conv.get("maxit")
         for keyword, value in data.get("convergence_defaults", {}).items():
             self.node(f"\\Data\\Convergence\\Conv-Options\\Input\\{keyword}").value = value
         for kind, entries in data.get("flowsheeting", {}).items():
             for name, entry in entries.items():
                 path = f"\\Data\\Flowsheeting Options\\{kind}\\{name}"
-                self.node(path).code = entry.get("code", entry.get("code_after_run", 1))
+                self.node(path).code = entry.get("code", NOT_RUN)
                 self._coded.append(path)
-                self._codes[path] = entry.get("code_after_run", 1)
+                self._codes[path] = entry.get("code_after_run", CLEAN)
                 for i, target in enumerate(entry.get("targets", [])):
                     self.node(f"{path}\\Input\\TARGETS\\T{i}").value = target
 
     def reinit(self) -> None:
-        """What ``Engine.Reinit`` is expected to do: forget every result and status."""
+        """What ``Engine.Reinit(4)`` did on V14: every result empty, every block not run; the
+        placeholders stay."""
         for path in self._results | set(self._after):
-            self.nodes[path].value = None
+            if path not in self._placeholders:
+                self.nodes[path].value = None
         for path in self._coded:
-            self.nodes[path].code = None
-
-    def started(self) -> None:
-        if self.world is not None and self.server_pid:
-            self.world.start("apmain.exe", parent=self.server_pid, embedding=False)
+            loop = path.startswith("\\Data\\Convergence\\")
+            self.nodes[path].code = LOOP_NOT_RUN if loop else NOT_RUN
 
     def finish(self) -> None:
         for path, value in self._after.items():
@@ -395,14 +421,26 @@ class FakeAspenPlus:
         self.script.calls.append(("InitFromArchive2", path, self.SuppressDialogs))
         if "InitFromArchive2" in self.script.raise_on:
             raise ComError(self.script.raise_on["InitFromArchive2"])
+        if self.world is not None and self.server_pid:  # the engine starts with the model
+            self.world.start("apmain.exe", parent=self.server_pid, embedding=False)
+
+    def _end_server(self) -> None:
+        if self.world is not None and self.server_pid and not self.script.quit_leaves_server:
+            self.world.exit(self.server_pid)
+            self.disconnected = True
 
     def Close(self) -> None:
         self.script.calls.append(("Close",))
+        if not self.script.close_keeps_server:
+            self._end_server()
 
     def Quit(self) -> None:
         self.script.calls.append(("Quit",))
-        if self.world is not None and self.server_pid and not self.script.quit_leaves_server:
-            self.world.exit(self.server_pid)
+        if self.disconnected:
+            raise ComError(
+                RPC_E_DISCONNECTED, "The object invoked has disconnected from its clients."
+            )
+        self._end_server()
 
 
 class World:

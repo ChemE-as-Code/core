@@ -3,8 +3,9 @@
 Core owns the mapping, its validation against the flowsheet, unit conversion, the decision
 whether the run converged and what is published; the Windows worker
 (``integrations/aspen_worker.py``) only opens the model, writes, runs and reads, following the
-resolved plan (``cheme/aspen-plan/v1``) this module builds. Every Aspen name below that is
-marked *provisional* is an expectation until the ADR's verify-live list confirms it.
+resolved plan (``cheme/aspen-plan/v1``) this module builds. The Aspen names, codes and paths
+below were verified on Aspen Plus V14 (build 40.0.0.359) by the ADR's verify-live list
+(``docs/framework/aspen-verify-live.md``).
 """
 
 from __future__ import annotations
@@ -36,12 +37,15 @@ class Release:
     file_version_prefix: str
 
 
-#: Aspen release -> its COM ProgID and the server's file version (#445; verify-live item 1).
+#: Aspen release -> its COM ProgID and the server's file version (verify-live item 1: V14 is
+#: ``aspenplus.exe`` 40.0.0.359, late bound).
 RELEASES = {"V14": Release("V14", "Apwn.Document.40.0", "40.")}
 
 #: Aspen unit spelling -> cheme's spelling (ADR 0096: never a UCUM code; Aspen's ``C`` would be
 #: the coulomb in UCUM). Aspen pressures are absolute. An alias enters only with a check of its
-#: factor against Aspen's Unit Table (verify-live item 12); calorie, Btu, F, psia and lb wait.
+#: factor against Aspen (verify-live item 12: the same results read under the ENG and SI unit
+#: sets agree with cheme's factors to Aspen's nine digits; Btu is the IT Btu). ``lbmol/hr`` has
+#: no cheme unit and the calorie is unchecked (cheme's is the thermochemical one), so both wait.
 UNIT_ALIASES = {
     "K": "K",
     "C": "°C",
@@ -58,13 +62,18 @@ UNIT_ALIASES = {
     "Watt": "W",
     "kW": "kW",
     "MW": "MW",
+    "F": "degF",
+    "psia": "psi(a)",
+    "lb/hr": "lb/h",
+    "Btu/hr": "Btu/h",
 }
 
 _SEG = r"(?:[^\\{}]+|\{stream\})"
 _BLOCK = r"\\Data\\Blocks\\[^\\{}]+(?:\\Data\\Blocks\\[^\\{}]+)*"
 _COMP = r"(?:[^\\{}]+|\{component\})"
 
-#: Node kinds whose value and unit are trusted (verify-live item 12), by role:
+#: Node kinds whose value and unit are trusted (verify-live items 11 and 12: ``Value`` and
+#: ``UnitString`` always move together; HEATX ``VALUE`` has no unit row and stays off), by role:
 #: (pattern, quantity, basis). Anything else is refused, except as a compare ``expect``.
 PATH_KINDS: dict[str, list[tuple[re.Pattern[str], str, str | None]]] = {
     "write": [
@@ -100,15 +109,20 @@ PATH_KINDS: dict[str, list[tuple[re.Pattern[str], str, str | None]]] = {
     ],
 }
 
-#: Whole status codes of ``AttributeValue(12)`` -> ok / warning (PROVISIONAL until verify-live
-#: item 8: 1 is assumed from #445's bit test; 8324 is "completed with warnings", a warning only
-#: when the block has results). Unknown codes fail.
-STATUS_CODES = {1: "ok", 8324: "warning"}
+#: Whole status codes of ``AttributeValue(12)`` -> ok / warning (verify-live items 8 and 9).
+#: The code is Aspen's ``HAPCompStatusCode`` bit set, classified whole: 8321 is SUCCESS +
+#: INPUT_COMPLETE + ENABLED (a clean unit block, design spec or Calculator), 9345 adds
+#: UNRECONCILED (a clean RadFrac), 129 a converged user convergence block and 513 a converged
+#: system one (``$OLVER``); 8324 and 132 are "completed with warnings", a warning only when the
+#: block has results (8324 without results is a block fed nothing). Anything else fails: 8352
+#: and 160 (errors, a loop at its cap), 2105474 (not run), 2105410 (input incomplete).
+STATUS_CODES = {8321: "ok", 9345: "ok", 129: "ok", 513: "ok", 8324: "warning", 132: "warning"}
 RESULTS_INCOMPATIBLE = 16
-#: COM errors that mean "no licence" (empty until verify-live item 5 pins them).
+#: COM errors that mean "no licence" (verify-live item 5 could not provoke one; empty until a
+#: machine without a reachable licence server shows it).
 LICENCE_HRESULTS: tuple[int, ...] = ()
 
-#: Where the worker looks in the tree (PROVISIONAL; verify-live items 8, 9, 13, 15, 16, 18).
+#: Where the worker looks in the tree (verify-live items 8, 9, 13, 15, 16, 18).
 TREE: dict[str, Any] = {
     "attributes": {"status": 12, "unit_row": 2},
     "unit_table": "\\Unit Table",
@@ -119,15 +133,11 @@ TREE: dict[str, Any] = {
     },
     "flowsheeting_targets": None,
     "convergence": "\\Data\\Convergence\\Convergence",
+    # TOT_ITER is compared with the block's own MAXIT only: a system block (``$OLVER01``,
+    # renamed on later runs) has no Input folder, and nested in a tear loop its TOT_ITER counts
+    # across every outer iteration (50 against SEC_MAXIT 30 on a converged run), so a method's
+    # global default is no limit for it. Its status code shows the cap (item 9).
     "convergence_counts": {"tot_iter": "Output\\TOT_ITER", "maxit": "Input\\MAXIT"},
-    "convergence_method": "Input\\METHOD",
-    "convergence_defaults": "\\Data\\Convergence\\Conv-Options\\Input",
-    "default_maxit": {
-        "WEGSTEIN": "WEG_MAXIT",
-        "BROYDEN": "BR_MAXIT",
-        "NEWTON": "NR_MAXIT",
-        "SECANT": "SEC_MAXIT",
-    },
     "components": "\\Data\\Components\\Specifications\\Input\\TYPE",
     "per_error": "\\Data\\Results Summary\\Run-Status\\Output\\PER_ERROR",
     "property_method": "\\Data\\Properties\\Specifications\\Input\\GOPSETNAME",
@@ -135,17 +145,18 @@ TREE: dict[str, Any] = {
     "active_attribute": None,
 }
 
-#: Whether a run without reinitialising re-executes every block (verify-live item 18); until
-#: then ``keep_estimates: true`` is refused, so no result is left over from the stored file.
-KEEP_ESTIMATES_VERIFIED = False
+#: Whether a run without reinitialising re-executes every block (verify-live item 18: after a
+#: write every block runs again, from the previous solution; a stored ``.bkp`` opens with every
+#: block not run (2105474) and no results, so nothing is left over from the stored file).
+KEEP_ESTIMATES_VERIFIED = True
 
-#: Composition basis -> the ``BASIS\MIXED`` keyword a composition write requires
-#: (PROVISIONAL, verify-live item 16).
+#: Composition basis -> the ``BASIS\MIXED`` keyword a composition write requires (verify-live
+#: item 16: both are accepted tokens; an unknown one is refused by Aspen).
 BASIS_TOKENS = {"mole_fraction": "MOLE-FRAC", "mass_fraction": "MASS-FRAC"}
 
-#: A status code alone is never enough for a convergence block whose counts cannot be read,
-#: until verify-live item 9 shows the code tells a loop stopped at its cap.
-STATUS_ONLY_CONVERGENCE = False
+#: A convergence block without its own limit is judged by its status code alone (verify-live
+#: item 9: a loop stopped at its cap reads 160, errors, against 129 converged).
+STATUS_ONLY_CONVERGENCE = True
 
 ASPEN_RULES = frozenset(
     {
