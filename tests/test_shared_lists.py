@@ -985,3 +985,92 @@ def test_an_identifier_a_yaml_1_2_reader_takes_for_a_number_is_quoted(tmp_path: 
     text = changes[0].after
     quoted = "'" + number + "'"
     assert f"LineNumber: {quoted}" in text and f"NominalDiameterRepresentation: {quoted}" in text
+
+
+# ---- every comment lands, or the migration says which does not --------------------------------
+
+
+def test_a_comment_on_a_mapping_or_list_key_is_kept(tmp_path: Path):
+    write(
+        tmp_path,
+        "equipment/equipment-list.yaml",
+        "equipment:\n  - tag: V-1\n    type: Tank\n    dimensions:  # D-028 basis, ASSUMED\n"
+        "      diameter: 1\n      height: 2\n",
+    )
+    write(
+        tmp_path,
+        "piping/line-list.yaml",
+        "lines:\n  - number: L-1\n    from: BL\n    to: V-1\n    segments:  # after the reducer\n"
+        "      - {number: S1, nominal_diameter: DN25}\n",
+    )
+    changes, findings, _ = migrate_lists(tmp_path)
+    assert not findings, [f.message for f in findings]
+    text = {c.name: c.after for c in changes}
+    assert "    dimensions:  # D-028 basis, ASSUMED\n" in text["equipment/equipment-list.yaml"]
+    assert "    segments:  # after the reducer\n" in text["piping/line-list.yaml"]
+
+
+def test_the_comments_of_a_list_without_entries_are_kept(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "control/instrument-list.yaml",
+        "# Instrument list\nschema: cheme/instruments/v1\n# TODO: instruments come with the P&IDs\n",
+    )
+    assert _comments(text) == ["Instrument list", "TODO: instruments come with the P&IDs"]
+
+
+def test_a_comment_after_a_block_scalar_stays_in_its_entry(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "control/instrument-list.yaml",
+        "instruments:\n  - tag: PI-1\n    notes: |\n      text\n    # about PI-1\n  - tag: PI-2\n",
+    )
+    assert "    # about PI-1\n  - id: in_pi_2" in text
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        # a comment between a key and its value on the next line
+        ("instruments:\n  - tag: PI-1\n    service:\n      # about it\n      Drum\n", 4),
+        # a comment on an item's dash line
+        ("instruments:\n  -   # the first\n    tag: PI-1\n", 2),
+        # a comment inside a flow sequence over several lines
+        (
+            "lines:\n  - number: L-1\n    from: BL\n    to: BL\n"
+            "    segments: [{number: S1, nominal_diameter: DN25},  # the first\n"
+            "      {number: S2, nominal_diameter: DN15}]\n",
+            5,
+        ),
+    ],
+)
+def test_a_comment_in_a_rare_place_is_carried_or_named(tmp_path: Path, text, line):
+    name = "piping/line-list.yaml" if text.startswith("lines") else "control/instrument-list.yaml"
+    write(tmp_path, name, text)
+    changes, findings, _ = migrate_lists(tmp_path)
+    if changes:
+        (after,) = [c.after for c in changes if c.name == name]
+        assert collections.Counter(_all_comments(after)) >= collections.Counter(_all_comments(text))
+    else:
+        assert [(f.file, f.level, f.line) for f in findings] == [(name, "error", line)]
+        assert "would be lost" in findings[0].message
+
+
+def test_the_comment_safety_net_refuses_a_lost_comment(tmp_path: Path, monkeypatch):
+    from chemeascode.project.pac_migration import lists as list_module
+
+    write(tmp_path, "control/instrument-list.yaml", INSTRUMENTS + "  # the end\n")
+    monkeypatch.setattr(list_module, "_split_gap", lambda *a, **k: ([], []))  # loses them
+    changes, findings, _ = migrate_lists(tmp_path)
+    assert changes == []
+    assert {(f.level, f.line) for f in findings} == {("error", 4)}
+
+
+def test_a_hash_line_inside_a_multi_line_value_is_no_comment(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "piping/line-list.yaml",
+        "lines:\n  - number: L-1\n    from: BL\n    to: BL\n    segments:\n      - number: S1\n"
+        "        notes: 'first line\n          # not a comment'\n",
+    )
+    assert _all_comments(text) == collections.Counter()

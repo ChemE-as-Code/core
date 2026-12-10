@@ -436,6 +436,49 @@ def line_end(text: str, index: int) -> int:
     return len(text) if stop < 0 else stop
 
 
+def string_lines(text: str) -> dict[int, int]:
+    """The 0-based lines of *text* a multi-line value spans, each with the column from which a
+    comment may start on it: none on a block scalar's text lines (``|``, ``>``) or inside a
+    quoted or plain value; after the value's end on its last line."""
+    try:
+        root = yaml.compose(text)
+    except yaml.YAMLError:
+        return {}
+    found: dict[int, int] = {}
+    stack = [root] if root is not None else []
+    never = 10**9
+    while stack:
+        node = stack.pop()
+        if isinstance(node, yaml.MappingNode):
+            stack += [n for pair in node.value for n in pair]
+        elif isinstance(node, yaml.SequenceNode):
+            stack += node.value
+        elif isinstance(node, yaml.ScalarNode) and node.end_mark.line > node.start_mark.line:
+            if node.style in ("|", ">"):
+                last = text.count("\n", 0, content_end(node))
+                found.update(dict.fromkeys(range(node.start_mark.line + 1, last + 1), never))
+            else:
+                end = node.end_mark.line
+                found.update(dict.fromkeys(range(node.start_mark.line + 1, end), never))
+                found[end] = node.end_mark.column
+    return found
+
+
+def comment_lines(text: str) -> list[tuple[int, str]]:
+    """``(line, comment)`` of every comment of *text* (1-based lines, the text after ``#``):
+    outside quotes, block scalars and multi-line values."""
+    inside = string_lines(text)
+    found = []
+    for number, line in enumerate(text.splitlines()):
+        start = inside.get(number, 0)
+        if start >= len(line):
+            continue
+        at = comment_start(line[start:], after_value=start > 0)
+        if at >= 0:
+            found.append((number + 1, line[start + at + 1 :].strip()))
+    return found
+
+
 def comments_between(text: str, start: int, end: int) -> list[str]:
     """The comment-only lines of ``text[start:end]``, stripped of their indentation."""
     return [ln.strip() for ln in text[start:end].splitlines() if ln.strip().startswith("#")]
