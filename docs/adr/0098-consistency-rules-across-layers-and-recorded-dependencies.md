@@ -231,12 +231,16 @@ signal but not the changed one.
   - H01 is identified on a copy that declares the product's `terminal` and `delivery.phase`:
     at 245.15 K both delivery rules fire, at 240.15 K neither.
   - F01-F19 are unchanged against main.
-  - Change propagation reaches more of the reference files: C1 7 of 19 (main 2), C3 50 of 161
-    (main 5), C5 49 of 115 (main 4); C2 and C4 are unchanged.
+  - H06 is a warning: the plant states no MAWP for V-501, so a set pressure above its design
+    pressure is judged a screening (it no longer fails `pids-valid`).
+  - Change propagation reaches more of the reference files: C1 7 of 19 (main 2), C3 61 of 161
+    (main 5), C5 49 of 115 (main 4); C2 and C4 are unchanged. The plant's baseline itself
+    names 12 P&IDs whose linked streams changed after the P&ID's last commit (info).
 - Line velocities on the ammonia plant with its D-027 criteria declared: 7 lines at the tag and
   32 at +20 % capacity, where the agent of that change counted 36 by hand.
 - Library run (158 plants of process-library main; `validate` and `check --no-write`, main
-  against this branch). New findings:
+  against this branch, after the review's severity changes; the same counts before them). New
+  findings:
   - `datasheet-process-mismatch`: 68, in ammonia-1 and lng-terminal-1. Datasheet values that
     name a stream the flowsheet has since changed.
   - `line-velocity`: 7, all in lng-terminal-1. Five are at 3.3 m/s against the 3 m/s default,
