@@ -36,7 +36,8 @@ layout warnings (#484). Two things caused it:
      rewritten when every file it matches is converted (a finding can be on any file, so
      `*.xml#...` is tested against `process/PFD.xml` too); one that matches converted and other
      files is reported, to be split by hand. A gate `command:` naming the sheet reads the YAML
-     and is reported, to be checked; one reading sheets by a pattern is reported. A `kind: files`
+     and is reported, to be checked; one reading sheets by a pattern, or running a plant script
+     that names them (`cheme run scripts/regen.py`), is reported as a gate that will fail. A `kind: files`
      glob ending in `.xml` needs no change: it is met by the sheet in YAML;
    - it rewrites a HAZOP study's analysed input to the YAML sheet and keeps the XML's revision,
      so `validate` reports the input changed until the team reassessed it and stamped the study;

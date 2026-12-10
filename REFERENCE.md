@@ -2734,7 +2734,8 @@ the sheet's `file:` in `plant.yaml`, the ids in `checks/checks.yaml` `accept:` (
 every file it matches is converted), the sheet a gate's `command:` reads, and a HAZOP study's
 analysed input (the XML's revision kept: `validate` asks for the reassessment that `cheme safety
 hazop stamp` records); removes the XML; and reports what else names the file
-(`cheme.pid-yaml-reference`: gate commands to check, the layout model, lifting study and what
+(`cheme.pid-yaml-reference`: gate commands to check, and those reading the sheets by a pattern
+or running a script that names them; the layout model, lifting study and what
 cites the layout model's output to regenerate, datasheets citing it, scripts, texts; ADR 0094).
 A sheet's keys and default id are its stem in either notation, so the layout model does not
 change; a sheet listed in both notations is an error (`cheme.sheet-notation-twice`). A sheet in

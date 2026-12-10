@@ -63,6 +63,8 @@ _TEXTS = (".yaml", ".yml", ".md", ".py", ".json", ".txt", ".csv")
 _ACCEPT_FILE = re.compile(r"(?<![^\s'\"\[{,])([^\s'\"#{},]+?\.xml)(?=#)")
 #: A path token of a shell command that names XML files by a pattern.
 _COMMAND_GLOB = re.compile(r"[^\s'\";|&<>()]*[*?\[][^\s'\";|&<>()]*\.xml(?![\w.])")
+#: A script a shell command runs: ``scripts/regen.py``.
+_COMMAND_SCRIPT = re.compile(r"(?<![\w./-])[\w./-]+\.(?:py|sh)(?![\w.])")
 _OUTPUT_SHA = re.compile(r"output_sha256: ['\"]?(sha256:[0-9a-f]{64})")
 
 
@@ -299,6 +301,37 @@ def _rewrite_checks(workspace: Workspace, plan: Migration, renames: dict[str, st
                     hint="name the sheets in YAML (.dexpi.yaml) in the command as well",
                 )
             )  # fmt: skip
+        for script, named in _scripts_reading(workspace, command, renames):
+            plan.findings.append(
+                finding(
+                    _CHECKS, "warning", LEFT,
+                    f"gate {gate.get('id')}: its command runs {script}, which names "
+                    f"{', '.join(named)}: the gate fails once the XML is removed",
+                    line=line,
+                    hint=f"have {script} read the sheet in YAML (or generate the XML it needs) "
+                    "before converting, or keep the sheet in XML",
+                )
+            )  # fmt: skip
+
+
+def _scripts_reading(
+    workspace: Workspace, command: str, renames: dict[str, str]
+) -> list[tuple[str, list[str]]]:
+    """The plant's scripts that *command* runs (a ``*.py`` or ``*.sh`` token naming a file) and
+    the converted sheets each names."""
+    found = []
+    for token in dict.fromkeys(_COMMAND_SCRIPT.findall(command)):
+        path = workspace.root / token.removeprefix("./")
+        if not path.is_file() or not workspace.contains(path):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        named = [old for old in renames if _mentions(old).search(text)]
+        if named:
+            found.append((workspace.relative(path), named))
+    return found
 
 
 def _accept_file(

@@ -11,7 +11,8 @@
   a gate's `command:` reads, and a HAZOP study's analysed input with the XML's revision kept, so
   that `validate` asks for the reassessment; and removes the XML. Examples in YAML comments stay.
   It refuses a generated sheet and one that does not load, and reports what else names the file
-  (`cheme.pid-yaml-reference`): a gate command to check, or one reading the sheets by a pattern;
+  (`cheme.pid-yaml-reference`): a gate command to check, one reading the sheets by a pattern or running a script that names
+  them;
   the layout model, the lifting study and what cites the layout model's output, to regenerate;
   the datasheets citing the sheet as a source (they stay as cited); scripts and texts. Review
   records and runs are left alone (ADR 0094, #484).

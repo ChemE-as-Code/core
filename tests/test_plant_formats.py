@@ -1238,6 +1238,8 @@ def _replace_plant(plant: Path) -> Path:
         "  - {id: drawn, title: T, stage: basic, kind: command,"
         " command: grep -q Tank pid/P-01.xml}\n"
         "  - {id: any, title: T, stage: basic, kind: command, command: cat pid/*.xml}\n"
+        "  - {id: regen, title: T, stage: basic, kind: command,"
+        " command: cheme run scripts/draft_P-01.py --check}\n"
         "  - {id: pids-exist, title: T, stage: basic, kind: files, files: ['pid/*.xml']}\n"
         "accept:\n  - id: pid/P-01.xml#cheme.line-crossing:L1\n    reason: drawn so\n"
         "  - id: 'pid/P-0[1].xml#cheme.line-crossing:*'\n    reason: a pattern\n",
@@ -1278,6 +1280,7 @@ def test_replace_makes_the_yaml_the_sheet_and_rewrites_its_references(plant: Pat
     assert "command: grep -q Tank pid/P-01.dexpi.yaml" in checks
     assert "info cheme.pid-yaml-reference: gate drawn: its command now reads" in output
     assert "warning cheme.pid-yaml-reference: gate any: its command reads pid/*.xml" in output
+    assert "gate regen: its command runs scripts/draft_P-01.py, which names pid/P-01.xml" in output
     assert "files: ['pid/*.xml']" in checks  # met by the YAML sheet
     from chemeascode.project.checks import run_checks
 
