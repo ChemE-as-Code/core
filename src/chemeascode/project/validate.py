@@ -1398,18 +1398,17 @@ def _sheets_listed_twice(config: Any, plant_yaml: Any) -> list[Finding]:
     return found
 
 
-def _consistency_findings(workspace: Workspace, parsed: dict[str, Any]) -> list[Finding]:
+def _consistency_findings(
+    workspace: Workspace, parsed: dict[str, Any], process: Any
+) -> list[Finding]:
     """The consistency rules of ADR 0098 that compare values across files: datasheets against
     their design limits, the flowsheet and their identical spares; lines against their flow.
     They read the flowsheet as it loads, also when its balances or calculated values are
-    reported (they compare with the last state the files give)."""
+    reported (they compare with the last state the files give). *process* is the flowsheet as
+    the process checks loaded it (None without one)."""
+    from chemeascode.domains.assessment.report_totals import estimate_total_findings
     from chemeascode.domains.equipment.design_checks import design_findings
     from chemeascode.domains.piping.velocity import velocity_findings
-    from chemeascode.domains.process.model import has_process
-    from chemeascode.domains.process.model import load as load_process
-
-    process = load_process(workspace.root)[0] if has_process(workspace.root) else None
-    from chemeascode.domains.assessment.report_totals import estimate_total_findings
 
     findings = design_findings(workspace, parsed.get("equipment"), process)
     findings += velocity_findings(workspace, parsed, process)
@@ -1578,7 +1577,7 @@ def validate_workspace(
     # the P&ID drawing lint and cross-checks do not apply to them.
     from chemeascode.domains.process.sheets import workspace_findings
 
-    found, files, loaded = workspace_findings(workspace, parsed, targets)
+    found, files, loaded, process = workspace_findings(workspace, parsed, targets)
     report.findings += found
     report.files += files
     report.compared["sheets"] += loaded
@@ -1717,7 +1716,7 @@ def validate_workspace(
             report.findings += _datasheet_schedule(workspace, report, parsed, sheets)
 
     if targets is None:
-        report.findings += _consistency_findings(workspace, parsed)
+        report.findings += _consistency_findings(workspace, parsed, process)
 
     # Reaction evidence: sources, observations, routes and the model basis.
     from chemeascode.domains.chemistry.evidence import EVIDENCE_FILE

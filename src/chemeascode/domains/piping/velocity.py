@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -49,13 +50,19 @@ class Limit:
     basis: str
 
 
+@cache
+def _package_limits() -> dict[str, Limit]:
+    """The package's screening limits (read once)."""
+    table = yaml.safe_load(DATA.read_text(encoding="utf-8"))["velocities"]
+    return {k: Limit(float(v["max_m_s"]), str(v["basis"])) for k, v in table.items()}
+
+
 def limits(basis: Any, number: str) -> dict[str, Limit]:
     """The limit of each service for line *number*: the plant's (design basis; an entry naming
     the line wins over one for every line), else the package's."""
     from fnmatch import fnmatchcase
 
-    table = yaml.safe_load(DATA.read_text(encoding="utf-8"))["velocities"]
-    found = {k: Limit(float(v["max_m_s"]), str(v["basis"])) for k, v in table.items()}
+    found = dict(_package_limits())
     entries = list(getattr(basis, "line_velocities", None) or [])
     for entry in [e for e in entries if not e.lines] + [e for e in entries if e.lines]:
         if entry.lines and not any(fnmatchcase(number, glob) for glob in entry.lines):
