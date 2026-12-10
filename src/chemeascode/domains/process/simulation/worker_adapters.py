@@ -16,7 +16,7 @@ from chemeascode.foundation.schemas.worker import Producer, WorkerRequest
 from chemeascode.integrations.workers import LocalPythonTransport, WorkerTransport, interpreter
 
 if TYPE_CHECKING:
-    from .schema import WorkerConfiguration
+    from .worker_schema import WorkerConfiguration
 
 
 @dataclass(frozen=True)

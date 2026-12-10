@@ -16,7 +16,7 @@ from pydantic import Field, field_validator, model_validator
 
 from chemeascode.foundation.schema_base import Strict
 
-from .schema import WorkerConfiguration
+from .worker_schema import WorkerConfiguration
 
 Quantity = Literal["temperature", "pressure", "flow", "duty", "composition"]
 Basis = Literal["mole_fraction", "mass_fraction"]
