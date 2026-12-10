@@ -506,14 +506,6 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
     gaps += _comment_gaps(own, {k: planned[LIST_FILES[k]] for k in own})
     if gaps:
         return [], findings + gaps, {}
-    copies = {}  # every derived copy's data, whose line ends name the others' ids
-    for copy_name, kind in DERIVED_COPIES.items():
-        try:
-            data = _safe_load((root / copy_name).read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
-            continue
-        if isinstance(data, dict):
-            copies[kind] = data
     for copy_name in DERIVED_COPIES:
         path = root / copy_name
         if path.is_file() and DERIVED_COPIES[copy_name] in (
@@ -527,7 +519,7 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
             if "# cheme-derived-from:" not in before:
                 continue
             kind = DERIVED_COPIES[copy_name]
-            stale, edited = _copy_state(root, kind, before, texts.get(kind), copies)
+            stale, edited = _copy_state(root, kind, before)
             if edited:
                 # the copy says what the list does not, and its source has not changed since it
                 # was derived: a hand edit, which removing it would lose
@@ -564,99 +556,58 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
     return changes, findings, shared_after
 
 
-#: The shared field of a derived copy -> cheme-as-code's field it was derived from, by kind.
-_COPY_FIELDS = {
-    "equipment": {
-        "TagName": "tag",
-        "type": "type",
-        "EquipmentDescription": "service",
-        "sheet": "sheet",
-        "UpperLimitDesignPressure": "design_pressure_barg",
-        "UpperLimitDesignTemperature": "design_temperature_degc",
-        "MaterialOfConstructionCode": "material",
-        "note": "notes",
-    },
-    "lines": {
-        "LineNumber": "number",
-        "from": "from",
-        "to": "to",
-        "NominalDiameterRepresentation": "nominal_diameter",
-        "PipingClassCode": "pressure_class",
-        "InsulationType": "insulation",
-        "sheet": "sheet",
-        "service": "fluid",
-        "note": "notes",
-    },
-    "instruments": {"tag": "tag", "service": "service", "sheet": "sheet", "note": "notes"},
-}
-
-
-def _copy_state(
-    root: Path, kind: str, copy_text: str, list_text: str | None, copies: Mapping[str, Any]
-) -> tuple[bool, list[str]]:
+def _copy_state(root: Path, kind: str, copy_text: str) -> tuple[bool, list[str]]:
     """``(stale, edited)`` of an ADR 0080 derived copy of the list of *kind*: whether a source
-    it records changed since, and, when none did, each value of the copy that is not what the
-    list says (a hand edit). A copy that does not read is taken as edited."""
+    it records changed since; and, when none did, where the copy differs from what ADR 0080's
+    derivation writes from the list now (a hand edit), the whole document compared, nested
+    values and its own keys too, its format version aside."""
     from chemeascode.foundation.provenance import file_fingerprint
-    from chemeascode.integrations.shared_lists import _Reader
+    from chemeascode.project.pac_migration import adr0080
     from chemeascode.project.shared_formats import derived_sources
-    from chemeascode.schemas import LIST_SCHEMAS
 
     for source, recorded, _ in derived_sources(copy_text):
         path = root / source
         if not path.is_file() or file_fingerprint(path) != recorded:
             return True, []
-    data, own = _safe_load(copy_text), _safe_load(list_text or "")
-    key = SHARED_FORMATS[kind][1]
-    if not isinstance(data, dict) or not isinstance(own, dict):
-        return False, ["it does not read"]
+    derive = {
+        "equipment": adr0080.equipment_document,
+        "lines": adr0080.line_document,
+        "instruments": adr0080.instrument_document,
+    }[kind]
     try:
-        listed = LIST_SCHEMAS[kind].model_validate(own).model_dump(by_alias=True)[kind]
-    except Exception:  # noqa: BLE001 - a list that does not read was refused before
-        return False, []
-    tag_field = "number" if kind == "lines" else "tag"
-    by_tag = {_as_text(item[tag_field]): item for item in listed}
-    reader = _Reader(dict(copies), lambda text: {"ref": text})
-    edited: list[str] = []
-    seen: set[str] = set()
-    for i, entry in enumerate(data.get(key) or []):
-        if not isinstance(entry, Mapping):
-            continue
-        convert = {"equipment": reader.equipment, "lines": reader.line}.get(kind, reader.instrument)
-        read = convert(entry, i)
-        tag = _as_text(read.get(tag_field))
-        seen.add(tag)
-        item = by_tag.get(tag)
-        if item is None:
-            edited.append(f"{tag} is not in the list")
-            continue
-        for shared, cheme in _COPY_FIELDS[kind].items():
-            if shared not in entry:
-                continue
-            ours, theirs = read.get(cheme), item.get(cheme)
-            if not _same(reader, cheme, ours, theirs):
-                edited.append(f"{tag} {shared} {ours!r} (the list: {theirs!r})")
-        if kind == "lines" and "FluidCode" in entry:
-            # ADR 0080 derived it from the line number's prefix
-            prefix = tag.split("-", 1)[0]
-            derived = prefix if "-" in tag and re.fullmatch(r"[A-Z]+", prefix) else None
-            if entry["FluidCode"] != derived:
-                edited.append(f"{tag} FluidCode {entry['FluidCode']!r} (derived: {derived!r})")
-        for key in entry:
-            if key not in _COPY_FIELDS[kind] and key not in ("id", "FluidCode"):
-                edited.append(f"{tag} {key} (not derived from the list)")
-    for tag in by_tag:
-        if tag not in seen:
-            edited.append(f"{tag} is not in the copy")
-    return False, edited
+        derived, _ = derive(root)
+    except Exception:  # noqa: BLE001 - a list the derivation cannot read: compare nothing
+        derived = None
+    ours, theirs = _safe_load(copy_text), _safe_load(derived or "")
+    if not isinstance(ours, dict) or not isinstance(theirs, dict):
+        return False, ["it does not read as derived"]
+    ours.pop("schema", None)
+    theirs.pop("schema", None)
+    return False, _differences(ours, theirs, "")
 
 
-def _same(reader: Any, key: str, ours: Any, theirs: Any) -> bool:
-    if ours in (None, "") and theirs in (None, ""):
-        return True
-    if isinstance(ours, (int, float)) and isinstance(theirs, (int, float)):
-        return abs(float(ours) - float(theirs)) <= 1e-9 * max(1.0, abs(float(theirs)))
-    return reader.canon(key, ours) == reader.canon(key, theirs)
+def _differences(ours: Any, theirs: Any, path: str) -> list[str]:
+    """Where *ours* (the copy) differs from *theirs* (as derived), as ``path: ours (derived:
+    theirs)``."""
+    if isinstance(ours, dict) and isinstance(theirs, dict):
+        found: list[str] = []
+        for key in [*ours, *(k for k in theirs if k not in ours)]:
+            where = f"{path}.{key}" if path else str(key)
+            if key not in theirs:
+                found.append(f"{where} (not derived)")
+            elif key not in ours:
+                found.append(f"{where} removed")
+            else:
+                found += _differences(ours[key], theirs[key], where)
+        return found
+    if isinstance(ours, list) and isinstance(theirs, list):
+        found = []
+        for i, (a, b) in enumerate(zip(ours, theirs, strict=False)):
+            found += _differences(a, b, f"{path}[{i}]")
+        if len(ours) != len(theirs):
+            found.append(f"{path}: {len(ours)} entries (derived: {len(theirs)})")
+        return found
+    return [] if ours == theirs else [f"{path}: {ours!r} (derived: {theirs!r})"]
 
 
 def shared_after_kinds(shared_after: Mapping[str, str]) -> list[str]:
@@ -734,6 +685,7 @@ def affected(root: Path, names: list[str]) -> list[Any]:
             not path.is_file()
             or path.suffix not in (".yaml", ".yml", ".json", ".csv", ".md")
             or relative in changed
+            or relative in DERIVED_COPIES  # compared with the list, and removed or refused
             or relative.startswith((".", "build/", *_VALIDATE_REPORTS))
             or "/." in relative
         ):

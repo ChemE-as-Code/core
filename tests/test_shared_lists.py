@@ -724,7 +724,9 @@ def test_a_derived_copy_edited_by_hand_is_not_removed(lists: Path):
     migration = plan_migration(lists)
     assert migration.refused
     (error,) = [f for f in migration.findings if f.level == "error"]
-    assert error.file == "pac/instrument-list.yaml" and "PIC-1101 service" in error.message
+    assert (
+        error.file == "pac/instrument-list.yaml" and "instruments[0].service: 7.5" in error.message
+    )
     assert not any(c.removes for c in migration.changes)
 
 
@@ -943,7 +945,7 @@ def test_a_refused_list_still_names_its_ids(lists: Path):
         (
             "piping/line-list.yaml",
             "  - {id: ln_p_1001, LineNumber: P-1001, FluidCode: XX}\n",
-            "FluidCode 'XX'",
+            "lines[0].FluidCode: 'XX'",
         ),
         (
             "equipment/equipment-list.yaml",
@@ -1074,3 +1076,38 @@ def test_a_hash_line_inside_a_multi_line_value_is_no_comment(tmp_path: Path):
         "        notes: 'first line\n          # not a comment'\n",
     )
     assert _all_comments(text) == collections.Counter()
+
+
+@pytest.mark.parametrize(
+    ("edit", "found"),
+    [
+        (lambda d: d.update(provenance="specified"), "provenance: 'specified'"),
+        (
+            lambda d: d["equipment"][0]["UpperLimitDesignPressure"].update(provenance="specified"),
+            "equipment[0].UpperLimitDesignPressure.provenance (not derived)",
+        ),
+        (lambda d: d["equipment"][0].update(id="eq_other"), "equipment[0].id: 'eq_other'"),
+    ],
+)
+def test_an_edit_anywhere_in_a_derived_copy_is_found(lists: Path, edit, found):
+    """The whole copy against ADR 0080's derivation now: nested values and its own keys."""
+    from chemeascode.project.pac_migration.adr0080 import equipment_document
+
+    text, _ = equipment_document(lists)
+    data = yaml.safe_load(text)
+    edit(data)
+    header = "".join(line + "\n" for line in text.splitlines() if line.startswith("#"))
+    write(lists, "pac/equipment-list.yaml", header + yaml.safe_dump(data, sort_keys=False))
+    migration = plan_migration(lists)
+    (error,) = [f for f in migration.findings if f.file == "pac/equipment-list.yaml"]
+    assert error.level == "error" and found in error.message, error.message
+    assert not any(c.removes for c in migration.changes)
+
+
+def test_a_derived_copy_as_adr_0080_wrote_it_is_removed(lists: Path):
+    from chemeascode.project.pac_migration.adr0080 import equipment_document
+
+    write(lists, "pac/equipment-list.yaml", equipment_document(lists)[0])
+    migration = plan_migration(lists)
+    assert [c.name for c in migration.changes if c.removes] == ["pac/equipment-list.yaml"]
+    assert not [f for f in migration.findings if f.file == "pac/equipment-list.yaml"]
