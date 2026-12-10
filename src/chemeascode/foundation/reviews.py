@@ -15,7 +15,8 @@ Each record is a snapshot and is not edited after it is committed: a later recor
 earlier findings that are still open under ``## Previous findings`` with their current status. A
 finding's status is the one in the latest record that lists it (records ordered by date, then by
 the commit that added them, then by round: ``<date>-<topic>`` is round 1, ``<date>-<topic>-<n>``
-round *n*, so ``-2`` comes before ``-10``; a history import adds a day's records in one commit).
+or ``-r<n>`` round *n*, so ``-2`` comes before ``-10``; a history import adds a day's records
+in one commit).
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ BLOCKING = frozenset({"critical", "high", "major"})
 SEVERITIES = frozenset({"critical", "high", "major", "medium", "minor", "low", "info", "note"})
 
 _DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
-_ROUND = re.compile(r"^(?P<topic>.+?)-(?P<n>\d+)$")
+_ROUND = re.compile(r"^(?P<topic>.+?)-r?(?P<n>\d+)$", re.IGNORECASE)
 _ID = re.compile(r"^(?P<stem>[^\s#|]+)#(?P<n>\d+)$")
 _STATUS = (
     ("open", re.compile(r"^open$", re.IGNORECASE)),
@@ -252,7 +253,8 @@ def load_records(workspace: Workspace, paths: list[Path] | None = None) -> list[
 
 def _round(stem: str) -> tuple[str, int]:
     """A record's topic and round: ``2026-11-05-design`` is round 1, ``2026-11-05-design-10``
-    round 10 (after ``-2``, which a name's order puts after ``-10``)."""
+    and ``2026-11-05-design-r10`` round 10 (after ``-2``, which a name's order puts after
+    ``-10``)."""
     date = _DATE.match(stem)
     topic = stem[date.end() :].lstrip("-") if date else stem
     match = _ROUND.match(topic)

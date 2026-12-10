@@ -36,7 +36,8 @@
   `cheme.shared-list-unread` finding (it reported a described `battery_limit`), and reads it back
   as the text cheme-as-code wrote.
 - Review records of one date added in one commit (a history import) are ordered by round:
-  `<date>-<topic>` is round 1 and `<date>-<topic>-<n>` round *n*, so `-2` comes before `-10`.
+  `<date>-<topic>` is round 1 and `<date>-<topic>-<n>` or `-r<n>` round *n*, so `-2` comes
+  before `-10`.
   They were ordered by file name, so the unsuffixed first round counted as the latest and
   findings later rounds had closed stayed open in `cheme status`, the review gates and sign-off.
 - Every file cheme writes is LF on every platform (#493). The writers opened their outputs in
