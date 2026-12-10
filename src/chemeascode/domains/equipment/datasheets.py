@@ -1119,9 +1119,9 @@ def reference_findings(workspace: Workspace) -> list[Finding]:
     ]
     if not sheets or not has_process(workspace.root):
         return []
-    process, problems = load_process(workspace.root)
-    if process is None or any(f.level == "error" for f in problems):
-        return []
+    process, _ = load_process(workspace.root)
+    if process is None:
+        return []  # a flowsheet that loads with findings is compared as it stands (ADR 0098)
     cases = [c.id for c in process.flowsheet.cases]
     streams = {s.id for s in process.flowsheet.streams}
     findings: list[Finding] = []

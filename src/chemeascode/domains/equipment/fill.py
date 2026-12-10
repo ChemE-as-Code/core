@@ -1309,9 +1309,10 @@ def stale_findings(workspace: Workspace) -> list[Finding]:
         return []
     process = None
     if (root / "process").is_dir():
-        process, problems = load(root)
-        if process is None or any(f.level == "error" for f in problems):
+        process, _ = load(root)
+        if process is None:
             return []
+        # a flowsheet that loads with findings is compared as it stands (ADR 0098)
     cases = [c.id for c in process.flowsheet.cases] if process is not None else []
     model = _read_model(root)
     basis = _loaded_residence_times(root)

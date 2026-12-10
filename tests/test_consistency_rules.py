@@ -629,7 +629,7 @@ def test_line_velocity_against_screening_and_plant_limits(unit: Path):
     assert run_velocity(unit) == []
 
 
-# -- the whole of it, through cheme validate -------------------------------------------------------
+# -- the whole of it, through cheme validate and cheme impact -----------------------------------
 
 
 def test_validate_reports_the_rules(unit: Path, monkeypatch):
@@ -644,6 +644,47 @@ def test_validate_reports_the_rules(unit: Path, monkeypatch):
         "cheme.relief-set-pressure",
     } <= found
     assert result.exit_code != 0
+
+
+def test_impact_names_what_rests_on_a_changed_datasheet(unit: Path, monkeypatch):
+    monkeypatch.chdir(unit)
+    (unit / "electrical").mkdir(exist_ok=True)
+    (unit / "electrical" / "electrical-list.yaml").write_text(
+        "motors:\n  - {driven: P-301A, tag: M-301A, power_kw: 1600}\n"
+    )
+    (unit / "estimate").mkdir(exist_ok=True)
+    (unit / "estimate" / "cost-basis.yaml").write_text(
+        "equipment:\n  - {tag: P-301A, cost: 100000, currency: USD, year: 2023, source: quote}\n"
+    )
+    git(unit, "add", "-A")
+    git(unit, "commit", "-qm", "plant")
+    write_sheet(unit, pump("P-301A", 3875.0))  # re-rated
+    git(unit, "commit", "-qam", "P-301A re-rated")
+    result = runner.invoke(app, ["impact", "--json"])
+    found = {
+        f["file"]: f
+        for f in json.loads(result.output)["findings"]
+        if f["rule"] == "cheme.upstream-changed"
+    }
+    assert {
+        "equipment/datasheets/P-301B.yaml",
+        "electrical/electrical-list.yaml",
+        "estimate/cost-basis.yaml",
+    } <= set(found)
+    assert "datasheet P-301A" in found["equipment/datasheets/P-301B.yaml"]["message"]
+    assert all(f["level"] == "info" for f in found.values())
+
+
+def test_impact_names_what_rests_on_a_stale_stream(unit: Path, monkeypatch):
+    from chemeascode.project import dependencies
+
+    monkeypatch.setattr(
+        "chemeascode.domains.process.props.stale",
+        lambda process, stream, case: ["density"] if stream.id == "S48" else [],
+    )
+    found = dependencies.dependency_findings(Workspace.find(unit))
+    stale = [f for f in found if f.rule == "cheme.upstream-stale"]
+    assert [(f.file, f.ids) for f in stale] == [("equipment/datasheets/V-501.yaml", ["S48"])]
 
 
 def test_parallel_lines_share_their_stream(unit: Path):
