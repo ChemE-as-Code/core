@@ -44,15 +44,22 @@ provenance words in its own vocabulary. Nothing it writes changes.
   `[psi]`, `mm[Hg]`, `[degF]`, `[degR]`, `[in_i]`, `[ft_i]`, `[mi_i]`, `[lb_av]`, `[gal_us]`,
   `[bbl_us]`, `[ppm]`, `[ppb]`, `[pH]` into the names Pint reads. The annotated codes
   plant-formats' legacy table writes for cheme's spellings are read back as those spellings:
-  `%{mass}` as `wt%`, `%{mole}` as `mol%`, `%{volume}` as `vol%`, `{each}` as `ea`,
-  `kg/kg{dry}` as `kg/kg dry`, `L{normal}` as `NL` (a normal litre, 1e-3 Nm3). UCUM's power of
-  ten `10*n` becomes the factor `1en` (Pint alone reads `10*6` as 60). It acts only on a text
-  with `{`, `[`, `Cel` or `10*`: every unit cheme reads today is returned unchanged.
+  `%{mass}` as `wt%`, `%{mole}` as `mol%`, `%{volume}` as `vol%`, `{each}` as `ea`. Two more
+  annotations, which that table does not have, are read the same way: `kg/kg{dry}` as
+  `kg/kg dry`, `L{normal}` as `NL` (a normal litre, 1e-3 Nm3; `Nl` too). UCUM's power of ten
+  `10*n` becomes the factor `1en` (Pint alone reads `10*6` as 60), after a product's `.`
+  (`kg.10*3`, the `.` after a letter, `]`, `)` or a letter's exponent) the factor `*1en` (Pint
+  would read `.10` as 0.10); a `.10` after a digit alone (`0.10`) stays a decimal. It acts only
+  on a text with `{`, `[`, `Cel` or `10*`: every unit cheme reads today is returned unchanged.
   `to_kpa_abs`, `to_kelvin`, `pressure_kind` and `convert_units` call it first. UCUM's `.`
   products, digit exponents (`s-1`, `m/s2`, `kg.m-3`, `[in_i]2`), a leading quotient (`/h`),
   `wk` and `kt` (Pint's knot; the kilotonne `cheme migrate` writes) are rewritten for Pint
   (`_pint_spelling`) only when the conversion as written fails, so nothing that converts today
-  takes another path (`kt` to `m/s` stays the knot). Pint gets `ppb`, which it lacks.
+  takes another path (`kt` to `m/s` stays the knot). A positive digit exponent is read only on
+  time, the kelvin and the lengths (`K2`, `um2`, `µm2`, `in2`), so `kg3` or `nm3` (a misspelt
+  `Nm3`) stays refused. Pint gets `ppb`, which it lacks. A unit Pint cannot parse at all
+  (`kmol/0`, a null byte) is a `UnitError` like any unknown unit, so a field or table refuses
+  it.
 - **Pressures.** Gauge and absolute stay apart: `bar{g}` is gauge and needs an ambient pressure
   to become absolute, as `bar(g)` does. `PRESSURE_UNITS` holds `psi`, `mbar`, `hPa`, `atm` and
   `mmHg` beside Pa, kPa, bar and MPa, each `(a)` and `(g)` (Pint's factors), so every annotated
@@ -65,8 +72,14 @@ provenance words in its own vocabulary. Nothing it writes changes.
   (`foundation.units.known_unit`: the identity conversion, 0 to 0 and 1 to 1, never between
   dimensionless units, so `kg/kg` is not `mol/mol`); a `Literal` unit field is `unit_of(...)`
   (`foundation/schema_base.py`) with the same rule (`VapourPressure`'s units, `Boilup.unit`,
-  the assay temperature unit). `h-1` is `1/h`, `kJ/(kg.K)` is `kJ/(kg K)`, `bar{a}` is `bar`
-  where a table reads absolute bar, `mm[Hg]` is `mmHg`, `[degF]` is `°F`.
+  the assay temperature unit, the measured series' gas flow and titration volume units). The
+  electrochemistry reads its tables the same way: the measured series
+  (`experiments/electrochemistry.py`), the cell (`process/electrochemical_cell.py`) and the
+  stack and its skid (`equipment/electrolyser_stack.py`). `h-1` is `1/h`, `kJ/(kg.K)` is
+  `kJ/(kg K)`, `A.m-2` is `A/m2`, `bar{a}` is `bar` where a table reads absolute bar,
+  `mm[Hg]` is `mmHg`, `[degF]` is `°F`. An Antoine pressure in `mmHg` has the factor of
+  `mmHg` everywhere else in cheme (Pint's, 0.1333223874 kPa, not 0.133322368: no library plant
+  states its Antoine constants in mmHg).
 - **On load.** The unit fields of the process YAML (`units:`, `Quantity.unit`, tear guesses,
   design specs), the datasheet `Quantity`, the control targets and amounts, and the evidence,
   electrochemistry, electrolysis-duty and separation values are `UnitText`
@@ -104,6 +117,8 @@ provenance words in its own vocabulary. Nothing it writes changes.
   (acceptance on the whole process library, below).
 - Negative: the model holds cheme's spelling, so an error message or report names `bar(g)` for
   a file that says `bar{g}`, and `specified` shows as `given` (DEXPI exports both as SPECIFIED).
+- Negative: the JSON schema of a `unit_of` field lists cheme's spellings only, so an editor
+  flags `bar{a}` or `Cel` there although cheme reads them.
 - Negative: `process/schema.py`, `pfd_sheet.py` and `build.py` changed, so the generator
   fingerprint changed: every committed BFD/PFD reports `cheme.generated-version` until it is
   rebuilt, as after any edit of those modules. The sheets' content does not change.

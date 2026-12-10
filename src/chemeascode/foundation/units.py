@@ -207,8 +207,13 @@ _UCUM_CODES = {
 _UCUM_PRESSURE = re.compile(r"^(?P<unit>.+?)\{(?P<kind>[ga])\}$")
 _UCUM_CELSIUS = re.compile(r"(?<![\w°])Cel(?!\w)")
 _UCUM_CODE = re.compile("|".join(re.escape(code) for code in sorted(_UCUM_CODES, key=len)[::-1]))
-#: UCUM's power of ten, ``10*6`` (Pint would read it as 60): as the factor ``1e6``.
-_UCUM_TEN = re.compile(r"(?<![\w.*])10\*(?P<power>[+-]?\d+)")
+#: UCUM's power of ten, ``10*6`` (Pint would read it as 60): as the factor ``1e6``. After a
+#: product's ``.`` (``kg.10*3``, ``m2.10*3``) it is the factor ``*1e3``: Pint would read ``.10``
+#: as 0.10. A ``.10`` after a digit alone (``0.10*3``) stays a decimal.
+_UCUM_TEN = re.compile(
+    r"(?:(?:(?<=[A-Za-z\])])|(?<=[A-Za-z\]]\d)|(?<=[A-Za-z\]]-\d))(?P<product>\.)|(?<![\w.*]))"
+    r"10\*(?P<power>[+-]?\d+)"
+)
 
 
 def cheme_unit(unit: str) -> str:
@@ -221,7 +226,9 @@ def cheme_unit(unit: str) -> str:
         "{" in unit or "[" in unit or "Cel" in unit or "10*" in unit
     ):
         return unit
-    text = _UCUM_TEN.sub(lambda match: f"1e{match['power']}", unit.strip())
+    text = _UCUM_TEN.sub(
+        lambda match: f"{'*' if match['product'] else ''}1e{match['power']}", unit.strip()
+    )
     pressure = _UCUM_PRESSURE.match(text)
     if pressure:
         return f"{cheme_unit(pressure['unit'])}({pressure['kind']})"
@@ -234,15 +241,16 @@ def cheme_unit(unit: str) -> str:
 # ``s-1``, ``m/s2``, ``[in_i]2``, a leading quotient ``/h``, ``wk`` (week) and ``kt`` (Pint's
 # knot; a kilotonne in a mass flow, as cheme migrate writes it).
 _UCUM_PRODUCT = re.compile(r"(?<=[A-Za-z0-9\])])\.(?=[A-Za-z(\[°])")
-_UCUM_POWER = re.compile(r"(?<![\w.])(?P<name>[A-Za-z_]+)(?P<power>-?\d+)(?![\w.])")
+_UCUM_POWER = re.compile(r"(?<![\w.])(?P<name>[A-Za-zµμ_]+)(?P<power>-?\d+)(?![\w.])")
 _UCUM_LEADING_QUOTIENT = re.compile(r"^\s*/")
 _UCUM_NAMES = {"wk": "week", "kt": "kilotonne"}
 _UCUM_NAME = re.compile(r"(?<![\w.])(?:" + "|".join(_UCUM_NAMES) + r")(?![\w.])")
 
 
-#: The units a positive digit exponent is read on: time and the lengths of process units. As for
-#: ``m3`` (``_LENGTH_POWER``), ``nm3`` (a misspelt Nm3) or ``kg3`` stays refused.
-_POWERED = {"s", "m", "km", "dm", "cm", "mm", "ft", "inch", "mile"}
+#: The units a positive digit exponent is read on: time, the kelvin (``J/(mol.K2)``) and the
+#: lengths of process units (``um2``, ``lbf/in2``). As for ``m3`` (``_LENGTH_POWER``), ``nm3`` (a
+#: misspelt Nm3) or ``kg3`` stays refused.
+_POWERED = {"s", "K", "m", "km", "dm", "cm", "mm", "um", "µm", "μm", "ft", "in", "inch", "mile"}
 
 
 def _power(match: re.Match[str]) -> str:
@@ -426,7 +434,12 @@ _ANY_CASE_UNITS = {
 # misspelling of Nm3 rather than a cubic nanometre, is left for Pint to refuse.
 _LENGTH_POWER = re.compile(r"^(?P<length>[kdcm]?m|ft)(?P<power>[23])$")
 # Unit names Pint does not know. "Nm3" is case-sensitive: "nm3" is a cubic nanometre.
-_NAME_ALIASES = {"Nm3": "normal_cubic_meter", "Nm³": "normal_cubic_meter", "NL": "normal_liter"}
+_NAME_ALIASES = {
+    "Nm3": "normal_cubic_meter",
+    "Nm³": "normal_cubic_meter",
+    "NL": "normal_liter",
+    "Nl": "normal_liter",
+}
 
 # Numbers and unit names inside a unit expression such as "kJ/kg", "1e5 Pa" or "m**3/s". Numbers
 # are matched first so that exponents ("1e5") are not taken for unit names.
@@ -439,6 +452,8 @@ def _parse_errors() -> tuple[type[BaseException], ...]:
     from pint.errors import DefinitionSyntaxError
 
     return (
+        ZeroDivisionError,  # a zero divisor, "kmol/0"
+        SyntaxError,  # a text Python's tokenizer refuses, a null byte
         UndefinedUnitError,
         OffsetUnitCalculusError,
         DefinitionSyntaxError,  # an operator Pint cannot apply to units, UCUM's "s-1"

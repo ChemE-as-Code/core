@@ -83,8 +83,8 @@ class Versioned(Strict):
 # -- materials.yaml -----------------------------------------------------------------------------
 
 
-#: kPa per unit of an Antoine pressure.
-ANTOINE_PRESSURE = {"bar": 100.0, "kPa": 1.0, "Pa": 0.001, "mmHg": 0.133322368}
+#: kPa per unit of an Antoine pressure (mmHg as everywhere else in cheme, Pint's factor).
+ANTOINE_PRESSURE = {"bar": 100.0, "kPa": 1.0, "Pa": 0.001, "mmHg": PRESSURE_UNITS["mmHg(a)"][0]}
 
 
 class VapourPressure(Strict):
