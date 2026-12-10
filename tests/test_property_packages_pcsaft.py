@@ -14,6 +14,7 @@ Every measured point inside the claim must hold the tolerance; a point that fail
 claim, never the tolerance. Values: tests/data/water_methanol_references.yaml (ThermoML).
 """
 
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
@@ -352,7 +353,7 @@ def test_fill_writes_density_only_and_records_the_package(tmp_path):
     assert crude["phase"]["value"] == "liquid"
     assert set(crude["calculated"]) == {"molar_mass", "density"}
     assert (
-        "feos 0.10.5, PC-SAFT, package water-methanol-pcsaft-liquid"
+        f"feos {version('feos')}, PC-SAFT, package water-methanol-pcsaft-liquid"
         in (crude["calculated"]["density"]["source"])
     )
     sat = streams[3]["state"]["design"]
