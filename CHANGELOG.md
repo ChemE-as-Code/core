@@ -9,6 +9,10 @@
 
 ### Fixed
 
+- Units (#92): kg/s, kg/h, t/h, mol/s, kmol/s and kmol/h convert without Pint, so a flow
+  setpoint is compared without the `units` extra. A missing extra raises the typed
+  `MissingExtra` (a `UnitError` naming `.extra`) that the control register checks instead of
+  matching the message text.
 - `cheme process propagate` writes the duty of an equilibrium or Gibbs step (`reactor:
   equilibrium` or `gibbs`) on its heat stream, as for a gas-phase conversion step (ADR 0059):
   `H(out) - H(in)` of the ideal gases on the elements basis, less the work of its other energy
