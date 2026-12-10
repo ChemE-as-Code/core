@@ -132,6 +132,16 @@ def _silencer(p: _Pen) -> None:
     p.line((-4.5, 0), (-3, -2.5), (-1, 2.5), (1, -2.5), (3, 2.5), (4.5, 0), width=0.2)
 
 
+def _breather_valve(p: _Pen) -> None:
+    # Inline: a two-way valve body, ends at x = -5 and 5 (scale 1), flow left to right, with a
+    # weighted pallet above (it opens on pressure) and one below (it opens on vacuum).
+    p.closed((-5, -2.5), (5, 2.5), (5, -2.5), (-5, 2.5))
+    p.line((0, 0), (0, -3.5), width=0.25)
+    p.rect(-1.5, -5, 1.5, -3.5, width=0.25)
+    p.line((0, 0), (0, 3.5), width=0.25)
+    p.rect(-1.5, 3.5, 1.5, 5, width=0.25)
+
+
 def _ambient_vaporizer(p: _Pen) -> None:
     p.rect(-8, -12.5, 8, 12.5)
     for x in (-4.0, 0.0, 4.0):
@@ -254,6 +264,21 @@ DRAWN_SHAPES: tuple[ShapeDef, ...] = (
         "0.5 inline (ends 3 mm from the centre: fragment valve --class Silencer)",
         _silencer,
         rgb=PIPE_RGB,
+    ),
+    ShapeDef(
+        "BREATHER_VALVE_SHAPE",
+        "Shape_BreatherValve",
+        "breather valve (pressure and vacuum relief, Plant/Piping.BreatherValve): weighted "
+        "pallets for pressure (above) and vacuum (below), flow left to right",
+        "0.4 inline (ends 2 mm from the centre: fragment valve --class BreatherValve)",
+        _breather_valve,
+        rgb=PIPE_RGB,
+        classes=("BreatherValve",),
+        ports=(
+            Port("inlet", -5.0, 0.0, "left", "inlet"),
+            Port("outlet", 5.0, 0.0, "right", "outlet"),
+        ),
+        template=False,
     ),
     ShapeDef(
         "AMBIENT_VAPORIZER_SHAPE",

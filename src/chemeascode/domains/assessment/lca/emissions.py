@@ -94,10 +94,11 @@ COMBUSTION_TYPES = (
 FLARE_TYPES = ("*Flare*",)
 STORAGE_TYPES = ("*Tank*", "*Silo*")
 #: Which leak component type a take-off row (``estimate/mto.csv``) or an equipment item counts
-#: as. A convention of cheme (ASSUMED): a valve whose DEXPI class names safety or relief is a
-#: relief valve, every other valve a valve, every flange a flange; one seal per pump and per
-#: compressor (``counts:`` replaces a count, e.g. for double seals or multi-stage machines).
-_RELIEF = re.compile(r"safety|relief", re.IGNORECASE)
+#: as. A convention of cheme (ASSUMED): a valve whose DEXPI class names safety or relief, or a
+#: breather valve (pressure and vacuum relief), is a relief valve, every other valve a valve,
+#: every flange a flange; one seal per pump and per compressor (``counts:`` replaces a count,
+#: e.g. for double seals or multi-stage machines).
+_RELIEF = re.compile(r"safety|relief|breather", re.IGNORECASE)
 
 #: Mass units of a factor's numerator, kg per unit.
 _MASS = {"kg": 1.0, "g": 1e-3, "mg": 1e-6, "t": 1000.0}

@@ -4,6 +4,14 @@
 
 ### Added
 
+- Relief devices in the P&ID authoring API (ADR 0099): `cheme fragment valve --class` and the
+  authoring API's `valve()` take the DEXPI classes `SpringLoadedGlobeSafetyValve` (ISO 10628-2
+  X2124, spring above the pipe), `SpringLoadedAngleGlobeSafetyValve` (the reference's angle
+  safety valve, X2125: inlet from below, outlet to the side; `fragment valve` only, as it turns
+  the flow) and `BreatherValve` (pressure and vacuum relief, `BREATHER_VALVE_SHAPE` drawn by
+  cheme-as-code), besides `RuptureDisc`. A plant need no longer draw a relief valve as a
+  `CheckValve`, and the shared special-item list then publishes the relief class as its `type`.
+  The equipment-leak estimate counts a breather valve as a relief valve.
 - Consistency rules across layers (ADR 0098). They close the fault classes the platform
   paper's ammonia evaluation found unreported (held-out faults H01-H04, H06, H08, H09, negative
   controls N1 and N2, the H-101 duty, line velocities). Each compares two values the plant
@@ -45,6 +53,13 @@
   streams. It also reports `cheme.upstream-stale` where a stream a datasheet rests on has stale
   calculated values. A re-rated P-301A now names P-301B, the electrical list, the cost basis
   and the equipment estimate.
+
+### Fixed
+
+- `cheme fragment valve --tag` and `valve(tag=)` set a safety valve's, breather valve's,
+  rupture disc's or flame arrestor's tag as its `PositionNumber`. They wrote
+  `PipingComponentNumber`, which DEXPI does not give a `SafetyValveOrFitting`, so pyDEXPI
+  dropped the tag and `cheme fmt` refused the sheet.
 
 ## 1.15.0 (2026-12-10)
 

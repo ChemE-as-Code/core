@@ -52,6 +52,7 @@ from chemeascode.domains.piping.authoring.fragment import (
     _valve,
     dn_number,
     point_xy_of,
+    turns_flow,
 )
 from chemeascode.domains.piping.show import Sheet as _Index
 from chemeascode.domains.piping.show import ShowError, data_value, short_class
@@ -127,6 +128,11 @@ def valve(
     """An inline valve for a :func:`line` route (``fragment valve``)."""
     if cls not in VALVE_SHAPES:
         raise AuthoringError(f"valve class {cls!r}: one of {', '.join(VALVE_SHAPES)}")
+    if turns_flow(cls):
+        raise AuthoringError(
+            f"valve {id}: {cls} is an angle valve and cannot sit on a straight leg of a route; "
+            "draw it with `cheme fragment valve` and end the two lines at its nodes"
+        )
     return Valve(check_id(id, "valve id"), cls, at, tag, dn)
 
 

@@ -451,7 +451,8 @@ known (else the estimate's, else the study's default for `estimated`, else its p
 equipment]`), the valves, relief valves and flanges of the P&ID take-off (`estimate/mto.csv`,
 from the DEXPI P&IDs; `where:` filters the rows as a rate does) and one seal per pump and per
 compressor of the equipment list (`equipment:` filters the tags). The mapping is cheme's
-convention (ASSUMED): a valve whose DEXPI class names safety or relief is a `relief-valve`; `counts:`
+convention (ASSUMED): a valve whose DEXPI class names safety or relief, or a `BreatherValve`, is a
+`relief-valve`; `counts:`
 replaces a type's count (double seals, multi-stage machines). A counted type without a factor,
 a missing take-off, an estimate that counts nothing and a component two leak estimates both
 count (its leaks would be estimated twice; give each estimate its own `where:`, `equipment:`
