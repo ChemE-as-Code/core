@@ -1,7 +1,7 @@
 # 0096. cheme reads UCUM units and the shared provenance words
 
-- **Status:** Proposed
-- **Date:** 2026-12-09
+- **Status:** Accepted
+- **Date:** 2026-12-10
 
 ## Context
 
