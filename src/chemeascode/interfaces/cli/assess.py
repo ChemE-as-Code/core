@@ -252,10 +252,11 @@ def lca(
         str | None,
         typer.Option(
             "--case",
-            help="With --dataset, --write or --check only: the unallocated LCI dataset of this "
-            "flowsheet case instead of lca/lca.yaml's, its id, title and uuid naming the case; "
-            "--write writes it to lca/datasets/<dataset id>-<case>.yaml, --check exits 1 when "
-            "that file is stale. The case lca/lca.yaml studies is the same as no --case.",
+            help="With --dataset, --write, --check or --balance only: the unallocated LCI "
+            "dataset of this flowsheet case instead of lca/lca.yaml's, its id, title and uuid "
+            "naming the case; --write writes it to lca/datasets/<dataset id>-<case>.yaml, "
+            "--check exits 1 when that file is stale, --balance (with or without --json) "
+            "balances it. The case lca/lca.yaml studies is the same as no --case.",
         ),
     ] = None,
 ) -> None:
@@ -268,13 +269,21 @@ def lca(
     from chemeascode.foundation.findings import Finding
 
     if case is not None:
-        others = csv or inventory or coverage or balance or as_json or strict or pact is not None
-        if others or not (dataset or write or check):
-            typer.echo("--case goes with --dataset, --write or --check only", err=True)
+        others = csv or inventory or coverage or strict or pact is not None
+        if balance:
+            others = others or dataset or write or check
+        else:
+            others = others or as_json or not (dataset or write or check)
+        if others:
+            typer.echo("--case goes with --dataset, --write, --check or --balance only", err=True)
             raise typer.Exit(2)
-        if _lca_case(case, write, check):
+        if balance:
+            case = _lca_balance_case(case)
+        elif _lca_case(case, write, check):
             return
-    report = _lca(csv, inventory, dataset, coverage, balance, as_json, write, check, pact, strict)
+    report = _lca(
+        csv, inventory, dataset, coverage, balance, as_json, write, check, pact, strict, case
+    )
     if not strict:
         return
     problems = unpublished(report)
@@ -291,6 +300,20 @@ def lca(
         typer.echo(finding.format(), err=True)
     if problems:
         raise typer.Exit(1)
+
+
+def _lca_balance_case(case: str) -> str | None:
+    """``cheme assess lca --balance --case``: *case* when it is a flowsheet case other than the
+    one lca/lca.yaml studies, None when it is that case (the plain balance); a usage error for
+    an undeclared case."""
+    from chemeascode.domains.assessment.lca.case_dataset import UnknownCase, variant_case
+
+    try:
+        return variant_case(_workspace().root, case)
+    except UnknownCase as failure:
+        declared = ", ".join(failure.cases) if failure.cases else "none declared"
+        typer.echo(f"unknown case {case}; cases of process/flowsheet.yaml: {declared}", err=True)
+        raise typer.Exit(2) from failure
 
 
 def _lca_case(case: str, write: bool, check: bool) -> bool:
@@ -349,8 +372,10 @@ def _lca(
     check: bool,
     pact: Path | None,
     strict: bool,
+    case: str | None = None,
 ):
-    """The work of ``cheme assess lca`` (its report, for --strict)."""
+    """The work of ``cheme assess lca`` (its report, for --strict). *case* (with --balance
+    only) is the flowsheet case whose dataset is balanced instead of lca/lca.yaml's."""
     from chemeascode.domains.assessment.lca.report import (
         DATASET_FILE,
         GAP_REASONS,
@@ -372,7 +397,9 @@ def _lca(
     )
     # --strict needs the characterised result, whatever is shown
     report = lca_report(
-        workspace.root, inventory_only=bool((foreground or balance_only) and not strict)
+        workspace.root,
+        inventory_only=bool((foreground or balance_only) and not strict),
+        case=case,
     )
     for finding in report.findings:
         typer.echo(finding.format(), err=True)

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- `cheme assess lca --balance --case <id>` (with or without `--json`) balances the dataset of
+  that flowsheet case, as `--dataset --case` derives it (ADR 0045; core#212).
+
 ## 1.16.0 (2026-12-10)
 
 Minor release. Consistency rules across layers (ADR 0098) close the gaps the platform paper's

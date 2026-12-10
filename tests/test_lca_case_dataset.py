@@ -326,11 +326,39 @@ def test_an_undeclared_case_is_a_usage_error(asu: Path, monkeypatch) -> None:
     assert not (asu / "lca/datasets").exists()
 
 
-def test_case_goes_with_dataset_write_or_check_only(asu: Path, monkeypatch) -> None:
-    for flags in (["--json"], ["--inventory"], ["--coverage"], ["--strict", "--write"], []):
+def test_case_goes_with_dataset_write_check_or_balance_only(asu: Path, monkeypatch) -> None:
+    for flags in (
+        ["--json"],
+        ["--inventory"],
+        ["--coverage"],
+        ["--strict", "--write"],
+        ["--balance", "--write"],
+        ["--balance", "--strict"],
+        [],
+    ):
         result = _cli(asu, monkeypatch, *flags, "--case", "hot")
         assert result.exit_code == 2, (flags, result.output)
-        assert "--case goes with --dataset, --write or --check only" in result.output
+        assert "--case goes with --dataset, --write, --check or --balance only" in result.output
+
+
+def test_balance_of_a_case(asu: Path, monkeypatch) -> None:
+    """``--balance --case`` balances that case's dataset, as the function does (core#212)."""
+    import json
+
+    study = _cli(asu, monkeypatch, "--balance", "--json")
+    assert study.exit_code == 0, study.output
+    hot = _cli(asu, monkeypatch, "--balance", "--json", "--case", "hot")
+    assert hot.exit_code == 0, hot.output
+    expected = lca_report(asu, inventory_only=True, case="hot").balance.as_dict()
+    assert json.loads(hot.stdout) == expected
+    assert json.loads(hot.stdout) != json.loads(study.stdout)
+    # the study's own case is the plain balance; text output works too
+    design = _cli(asu, monkeypatch, "--balance", "--json", "--case", "design")
+    assert json.loads(design.stdout) == json.loads(study.stdout)
+    assert _cli(asu, monkeypatch, "--balance", "--case", "hot").exit_code == 0
+    result = _cli(asu, monkeypatch, "--balance", "--case", "skid-c")
+    assert result.exit_code == 2
+    assert "unknown case skid-c; cases of process/flowsheet.yaml: design, hot" in result.output
 
 
 def test_write_never_replaces_a_dataset_it_did_not_generate(asu: Path, monkeypatch) -> None:
