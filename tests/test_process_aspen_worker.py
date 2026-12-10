@@ -11,7 +11,16 @@ from chemeascode.domains.process.simulation import aspen
 from chemeascode.integrations import aspen_worker
 from chemeascode.integrations.aspen_worker import SessionFile
 
-from .aspen_fake import FEED, FakeAspenPlus, FakeHost, Script, World, example_plan, synthetic
+from .aspen_fake import (
+    FEED,
+    ComError,
+    FakeAspenPlus,
+    FakeHost,
+    Script,
+    World,
+    example_plan,
+    synthetic,
+)
 
 
 @pytest.fixture(scope="module")
@@ -73,7 +82,7 @@ def test_a_clean_session_reads_everything_and_decides_nothing(tmp_path, plan):
     assert result["solver"] == {"name": "Aspen Plus", "version": "40.0.0.1234"}
     assert reads["stage"] == "complete" and reads["property_method"] == "PENG-ROB"
     assert reads["components"] == ["NITROGEN", "OXYGEN", "ARGON"]
-    assert {b["id"]: b["code"] for b in reads["blocks"]} == {"K1": 1, "E1": 1, "X1": 1}
+    assert {b["id"]: b["code"] for b in reads["blocks"]} == {"K1": 8321, "E1": 8321, "X1": 8321}
     assert all(b["has_results"] for b in reads["blocks"])
     assert reads["engine"] == {"rejected_polls": 0}
     temp = reads["writes"][0]
@@ -167,16 +176,20 @@ def test_hierarchy_blocks_are_read_recursively(tmp_path, plan):
     assert "\\Data\\Blocks\\H1\\Data\\Blocks\\K2" in paths
 
 
-def test_convergence_counts_fall_back_to_the_method_default(tmp_path, plan):
+def test_convergence_counts_are_the_blocks_own(tmp_path, plan):
+    """A system block has no Input folder: its limit is not read from a method default, whose
+    keyword the model still holds (verify-live item 9)."""
     data = synthetic()
     data["convergence"] = [
-        {"id": "$OLVER01", "code_after_run": 1, "tot_iter": 30, "method": " wegstein "},
-        {"id": "C-2", "code_after_run": 1, "tot_iter": 4, "maxit": 50},
+        {"id": "$OLVER01", "code_after_run": 513, "tot_iter": 50},
+        {"id": "C-2", "code_after_run": 129, "tot_iter": 4, "maxit": 50},
     ]
     result, reads, *_ = work(tmp_path, plan, FakeAspenPlus(data))
     loops = {c["id"]: c for c in reads["convergence"]}
-    assert loops["$OLVER01"]["maxit"] == 30 and loops["$OLVER01"]["maxit_source"] == "WEG_MAXIT"
-    assert loops["C-2"]["maxit"] == 50 and loops["C-2"]["maxit_source"] == "block"
+    assert loops["$OLVER01"]["maxit"] is None and loops["$OLVER01"]["tot_iter"] == 50
+    assert loops["C-2"]["maxit"] == 50
+    out, _ = _normalize(tmp_path, plan, result, reads)
+    assert out.status == "converged", out.findings
 
 
 def test_keep_estimates_skips_reinit(tmp_path, plan):
@@ -267,6 +280,81 @@ def test_close_errors_are_recorded_not_raised(tmp_path, plan):
 
     result, _, session, *_ = work(tmp_path, plan, Stubborn())
     assert result["findings"] == [] and session["ended"] == "error"
+
+
+def test_quit_after_close_finds_the_server_gone(tmp_path, plan):
+    """V14: Close ends the server, so Quit fails as disconnected; that is a clean end. The same
+    error without a Close before it is not (verify-live item 6)."""
+    result, _, session, app, _ = work(tmp_path, plan)
+    assert [c[0] for c in app.script.calls][-2:] == ["Close", "Quit"] and app.disconnected
+    assert session["ended"] == "quit"
+
+    class Unclosable(FakeAspenPlus):
+        def Close(self):
+            raise RuntimeError("busy")
+
+        def Quit(self):
+            raise ComError(aspen_worker.RPC_E_DISCONNECTED)
+
+    _, _, session, *_ = work(tmp_path, plan, Unclosable())
+    assert session["ended"] == "error"
+    _, _, session, *_ = work(tmp_path, plan, FakeAspenPlus(script=Script(close_keeps_server=True)))
+    assert session["ended"] == "quit"
+
+
+def test_the_engine_is_recorded_when_the_model_opens(tmp_path, plan):
+    """apmain.exe starts with InitFromArchive2 (verify-live item 3): a session that stops before
+    the run still records it, for the transport to check."""
+    plan["writes"][0]["require"] = [{"path": f"{FEED}\\Input\\FLOWBASE\\MIXED", "token": "X"}]
+    result, _, session, app, _ = work(tmp_path, plan)
+    assert result["status"] == "failed" and not ran(app)
+    assert [p["image"] for p in session["engine"]] == ["apmain.exe"]
+
+
+def test_unit_column_counts_rows_from_one():
+    """The unit-row attribute of a temperature is 22; Unit Table.Elements.Item(21) is that row,
+    and C is its column 4, after K, F and a second K (verify-live item 13)."""
+    tree = FakeAspenPlus().Tree
+    assert aspen_worker.unit_column(tree, "\\Unit Table", 22, "C") == 4
+    assert aspen_worker.unit_column(tree, "\\Unit Table", 22, "K") == 1
+    assert aspen_worker.unit_column(tree, "\\Unit Table", 22, "bar") is None
+    assert aspen_worker.unit_column(tree, "\\Unit Table", 0, "C") is None
+
+
+def test_names_skip_missing_elements_and_leaves():
+    app = FakeAspenPlus()
+    folder = app.node("\\Data\\Blocks\\K1")
+    folder.children.append(None)  # V14 lists None beside a block's folders
+    assert None not in aspen_worker.names(app.Tree, "\\Data\\Blocks\\K1")
+
+    class Leaf:
+        @property
+        def Elements(self):
+            raise ComError(-2147352567, "a list node operation on a leaf node")
+
+    class Tree:
+        def FindNode(self, path):
+            return Leaf()
+
+    assert aspen_worker.names(Tree(), "\\X") == []
+
+
+@pytest.mark.parametrize(
+    ("command", "image"),
+    [
+        (  # V14, as registered: unquoted, with spaces
+            "C:\\Program Files\\AspenTech\\Aspen Plus V14.0\\GUI\\Xeq\\aspenplus.exe -Automation",
+            "C:\\Program Files\\AspenTech\\Aspen Plus V14.0\\GUI\\Xeq\\aspenplus.exe",
+        ),
+        (
+            '"C:\\Program Files\\A\\AspenPlus.EXE" -Automation',
+            "C:\\Program Files\\A\\AspenPlus.EXE",
+        ),
+        ("C:\\A\\server.exe", "C:\\A\\server.exe"),
+    ],
+)
+def test_the_server_image_is_read_from_its_command(command, image):
+    assert aspen_worker.server_image(command) == image
 
 
 def test_values_are_json_safe():
@@ -364,7 +452,7 @@ def test_no_block_read_is_not_a_converged_run(tmp_path, plan):
 
 
 @pytest.mark.parametrize(
-    "loops", [[], [{"id": "C-1", "code_after_run": 1, "tot_iter": 4, "maxit": 30}]]
+    "loops", [[], [{"id": "C-1", "code_after_run": 129, "tot_iter": 4, "maxit": 30}]]
 )
 def test_a_recycle_needs_a_convergence_block_the_model_shows(tmp_path, plan, loops):
     data = synthetic()
@@ -382,20 +470,17 @@ def test_a_recycle_needs_a_convergence_block_the_model_shows(tmp_path, plan, loo
 
 @pytest.mark.parametrize("keep", [False, True])
 def test_results_left_over_from_the_stored_file(tmp_path, plan, keep):
-    """K1 is skipped by the run: after Reinit it has no status, so the run fails; without
-    Reinit its stored status and results would pass, which is why keep_estimates is refused
-    (verify-live item 18)."""
+    """K1 is skipped by the run. A stored model opens with every block not run and no results
+    (verify-live item 18), so K1 fails the run with or without Reinit: nothing is left over
+    from the stored file, which is why keep_estimates is allowed."""
     data = synthetic()
     next(b for b in data["blocks"] if b["id"] == "K1").update(ran=False)
     plan["keep_estimates"] = keep
     result, reads, *_ = work(tmp_path, plan, FakeAspenPlus(data))
     k1 = next(b for b in reads["blocks"] if b["id"] == "K1")
     out, found = _normalize(tmp_path, plan, result, reads)
-    if keep:
-        assert k1["code"] == 1 and out.status == "converged"
-    else:
-        assert k1["code"] is None and not k1["has_results"]
-        assert out.status == "failed" and ("cheme.aspen-not-converged", "error") in found
+    assert k1["code"] == 2105474 and not k1["has_results"]
+    assert out.status == "failed" and ("cheme.aspen-not-converged", "error") in found
 
 
 def test_flowsheeting_options_are_checked_for_results(tmp_path, plan):

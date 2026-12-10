@@ -92,6 +92,7 @@ def test_a_completed_session_stages_core_worker_and_records_hashes(
 ):
     monkeypatch.setenv("CHEME_ASPEN_RECORD_LICENCE", "1")
     monkeypatch.setenv("SECRET_TOKEN", "do not pass")
+    monkeypatch.setenv("SYSTEMDRIVE", "C:")
     world, app = World(), FakeAspenPlus()
     seen = {}
     behave = in_process_worker(app, world)
@@ -110,6 +111,8 @@ def test_a_completed_session_stages_core_worker_and_records_hashes(
     assert seen["worker"] == WORKER.read_bytes() and seen["model"] == MODEL
     argv, env, cwd = control.spawned[0]
     assert env.get("CHEME_ASPEN_RECORD_LICENCE") == "1" and "SECRET_TOKEN" not in env
+    # without it COM never gets Aspen's server (verify-live, V14)
+    assert env.get("SYSTEMDRIVE") == "C:"
     assert float(argv[-1]) <= 60
     evidence = Path(request.evidence)
     inputs = json.loads((evidence / "cheme-inputs.json").read_text())

@@ -1,15 +1,17 @@
 # Aspen Plus and Aspen Dynamics (experimental)
 
-!!! warning "Experimental: not yet run against Aspen"
+!!! warning "Experimental: verified on Aspen Plus V14 build 40.0.0.359"
     `simulator: aspen-plus` is implemented after
-    [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md), which is
-    Proposed, but it has never run against Aspen Plus. CI tests it against a fake COM tree.
+    [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md). Its
+    paths, ProgIDs, status codes and other constants were verified on Aspen Plus V14 build
+    40.0.0.359 with AspenTech's shipped examples (the [verify-live checklist](aspen-verify-live.md)
+    records what each item showed). The live session changed one rule of the ADR (how a
+    convergence block's iteration count is judged), so the ADR stays Proposed until that change
+    is reviewed. CI tests against a fake COM tree; the live tests run on a licensed machine.
 
     - It covers Aspen Plus with `.bkp` files. `simulator: aspen-dynamics` and `.apw` files are
-      still refused; Aspen Dynamics below is design only.
-    - Paths, ProgIDs, status codes and other constants below are expected values. The
-      [verify-live checklist](aspen-verify-live.md) confirms them on a licensed V14 machine;
-      until then do not rely on a published value.
+      still refused; Aspen Dynamics below is design only and has not run against Aspen.
+    - Other Aspen Plus versions and language packs are not verified.
 
 cheme-as-code runs an Aspen Plus model that your engineers built and reviewed. It does not
 build the Aspen flowsheet for you. You commit the model file, and `process/simulation.yaml`
@@ -149,8 +151,9 @@ error refuses the run without opening Aspen.
 - Every write, output and compare entry declares an Aspen unit, in Aspen's spelling (`kg/hr`,
   `N/sqm`, `Watt`, `C`). Mole and mass fractions have no unit.
 - Core converts between the Aspen unit and the flowsheet's unit through a fixed alias table.
-  The first table holds SI units and `C`, `hr`, `bar` and `atm`. Other units join it once
-  their factors are checked against Aspen's own unit table.
+  It holds SI units, `C`, `hr`, `bar` and `atm`, and the units whose factors were checked
+  against Aspen V14's own results: `F`, `psia`, `lb/hr`, `Btu/hr` (the IT Btu) and `tonne/hr`.
+  `lbmol/hr` and the calorie units are not in it.
 - An unknown unit, a gauge pressure unit, or a gauge pressure unit in your flowsheet is refused
   at validation (`cheme.aspen-unit-unknown`).
 - Only node kinds that are known to report their unit truthfully can be mapped. The first
@@ -158,6 +161,9 @@ error refuses the run without opening Aspen.
   - feed `TEMP`, `PRES`, `TOTFLOW` and `FLOW`;
   - stream `RES_TEMP`, `RES_PRES`, `RES_MASSFLOW`, `RES_MOLEFLOW`, `MOLEFRAC` and `MASSFRAC`;
   - block `QCALC`, `BRAKE_POWER`, `REB_DUTY` and `COND_DUTY`.
+
+  A HeatX block's `VALUE` (its specified duty or temperature) has no unit row in V14, so it
+  cannot be written in a declared unit and is not accepted.
 
 ### Writes
 
@@ -185,7 +191,8 @@ name the node of the stream the write sets (`{stream}` in a guard's path expands
 write's); a guard on another stream's node does not count.
 
 The model's component list must equal `components:`. A composition write sets every component,
-writing zero for those your case lacks. The write's `basis:` must match your case's composition
+writing zero for those your case lacks: Aspen keeps the old value of a component that is
+not written and normalises the sum silently when it runs. The write's `basis:` must match your case's composition
 basis.
 
 ### Outputs
@@ -223,21 +230,23 @@ which comes in Aspen's installed language:
 - every block must report a known, successful status code. Blocks inside hierarchies count, as
   do design specs, Calculators and convergence blocks. A block that finished with warnings
   counts only if it has results;
-- every convergence block must report success and, where its counts can be read, stop below
-  its iteration limit.
+- every convergence block must report success and, where it sets its own `MAXIT`, stop below
+  it. A block without its own `MAXIT` (a system block such as `$OLVER01`, or a user block on
+  the global default) is judged by its status code, which V14 sets apart for a loop stopped at
+  its cap. Its `TOT_ITER` is not compared with the method's default: a nested system block
+  counts its iterations across the outer loop.
 
 Define the model's tear convergence blocks explicitly. cheme finds the loops of your flowsheet
-from `process/flowsheet.yaml`; a run of a flowsheet with a loop that shows no convergence block,
-or a convergence block whose iteration count cannot be read, fails
-(`cheme.aspen-not-converged`). So does a run from which no block could be read.
+from `process/flowsheet.yaml`; a run of a flowsheet with a loop that shows no convergence block
+fails (`cheme.aspen-not-converged`). So does a run from which no block could be read.
 
 Only the loops of cheme's own flowsheet are seen. A loop that exists only inside the Aspen model
-(a pumparound drawn as separate blocks where cheme has one step, say) is not detected until the
-live checks show how Aspen's own tear list can be read (verify-live item 9), so define its
-convergence block explicitly, too.
+(a pumparound drawn as separate blocks where cheme has one step, say) is not detected, so
+define its convergence block explicitly, too.
 
-The engine is reinitialised before each run (`keep_estimates: true` is refused until the live
-checks show a run re-executes every block). An unconverged run is recorded in
+The engine is reinitialised before each run. With `keep_estimates: true` the stored results
+are kept as initial estimates instead; V14 re-executes every block after a write, starting from
+the stored solution. An unconverged run is recorded in
 `process/simulation-attempts/` and publishes nothing.
 
 ## Aspen Dynamics (later release)
@@ -316,15 +325,22 @@ Execution failures, such as a timeout (`timed-out`), a missing Python or a worke
 
 ## Running the live tests
 
-CI runs everything against a fake COM tree. The live tests come with the first session on a
-licensed machine (the ADR's verify-live list); they will run as:
+CI runs everything against a fake COM tree. On a licensed Windows machine with Aspen Plus V14,
+close every Aspen window and run:
 
 ```bat
 set CHEME_ASPEN_TESTS=1
 set CHEME_ASPEN_PYTHON=C:\aspen-env\Scripts\python.exe
-uv run pytest tests/test_process_aspen_live.py
+uv run pytest tests/test_process_aspen_live.py -p no:xdist
 ```
 
-The live tests open Aspen's own example files and write `cheme/aspen-capture/v1` captures to a
-temporary folder. They compare the structure and constants of each capture with the fake. Do
-not commit captures of AspenTech's example files; core's fake stays synthetic.
+The tests copy AspenTech's shipped examples (`testprob.bkp` and the cumene example) into a
+temporary plant and check:
+
+- a clean `cheme process simulate --fill`;
+- a tear loop capped at two iterations, which fails as `cheme.aspen-not-converged`;
+- a write that a design spec overrides, which fails as `cheme.aspen-write-adjusted`;
+- a timeout that kills only the run's own Aspen processes, after which the licence returns.
+
+They take about four minutes. Do not commit AspenTech's example files or captures of them;
+core's fake stays synthetic.

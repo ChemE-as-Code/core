@@ -18,6 +18,7 @@ from chemeascode.domains.process.simulation.aspen import ASPEN_PLUS, AspenAdapte
 from chemeascode.domains.process.simulation.backends import BACKENDS
 from chemeascode.domains.process.simulation.run import run
 from chemeascode.domains.process.simulation.schema import Simulation
+from chemeascode.foundation.units import convert_units
 from chemeascode.foundation.workspace import Workspace
 from chemeascode.integrations.aspen_session import AspenSessionTransport
 
@@ -117,8 +118,9 @@ def test_fill_writes_runs_and_publishes_mapped_outputs(plant, aspen_run):
     assert entry["simulator"]["method"] == "PENG-ROB"
     # What was written, in Aspen's units, and the order of the session.
     calls = [c for c in app.script.calls if c[0] in ("SetValueAndUnit", "Value=")]
-    assert calls[0] == ("SetValueAndUnit", f"{FEED}\\Input\\TEMP\\MIXED", pytest.approx(25.0), 2)
-    assert calls[1] == ("SetValueAndUnit", f"{FEED}\\Input\\PRES\\MIXED", 1.01325, 3)
+    # the columns V14 gives C (4) and bar (5)
+    assert calls[0] == ("SetValueAndUnit", f"{FEED}\\Input\\TEMP\\MIXED", pytest.approx(25.0), 4)
+    assert calls[1] == ("SetValueAndUnit", f"{FEED}\\Input\\PRES\\MIXED", 1.01325, 5)
     assert calls[3] == ("Value=", f"{FEED}\\Input\\FLOW\\MIXED\\NITROGEN", 0.7812)
     names = [c[0] for c in app.script.calls if c[0] not in ("SetValueAndUnit", "Value=")]
     assert names == ["connect", "InitFromArchive2", "Visible", "Reinit", "Run2", "Close", "Quit"]
@@ -154,7 +156,7 @@ def _block(name, **values):
 
 def _tear(**values):
     def change(data):
-        data["convergence"].append({"id": "$OLVER01", "code_after_run": 1, **values})
+        data["convergence"].append({"id": "$OLVER01", "code_after_run": 513, **values})
 
     return change
 
@@ -171,7 +173,7 @@ FAILURES = {
         "cheme.aspen-not-converged",
     ),
     "results incompatible": (
-        _block("K1", code_after_run=1 | 16),
+        _block("K1", code_after_run=8321 | 16),
         None,
         "cheme.aspen-not-converged",
     ),
@@ -180,13 +182,22 @@ FAILURES = {
         None,
         "cheme.aspen-not-converged",
     ),
-    "tear capped by default": (
-        _tear(tot_iter=30, maxit=None, method="WEGSTEIN"),
+    # a loop stopped at its cap, as V14 reported it: errors (160) and TOT_ITER == MAXIT
+    "tear at its cap": (
+        _tear(tot_iter=2, maxit=2, code_after_run=160),
         None,
         "cheme.aspen-not-converged",
     ),
-    "tear capped by block": (_tear(tot_iter=50, maxit=50), None, "cheme.aspen-not-converged"),
-    "tear uncounted": (_tear(tot_iter=None, maxit=None), None, "cheme.aspen-not-converged"),
+    "tear capped by block": (
+        _tear(tot_iter=50, maxit=50, code_after_run=129),
+        None,
+        "cheme.aspen-not-converged",
+    ),
+    "system loop failed": (
+        _tear(tot_iter=6, maxit=None, code_after_run=544),
+        None,
+        "cheme.aspen-not-converged",
+    ),
     "tear failed": (
         _tear(tot_iter=3, maxit=30, code_after_run=2105410),
         None,
@@ -251,9 +262,12 @@ def test_warning_with_results_publishes_with_a_warning(plant, aspen_run):
     assert record.read(plant)["cases"]["design"]["converged"] is True
 
 
-def test_counted_tear_below_its_limit_converges(plant, aspen_run):
+def test_a_system_loop_is_judged_by_its_code(plant, aspen_run):
+    """A system block ($OLVER) has no MAXIT, and nested in a tear loop its TOT_ITER counts
+    every outer iteration (V14: 50 against SEC_MAXIT 30 on a converged run): no method default
+    is a limit for it, and its code shows the cap (verify-live item 9)."""
     data = synthetic()
-    _tear(tot_iter=7, maxit=None, method="broyden")(data)
+    _tear(tot_iter=50, maxit=None)(data)
     aspen_run(data)
     result = simulate(plant)
     assert not rules(result), result.findings
@@ -487,7 +501,6 @@ def _refused(change, text):
         (lambda a: a.update(worker="mine"), "worker"),
         (lambda a: a.update(timeout_s=7200), "timeout_s"),
         (lambda a: a.update(timeout_s=15), "timeout_s"),
-        (lambda a: a.update(keep_estimates=True), "verify-live item 18"),
         (lambda a: a.update(outputs=[]), "outputs"),
         (lambda a: a["writes"][0].update(path="Data\\Streams\\FEED"), "Variable Explorer path"),
         (lambda a: a["writes"][0].update(path="\\Data\\\\Streams"), "empty path segment"),
@@ -595,20 +608,21 @@ def test_mole_flow_guard_chooses_the_used_node():
 @pytest.mark.parametrize(
     ("code", "results", "kind"),
     [
-        (1, True, "ok"),
-        (1, False, "ok"),
+        (8321, True, "ok"),
+        (8321, False, "ok"),
+        (1, True, "failed"),
         (8324, True, "warning"),
         (8324, False, "failed"),
         (8324, None, "failed"),
         (2105410, True, "failed"),
-        (1 | 16, True, "failed"),
+        (8321 | 16, True, "failed"),
         (None, True, "failed"),
-        (1.0, True, "failed"),
-        ("1", True, "failed"),
+        (8321.0, True, "failed"),
+        ("8321", True, "failed"),
     ],
 )
 def test_classify(code, results, kind):
-    plan = {"status_codes": {"1": "ok", "8324": "warning"}, "results_incompatible_bit": 16}
+    plan = {"status_codes": {"8321": "ok", "8324": "warning"}, "results_incompatible_bit": 16}
     assert classify(code, results, plan) == kind
 
 
@@ -620,6 +634,17 @@ def test_rules_pass_through_and_others_are_generic():
 
 def test_aspen_names_and_units():
     assert aspen.aspen_unit("C") == "°C" and aspen.aspen_unit("bar") == "bar(a)"
+    # the ENG set, checked against Aspen's own conversion (verify-live item 12)
+    assert aspen.aspen_unit("F") == "degF" and aspen.aspen_unit("psia") == "psi(a)"
+    assert convert_units(400.0, aspen.aspen_unit("F"), "K") == pytest.approx(477.594444)
+    assert convert_units(315.0, aspen.aspen_unit("psia"), "Pa(a)") == pytest.approx(2171848.55)
+    assert convert_units(13322.3919, aspen.aspen_unit("lb/hr"), "kg/s") == pytest.approx(1.67859315)
+    assert convert_units(1409996.63, aspen.aspen_unit("Btu/hr"), "W") == pytest.approx(413229.221)
+    assert convert_units(11.8610276, aspen.aspen_unit("tonne/hr"), "kg/s") == pytest.approx(
+        3.2947299
+    )
+    with pytest.raises(KeyError):
+        aspen.aspen_unit("lbmol/hr")
     with pytest.raises(KeyError):
         aspen.aspen_unit("psig")
     assert aspen.tokens_equal(" mass ", "MASS") and not aspen.tokens_equal(1, "1")
