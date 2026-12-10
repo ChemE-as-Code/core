@@ -175,7 +175,9 @@ leaves Aspen running and holding the licence.
   - Aspen Dynamics' `Run(True)` blocks the apartment, so only the transport can stop it.
   - The transport's state for an expired run is ADR 0072's `timed-out`.
 - **Licence.** The licence is checked out at the call that verify-live item 5 identifies. A
-  failure there is `cheme.aspen-licence-unavailable`.
+  failure there is `cheme.aspen-licence-unavailable` once item 5 pins its HRESULTs (the
+  adapter's `LICENCE_HRESULTS`, empty until then); until then any COM failure while opening
+  the session is `cheme.aspen-session` and names its HRESULT.
   - The session record says that a licence was obtained, and gives the HRESULT when it was
     not. The licence server's host name and token counts are recorded only when the machine
     sets `CHEME_ASPEN_RECORD_LICENCE=1`: a deployment setting, never plant YAML.
@@ -189,9 +191,9 @@ as before.
 1. `ProjectAdapter` gets four hooks:
    - `request_mode(config, case)`: defaults to `config.mode`. Aspen Dynamics returns the
      case's run mode.
-   - `request_configuration(config, process, case)`: defaults to `config.options`. The Aspen
-     adapters return the resolved plan: values already in Aspen units, paths expanded, one key
-     per YAML entry.
+   - `request_configuration(config, process, case, sim_doc=None)`: defaults to
+     `config.options`. The Aspen adapters return the resolved plan: values already in Aspen
+     units, paths expanded, one key per YAML entry, and that entry's line from `sim_doc`.
    - `finding_rule(rule)`: defaults to `cheme.process-worker`. The Aspen adapters pass their own
      `cheme.aspen-*` ids through. `worker_run._worker_findings` calls this hook instead of
      hard-coding the id, and places each finding at the YAML line its plan key names.
@@ -293,12 +295,14 @@ proven four times:
    declared unit and reads the value back. A different value or unit refuses the run before it
    starts (`cheme.aspen-write-adjusted`, `cheme.aspen-unit-mismatch`).
 3. **Re-read after the run.** A design spec, Calculator, Transfer or sensitivity block can
-   overwrite a written value during the run, so every written path is read again after the run
-   and must be unchanged.
+   overwrite a written value during the run, so the worker reads every written path again
+   after the run, and core requires it unchanged.
 4. **Use.** Each write names the result node that shows the value Aspen actually used, as
-   `used: {path, unit}`, for example `RES_TEMP` for a feed's `TEMP`. Core converts the written
-   value into `used.unit` and puts that expected value into the plan; the worker requires the
-   used node's `UnitString` to equal `used.unit` and the value to agree within the tolerance.
+   `used: {path, unit, tolerance}`, for example `RES_TEMP` for a feed's `TEMP`. `used.unit`
+   defaults to the write's unit and the tolerance to 1e-9 absolute or 1e-6 relative. Core
+   converts the written value into `used.unit` and puts that expected value into the plan; the
+   worker reads the used node after the run, and core requires its `UnitString` to equal
+   `used.unit` and its value to agree within the tolerance.
    Defaults are supplied for the feed specification nodes: `TEMP` to `RES_TEMP`, `PRES` to
    `RES_PRES`, `FLOW` to `MOLEFRAC` or `MASSFRAC` by the write's basis, and `TOTFLOW` to
    `RES_MASSFLOW` or `RES_MOLEFLOW` by the token its `FLOWBASE` guard requires (a `TOTFLOW`
@@ -367,7 +371,11 @@ A run is `converged` only when every one of these holds. Otherwise it is `failed
      once item 9 shows that the code distinguishes a loop stopped at its cap.
    - A model whose system convergence block cannot be reached either way (`$OLVER01` in #445)
      is refused, with the hint to define the tear convergence block explicitly in the
-     reviewed model.
+     reviewed model. Until item 9 shows how a system block appears in the tree, core checks
+     every block listed under `\Data\Convergence\Convergence`, and a listed block whose
+     counts cannot be read fails the run (`cheme.aspen-not-converged`) with that hint.
+   - A block "has results" when its `Output` folder holds a value other than its message
+     (`BLKMSG`).
 3. **Deactivated blocks.** These are listed and reported (`cheme.aspen-block-warning`). A
    mapped output that reads from a deactivated block is an error.
 4. **A run really happened.** By default the engine is reinitialised before the run, so no
@@ -653,8 +661,10 @@ without changing the rest of this decision.
     `backends.py`, `translate.py`, `record.py`, `sheets.py`, `model_basis.py` and
     `project/maturity.py`;
   - `stage_inputs` and `limited_environment` in `integrations/workers.py`;
-  - `tests/aspen_fake.py`, `tests/test_process_aspen_*.py`, `tests/data/aspen/*.json` and
-    `tests/test_boundaries.py`.
+  - `tests/aspen_fake.py` (the fake COM tree, host and process API, and the synthetic
+    capture, built in code), `tests/test_process_aspen_*.py` and `tests/test_boundaries.py`;
+  - the live tests (`tests/test_process_aspen_live.py`) and real captures come with the
+    verify-live session, not with this pull request.
 - User documentation: [Aspen Plus and Aspen Dynamics](../framework/aspen.md) and the
   [adapter author guide](../framework/project-workers.md).
 - Review material: closed pull request #445 (its ADR 0080 and live probe notes); the group's

@@ -117,8 +117,9 @@ aspen:
   outputs:
     - {path: \Data\Streams\S12\Output\RES_TEMP, unit: K, to: {stream: S12, quantity: temperature}}
     - {path: \Data\Streams\S12\Output\RES_MASSFLOW, unit: kg/hr, to: {stream: S12, quantity: flow}}
-    - {path: \Data\Streams\S12\Output\MOLEFRAC\MIXED\{component}, basis: mole_fraction,
-       to: {stream: S12, quantity: composition}}
+    - path: \Data\Streams\S12\Output\MOLEFRAC\MIXED\{component}  # block style: { } in a path
+      basis: mole_fraction
+      to: {stream: S12, quantity: composition}
     - {path: \Data\Blocks\E102\Output\QCALC, unit: kW, sign: -1, to: {stream: Q4, quantity: duty}}
   compare:
     - {path: \Data\Streams\S12\Output\RES_PRES, unit: kPa, tolerance: {absolute: 1},
@@ -153,7 +154,8 @@ error refuses the run without opening Aspen.
 ### Writes
 
 A write puts a value of the run's case (`from:`), or a literal with `provenance` and `source`,
-into the reviewed model. The worker proves each write four times:
+into the reviewed model. Each write is proven four times, by the worker before the run and by
+core from what the worker read after it:
 
 1. **Guards.** Each `require:` guard is read, never written. If the model's flow basis,
    composition basis or another keyword differs from the token, the run is refused. Tokens are
@@ -209,8 +211,8 @@ which comes in Aspen's installed language:
 - every convergence block must report success and, where its counts can be read, stop below
   its iteration limit.
 
-Define the model's tear convergence blocks explicitly: cheme cannot check a system-generated
-one, and refuses the model. The engine is reinitialised before each run. An unconverged run is
+Define the model's tear convergence blocks explicitly: a convergence block whose iteration
+count cannot be read fails the run (`cheme.aspen-not-converged`). The engine is reinitialised before each run. An unconverged run is
 recorded in `process/simulation-attempts/` and publishes nothing.
 
 ## Aspen Dynamics (later release)
@@ -272,15 +274,15 @@ predictive property requirements as `unsupported`, naming Aspen's method.
 
 | Rule id | When |
 | --- | --- |
-| `cheme.aspen-mapping-invalid` | A path, component, stream, case or instrument in `aspen:` does not resolve. A path kind is not yet verified. The model's component list differs. A flowsheeting option writes a mapped path. The system convergence block cannot be checked. |
+| `cheme.aspen-mapping-invalid` | A path, component, stream, case or instrument in `aspen:` does not resolve. A path kind is not yet verified. The model's component list differs. A flowsheeting option writes a mapped path. An output reads from a deactivated block. |
 | `cheme.aspen-mapping-target-protected` | An output would overwrite a given, assumed or other producer's value. The finding names the cells. |
 | `cheme.aspen-unit-unknown` | An Aspen unit is not in the alias table, or a pressure unit is gauge. |
 | `cheme.aspen-session` | The ProgID or release is wrong or missing, Aspen processes cannot be attributed, or a process leaked. |
-| `cheme.aspen-licence-unavailable` | No licence could be checked out. |
+| `cheme.aspen-licence-unavailable` | No licence could be checked out (once the live checks pin its COM error; until then such a failure is `cheme.aspen-session`). |
 | `cheme.aspen-unit-mismatch` | A node reports a unit other than the declared one. |
 | `cheme.aspen-write-adjusted` | A guard differs, a written value was changed (before or during the run), or the used value differs. |
 | `cheme.aspen-output-missing` | A mapped output has no value. Nothing is published. |
-| `cheme.aspen-not-converged` | A status code is unknown or failed, or a convergence block reached its limit. Nothing is published. |
+| `cheme.aspen-not-converged` | A status code is unknown or failed, a convergence block reached its limit or its count cannot be read, or the run passed its time limit. Nothing is published. |
 | `cheme.aspen-block-warning` | A block finished with warnings (its message text is attached), or a block is deactivated. |
 | `cheme.aspen-deviation` | A compare entry is outside its tolerance. |
 
@@ -289,7 +291,8 @@ Execution failures, such as a timeout (`timed-out`), a missing Python or a worke
 
 ## Running the live tests
 
-CI runs everything against a fake COM tree. On a licensed machine:
+CI runs everything against a fake COM tree. The live tests come with the first session on a
+licensed machine (the ADR's verify-live list); they will run as:
 
 ```bat
 set CHEME_ASPEN_TESTS=1
