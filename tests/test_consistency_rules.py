@@ -424,8 +424,10 @@ def test_h06_set_above_design_pressure(unit: Path):
     assert run_relief(unit) == []
     write_items(unit, 168.5)
     found = run_relief(unit)
+    # no MAWP stated on V-501's datasheet: above the design pressure is a warning
+    # (test_relief_against_a_stated_mawp gives the error)
     assert [(f.rule, f.level, f.ids, f.line) for f in found] == [
-        ("cheme.relief-set-pressure", "error", ["PSV-1911", "V-501"], 2)
+        ("cheme.relief-set-pressure", "warning", ["PSV-1911", "V-501"], 2)
     ]
     # on a line that starts at another line (a header, or the device's own outlet line): what it
     # protects is not stated, so nothing is inferred
@@ -813,3 +815,243 @@ def test_a_reflux_valve_after_its_pump_is_judged_from_the_drum(unit: Path, monke
     parsed = workspace.parsed_lists(("equipment", "lines")) | {"loops": loops}
     found = fail_position.fail_position_findings(workspace, {"P-01": None}, parsed)
     assert len(found) == 1 and "from V-701 (design 40 barg)" in found[0].message
+
+
+# -- review: what makes a design-pressure or relief finding an error ----------------------------
+
+
+def design_pressure(root: Path) -> list[tuple[str, str]]:
+    return [
+        (f.level, f.message)
+        for f in run_design(root)
+        if f.rule == "cheme.datasheet-design-pressure"
+    ]
+
+
+def test_a_value_without_its_unit_is_not_read(unit: Path):
+    # no unit, or a bare kPa (absolute or gauge not said): not known, so not compared
+    for unit_text in ("", "kPa"):
+        sheet = v501(design_barg=100.0)
+        sheet["operating"] = {"operating_pressure": q(17000.0, unit_text)}
+        write_sheet(unit, sheet)
+        data = copy.deepcopy(FLOWSHEET)
+        data["blocks"][0]["links"].append({"target": "equipment", "ref": "V-502"})
+        (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+        assert design_pressure(unit) == []
+    sheet["operating"] = {"operating_pressure": q(17000.0, "kPa(a)")}
+    write_sheet(unit, sheet)
+    assert [level for level, _ in design_pressure(unit)] == ["error"]
+    # a temperature without a unit is not kelvin: 200 (K) would be colder than the MDMT -25 degC
+    sheet = v501()
+    sheet["operating"]["inlet_temperature"] = q(200.0, "")
+    write_sheet(unit, sheet)
+    assert [f for f in run_design(unit) if f.rule == "cheme.datasheet-mdmt"] == []
+    sheet["operating"]["inlet_temperature"] = q(200.0, "K")
+    write_sheet(unit, sheet)
+    assert len([f for f in run_design(unit) if f.rule == "cheme.datasheet-mdmt"]) == 1
+
+
+def test_the_design_pressure_of_the_equipment_list(unit: Path):
+    # no design pressure on the sheet: the list's 161 barg, against an operating 17,000 kPa(a)
+    sheet = v501()
+    del sheet["design"]["pressure_barg"]
+    sheet["operating"] = {"operating_pressure": q(17000.0, "kPa(a)")}
+    write_sheet(unit, sheet)
+    found = [f for f in run_design(unit) if f.rule == "cheme.datasheet-design-pressure"]
+    # (17000 - 101.325) / 100 = 168.99 barg > 161 barg
+    assert [f.level for f in found] == ["error"]
+    assert "161 barg (in the equipment list)" in found[0].message
+    assert "168.99 barg" in found[0].message and found[0].line == 1
+
+
+def add_item(root: Path, tag: str, type_: str, outlets: dict[str, float], design_barg: float):
+    """A node linking *tag*, fed from a new feed, each outlet port to a new product with its
+    pressure (kPa(a)), and *tag*'s datasheet at *design_barg*."""
+    data = yaml.safe_load((root / "process" / "flowsheet.yaml").read_text())
+    node = tag.replace("-", "")
+    data["feeds"].append({"id": f"F{node}", "ports": [{"id": "out", "direction": "out"}]})
+    data["blocks"].append(_block(node, tag, ["in"], list(outlets)))
+    data["streams"].append(
+        {
+            "id": f"{node}in",
+            "from": f"F{node}.out",
+            "to": f"{node}.in",
+            "state": _state(max(outlets.values()), 300.0, 1000.0, {"N2": 1.0}),
+        }
+    )
+    for port, kpa in outlets.items():
+        data["products"].append(
+            {
+                "id": f"P{node}{port}",
+                "category": "product",
+                "ports": [{"id": "in", "direction": "in"}],
+            }
+        )
+        data["streams"].append(
+            {
+                "id": f"{node}{port}",
+                "from": f"{node}.{port}",
+                "to": f"P{node}{port}.in",
+                "state": _state(kpa, 300.0, 1000.0 / len(outlets), {"N2": 1.0}),
+            }
+        )
+    (root / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    write_sheet(root, _sheet(tag, type_, design={"pressure_barg": q(design_barg, "barg")}))
+
+
+def test_one_side_of_an_exchanger_gives_a_warning(unit: Path):
+    # E-1's one design pressure, 10 barg, may be its cold side's: the hot side's 3000 kPa(a)
+    # (28.99 barg) above it is not a sure violation
+    add_item(unit, "E-1", "ShellAndTubeExchanger", {"hot": 3000.0, "cold": 500.0}, 10.0)
+    found = design_pressure(unit)
+    assert [level for level, _ in found] == ["warning"]
+    assert "28.99 barg" in found[0][1] and "one side of an exchanger" in found[0][1]
+    # one stream leaving it: its own pressure
+    add_item(unit, "E-2", "ShellAndTubeExchanger", {"out": 3000.0}, 10.0)
+    assert sorted(level for level, _ in design_pressure(unit)) == ["error", "warning"]
+
+
+def test_a_column_is_judged_at_its_top(unit: Path):
+    # C-1's top leaves at 1000 kPa(a) (8.99 barg), its bottoms at 1300 kPa(a) (11.99 barg); the
+    # design pressure is stated at the top, the bottom adds the liquid head
+    add_item(unit, "C-1", "DistillationColumn", {"top": 1000.0, "bot": 1300.0}, 10.0)
+    found = design_pressure(unit)
+    assert [level for level, _ in found] == ["warning"] and "below its top" in found[0][1]
+    add_item(unit, "C-2", "DistillationColumn", {"top": 1000.0, "bot": 1300.0}, 8.0)
+    found = [m for level, m in design_pressure(unit) if level == "error"]
+    assert len(found) == 1 and "C-2" in found[0] and "8.99 barg" in found[0]
+    # a stated bottom pressure, or a column's outlet pressure: a warning at most
+    for key in ("bottom_pressure", "outlet_pressure"):
+        sheet = _sheet(
+            "C-3",
+            "PackedColumn",
+            operating={key: q(1300.0, "kPa(a)")},
+            design={"pressure_barg": q(10.0, "barg")},
+        )
+        write_sheet(unit, sheet)
+        assert [level for level, m in design_pressure(unit) if "C-3" in m] == ["warning"]
+
+
+def test_an_atmospheric_tank_gives_a_warning(unit: Path):
+    # 120 kPa(a) = 0.19 barg above a 0.05 barg tank: ASME VIII-1 does not apply below 15 psig
+    sheet = _sheet(
+        "T-1",
+        "StorageTank",
+        operating={"operating_pressure": q(120.0, "kPa(a)")},
+        design={"pressure_barg": q(0.05, "barg")},
+    )
+    write_sheet(unit, sheet)
+    found = design_pressure(unit)
+    assert [level for level, _ in found] == ["warning"] and "15 psig" in found[0][1]
+
+
+def test_a_study_case_gives_a_warning(unit: Path):
+    data = copy.deepcopy(FLOWSHEET)
+    data["cases"].append({"id": "study"})
+    gas = data["streams"][1]["state"]
+    gas["study"] = copy.deepcopy(gas["design"])
+    gas["study"]["pressure"]["value"] = 17000.0  # 168.99 barg, above V-501's 161
+    (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    found = design_pressure(unit)
+    assert [level for level, _ in found] == ["warning"]
+    assert "case study, not the design case design" in found[0][1]
+
+
+def test_relief_against_a_stated_mawp(unit: Path):
+    # no MAWP stated: above the design pressure is a warning (the MAWP is often higher)
+    write_items(unit, 168.5)
+    assert [f.level for f in run_relief(unit)] == ["warning"]
+    sheet = v501()
+    sheet["design"]["mawp_barg"] = q(161.0, "barg")
+    write_sheet(unit, sheet)
+    # 105 % of 161 = 169.05, 110 % = 177.1 barg
+    for set_barg, expected in ((161, []), (169, ["warning"]), (177, ["warning"]), (178, ["error"])):
+        write_items(unit, set_barg)
+        found = run_relief(unit)
+        assert [f.level for f in found] == expected, set_barg
+    assert "110 % of the MAWP 161 barg" in found[0].message
+
+
+def test_relief_on_a_nozzle_line(unit: Path):
+    # AL-2 starts at "V-501 N3": the device protects V-501
+    write_items(unit, 168.5, line="AL-2")
+    assert [(f.level, f.ids) for f in run_relief(unit)] == [("warning", ["PSV-1911", "V-501"])]
+
+
+def test_material_compared_by_class(unit: Path):
+    from chemeascode.domains.equipment.datasheets import check_datasheets
+
+    def mismatch(material: str) -> list:
+        text = EQUIPMENT.replace(
+            "{tag: V-501, type: Vessel, design_pressure_barg: 161, design_temperature_degc: 20,\n"
+            '     material: "low-temperature carbon steel, impact tested"}',
+            "{tag: V-501, type: Vessel, design_pressure_barg: 161, design_temperature_degc: 20,\n"
+            f'     material: "{material}"}}',
+        )
+        (unit / "equipment" / "equipment-list.yaml").write_text(text)
+        workspace = Workspace.find(unit)
+        return [
+            f
+            for f in check_datasheets(
+                workspace, workspace.parsed_lists(("equipment",))["equipment"]
+            )
+            if f.rule == "cheme.datasheet-mismatch" and "material" in f.message
+        ]
+
+    # worded otherwise, the same class: no finding
+    assert mismatch("Killed carbon steel, impact-tested to -46 degC") == []
+    # a class the classifier does not know: nothing to compare
+    assert mismatch("austenitic stainless steel") == []
+    found = mismatch("carbon steel")
+    assert len(found) == 1 and "low temperature carbon steel" in found[0].message
+
+
+def test_schema_invalid_sheets_do_not_stop_the_checks(unit: Path):
+    write_sheet(
+        unit,
+        {
+            "tag": "V-502",
+            "type": "Vessel",
+            "operating": ["not", "a", "mapping"],
+            "design": "TBD",
+            "materials": ["carbon steel"],
+            "type_specific": "none",
+        },
+    )
+    run_design(unit)
+    from chemeascode.domains.equipment.datasheets import check_datasheets
+
+    workspace = Workspace.find(unit)
+    check_datasheets(workspace, workspace.parsed_lists(("equipment",))["equipment"])
+    from chemeascode.project.dependencies import dependency_findings
+
+    dependency_findings(workspace)
+
+
+def test_impact_ignores_a_list_written_otherwise(unit: Path, monkeypatch):
+    monkeypatch.chdir(unit)
+    git(unit, "add", "-A")
+    git(unit, "commit", "-qm", "plant")
+    # the same equipment list in block style, with its keys reordered: nothing moved
+    listed = yaml.safe_load(EQUIPMENT)
+    listed["equipment"] = [dict(reversed(list(e.items()))) for e in listed["equipment"]]
+    (unit / "equipment" / "equipment-list.yaml").write_text(
+        yaml.safe_dump(listed, sort_keys=False, default_flow_style=False)
+    )
+    git(unit, "commit", "-qam", "list reformatted")
+
+    def changed() -> dict:
+        result = runner.invoke(app, ["impact", "--json"])
+        return {
+            f["file"]: f
+            for f in json.loads(result.output)["findings"]
+            if f["rule"] == "cheme.upstream-changed"
+        }
+
+    assert changed() == {}
+    listed["equipment"][0]["design_pressure_barg"] = 170
+    (unit / "equipment" / "equipment-list.yaml").write_text(yaml.safe_dump(listed))
+    git(unit, "commit", "-qam", "V-501 re-rated")
+    found = changed()
+    assert list(found) == ["equipment/datasheets/V-501.yaml"]
+    assert "item V-501" in found["equipment/datasheets/V-501.yaml"]["message"]

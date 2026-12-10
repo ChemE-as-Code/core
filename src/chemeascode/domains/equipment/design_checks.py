@@ -3,15 +3,21 @@
 The consistency rules of ADR 0098. Each compares two values the plant already states and that
 must agree, or a value with the code limit it is bound by; none sizes or rates anything.
 
-- ``cheme.datasheet-design-pressure`` (error): the design pressure below the highest operating
-  pressure the sheet states or the flowsheet gives the streams leaving the item. ASME BPVC
-  VIII-1 UG-21: a vessel is designed for at least the most severe coincident pressure expected
-  in normal operation. A vessel's, tank's or column's inlet pressure does not count: the
-  arriving line may be let down at the nozzle.
+- ``cheme.datasheet-design-pressure``: the design pressure below the highest operating pressure
+  the sheet states or the flowsheet gives the streams leaving the item. ASME BPVC VIII-1 UG-21:
+  a vessel is designed for at least the most severe coincident pressure expected in normal
+  operation. A vessel's, tank's or column's inlet pressure does not count: the arriving line may
+  be let down at the nozzle. An **error** only where the comparison is unambiguous: the
+  pressure is the item's own (not a column's bottom, where static head is added to a design
+  pressure stated at the top; not one side of an exchanger whose single design pressure may be
+  either side's), it is the design case's, and the item is above 1.03 barg (15 psig, below which
+  Section VIII-1 does not apply, U-1(c)(2)(h), and API 650/620 tanks are designed otherwise).
+  Else a **warning**.
 - ``cheme.datasheet-mdmt`` (error): the minimum design metal temperature (MDMT) warmer than the
   coldest operating temperature the sheet states, or than its design temperature. ASME BPVC
   VIII-1 UG-20(b): the MDMT is not warmer than the coldest metal temperature expected in
-  service.
+  service. A coincident-pressure MDMT (UCS-66(b), a colder MDMT at reduced pressure) is not
+  considered.
 - ``cheme.datasheet-material-temperature`` (warning): carbon steel, not impact tested, at a
   coldest metal temperature below -29 degC (-20 degF), the lowest MDMT at which ASME BPVC VIII-1
   UG-20(f) exempts carbon steel from impact testing; below it UCS-66 and its curves decide, a
@@ -44,6 +50,9 @@ ATMOSPHERE = 101.325
 #: degC: the lowest MDMT at which ASME VIII-1 UG-20(f) exempts carbon steel from impact testing
 #: (-20 degF).
 CARBON_STEEL_EXEMPT_DEGC = -29.0
+#: barg: 15 psig. At or below it ASME VIII-1 does not apply (U-1(c)(2)(h)); API 650 and 620
+#: tanks are designed otherwise: a design pressure there gives no error.
+LOW_PRESSURE_BARG = 1.03
 #: Slack for numbers written rounded: 0.01 bar, 0.01 K.
 SLACK_BAR = 0.01
 SLACK_K = 0.01
@@ -78,6 +87,27 @@ LETDOWN_TYPES = (
     "Accumulator",
 )
 INLET_KEYS = ("inlet_pressure",)
+#: Column types: their design pressure is stated at the top; the bottom adds static head.
+COLUMN_TYPES = ("Column", "Tower")
+#: Operating keys of a pressure below a liquid head (a column's or vessel's bottom).
+HEAD_KEYS = ("bottom_pressure",)
+#: Exchanger types: a node of one has a stream per side, and a single design pressure may be
+#: either side's.
+EXCHANGER_TYPES = (
+    "Exchanger",
+    "Cooler",
+    "Condenser",
+    "Reboiler",
+    "Boiler",
+    "Heater",
+    "Vaporizer",
+    "Vaporiser",
+    "Evaporator",
+    "Furnace",
+    "Economizer",
+    "Economiser",
+    "Superheater",
+)
 #: Operating keys that state a temperature the metal sees at its coldest (not a maximum).
 TEMPERATURE_KEYS = (
     "temperature",
@@ -230,11 +260,11 @@ def letdown_type(sheet: _Sheet) -> bool:
     return any(word in kind for word in LETDOWN_TYPES)
 
 
-def outlet_pressures(process: Any, tag: str) -> Iterator[tuple[float, str]]:
-    """``(kPa(a), "stream S (case C)")`` of each material stream that leaves a flowsheet node
-    linking *tag* and no other item, in each case: the pressure the item itself runs at. (A
-    node standing for several items, an absorber with its regenerator, gives no pressure of
-    any one of them.)"""
+def outlet_pressures(process: Any, tag: str) -> Iterator[tuple[float, str, str, str]]:
+    """``(kPa(a), "stream S (case C)", stream id, case)`` of each material stream that leaves a
+    flowsheet node linking *tag* and no other item, in each case: the pressure the item itself
+    runs at. (A node standing for several items, an absorber with its regenerator, gives no
+    pressure of any one of them.)"""
     from chemeascode.domains.equipment.fill import _linked_nodes
     from chemeascode.foundation.units import convert_units
 
@@ -261,42 +291,84 @@ def outlet_pressures(process: Any, tag: str) -> Iterator[tuple[float, str]]:
                 )
             except (TypeError, ValueError):
                 continue
-            yield kpa, f"stream {stream.id} (case {case})"
+            yield kpa, f"stream {stream.id} (case {case})", stream.id, case
+
+
+def _kind(sheet: _Sheet, words: tuple[str, ...]) -> bool:
+    kind = str(sheet.data.get("type") or "")
+    return any(word in kind for word in words)
+
+
+def _design_case(process: Any) -> str | None:
+    return process.flowsheet.default_case() if process is not None else None
 
 
 def design_pressure_findings(sheet: _Sheet, listed: Any, process: Any = None) -> list[Finding]:
+    """``cheme.datasheet-design-pressure``: an error where the highest unambiguous operating
+    pressure exceeds the design pressure, else a warning where any does (module docstring)."""
     design, where = _design_pressure(sheet, listed)
     if design is None or design < 0:  # a vacuum rating is an external design case
         return []
     keys = PRESSURE_KEYS
     if letdown_type(sheet):
         keys = tuple(k for k in PRESSURE_KEYS if k not in INLET_KEYS)
-    highest: tuple[float, str] | None = None
+    column = _kind(sheet, COLUMN_TYPES)
+    # (kPa(a), what it is, why it is not unambiguous: "" when it is)
+    candidates: list[tuple[float, str, str]] = []
     for key, value, unit in _operating(sheet, keys):
         kpa = to_kpa_a(value, unit)
-        if kpa is not None and (highest is None or kpa > highest[0]):
-            highest = (kpa, key)
-    for kpa, origin in outlet_pressures(process, sheet.tag):
-        if highest is None or kpa > highest[0]:
-            highest = (kpa, f"outlet {origin}")
-    if highest is None:
+        if kpa is None:
+            continue
+        why = "a bottom pressure, with the liquid head" if key in HEAD_KEYS else ""
+        if column and key == "outlet_pressure":
+            why = "a column outlet, which may be its bottom"
+        candidates.append((kpa, key, why))
+    outlets = list(outlet_pressures(process, sheet.tag))
+    design_case = _design_case(process)
+    sides = _kind(sheet, EXCHANGER_TYPES) and len({o[2] for o in outlets}) > 1
+    top = {}  # a column's lowest outlet in each case: its overhead
+    for kpa, _, stream_id, case in outlets:
+        if case not in top or kpa < top[case][0]:
+            top[case] = (kpa, stream_id)
+    for kpa, origin, stream_id, case in outlets:
+        why = ""
+        if case != design_case:
+            why = f"case {case}, not the design case {design_case}"
+        elif sides:
+            why = "one side of an exchanger with one design pressure for both"
+        elif column and top[case][1] != stream_id:
+            why = "a column outlet below its top, with the liquid head"
+        candidates.append((kpa, f"outlet {origin}", why))
+    over = [c for c in candidates if (c[0] - ATMOSPHERE) / 100.0 > design + SLACK_BAR]
+    if not over:
         return []
-    gauge = (highest[0] - ATMOSPHERE) / 100.0
-    if gauge <= 0 or design >= gauge - SLACK_BAR:
-        return []
+    low = design <= LOW_PRESSURE_BARG
+    sure = [c for c in over if not c[2]]
+    level = "error" if sure and not low else "warning"
+    kpa, what, why = max(sure if level == "error" else over, key=lambda c: c[0])
+    gauge = (kpa - ATMOSPHERE) / 100.0
     origin = "here" if where and where[0] == "design" else "in the equipment list"
+    if level == "error":
+        note = ""
+    elif low:
+        note = (
+            f" (a warning: at {design:g} barg, at most 15 psig, ASME VIII-1 does not apply and "
+            "a tank is designed to API 650/620)"
+        )
+    else:
+        note = f" (a warning: {why})"
     return [
         _finding(
             sheet,
-            "error",
+            level,
             "cheme.datasheet-design-pressure",
             f"design pressure {design:g} barg ({origin}) is below its operating "
-            f"{highest[1]} {highest[0]:g} kPa(a) = {gauge:.2f} barg",
-            where or (["operating", highest[1]] if highest[1] in PRESSURE_KEYS else ["tag"]),
+            f"{what} {kpa:g} kPa(a) = {gauge:.2f} barg{note}",
+            where or (["operating", what] if what in PRESSURE_KEYS else ["tag"]),
             "the design pressure covers the highest pressure in normal operation (ASME VIII-1 "
             "UG-21): raise it in the datasheet and the equipment list, or correct the "
             "operating value",
-            f"design-pressure/{highest[1]}",
+            f"design-pressure/{what}",
         )
     ]
 
@@ -304,7 +376,7 @@ def design_pressure_findings(sheet: _Sheet, listed: Any, process: Any = None) ->
 def _coldest(sheet: _Sheet) -> tuple[float, str] | None:
     coldest: tuple[float, str] | None = None
     for key, value, unit in _operating(sheet, TEMPERATURE_KEYS):
-        kelvin = to_kelvin(value, unit or "K")
+        kelvin = to_kelvin(value, unit)  # no unit: not known, not kelvin
         if kelvin is not None and (coldest is None or kelvin < coldest[0]):
             coldest = (kelvin, key)
     return coldest
@@ -342,11 +414,13 @@ def mdmt_findings(sheet: _Sheet) -> list[Finding]:
                 f"{coldest[0]:g} K ({coldest[0] - 273.15:.1f} degC)",
                 ["design", key],
                 "the MDMT is not warmer than the coldest metal temperature in service (ASME "
-                "VIII-1 UG-20(b)): lower it, or correct the operating value",
+                "VIII-1 UG-20(b)): lower it, or correct the operating value (a coincident-"
+                "pressure MDMT by UCS-66(b) is not considered here)",
                 "mdmt/operating",
             )
         )
-    design = (sheet.data.get("design") or {}).get("temperature_degc")
+    section = sheet.data.get("design")
+    design = section.get("temperature_degc") if isinstance(section, dict) else None
     value, unit = _value(design)
     top = to_kelvin(value, unit or "°C") if value is not None else None
     if top is not None and kelvin > top + SLACK_K:
@@ -395,7 +469,10 @@ def material_class_of(text: str) -> str | None:
 def _sheet_classes(sheet: _Sheet) -> list[tuple[str, str]]:
     """(part, class) of every material of the sheet with a class or a plainly said one."""
     found = []
-    for part, entry in (sheet.data.get("materials") or {}).items():
+    materials = sheet.data.get("materials")
+    if not isinstance(materials, dict):
+        return []  # not the schema's shape: validate reports it
+    for part, entry in materials.items():
         if isinstance(entry, dict):
             cls = entry.get("material_class") or material_class_of(str(entry.get("value") or ""))
         else:
@@ -518,7 +595,7 @@ def _sheet_quantity(key: str, value: float, unit: str) -> tuple[str, float] | No
         kpa = to_kpa_a(value, unit)
         return ("pressure", kpa) if kpa is not None else None
     if "temperature" in name:
-        kelvin = to_kelvin(value, unit or "K")
+        kelvin = to_kelvin(value, unit)  # no unit: not known
         return ("temperature", kelvin) if kelvin is not None else None
     if "duty" in name:
         try:
@@ -545,12 +622,13 @@ def _energy_streams(sheet: _Sheet, process: Any) -> list[Any]:
 
     streams = {s.id: s for s in process.flowsheet.streams}
     named: list[str] = []
-    listed = (sheet.data.get("type_specific") or {}).get("process_streams") or []
+    specific = sheet.data.get("type_specific")
+    listed = (specific.get("process_streams") if isinstance(specific, dict) else None) or []
     if isinstance(listed, list):
         named += [str(x.get("stream")) for x in listed if isinstance(x, dict) and x.get("stream")]
     operating = sheet.data.get("operating") or {}
-    if isinstance(operating, dict):
-        named += [str(x) for x in operating.get("streams") or []]
+    if isinstance(operating, dict) and isinstance(operating.get("streams"), list):
+        named += [str(x) for x in operating["streams"]]
     found = [streams[n] for n in dict.fromkeys(named) if n in streams]
     if not found:
         found = linked_streams(process, sheet.tag)
@@ -571,12 +649,13 @@ def datasheet_streams(data: dict[str, Any], process: Any, tag: str) -> list[str]
         for entry in values.values():
             if isinstance(entry, dict):
                 named += [s for s, _ in STREAM_SOURCE.findall(str(entry.get("source") or ""))]
-    listed = (data.get("type_specific") or {}).get("process_streams") or []
+    specific = data.get("type_specific")
+    listed = (specific.get("process_streams") if isinstance(specific, dict) else None) or []
     if isinstance(listed, list):
         named += [str(x.get("stream")) for x in listed if isinstance(x, dict) and x.get("stream")]
     operating = data.get("operating") or {}
-    if isinstance(operating, dict):
-        named += [str(x) for x in operating.get("streams") or []]
+    if isinstance(operating, dict) and isinstance(operating.get("streams"), list):
+        named += [str(x) for x in operating["streams"]]
     named += [s.id for s in linked_streams(process, tag)]
     known = {s.id for s in process.flowsheet.streams}
     return [s for s in dict.fromkeys(named) if s in known]
