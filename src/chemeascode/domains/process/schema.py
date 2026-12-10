@@ -2882,7 +2882,252 @@ class Chromatographic(Strict):
     )
 
 
-class Block(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic):
+class FermenterComponents(Strict):
+    """The component ids (process/materials.yaml) the fermenter's black-box balance reads."""
+
+    substrate: str = Field(description="The carbon and energy source (glucose, sucrose).")
+    biomass: str = Field(description="The cell mass: a lump with a per-C-mol formula (ADR 0081).")
+    nitrogen: str = Field(description="The nitrogen source (NH3, urea).")
+    oxygen: str = "O2"
+    carbon_dioxide: str = "CO2"
+    water: str = "H2O"
+    product: str | None = Field(default=None, description="The product, if any is formed.")
+
+
+class FermenterYields(Strict):
+    """Black-box yields on the substrate (Pirt 1965): with ``maintenance`` the biomass yield is
+    the true (growth) yield; without it, the observed overall one."""
+
+    biomass: float = Field(gt=0, description="Y_x/s: kg dry cells (with ash) per kg substrate.")
+    product: float | None = Field(
+        default=None, gt=0, description="Y_p/s: kg product per kg substrate (with product)."
+    )
+    maintenance: float | None = Field(
+        default=None,
+        ge=0,
+        description="m_s: kg substrate per (kg dry cells h), oxidised to CO2 and water.",
+    )
+    provenance: Provenance
+    source: str = ""
+
+
+class FermenterOxygen(Strict):
+    """The dissolved oxygen the culture is held at, and the gas it is aerated with."""
+
+    critical: float | None = Field(
+        default=None,
+        gt=0,
+        description="mol/m3 (mmol/L): the dissolved O2 the culture must not fall below.",
+    )
+    saturation: float | None = Field(
+        default=None,
+        gt=0,
+        lt=1,
+        description="Instead of critical: the DO set point as a fraction of the air saturation "
+        "at the vessel's head-space pressure and temperature (0.2 for 20 % DO).",
+    )
+    fraction: float = Field(
+        default=0.2095,
+        gt=0,
+        le=1,
+        description="Mole fraction of O2 in the dry inlet gas (default: dry air, 0.209476 in "
+        "the U.S. Standard Atmosphere 1976).",
+    )
+    solubility_factor: float = Field(
+        default=1.0,
+        gt=0,
+        le=1,
+        description="C* of the broth over that of pure water (salting out by the medium); 1: "
+        "pure water, ASSUMED unless measured.",
+    )
+    provenance: Provenance = "given"
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _one(self) -> FermenterOxygen:
+        if (self.critical is None) == (self.saturation is None):
+            raise ValueError("oxygen: give critical or saturation, one of them")
+        return self
+
+
+class DeclaredRate(Strict):
+    """A declared figure with its source (a kLa, a UA)."""
+
+    value: float = Field(gt=0)
+    provenance: Provenance
+    source: str = ""
+
+
+class FermenterAir(Strict):
+    """The aeration: a given air rate (vvm) or one derived from the O2 uptake at a stated
+    transfer efficiency; the compressor that delivers it."""
+
+    vvm: float | None = Field(
+        default=None,
+        gt=0,
+        description="Normal m3 (0 degC, 101.325 kPa) of inlet gas per m3 of final broth per "
+        "minute, constant over the run.",
+    )
+    transfer_efficiency: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="Instead of vvm: the share of the O2 fed that the broth takes up; the air "
+        "rate follows from the O2 uptake.",
+    )
+    discharge_pressure: float | None = Field(
+        default=None,
+        gt=0,
+        description="kPa(a) at the compressor's outlet (head space plus liquid head, sparger "
+        "and filters); with efficiency, the compressor's electricity.",
+    )
+    efficiency: float | None = Field(
+        default=None, gt=0, le=1, description="The compressor's isentropic efficiency."
+    )
+    suction_pressure: float = Field(default=101.325, gt=0, description="kPa(a)")
+    suction_temperature: float = Field(default=293.15, gt=0, description="K")
+    provenance: Provenance = "given"
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _one(self) -> FermenterAir:
+        if (self.vvm is None) == (self.transfer_efficiency is None):
+            raise ValueError("air: give vvm or transfer_efficiency, one of them")
+        if self.discharge_pressure is not None and self.discharge_pressure <= (
+            self.suction_pressure
+        ):
+            raise ValueError("air.discharge_pressure: above the suction pressure")
+        return self
+
+
+class FermenterAgitation(Strict):
+    """The gassed agitator power (shaft) that ends as heat in the broth: a given kW, or kW per
+    m3 of final broth."""
+
+    power: float | None = Field(default=None, gt=0, description="kW, gassed, at the shaft.")
+    power_per_volume: float | None = Field(
+        default=None, gt=0, description="kW/m3 of final broth, gassed (instead of power)."
+    )
+    drive_efficiency: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="Shaft power over electric power (motor and gearbox); None: the "
+        "electricity is reported at the shaft.",
+    )
+    provenance: Provenance
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _one(self) -> FermenterAgitation:
+        if (self.power is None) == (self.power_per_volume is None):
+            raise ValueError("agitation: give power or power_per_volume, one of them")
+        return self
+
+
+class FermenterCooling(Strict):
+    """The jacket or coil's capacity: UA (kW/K) times the mean temperature difference between
+    broth and coolant (K)."""
+
+    ua: float = Field(gt=0, description="kW/K")
+    delta_t: float = Field(gt=0, description="K, broth minus the coolant's mean.")
+    provenance: Provenance
+    source: str = ""
+
+
+class FermenterVolume(Strict):
+    initial: float = Field(gt=0, description="m3 of broth after inoculation.")
+    final: float = Field(gt=0, description="m3 of broth at harvest.")
+
+    @model_validator(mode="after")
+    def _grows(self) -> FermenterVolume:
+        if self.final < self.initial:
+            raise ValueError("volume: final not below initial (no draw-off is modelled)")
+        return self
+
+
+class FermenterBiomass(Strict):
+    initial: float = Field(default=0.0, ge=0, description="kg dry cells/m3 after inoculation.")
+    final: float = Field(gt=0, description="kg dry cells/m3 at harvest.")
+
+
+class Fermenter(Strict):
+    """An aerobic fermenter at concept level (:mod:`.fermenter`, ADR 0082): the black-box
+    stoichiometry from yields and maintenance (Pirt 1965) closed by element balance, the O2
+    uptake, CO2 evolution and RQ, the required kLa against a declared one, the air rate,
+    the gassed power, the metabolic heat (Cooney et al. 1969) against the cooling, the vent's
+    water and the electricity per batch. A design check beside the step's balance: it does not
+    write streams."""
+
+    organism: str = ""
+    mode: Literal["batch", "fed-batch"]
+    duration: float = Field(gt=0, description="h from inoculation to harvest.")
+    volume: FermenterVolume
+    temperature: float = Field(gt=0, description="K of the broth.")
+    pressure: float = Field(gt=0, description="kPa(a) of the head space.")
+    components: FermenterComponents
+    biomass: FermenterBiomass
+    titre: float | None = Field(
+        default=None, gt=0, description="kg product per m3 of final broth (with a product)."
+    )
+    yields: FermenterYields
+    profile: list[tuple[float, float]] = Field(
+        default_factory=list,
+        description="(h, share of the growth and product formation) segments one after the "
+        "other over the duration, each at a constant rate; default: one segment (constant "
+        "rate, linear growth).",
+        exclude_if=lambda value: not value,
+    )
+    trace_elements: list[str] = Field(
+        default_factory=list,
+        description="Elements of the product or biomass formula the medium's salts supply "
+        "(Co, P, S): left out of the element balance and reported.",
+        exclude_if=lambda value: not value,
+    )
+    oxygen: FermenterOxygen
+    kla: DeclaredRate | None = Field(
+        default=None, description="1/h: the kLa the vessel achieves, with its source."
+    )
+    air: FermenterAir
+    agitation: FermenterAgitation | None = None
+    cooling: FermenterCooling | None = None
+    provenance: Provenance
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Fermenter:
+        if (self.components.product is None) != (self.titre is None):
+            raise ValueError("give components.product and titre together")
+        if (self.components.product is None) != (self.yields.product is None):
+            raise ValueError("give components.product and yields.product together")
+        if self.mode == "batch" and self.volume.final != self.volume.initial:
+            raise ValueError("mode batch: volume.final equals volume.initial")
+        if self.profile:
+            if any(d <= 0 or s < 0 for d, s in self.profile):
+                raise ValueError("profile: durations positive, shares not negative")
+            if abs(sum(s for _, s in self.profile) - 1.0) > 1e-6:
+                raise ValueError("profile: the shares add up to 1")
+            if abs(sum(d for d, _ in self.profile) - self.duration) > 1e-6 * self.duration:
+                raise ValueError("profile: the durations add up to duration")
+        return self
+
+    def segments(self) -> list[tuple[float, float]]:
+        """(h, share) of each segment."""
+        return list(self.profile) or [(self.duration, 1.0)]
+
+
+class Fermenting(Strict):
+    """The fermenter design check of a block or step (ADR 0082)."""
+
+    fermenter: Fermenter | None = Field(
+        default=None,
+        description="An aerobic batch or fed-batch fermenter: black-box stoichiometry, OUR, "
+        "required kLa, air, gassed power, metabolic heat (cheme process fermenter).",
+        exclude_if=lambda value: value is None,  # a node's dump stays as it was
+    )
+
+
+class Block(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic, Fermenting):
     class_: str = Field(default="ProcessStep", alias="class", description="DEXPI step class.")
     method: str | None = Field(
         default=None, description="The class's method where DEXPI has one (e.g. Compressing)."
@@ -2902,7 +3147,7 @@ class Block(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatog
     )
 
 
-class Step(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic):
+class Step(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic, Fermenting):
     block: str
     class_: str = Field(default="ProcessStep", alias="class", description="DEXPI step class.")
     method: str | None = Field(

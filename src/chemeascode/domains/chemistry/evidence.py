@@ -208,6 +208,24 @@ class KineticsEvidence(Strict):
     fitting: str = Field(default="", description="Data, reactor and method of the fit.")
 
 
+class Bioprocess(Strict):
+    """What a fermentation or cell-culture observation reports (ADR 0082), so that strains and
+    routes can be compared: organism, mode, titre, productivity, yields, duration, scale, medium.
+    Every number is a :class:`Value` with its unit as the source gives it."""
+
+    organism: str = Field(default="", description="Species and strain or cell line.")
+    mode: Literal["batch", "fed-batch", "continuous", "perfusion"] | None = None
+    titre: Value | None = Field(default=None, description="Product at harvest, e.g. g/L.")
+    productivity: Value | None = Field(
+        default=None, description="Volumetric productivity, e.g. g/(L h), over the stated time."
+    )
+    yield_xs: Value | None = Field(default=None, description="Y_x/s, e.g. g dry cells/g.")
+    yield_ps: Value | None = Field(default=None, description="Y_p/s, e.g. g product/g.")
+    duration: Value | None = Field(default=None, description="Inoculation to harvest (s, min, h).")
+    scale: str = Field(default="", description="Working volume and vessel, as reported.")
+    medium: str = Field(default="", description="Carbon and nitrogen sources, complex media.")
+
+
 class Observation(Strict):
     """One experiment or operating example of one source, with its context."""
 
@@ -231,6 +249,12 @@ class Observation(Strict):
     byproducts: list[str] = Field(default_factory=list)
     separation: str = Field(default="", description="Separation and recycle context reported.")
     kinetics: KineticsEvidence | None = None
+    bio: Bioprocess | None = Field(
+        default=None,
+        description="A fermentation or cell culture: organism, mode, titre, productivity, "
+        "yields, duration, scale, medium (ADR 0082).",
+        exclude_if=lambda value: value is None,
+    )
     missing: list[str] = Field(
         default_factory=list, description="What the source does not report (left unfilled)."
     )
@@ -269,6 +293,11 @@ class Observation(Strict):
             ):
                 if getattr(k, name) is not None:
                     found.append((["kinetics", name], kind, getattr(k, name)))
+        if self.bio is not None:
+            for name in ("titre", "productivity", "yield_xs", "yield_ps", "duration"):
+                if getattr(self.bio, name) is not None:
+                    kind = "time" if name == "duration" else "other"
+                    found.append((["bio", name], kind, getattr(self.bio, name)))
         return found
 
 

@@ -403,11 +403,18 @@ class Snapshot:
         and ``pid/*.dexpi.yaml``."""
         if config.sheets:
             return [sheet.model_dump() for sheet in config.sheets]
-        return [
-            {"id": _sheet_stem(e.path), "file": e.path, "title": "", "kind": "pid"}
+        files = [
+            e.path
             for e in self.entries()
             if e.type == "file" and PurePosixPath(e.path).parent.as_posix() == "pid"
             if e.path.endswith(".xml") or _is_yaml_sheet(e.path)
+        ]
+        # a sheet in both notations counts once, as its XML (Workspace.unlisted_pid_files)
+        xml = {f.removesuffix(".xml") for f in files if f.endswith(".xml")}
+        return [
+            {"id": _sheet_stem(f), "file": f, "title": "", "kind": "pid"}
+            for f in files
+            if f.endswith(".xml") or f.removesuffix(".dexpi.yaml") not in xml
         ]
 
 

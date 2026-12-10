@@ -265,7 +265,7 @@
     "provenance": {
       "generator": "cheme layout build",
       "generator_version": "2",
-      "generator_sha256": "3d22b80afd578aee0011501024842b56c7ea5e5874f346ef6196870a6bd89c65",
+      "generator_sha256": "b192227e3fac8c3cef7e314822917b26ecf4e517bcbf3a048de0aaf2393a5f69",
       "sources": {
         "control/instrument-list.yaml": "sha256:b9cdb56012ee7243a1435945ca4794430b43afa08045501de5e5b8bd04adc408",
         "electrical/electrical-list.yaml": "sha256:fb64e97d71ee025320d56ecd84b2b682f77e27b8138bd5292dc9a84b3abbde18",

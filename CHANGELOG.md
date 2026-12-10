@@ -4,6 +4,20 @@
 
 ### Added
 
+- `cheme pid yaml export --replace SHEET...` makes the YAML the sheet, all of it or nothing: it
+  writes the YAML files after the round-trip check; rewrites the sheet's `file:` in `plant.yaml`
+  (refusing all when an entry cannot be rewritten), the `accept:` ids in `checks/checks.yaml` (a
+  pattern such as `pid/P-20[36].xml#...` when every file it matches is converted) and the sheet
+  a gate's `command:` reads, and a HAZOP study's analysed input with the XML's revision kept, so
+  that `validate` asks for the reassessment; and removes the XML. Examples in YAML comments stay.
+  It refuses a generated sheet and one that does not load, and reports what else names the file
+  (`cheme.pid-yaml-reference`): a gate command to check, one reading the sheets by a pattern or running a script that names
+  them;
+  the layout model, the lifting study and what cites the layout model's output, to regenerate;
+  the datasheets citing the sheet as a source (they stay as cited); scripts and texts. Review
+  records and runs are left alone (ADR 0094, #484).
+- `cheme validate` reports a sheet `plant.yaml` lists in both notations
+  (`cheme.sheet-notation-twice`, error): its keys and findings would mix.
 - UCUM units and the shared provenance words (ADR 0096): the process YAML, the datasheets
   and the control files read UCUM codes (`bar{g}`, `[psi]{a}`, `Cel`, `[degF]`, `m3{normal}/h`,
   `kJ/(kg.K)`, `s-1`) as the unit cheme spells otherwise, with the same numbers and gauge kept
@@ -170,9 +184,37 @@
   `cheme.metrics-*`. New optional component field `pmi_class: reagent | solvent | water` in
   `process/materials.yaml`; without it, H2O is water and a reactant a reagent, anything else a
   finding. Skill `pharma-green-metrics` (domains/assessment).
+- **`cheme process fermenter [NODE] [--json]`** (core#449, ADR 0082,
+  `domains/process/fermenter.py`): an optional `fermenter:` on a block or step checks an aerobic
+  batch or fed-batch fermenter per batch: black-box stoichiometry from Y_x/s, Y_p/s and
+  maintenance (Pirt 1965) closed by a C, H, O, N balance with the biomass lump (substrate,
+  nitrogen source, O2, CO2, water; refused when it cannot close), peak and mean OUR, CER and RQ
+  over a growth profile, C* from the Henry constant of O2 (Sander 2023; refused outside 274-328
+  K) and the required kLa against a declared one, the air rate (vvm or a transfer efficiency),
+  vent water, gassed P/V, metabolic heat (460 kJ/mol O2, Cooney et al. 1969) plus agitation
+  against the cooling's UA dT, and the electricity per batch and per kg product. Findings
+  `cheme.process-fermenter-*` when O2 transfer or heat removal limit. Reaction evidence
+  observations take an optional `bio:` (organism, mode, titre, productivity, yields, duration,
+  scale, medium). Worked example `examples/process-fermenter` (FIXTURE yields); skill
+  `tech-bioprocessing` deepened.
 
 ### Changed
 
+- A P&ID in pyDEXPI's YAML notation gives the same layout model, findings and sheet ids as its
+  DEXPI XML. Keys and default sheet ids were built from the file name, so a `.dexpi.yaml` sheet
+  was keyed `P-02.dexpi.yaml/...`: no pinned route matched, the layout was routed afresh, and
+  `cheme layout build` failed on the library's asu-1 (#484). `dexpi_io.sheet_stem` names a sheet
+  the same in both notations. The router is part of the layout generator's fingerprint, so a
+  committed layout model reports `cheme.layout-model-version` until it is rebuilt.
+- A sheet in YAML is its model and its drawing file, which places the nozzles: the layout model
+  and the datasheet report record both as inputs, `cheme safety hazop stamp` records both, and a
+  comparison with a commit (review scopes, change impact, HAZOP inputs) covers the drawing of a
+  model (`provenance.sheet_inputs`; #484). A `kind: files` gate's glob ending in `.xml` is also
+  met by the sheet in YAML (`pid/*.xml` by `pid/*.dexpi.yaml`). `render --rev` finds a sheet in
+  its other notation at that revision; `cheme diff` says a sheet was converted instead of showing
+  it removed; `cheme serve` lists a sheet in both notations once.
+- `render`'s title-block naming no longer reads the id of a group whose `Represents` did not
+  load (pyDEXPI #100 draws such a group without an id).
 - pyDEXPI 2.2.0 from PyPI (`pydexpi[yaml]==2.2.0`, was 2.1.0), the first release with the YAML
   notation. Temporary: plant-formats is installed from its git tag v0.2.0 until it is released
   on PyPI.

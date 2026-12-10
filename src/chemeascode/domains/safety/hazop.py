@@ -1459,7 +1459,8 @@ def stamp(
     """The analysed inputs of the study at their current revision (:func:`current_revision`;
     one unchanged since its recorded revision keeps it), with the paths in *add* added; with
     *write*, record them (the ``analysed:`` block is rewritten, the
-    rest of the file stays). Only after the team reassessed what changed."""
+    rest of the file stays). Only after the team reassessed what changed. A P&ID in YAML is
+    recorded with its drawing file (:func:`provenance.sheet_inputs`)."""
     path = study_path(study_id)
     file = workspace.root / path
     if not file.is_file():
@@ -1473,6 +1474,10 @@ def stamp(
         current_revision(workspace, extra)  # refuses what cannot be recorded
         if extra not in [e[0] for e in entries]:
             entries.append((extra, "", "analyses"))
+    for p, _, relation in list(entries):  # a sheet in YAML is its model and its drawing (#484)
+        for extra in provenance.sheet_inputs(p)[1:]:
+            if (workspace.root / extra).is_file() and extra not in [e[0] for e in entries]:
+                entries.append((extra, "", relation))
     stamps = []
     for p, old, _ in entries:
         if not (workspace.root / p).exists():

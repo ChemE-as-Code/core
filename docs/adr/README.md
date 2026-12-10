@@ -129,6 +129,7 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0079](0079-activated-sludge-snapshot-review.md) | Read-only activated-sludge snapshot review with partial inputs | Proposed | 2026-11-19 |
 | [0080](0080-shared-plant-formats-adapter.md) | The shared plant formats: plant-formats' checks first, a migration, and P&IDs in pyDEXPI's YAML notation | Proposed | 2026-12-06 |
 | [0081](0081-lumps-by-elemental-composition.md) | Lumps by elemental composition: fractional per-C-mol formulas for biomass and media | Accepted | 2026-12-09 |
+| [0082](0082-aerobic-fermenter-design-check.md) | An aerobic `fermenter:` design check: black-box stoichiometry, OUR, required kLa, air, gassed power and metabolic heat | Accepted | 2026-12-09 |
 | [0083](0083-chromatography-and-ion-exchange-column-step.md) | A chromatography and ion-exchange `column:` step from capacity, column volumes and step yields | Accepted | 2026-12-09 |
 | [0084](0084-aqueous-speciation-and-component-charge.md) | Aqueous acid-base speciation (pK, charge balance, Davies), a qualified HCl-H2O system and a component's charge | Accepted | 2026-12-09 |
 | [0085](0085-tier-1b-lab-recipe-scale-up.md) | Tier 1b: a lab or patent recipe scaled up to an industrial LCI (Piccinno et al. 2016) | Accepted | 2026-12-09 |
@@ -140,4 +141,5 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0091](0091-antisolvent-solubility-tables-and-hydrate-water.md) | Antisolvent solubility tables over temperature and solvent fraction, and a hydrate's bound water at the dryer | Accepted | 2026-12-09 |
 | [0092](0092-estimated-properties-and-a-dilute-aqueous-package.md) | Estimated properties with range-limited methods (Joback, Lastovka), and a dilute-aqueous property package | Accepted | 2026-12-09 |
 | [0093](0093-gmp-facility-utilities.md) | GMP facility utilities: cleanroom grades in the layout, their energy in assessment | Accepted | 2026-12-09 |
+| [0094](0094-converting-a-sheets-notation-changes-no-result.md) | Converting a sheet's notation changes no result: one stem, and `pid yaml export --replace` | Accepted | 2026-12-10 |
 | [0096](0096-ucum-units-and-the-shared-provenance-words.md) | cheme reads UCUM units and the shared provenance words (`specified`; `estimated` as assumed) | Proposed | 2026-12-09 |

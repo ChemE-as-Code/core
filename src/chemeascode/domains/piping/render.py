@@ -132,7 +132,8 @@ def name_sheet_drawings(svg: etree._Element, diagram: Any) -> etree._Element:
         return svg
     for group, element in zip(drawn, children, strict=True):
         if isinstance(group, RepresentationGroup):
-            if element.get("id") != group.represents.id:
+            # A group whose Represents did not resolve is drawn without an id (pyDEXPI #100).
+            if element.get("id") != getattr(group.represents, "id", None):
                 return svg
             continue
         if element.get("class") != type(group).__name__.lower():

@@ -87,7 +87,7 @@ checks:
     title: At least one P&ID sheet
     stage: basic
     kind: files
-    files: ["pid/*.xml"]
+    files: ["pid/*.xml"]            # a sheet in YAML (pid/*.dexpi.yaml) counts too
   - id: design-review
     title: A current, independent design review is recorded
     stage: basic
