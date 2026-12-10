@@ -1,7 +1,7 @@
 # 0094. Converting a sheet's notation changes no result: one stem, and `pid yaml export --replace`
 
-- **Status:** Proposed
-- **Date:** 2026-12-09
+- **Status:** Accepted
+- **Date:** 2026-12-10
 
 ## Context
 
