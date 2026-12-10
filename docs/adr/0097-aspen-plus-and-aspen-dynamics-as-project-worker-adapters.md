@@ -8,7 +8,9 @@
   only where benchmarked)
 - **Amends:** [0072](0072-shared-project-worker-execution-and-results.md): adapters choose the
   rule ids of their findings, resolve their request and report static findings (four adapter
-  hooks); the backend's `molecular` flag is split in two (see "Changes to the ADR 0072 path")
+  hooks); the backend's `molecular` flag is split in two; a transport may keep hashes of native
+  inputs instead of copies, where ADR 0072 keeps opaque native files as evidence (see "Changes
+  to the ADR 0072 path")
 
 ## Context
 
@@ -141,11 +143,13 @@ leaves Aspen running and holding the licence.
      the worker's own Windows session.
   3. After `Run2` it adds the engine children of the recorded server (`apmain.exe`, which
      starts with the run). It repeats that at cleanup.
-  4. If attribution is ambiguous (two candidates), it records both. It also reports
-     `cheme.aspen-session`, and the transport kills only processes whose whole identity still
-     matches.
+  4. If attribution is ambiguous (two or more candidates), it records the candidates as
+     `ambiguous` and reports `cheme.aspen-session`. An ambiguous candidate is never killed
+     automatically: it could be the user's own COM client. The finding names its pid so the
+     user can end it.
 - **Kill.**
-  - On timeout, the transport kills each recorded process tree, then the worker. It kills a
+  - On timeout, the transport kills each attributed (not ambiguous) process tree, then the
+    worker. It kills a
     recorded process only if its pid, image, creation time and session id still match, which
     guards against pid reuse.
   - In `finally`, it waits a grace period, then kills any recorded process that is still alive
@@ -156,12 +160,15 @@ leaves Aspen running and holding the licence.
   - The lock is an operating-system file lock: `msvcrt.locking`, through the helper behind
     ADR 0072's publication lock. Windows releases it when its holder dies.
   - The lock file sits at a machine-wide path (`%ProgramData%\cheme\aspen.lock`), not under
-    the per-user `%LOCALAPPDATA%`.
+    the per-user `%LOCALAPPDATA%`. A lock file created by one Windows user may not be writable
+    by another: a `PermissionError` on opening it counts as "held" and refuses the run with a
+    hint to grant the `Users` group modify access to the folder. Core sets no ACL itself.
   - When a run takes over the lock of a dead run, it reads that run's session file and kills
     or reports the Aspen processes recorded there, under the same identity checks.
 - **Timeout.**
-  - `timeout_s` defaults to 3600 s for Aspen. A Dynamics case can set its own value. The hard
-    ceiling stays ADR 0072's 3600 s.
+  - `timeout_s` defaults to 900 s for Aspen: a hung run holds a licence until the timeout, and
+    a reviewed steady-state model that needs more is the exception, which the plant declares.
+    A Dynamics case can set its own value. The hard ceiling stays ADR 0072's 3600 s.
   - At spawn, the transport hands the worker its remaining budget. The worker stops the Aspen
     Plus engine (`Engine.Stop()`) with a margin before that budget runs out and reports
     `failed`.
@@ -170,8 +177,8 @@ leaves Aspen running and holding the licence.
 - **Licence.** The licence is checked out at the call that verify-live item 5 identifies. A
   failure there is `cheme.aspen-licence-unavailable`.
   - The session record says that a licence was obtained, and gives the HRESULT when it was
-    not. The licence server's host name and token counts are not recorded unless the plant
-    opts in.
+    not. The licence server's host name and token counts are recorded only when the machine
+    sets `CHEME_ASPEN_RECORD_LICENCE=1`: a deployment setting, never plant YAML.
   - After a kill, the transport waits for the licence according to verify-live item 4.
 
 ### Changes to the ADR 0072 path (amends 0072)
@@ -188,11 +195,17 @@ as before.
    - `finding_rule(rule)`: defaults to `cheme.process-worker`. The Aspen adapters pass their own
      `cheme.aspen-*` ids through. `worker_run._worker_findings` calls this hook instead of
      hard-coding the id, and places each finding at the YAML line its plan key names.
-   - `static_findings(config, process, sim_doc)`: defaults to none.
-     `ProjectWorkerBackend.prepare` adds these findings to its `Translation.findings`, so
-     `cheme process validate`, `simulate --check` and the run record report the mapping rules
-     with lines before any execution. They never come from `backends.model_findings`, which
-     project workers do not reach.
+   - `static_findings(config, process, sim_doc, case)`: defaults to none. Two callers, each
+     once per invocation, so a finding is never repeated per case:
+     - `worker_run.run` calls it for the run's case before it chooses the transport. An error
+       refuses the run, so `--fill` and `--check` never start Aspen on a mapping that cannot
+       publish (a protected target is caught here, not in `filled()`).
+     - `cheme validate` (`sheets._simulation_findings`) calls it with `case=None`, which checks
+       every case, and deduplicates by rule, line and message.
+
+     `ProjectWorkerBackend.prepare` does not report them: it runs once per case and, on the
+     snapshot path (`translate.prime`), without the YAML document, so it would repeat findings
+     without lines.
 2. `Backend.molecular` is split into two flags:
    - `translates`: the backend runs cheme's translation path. It is true for DWSIM and IDAES
      and false for project workers.
@@ -202,9 +215,11 @@ as before.
    The current readers move as follows:
    - `translate.py`, `record.py` and `sheets.py` choose between translating and
      `prepare()` on `translates`.
-   - `model_basis.py` counts a step as simulated when the backend is `molecular` and either it
-     translates, or the last run record lists the step as converged (Aspen reports its mapped
-     blocks as unit rows).
+   - `model_basis.py` counts a step as simulated only when the backend translates. In the
+     first release an Aspen step is not counted as simulated: the basis classifier
+     (`_separator_basis`, the reactor branch) reads cheme's own unit kind and DWSIM-specific
+     text, not the Aspen block that ran, so it would overclaim a predictive basis for an Aspen
+     `Sep` or `SSplit`. A table from Aspen block types to bases is a later step.
    - `maturity.py` keeps "Dynamic process model without a molecular property package" for
      non-molecular workers. For the Aspen adapters it reports `predictive.property-package` and
      `predictive.property-regime` as `unsupported`, with the property method named in the last
@@ -216,7 +231,9 @@ as before.
 
    Both transports call them. With `archive=False`, the evidence holds
    `cheme-inputs.json` (name, size and sha256 of each input) instead of copies of the native
-   files.
+   files. This departs from ADR 0072, which keeps opaque native files as evidence: an Aspen
+   model may be licensed Software, and the committed file at the recorded revision and hash
+   is the reproducible input.
 
 ### A mapped model file first
 
@@ -269,7 +286,9 @@ proven four times:
 
 1. **Guards.** Before writing, each `require: [{path, token}]` guard must read its token: the
    flow basis (`FLOWBASE` = `MASS`), the composition basis (`BASIS` = `MOLE-FRAC`), the
-   condenser type. A guard is only read, never written.
+   condenser type. A guard is only read, never written. Tokens are compared after trimming
+   surrounding whitespace, case-insensitively (Aspen stores keywords in upper case); a
+   non-string value never matches.
 2. **Read-back.** The worker writes with `SetValueAndUnit` at the Unit Table column of the
    declared unit and reads the value back. A different value or unit refuses the run before it
    starts (`cheme.aspen-write-adjusted`, `cheme.aspen-unit-mismatch`).
@@ -277,10 +296,14 @@ proven four times:
    overwrite a written value during the run, so every written path is read again after the run
    and must be unchanged.
 4. **Use.** Each write names the result node that shows the value Aspen actually used, as
-   `used: {path, unit}`, for example `RES_TEMP` for a feed's `TEMP`. The used value must equal
-   the written one within the declared tolerance. Defaults are supplied for the feed
-   specification nodes. This catches a `TEMP` written to a stream that is specified by `P` and
-   `VFRAC`: the write reads back correctly, but Aspen ignores it.
+   `used: {path, unit}`, for example `RES_TEMP` for a feed's `TEMP`. Core converts the written
+   value into `used.unit` and puts that expected value into the plan; the worker requires the
+   used node's `UnitString` to equal `used.unit` and the value to agree within the tolerance.
+   Defaults are supplied for the feed specification nodes: `TEMP` to `RES_TEMP`, `PRES` to
+   `RES_PRES`, `FLOW` to `MOLEFRAC` or `MASSFRAC` by the write's basis, and `TOTFLOW` to
+   `RES_MASSFLOW` or `RES_MOLEFLOW` by the token its `FLOWBASE` guard requires (a `TOTFLOW`
+   write without that guard is refused). This catches a `TEMP` written to a stream that is
+   specified by `P` and `VFRAC`: the write reads back correctly, but Aspen ignores it.
 
 The worker also lists the model's design specs, Calculators, Transfers and sensitivity blocks.
 It refuses a model in which one of them writes a mapped path, wherever the tree exposes their
@@ -325,18 +348,26 @@ A run is `converged` only when every one of these holds. Otherwise it is `failed
 
 1. **Status codes.** Every block reports a status code that the worker can classify. Blocks
    inside hierarchy blocks count, and so do design specs, Calculators and convergence blocks.
-   - Codes are classified against a table pinned from the type library and live runs
-     (items 8 and 9). The table is not a bit test: 8324, "completed with warnings", fails
-     `& 1`.
+   - Codes are classified as whole values against a table pinned from the type library and
+     live runs (items 8 and 9); success is not read from bit 1 alone, because 8324, "completed
+     with warnings", fails `& 1`. The results-incompatible bit (16) is the one bit tested on
+     its own: it always fails.
+   - The table is provisional until item 8 pins it. The first entries are expectations:
+     `1` (clean) is assumed from #445's bit test and must be confirmed as the exact code of a
+     clean block; 8324 is a warning only when the block has results, and 8324 without results
+     (a block fed nothing, #445) fails.
    - A warning code is `cheme.aspen-block-warning`, and the run continues.
    - An unknown code fails the run and names the code.
-   - The results-incompatible bit (16) always fails.
-2. **Iteration counts.** Every convergence block, user-defined or system-generated, reports
-   an iteration count below its maximum (`TOT_ITER < MAXIT`, item 9), or a status code that
-   the pinned table classifies as converged.
-   - A model whose system convergence block cannot be reached that way (`$OLVER01` in #445) is
-     refused, with the hint to define the tear convergence block explicitly in the reviewed
-     model.
+2. **Iteration counts.** Every convergence block, user-defined or system-generated, must
+   classify as converged *and*, wherever its iteration count and limit are readable, report
+   `TOT_ITER < MAXIT` (item 9). The limit is the block's own maximum for its method
+   (`MAXIT`), or the global default of that method when the block leaves it unset
+   (`WEG_MAXIT` for Wegstein, and the Broyden, Newton and secant equivalents named in item 9).
+   - A status code alone is accepted only for a block whose counts cannot be read, and only
+     once item 9 shows that the code distinguishes a loop stopped at its cap.
+   - A model whose system convergence block cannot be reached either way (`$OLVER01` in #445)
+     is refused, with the hint to define the tear convergence block explicitly in the
+     reviewed model.
 3. **Deactivated blocks.** These are listed and reported (`cheme.aspen-block-warning`). A
    mapped output that reads from a deactivated block is an error.
 4. **A run really happened.** By default the engine is reinitialised before the run, so no
@@ -421,8 +452,8 @@ without changing the rest of this decision.
 2. **Real data.** No real Aspen captures or model files go into public repositories. Core's
    tests stay synthetic, and the library does not host `hda-1.bkp`.
 3. **One simulator.** There is one simulator per `simulation.yaml`.
-4. **Timeout.** The default is 3600 s, configurable per Dynamics case under a hard ceiling,
-   today ADR 0072's 3600 s.
+4. **Timeout.** The default is 900 s (a hung run holds a licence until it ends), configurable
+   per run and per Dynamics case under a hard ceiling, today ADR 0072's 3600 s.
 5. **`Export(10)`.** Creating a `.dynf` from a mapped `.bkp` becomes its own later command. Its
    output goes to the engineer for review, never straight into a run.
 
@@ -489,7 +520,8 @@ without changing the rest of this decision.
 
 1. **ProgID and late binding.** `Apwn.Document.40.0` is registered. `CoCreateInstanceEx` with
    `IID_IDispatch` wrapped in `dynamic.Dispatch` starts a new `AspenPlus.exe` and uses no
-   `gen_py` module (#445, registry).
+   `gen_py` module (#445, registry). Run it twice: without a `gen_py` cache, and with one made
+   by makepy for the Aspen type library present, to show the worker ignores it.
 2. **Opening files.** `InitFromArchive2` opens a `.bkp`. Which call opens an `.apw`
    (`InitFromFile2` expected).
 3. **Processes.** Use `Get-CimInstance Win32_Process` (wmic is gone) to read the image,
@@ -520,13 +552,16 @@ without changing the rest of this decision.
 8. **Status codes.**
    - Read the status enumeration (`HAP_COMPSTATUS` and the `AttributeValue(12)` values) from
      the type library.
-   - Reproduce a clean block, a block with warnings (expected 8324), an error block and an
-     input-incomplete block (2105410 seen in #445).
+   - Reproduce a clean block, a block with warnings (expected 8324), a block fed nothing
+     (8324 without results, an error in #445), an error block and an input-incomplete block
+     (2105410 seen in #445). Record the exact codes of clean blocks of several kinds.
    - Pin the classification table.
 9. **Tear loop at its cap.** In a recycle model, lower the tear convergence block's maximum
    iterations (#445 saw the failure at WEG_MAXIT 200) until the loop stops at the cap. Then
    find a signal that is not text:
-   - `TOT_ITER` against `MAXIT` on a user-defined convergence block;
+   - `TOT_ITER` against `MAXIT` on a user-defined convergence block, and the names of the
+     per-method limit keywords and their global defaults (expected `WEG_MAXIT`, and Broyden,
+     Newton and secant equivalents, under the convergence options);
    - its status code;
    - whether a system-generated block (`$OLVER01`) can be reached by enumerating
      `\Data\Convergence` or a results summary.

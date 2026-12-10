@@ -39,8 +39,8 @@ others can read:
 Core ships no Aspen file, databank or result. Its tests use synthetic data only. The
 process-library cases do not include Aspen models.
 
-The run's evidence holds the hash of your `.bkp`, not a copy of it. It does not record your
-licence server's host name.
+The run's evidence holds the hash of your `.bkp`, not a copy of it. It records your licence
+server's host name only if the machine sets `CHEME_ASPEN_RECORD_LICENCE=1`.
 
 ## Installing on Windows
 
@@ -63,9 +63,13 @@ cheme process simulate --fill
 - Only one Aspen run may run at a time on a machine. A machine-wide lock
   (`%ProgramData%\cheme\aspen.lock`) enforces this, so cheme knows which Aspen processes
   belong to the run.
-- When a run exceeds `timeout_s` (default and maximum 3600 s), cheme kills that run's own Aspen
-  processes, and then the worker. It identifies those processes by pid, image, start time and
-  Windows session. It never touches an Aspen window you opened yourself.
+- When a run exceeds `timeout_s` (default 900 s, at most 3600 s), cheme kills that run's own
+  Aspen processes, and then the worker. It identifies those processes by pid, image, start time
+  and Windows session. It never touches an Aspen window you opened yourself. If it cannot tell
+  which new Aspen process is its own, it kills none of them and names the candidates in a
+  `cheme.aspen-session` finding.
+- If another Windows user created the lock file and you cannot open it, the run is refused.
+  Ask an administrator to give the `Users` group modify access to `%ProgramData%\cheme`.
 
 ### pywin32 troubleshooting
 
@@ -127,6 +131,10 @@ The section sits in `simulation.yaml`, not in a file of its own. It is therefore
 fingerprint of every value it produces, and it is validated with line numbers. The full key
 list is in the ADR.
 
+`cheme validate` checks the mapping against the flowsheet for every case, and
+`cheme process simulate` checks it again for the run's case before it starts Aspen. A mapping
+error refuses the run without opening Aspen.
+
 ### Units
 
 - Every write, output and compare entry declares an Aspen unit, in Aspen's spelling (`kg/hr`,
@@ -148,7 +156,8 @@ A write puts a value of the run's case (`from:`), or a literal with `provenance`
 into the reviewed model. The worker proves each write four times:
 
 1. **Guards.** Each `require:` guard is read, never written. If the model's flow basis,
-   composition basis or another keyword differs from the token, the run is refused.
+   composition basis or another keyword differs from the token, the run is refused. Tokens are
+   compared after trimming whitespace, ignoring case.
 2. **Read-back.** The value is written in the declared unit and read back. If Aspen changed
    the value or the unit, the run is refused (`cheme.aspen-write-adjusted`,
    `cheme.aspen-unit-mismatch`).
@@ -156,8 +165,9 @@ into the reviewed model. The worker proves each write four times:
    Calculator may have changed it.
 4. **Use.** The value Aspen actually used is read from a result node (`used:`). For example,
    a feed's `TEMP` is checked against its `RES_TEMP`, which catches a temperature written to a
-   stream specified by pressure and vapour fraction. Feed specifications have defaults; other
-   writes must name their `used:` node.
+   stream specified by pressure and vapour fraction. Feed specifications have defaults (a
+   `TOTFLOW` write is checked against `RES_MASSFLOW` or `RES_MOLEFLOW`, following its
+   `FLOWBASE` guard, which it therefore needs); other writes must name their `used:` node.
 
 The model's component list must equal `components:`. A composition write sets every component,
 writing zero for those your case lacks. The write's `basis:` must match your case's composition
@@ -194,8 +204,10 @@ Convergence is decided only from status codes and iteration counts, never from m
 which comes in Aspen's installed language:
 
 - every block must report a known, successful status code. Blocks inside hierarchies count, as
-  do design specs, Calculators and convergence blocks;
-- every convergence block must stop below its iteration limit.
+  do design specs, Calculators and convergence blocks. A block that finished with warnings
+  counts only if it has results;
+- every convergence block must report success and, where its counts can be read, stop below
+  its iteration limit.
 
 Define the model's tear convergence blocks explicitly: cheme cannot check a system-generated
 one, and refuses the model. The engine is reinitialised before each run. An unconverged run is
