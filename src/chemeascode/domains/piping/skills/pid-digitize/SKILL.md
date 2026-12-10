@@ -31,9 +31,11 @@ question, not fixed in the redraw.
 
 ## Workflow and tools
 
-1. **Set up the sheet split.** One drawing becomes one sheet. Add each to `plant.yaml` with
-   `status: planned` and start it with `cheme sheet new <sheet> --title '...'`; put the
-   original drawing number, revision and status in the title block with `cheme sheet meta`.
+1. **Set up the sheet split.** One drawing becomes one sheet: `cheme sheet new <sheet> --title
+   '...'` adds it to `plant.yaml` (or turns a `status: planned` entry to drafted). Keep the
+   status and revision it writes: the redraw is unchecked, whatever the original says. Put the
+   original's drawing number, revision and status in the reading record and in a sheet note
+   (`Redrawn from 660-PI-203 rev C, as-built`), not in the title block's Status or Revision.
 2. **Read in a fixed order**, one sheet at a time, and write the reading down before drawing
    anything (a short record per sheet in `DESIGN.md` or `reviews/digitize-<sheet>.md`):
    - *Overview first*: orientation (orient by the drawing labels; the title block may be
@@ -68,7 +70,8 @@ question, not fixed in the redraw.
      plus any internals that carry tags.
    - Agitators, mixers and separately tagged motors sit on the item they drive.
    - Two physically different items printed with the same tag stay two items; record the
-     duplicate as a question. Numbering restarted per area is not a duplicate.
+     duplicate as a question. Numbering restarted per area is not a drawing error, but the
+     lists need unique tags: tell them apart (usually by the area prefix) and record how.
    - "TYP" notes: draw what is drawn, and record the note.
    - Existing, future and demolish scope shown by greyed or dashed linework or "BY OTHERS": draw
      the whole process and record the scope per item in the reading record.
@@ -86,22 +89,22 @@ question, not fixed in the redraw.
    `cheme render pid/<sheet>.xml --png --tiles auto` and compare each tile with the same
    region of the original.
 
-Optional tooling: Duncan's `pid-to-kg` skill (MIT) classifies PDF pages, renders overlapping
+Optional tooling: the `pid-to-kg` skill (MIT) classifies PDF pages, renders overlapping
 tiles, collects OCR hints that flag tags a reading may have missed, and builds a connectivity
 graph with a QA report. Its extraction record is a good intermediate for step 3. Its DEXPI
 export has no drawing graphics, so the sheet is still redrawn in step 4.
 
 ## Validation and failure handling
 
-`cheme validate` until clean, as in `pid-edit`. A finding that reflects the original (an
-instrument with no interlock entry, a line not in the list) is fixed only where the drawing
-supports it; otherwise it is recorded as a question on the original, not silenced by inventing
-the missing part. Never invent tags, connections or loops to make the sheet look complete.
+`cheme validate` as in `pid-edit`, and fix what the drawing supports. A finding that reflects
+the original (an HH/LL switch whose trip the drawing does not show, a line with no number)
+stays: list it in the reading record as a question on the original, never silence it by
+inventing the missing part. Never invent tags, connections or loops to make the sheet look complete.
 
 ## Outputs and provenance
 
-`pid/<sheet>.xml` with the original drawing number, revision and status in its title block;
-list entries; the reading record per sheet (source file and pages, revision used and pages left
+`pid/<sheet>.xml` with a note naming the original drawing number, revision and status; list
+entries; the reading record per sheet (source file and pages, revision used and pages left
 out, regions read, items under *unreadable*, confidence below 0.85, inferred flow directions,
 scope per item, questions on the original); one commit per sheet. State in the commit and to the
 user that the sheet was read from a drawing by an agent and needs an engineer's check against
@@ -115,8 +118,8 @@ this skill).
 
 ## References
 
-- Duncan, S., *P&ID to Knowledge Graph*, `skills/pid-to-kg/SKILL.md` and
-  `references/extraction_procedure.md`, `symbol_guide.md`, `isa_5_1.md`,
+- The pid-to-kg contributors, *P&ID to Knowledge Graph*, `skills/pid-to-kg/SKILL.md` and
+  `references/extraction_procedure.md`,
   https://github.com/ScottDuncanAI/PID-to-Knowledge-Graph (MIT licence, December 2026). The
   reading order, confidence scale, modelling rules and pitfalls are adapted from it and restated
   in our own words for this platform's DEXPI workflow.

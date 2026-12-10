@@ -102,13 +102,16 @@ the boiler audit's drawing review (Duncan, `pid_review.md`):
 - *Variable-speed drives* on the combustion-air fan (rather than a constant-speed fan with an
   inlet damper) and on the feed pumps (rather than throttling with a valve and recirculation).
   These save electricity, not fuel, so rank them after the fuel items.
+
 The list says only what the drawing shows. It does not size anything or establish that an item
 suits the water chemistry, fuel, load profile or space; each is an option for a feasibility study.
 
 The measurements that let the boiler's efficiency be checked in operation belong on the same
-drawing: gas flow on a standard-volume basis (and the fuel's heating value on the same basis),
-steam flow, steam pressure (and temperature if superheated), feed water temperature upstream of
-the economiser, flue-gas O₂ and stack temperature, blowdown flow or conductivity, and make-up and
+drawing: fuel flow (gas on a standard-volume basis) and its heating value on the same basis,
+stating HHV or LHV (the source uses HHV; the choice moves a gas boiler's efficiency by about ten
+points), steam flow, steam pressure (and temperature if superheated), feed water temperature
+upstream of the economiser, flue-gas O₂ and stack temperature, blowdown flow or boiler-water and
+feed-water conductivity (their ratio gives the blowdown fraction), and make-up and
 condensate-return flows. Gross efficiency is steam flow times (steam enthalpy minus feed water
 enthalpy) over fuel energy, with blowdown outside the numerator (Duncan, `calculations.md`); each
 missing measurement removes one way of telling a loss from a meter error. Metering for balances

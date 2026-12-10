@@ -76,12 +76,16 @@ project cares about (the plant, a unit, a yield or loss account):
   strapping), so inventory changes enter the balance.
 - *Composition* is measured or fixed on every crossing stream if a component balance is wanted.
   One stream without it skips that balance.
-- *Evidence outside the balance*: on a pumped line, a control valve's position moves with a real
-  flow change and not with a meter error. An analyser on a utility return (condensate
+- *Evidence outside the balance*: where flow tracks a control valve's position in normal
+  operation and the valve is not in that meter's own flow loop, a meter whose change follows
+  its valve reads the real flow, and one that leaves it is the likely error. On a tight flow
+  loop on that meter the valve chases the meter's reading, so the check says nothing. An analyser on a utility return (condensate
   conductivity, cooling-water conductivity) shows where a process leak is going. A meter error
   and a loss just upstream of that meter look identical to the balance alone.
+
 Typical installed accuracies, as 95 % of reading, for when no data sheet exists: Coriolis about
-0.1 to 0.2 %; magnetic, turbine and positive displacement about 0.25 to 0.5 %; ultrasonic about
+0.1 to 0.2 %; positive displacement about 0.2 to 0.5 %; weigh feeders, magnetic and turbine
+about 0.25 to 0.5 %; ultrasonic about
 0.5 to 1 %; vortex about 0.75 to 1.5 %; orifice about 1 to 2 % near design and worse at low flow;
 variable area 2 to 5 % of full scale, which is too coarse for a balance (Duncan,
 `meter_uncertainty.md`). A data sheet or calibration record beats these. This is a
