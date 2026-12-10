@@ -143,3 +143,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0093](0093-gmp-facility-utilities.md) | GMP facility utilities: cleanroom grades in the layout, their energy in assessment | Accepted | 2026-12-09 |
 | [0094](0094-converting-a-sheets-notation-changes-no-result.md) | Converting a sheet's notation changes no result: one stem, and `pid yaml export --replace` | Accepted | 2026-12-10 |
 | [0095](0095-shared-lists-are-the-source.md) | The shared lists are the source: one loader for every list reader | Proposed | 2026-12-09 |
+| [0096](0096-ucum-units-and-the-shared-provenance-words.md) | cheme reads UCUM units and the shared provenance words (`specified`; `estimated` as assumed) | Accepted | 2026-12-10 |

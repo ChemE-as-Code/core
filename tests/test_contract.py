@@ -42,10 +42,11 @@ def plant(tmp_path):
 
 
 def test_one_provenance_vocabulary_and_id_pattern():
-    assert typing.get_args(Provenance) == ("given", "assumed", "calculated")
+    words = typing.get_args(typing.get_args(Provenance)[0])
+    assert words == ("given", "assumed", "calculated", "specified")  # specified: ADR 0096
     # The process domain keeps its own names (the generator's fingerprint covers its
     # sources); they must stay the same as the shared ones.
-    assert typing.get_args(process_schema.Provenance) == typing.get_args(Provenance)
+    assert typing.get_args(typing.get_args(process_schema.Provenance)[0]) == words
     assert _ID.pattern == ID_PATTERN.pattern
 
 

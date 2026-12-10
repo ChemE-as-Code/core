@@ -51,7 +51,7 @@ from chemeascode.domains.process.separations.schema import (
 )
 from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.provenance import SourceRevision, source_revision, value_fingerprint
-from chemeascode.foundation.units import to_kelvin, to_kpa_abs
+from chemeascode.foundation.units import known_unit, to_kelvin, to_kpa_abs
 from chemeascode.foundation.yamlsource import _compose, _yaml_line, syntax_finding
 
 ADSORPTION_FILE = "process/adsorption.yaml"
@@ -80,7 +80,7 @@ _UNITS: dict[str, tuple[str, float]] = {
     "min": ("time", 1 / 60),
     "h": ("time", 1.0),
     "d": ("time", 24.0),
-    "a": ("time", 8760.0),
+    "a": ("time", 8760.0),  # the year the per-a outputs count (8766 h would change them)
     "m": ("length", 1.0),
     "mm": ("length", 0.001),
     "kg/m3": ("density", 1.0),
@@ -400,7 +400,8 @@ class _Unit:
         elif kind == "pressure":
             result = to_kpa_abs(item.value, item.unit)
         else:
-            known = _UNITS.get(item.unit)
+            here = [unit for unit, (k, _) in _UNITS.items() if k == kind]
+            known = _UNITS.get(known_unit(item.unit, here))
             result = item.value * known[1] if known and known[0] == kind else None
         if result is None:
             wanted = [u for u, (k, _) in _UNITS.items() if k == kind]

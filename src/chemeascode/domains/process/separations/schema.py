@@ -19,7 +19,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from chemeascode.foundation.schema_base import Strict
+from chemeascode.foundation.schema_base import InputProvenance, Strict, UnitText
 
 SCHEMA = "cheme/adsorption/v1"
 
@@ -45,8 +45,8 @@ class Value(Strict):
     """One input with its unit and where it comes from."""
 
     value: float
-    unit: str
-    provenance: Literal["given", "assumed"] = "given"
+    unit: UnitText
+    provenance: InputProvenance = "given"
     source: str = ""
 
 

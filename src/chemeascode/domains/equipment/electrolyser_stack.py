@@ -125,6 +125,7 @@ from chemeascode.domains.process.electrochemical_cell import (
     Stack,
 )
 from chemeascode.foundation.findings import Finding
+from chemeascode.foundation.units import known_unit
 from chemeascode.foundation.yamlsource import _yaml_line
 
 #: The model this module evaluates, as recorded with every result.
@@ -407,7 +408,7 @@ class _Inputs:
         ``stack-schema`` error then). *low*: ``positive`` (above 0) or ``nonnegative``."""
         if q is None:
             return None
-        factor = units.get(q.unit)
+        factor = units.get(known_unit(q.unit, units))  # a UCUM spelling too (ADR 0096)
         if factor is None:
             self.invalid.append(what)
             self.out.add(
@@ -673,11 +674,12 @@ def size_stack(
     p = stack.product
     rate = p.rate
     kmol = point.molar_mass  # kg/kmol == g/mol
-    if rate.unit in _RATE_MASS:
-        kg_h = rate.value * _RATE_MASS[rate.unit]
+    rate_unit = known_unit(rate.unit, [*_RATE_MASS, *_RATE_MOLAR])
+    if rate_unit in _RATE_MASS:
+        kg_h = rate.value * _RATE_MASS[rate_unit]
         mol_s = kg_h / kmol * 1000 / 3600
-    elif rate.unit in _RATE_MOLAR:
-        mol_s = rate.value * _RATE_MOLAR[rate.unit]
+    elif rate_unit in _RATE_MOLAR:
+        mol_s = rate.value * _RATE_MOLAR[rate_unit]
         kg_h = mol_s * kmol * 3600 / 1000
     else:
         return refuse(
@@ -1384,16 +1386,14 @@ def _skid(
             "nonnegative",
         )
         density = getattr(dosing, "density", None)
-        rate_l_h = (
-            rate.value * _DUTY_FLOW[rate.unit]
-            if rate is not None and rate.unit in _DUTY_FLOW
+        flow = _DUTY_FLOW.get(known_unit(rate.unit, _DUTY_FLOW)) if rate is not None else None
+        rate_l_h = rate.value * flow if flow is not None else None
+        per = (
+            _DUTY_DENSITY.get(known_unit(density.unit, _DUTY_DENSITY))
+            if density is not None
             else None
         )
-        rho = (
-            density.value * _DUTY_DENSITY[density.unit] * 1000
-            if density is not None and density.unit in _DUTY_DENSITY
-            else None
-        )
+        rho = density.value * per * 1000 if per is not None else None
         reason = (
             f"duty {duty.id} doses nothing"
             if rate is None
@@ -1489,9 +1489,11 @@ def _skid(
     result.values["bleed_l"] = Sized(
         totals.get("bleed_l") or 0.0, "L", "calculated", f"bled over duty {duty.id}", False
     )
-    if getattr(duty.bleed, "rate", None) is not None and duty.bleed.rate.unit in _DUTY_FLOW:  # type: ignore[union-attr]
+    bleed = getattr(duty.bleed, "rate", None)
+    bleed_flow = _DUTY_FLOW.get(known_unit(bleed.unit, _DUTY_FLOW)) if bleed is not None else None
+    if bleed is not None and bleed_flow is not None:
         result.values["bleed_rate_l_h"] = Sized(
-            duty.bleed.rate.value * _DUTY_FLOW[duty.bleed.rate.unit],  # type: ignore[union-attr]
+            bleed.value * bleed_flow,
             "L/h",
             "given",
             f"{DUTIES_FILE} duty {duty.id} bleed.rate",

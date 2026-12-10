@@ -1737,6 +1737,11 @@ def validate_workspace(
         report.files.append(extraction.EXTRACTION_FILE)
         report.findings += extraction.load(workspace.root)[2]
 
+    # Plant as Code's provenance word estimated, read as assumed (ADR 0096).
+    from chemeascode.project.provenance_words import estimated_provenance_findings
+
+    report.findings += estimated_provenance_findings(workspace, targets)
+
     # Decision references (D-NNN) against the DESIGN.md register.
     from chemeascode.project.decisions import decision_findings
 

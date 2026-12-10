@@ -20,7 +20,7 @@ nobody knows is `assumed` in the YAML, with the reason in `DESIGN.md`.
 ## Workflow and tools
 
 A stream carries at minimum flow, temperature, pressure, phase and composition. In core each value
-has its provenance (given, assumed, calculated). `cheme process streams` prints the table with a
+has its provenance (given, assumed, calculated; the shared formats' `specified` reads as given). `cheme process streams` prints the table with a
 provenance letter per value and the balance of every block; `--case` selects a case.
 A wastewater model run by `cheme process simulate` (QSDsan, ADR 0065/0066) adds measured-basis
 quantities in their own units (mg COD/L, mg N/L, mg P/L, mg TSS/L, m3/day) under each stream's

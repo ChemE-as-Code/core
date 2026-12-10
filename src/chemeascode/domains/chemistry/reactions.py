@@ -40,7 +40,12 @@ from chemeascode.domains.chemistry.formulas import parse_formula
 from chemeascode.domains.chemistry.microkinetics import Mechanism, site_change, step_atoms
 from chemeascode.domains.chemistry.rates import RateLaw
 from chemeascode.foundation.findings import Finding
-from chemeascode.foundation.schema_base import Provenance, Strict, unsupported_schema
+from chemeascode.foundation.schema_base import (
+    InputProvenance,
+    Provenance,
+    Strict,
+    unsupported_schema,
+)
 from chemeascode.foundation.uncertainty import Uncertainty
 from chemeascode.foundation.yamlsource import _yaml_line
 
@@ -55,7 +60,7 @@ class Conversion(Strict):
 
     key: str = Field(description="A reactant (negative coefficient) of the reaction.")
     value: float = Field(gt=0, le=1)
-    provenance: Literal["given", "assumed"]
+    provenance: InputProvenance
     source: str = ""
     uncertainty: Uncertainty | None = Field(
         default=None,
@@ -97,7 +102,7 @@ class EquilibriumConstant(Strict):
     c: float = 0.0
     d: float = 0.0
     temperature_range: tuple[float, float] | None = Field(default=None, description="K")
-    provenance: Literal["given", "assumed"]
+    provenance: InputProvenance
     source: str = ""
     uncertainty: Uncertainty | None = Field(
         default=None,

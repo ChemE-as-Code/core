@@ -37,8 +37,10 @@ from typing import Any
 
 from chemeascode.integrations import group_contribution as gc
 
-#: The provenance every value of this module carries.
-PROVENANCE = "estimated"
+#: The provenance every value of this module carries, and its origin: assumed, an estimate, as a
+#: plant file writes it (Plant as Code's "estimated", ADR 0096).
+PROVENANCE = "assumed"
+ORIGIN = "estimate"
 #: ASSUMED: the largest molecule Joback is claimed for, heavy atoms.
 JOBACK_MAX_HEAVY_ATOMS = 20
 #: ASSUMED: the most oxygen, nitrogen or sulfur groups (Joback numbers 20 to 41) a molecule may
@@ -140,6 +142,7 @@ class Estimate:
     method: str
     citation: str
     provenance: str = PROVENANCE
+    origin: str = ORIGIN
     assumed: bool = True
     temperature: float | None = None
     refused: str | None = None

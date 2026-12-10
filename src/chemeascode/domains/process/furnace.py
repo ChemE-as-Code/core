@@ -68,8 +68,8 @@ from pydantic import Field, ValidationError, model_validator
 from chemeascode.domains.chemistry.formulas import ATOMIC_MASS
 from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.provenance import SourceRevision, source_revision
-from chemeascode.foundation.schema_base import Provenance, Strict, unsupported_schema
-from chemeascode.foundation.units import to_kelvin, to_kpa_abs
+from chemeascode.foundation.schema_base import Provenance, Strict, UnitText, unsupported_schema
+from chemeascode.foundation.units import known_unit, to_kelvin, to_kpa_abs
 from chemeascode.foundation.yamlsource import _yaml_line, syntax_finding
 
 SCHEMA = "cheme/furnaces/v1"
@@ -189,7 +189,7 @@ class Amount(Strict):
     """A number with its unit, provenance and source."""
 
     value: float
-    unit: str
+    unit: UnitText
     provenance: Provenance = "given"
     source: str = ""
 
@@ -538,14 +538,15 @@ def decomposition_temperature(pressure: float, data: _Data | None = None) -> flo
 
 
 def _convert(amount: Amount, units: dict[str, float], loc: tuple[Any, ...]) -> float:
-    if amount.unit not in units:
+    unit = known_unit(amount.unit, units)  # a UCUM spelling too (ADR 0096)
+    if unit not in units:
         raise _Refused(
             "furnace-input",
             f"unit {amount.unit!r} is not read here",
             (*loc, "unit"),
             f"use one of {', '.join(units)}",
         )
-    return amount.value * units[amount.unit]
+    return amount.value * units[unit]
 
 
 def _kelvin(amount: Amount | None, loc: tuple[Any, ...], default: float = T_REF) -> float:
