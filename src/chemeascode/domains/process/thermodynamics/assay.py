@@ -68,7 +68,7 @@ from pydantic import Field, ValidationError, model_validator
 
 from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.provenance import SourceRevision, source_revision, value_fingerprint
-from chemeascode.foundation.schema_base import Strict, unsupported_schema
+from chemeascode.foundation.schema_base import Strict, unit_of, unsupported_schema
 from chemeascode.foundation.schemas.run import finding_dict
 from chemeascode.foundation.yamlsource import _compose, _yaml_line, syntax_finding
 
@@ -186,7 +186,7 @@ FLASH_CLAIM: dict[str, Any] = {
     },
 }
 
-TemperatureUnit = Literal["K", "°C", "°F"]
+TemperatureUnit = unit_of("K", "°C", "°F")  # Cel and [degF] too (ADR 0096)
 
 
 def to_kelvin(value: float, unit: str) -> float:

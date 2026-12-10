@@ -204,10 +204,11 @@ def stream_table(process: Any, material: list[str], energy: list[str], case: str
             unit = t.unit or fs.units.temperature
             cells.append(_num(t.value - 273.15 if unit == "K" else t.value) + _mark(t))
         p = state.pressure if state and "pressure" not in old else None
-        if p is None:
+        if p is None or (p.unit or fs.units.pressure) not in PRESSURE_UNITS:
+            # another unit is a validate error (cheme.process-unit), not a factor 1
             cells.append("")
         else:
-            factor, kind = PRESSURE_UNITS.get(p.unit or fs.units.pressure, (1.0, "absolute"))
+            factor, kind = PRESSURE_UNITS[p.unit or fs.units.pressure]
             bar = p.value * factor / 100.0
             if gauge and kind == "absolute":
                 bar -= 1.01325

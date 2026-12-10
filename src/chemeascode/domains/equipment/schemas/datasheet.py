@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from chemeascode.foundation.schema_base import Identifier, Origin, Strict, optional_schema
+from chemeascode.foundation.schema_base import Identifier, Origin, Strict, UnitText, optional_schema
 
 
 class Quantity(Strict):
@@ -15,7 +15,7 @@ class Quantity(Strict):
     final (no ``draft``)."""
 
     value: float | str
-    unit: str = ""
+    unit: UnitText = ""
     assumed: bool = Field(default=False, description="True: an assumption, not data.")
     source: str = Field(default="", description="Where it comes from, e.g. DESIGN.md D-012.")
     reason: str = Field(

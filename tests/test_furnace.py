@@ -360,7 +360,7 @@ def test_specific_energy_fallback_is_labelled_conceptual():
         ),
         ({"fuel__lhv": None}, "furnace-input", "lower heating value"),
         ({"feed__composition__fractions": {"CaCO3": 0.9}}, "furnace-input", "sum to"),
-        ({"feed__mass_flow": {"value": 3.277, "unit": "Mg/h"}}, "furnace-input", "unit"),
+        ({"feed__mass_flow": {"value": 3.277, "unit": "kW"}}, "furnace-input", "unit"),
         ({"air": {"mass_flow": {"value": 1000, "unit": "kg/h"}}}, "furnace-infeasible", "oxygen"),
         (
             {"air": {"excess": {"value": 0.9, "unit": "1"}}, "fuel__mass_flow": None},

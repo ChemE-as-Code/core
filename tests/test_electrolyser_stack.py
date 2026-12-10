@@ -998,10 +998,14 @@ def test_validate_reports_stack_findings_without_the_duty(tmp_path):
     _edit(
         root,
         "process/cells.yaml",
-        lambda c: c["stacks"][0]["electrical"]["max_stack_voltage"].update(unit="volt"),
+        # "volt" would be read as V (the same unit, ADR 0096); kg is no voltage
+        lambda c: c["stacks"][0]["electrical"]["max_stack_voltage"].update(unit="kg"),
     )
     report = validate_workspace(Workspace(root))
-    assert any(f.rule == "cheme.stack-schema" and "volt" in f.message for f in report.findings)
+    assert any(
+        f.rule == "cheme.stack-schema" and "volt" in f.message and "'kg'" in f.message
+        for f in report.findings
+    )
     # a stack the schema refuses refuses the file, as any part of it does
     _edit(root, "process/cells.yaml", lambda c: c["stacks"][0].update(colour="red"))
     report = validate_workspace(Workspace(root))

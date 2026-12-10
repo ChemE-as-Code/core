@@ -40,7 +40,8 @@ def test_acetone_matches_the_documented_joback_example():
     assert found["enthalpy_formation_gas"].value == pytest.approx(-217830.0)  # kJ/kmol
     assert found["cp_ideal_gas"].value == pytest.approx(75.32642)  # kJ/(kmol K) at 300 K
     for r in found.values():
-        assert r.provenance == "estimated" and r.assumed and r.method == "joback"
+        assert (r.provenance, r.origin) == ("assumed", "estimate")
+        assert r.assumed and r.method == "joback"
         assert "Chem. Eng. Commun. 57" in r.citation and "ASSUMED" in r.source
         assert r.metadata["groups"] == {"-CH3": 2, ">C=O (nonring)": 1}
     assert "12.9 K" in found["temperature_boil"].accuracy
@@ -123,6 +124,7 @@ def test_cli_labels_every_value_and_exits_1_on_a_refusal():
     )
     assert refused.exit_code == 1
     (row,) = json.loads(refused.output)
-    assert row["provenance"] == "estimated" and row["value"] is None and not row["ok"]
+    assert (row["provenance"], row["origin"]) == ("assumed", "estimate")
+    assert row["value"] is None and not row["ok"]
     bad = runner.invoke(chemistry_app, ["estimate", "CCO", "-p", "nope"])
     assert bad.exit_code == 2

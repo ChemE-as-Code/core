@@ -8,7 +8,7 @@ stream property its provenance: ``given`` (a design input), ``assumed`` or ``cal
 from __future__ import annotations
 
 import math
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -16,7 +16,16 @@ from chemeascode.domains.chemistry.eos import Critical
 from chemeascode.domains.chemistry.formulas import ATOMIC_MASS, formula_from_mass_fractions
 from chemeascode.domains.chemistry.thermochemistry import IdealGas
 from chemeascode.domains.process import SCHEMA
-from chemeascode.foundation.schema_base import INCHIKEY_RE, Origin, unsupported_schema
+from chemeascode.foundation.schema_base import (
+    INCHIKEY_RE,
+    InputProvenance,
+    Origin,
+    UnitText,
+    estimate_origin,
+    shared_provenance,
+    unit_of,
+    unsupported_schema,
+)
 from chemeascode.foundation.schemas.worker import Producer
 from chemeascode.foundation.uncertainty import Uncertainty
 from chemeascode.foundation.units import PRESSURE_UNITS as PRESSURE_UNITS  # the unit convention
@@ -30,7 +39,9 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-Provenance = Literal["given", "assumed", "calculated"]
+#: The shared provenance words (foundation.schema_base.Provenance), kept here because the
+#: generator's fingerprint covers this module; ``specified`` reads as ``given`` (ADR 0096).
+Provenance = shared_provenance(Literal["given", "assumed", "calculated", "specified"])
 Direction = Literal["in", "out"]
 FlowKind = Literal["material", "energy", "information"]
 
@@ -72,8 +83,8 @@ class Versioned(Strict):
 # -- materials.yaml -----------------------------------------------------------------------------
 
 
-#: kPa per unit of an Antoine pressure.
-ANTOINE_PRESSURE = {"bar": 100.0, "kPa": 1.0, "Pa": 0.001, "mmHg": 0.133322368}
+#: kPa per unit of an Antoine pressure (mmHg as everywhere else in cheme, Pint's factor).
+ANTOINE_PRESSURE = {"bar": 100.0, "kPa": 1.0, "Pa": 0.001, "mmHg": PRESSURE_UNITS["mmHg(a)"][0]}
 
 
 class VapourPressure(Strict):
@@ -85,8 +96,8 @@ class VapourPressure(Strict):
     b: float
     c: float = 0.0
     form: Literal["log10", "ln"] = "log10"
-    pressure_unit: Literal["bar", "kPa", "Pa", "mmHg"] = "bar"
-    temperature_unit: Literal["K", "degC"] = "K"
+    pressure_unit: unit_of("bar", "kPa", "Pa", "mmHg") = "bar"
+    temperature_unit: unit_of("K", "degC") = "K"
     temperature_range: tuple[float, float] | None = Field(
         default=None, description="(K, K) the parameters were fitted over."
     )
@@ -395,9 +406,9 @@ class EnthalpyReference(Strict):
 class Units(Strict):
     """The units a property without its own ``unit`` is in."""
 
-    pressure: str = "kPa(a)"
-    temperature: str = "K"
-    flow: str = "kg/h"
+    pressure: UnitText = "kPa(a)"
+    temperature: UnitText = "K"
+    flow: UnitText = "kg/h"
     duty: str = "kW"
     enthalpy: str = "kJ/kmol"
     normal_conditions: NormalConditions | None = Field(
@@ -410,7 +421,9 @@ class Units(Strict):
 
 #: How a case's operating point is known. ``extrapolated``: outside what a model or data were
 #: checked for; such a case is labelled, never read as predictive.
-CaseProvenance = Literal["given", "calculated", "assumed", "extrapolated"]
+CaseProvenance = shared_provenance(
+    Literal["given", "calculated", "assumed", "extrapolated", "specified"]
+)
 
 
 class CaseApplicability(Strict):
@@ -2292,7 +2305,7 @@ class Boilup(Strict):
     With a ``column`` it is the reboiler's: (R + 1) times the distillate (ADR 0061)."""
 
     value: float = Field(gt=0)
-    unit: Literal["kmol/h", "kmol/s", "kg/h", "kW", "1/h", "m3/h", "kW/K"]
+    unit: unit_of("kmol/h", "kmol/s", "kg/h", "kW", "1/h", "m3/h", "kW/K")
     medium_temperature: float | None = Field(
         default=None,
         gt=0,
@@ -3158,7 +3171,7 @@ class Step(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatogr
 
 class Quantity(Strict):
     value: float
-    unit: str | None = None
+    unit: UnitText | None = None
     basis: FlowBasis | None = None
     provenance: Provenance
     source: str = ""
@@ -3182,6 +3195,11 @@ class Quantity(Strict):
         "simulated (cheme process simulate) or correlation (cheme process props). Another "
         "pairing is cheme.provenance-origin. No calculated value's fingerprint includes it.",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _estimate_origin(cls, data: Any) -> Any:
+        return estimate_origin(data)
 
 
 #: What crosses the plant boundary at a terminal (``Terminal.category``): what the TEA and LCA
@@ -3274,6 +3292,11 @@ class CompositionValue(Strict):
         default=None, description="What kind of figure it is (as on a quantity)."
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _estimate_origin(cls, data: Any) -> Any:
+        return estimate_origin(data)
+
 
 class PhaseValue(Strict):
     value: Literal["vapor", "liquid", "two-phase"]
@@ -3347,7 +3370,7 @@ class TearGuess(Strict):
     """The first guess of a tear stream, where its loop's iterations start (ADR 0060)."""
 
     flow: float = Field(default=0.0, ge=0, description="In `unit`; 0: an empty recycle.")
-    unit: str | None = Field(default=None, description="A flow unit; default: units.flow.")
+    unit: UnitText | None = Field(default=None, description="A flow unit; default: units.flow.")
     basis: Literal["mole_fraction", "mass_fraction"] = "mass_fraction"
     composition: dict[str, float] = Field(
         default_factory=dict, description="Component id -> fraction on `basis`."
@@ -3408,7 +3431,7 @@ class SpecVariable(Strict):
     initial: float = Field(
         ge=0, description="Where the iterations start: the flow (in unit) or the fraction."
     )
-    unit: str | None = Field(
+    unit: UnitText | None = Field(
         default=None,
         description="A stream's flow: the flow unit of initial, low, high and the written "
         "flow; default units.flow.",
@@ -3458,7 +3481,7 @@ class SpecTarget(Strict):
         "of per (basis mole or mass); fraction: its share of the stream (basis).",
     )
     value: float = Field(ge=0)
-    unit: str | None = Field(
+    unit: UnitText | None = Field(
         default=None,
         description="flow: a flow unit (default units.flow); annual: t (default) or kg.",
     )
@@ -3506,8 +3529,9 @@ class DesignSpec(Strict):
     cases: list[str] = Field(
         default_factory=list, description="The cases it holds in; default every case."
     )
-    provenance: Literal["given", "assumed"] = Field(
-        description="Of the target: a design input (given) or an assumption."
+    provenance: InputProvenance = Field(
+        description="Of the target: a design input (given; specified reads as given) or an "
+        "assumption."
     )
     source: str = Field(default="", description="Where the target comes from.")
 

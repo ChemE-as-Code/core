@@ -98,6 +98,10 @@ flow: {value: 12735.5, unit: kg/h, provenance: calculated,
   - `given`: the user's figure (a specification, a vendor figure, a measurement);
   - `assumed`: an engineering guess, which should cite its basis (a `D-NNN`, a reference);
   - `calculated`: a tool's result, never edited by hand.
+  The shared plant formats' `specified` (a requirement or a design decision) is read as
+  `given`, and Plant as Code's `estimated` as `assumed` with a warning
+  (`cheme.provenance-estimated`; an LCA exchange keeps its own `estimated`). Units are read in
+  UCUM too (`bar{g}`, `Cel`, `m3{normal}/h`) as the unit cheme spells otherwise (ADR 0096).
   A tool marks its own values by starting `source` with its name (`cheme process simulate:`,
   `cheme process propagate:`, `cheme process props`, `cheme datasheets fill`); it rewrites only
   those. Conversions and equilibrium-constant fits admit only `given` or `assumed`.

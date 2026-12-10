@@ -20,7 +20,7 @@ The conventions of the control records (docs/framework/control.md):
 """
 
 import re
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -29,6 +29,8 @@ from chemeascode.foundation.schema_base import (
     Origin,
     Provenance,
     Strict,
+    UnitText,
+    estimate_origin,
     optional_schema,
 )
 from chemeascode.foundation.schemas.reviews import Basis
@@ -45,7 +47,7 @@ class Amount(Strict):
     """A value with its unit, e.g. a delay of 5 s or a dead band of 2 %."""
 
     value: float = Field(ge=0)
-    unit: str = Field(min_length=1, description="e.g. s, min, %, K, bar.")
+    unit: UnitText = Field(min_length=1, description="e.g. s, min, %, K, bar.")
 
 
 class Vote(Strict):
@@ -213,7 +215,7 @@ class Target(Strict):
 
     kind: Literal["setpoint", "low", "high"] = "setpoint"
     value: float | None = None
-    unit: str | None = Field(default=None, description="Required with a value (%, kg/h, °C).")
+    unit: UnitText | None = Field(default=None, description="Required with a value (%, kg/h, °C).")
     provenance: Provenance | None = Field(default=None, description="Required with a value.")
     source: str = ""
     origin: Origin | None = None
@@ -238,6 +240,11 @@ class Target(Strict):
         if (self.stream is None) != (self.property is None):
             raise ValueError("give stream and property together")
         return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def _estimate_origin(cls, data: Any) -> Any:
+        return estimate_origin(data)
 
 
 class Measurement(Strict):
