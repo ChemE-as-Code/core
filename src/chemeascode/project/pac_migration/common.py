@@ -431,6 +431,10 @@ class Migration:
     root: Path
     changes: list[Change] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)
+    #: Files removed once every change is written (a sheet's XML replaced by its YAML, #484).
+    removals: list[Path] = field(default_factory=list)
+    #: The command that writes it, which the hint of a failed write names.
+    command: str = "cheme migrate --to plant-formats --write"
 
     @property
     def refused(self) -> bool:
@@ -440,7 +444,8 @@ class Migration:
         return "".join(change.diff() for change in self.changes)
 
     def write(self) -> list[Path]:
-        """Write every change, all of them or none; returns the files written.
+        """Write every change and make every removal, all of them or none; returns the files
+        written.
 
         Each file is written to a temporary file beside it first, with the mode the file has
         (a new one the mode the umask gives), then renamed over it; a file that is a symlink in
@@ -462,7 +467,7 @@ class Migration:
         root = self.root.resolve()
         created: list[Path] = []
         staged: list[tuple[Path, Path, Change]] = []
-        done: list[tuple[Path, bytes | None]] = []
+        done: list[tuple[Path, bytes | None, int | None]] = []
         current: Change | None = None
         try:
             for change in self.changes:
@@ -486,13 +491,24 @@ class Migration:
                 current = change
                 before = target.read_bytes() if target.exists() else None
                 os.replace(temporary, target)
-                done.append((target, before))
+                done.append((target, before, None))
+            for path in self.removals:
+                where = path.resolve()
+                name = (
+                    where.relative_to(root).as_posix() if where.is_relative_to(root) else str(path)
+                )
+                current = Change(path, name, "", None, "removed")
+                before, mode = path.read_bytes(), stat.S_IMODE(path.stat().st_mode)
+                path.unlink()
+                done.append((path, before, mode))
         except OSError as failure:
-            for path, before in reversed(done):  # take back what was renamed, mode kept
+            for path, before, mode in reversed(done):  # take back what was renamed, mode kept
                 if before is None:
                     path.unlink(missing_ok=True)
                 else:
                     path.write_bytes(before)
+                    if mode is not None:  # a removed file comes back with its mode
+                        os.chmod(path, mode)
             for temporary, _, _ in staged:
                 temporary.unlink(missing_ok=True)
             for folder in reversed(created):
@@ -507,10 +523,11 @@ class Migration:
                     f"not written: {failure.strerror or failure}; nothing of the migration was "
                     "written",
                     hint="make the plant's files writable (or free space), then run "
-                    "`cheme migrate --to plant-formats --write` again",
+                    f"`{self.command}` again",
                 )
             ) from failure
-        return [path for path, _ in done]
+        removed = set(self.removals)
+        return [path for path, _, _ in done if path not in removed]
 
 
 def finding(

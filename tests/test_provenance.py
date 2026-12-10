@@ -180,3 +180,29 @@ def test_written_by_matches_the_old_ownership_tests():
     ):
         old = isinstance(entry, dict) and str(entry.get("source") or "").startswith(FILL_MARK)
         assert _ours(entry) == old == written_by(entry, FILL_MARK)
+
+
+def test_a_yaml_sheet_is_its_model_and_its_drawing(plant):
+    """A commit compared with a sheet in YAML covers its drawing too (#484)."""
+    from chemeascode.foundation.provenance import content_changes, sheet_inputs
+
+    assert sheet_inputs("pid/P-01.dexpi.yaml") == [
+        "pid/P-01.dexpi.yaml",
+        "pid/P-01.drawing.dexpi.yaml",
+    ]
+    assert sheet_inputs("pid/P-01.drawing.dexpi.yaml") == ["pid/P-01.drawing.dexpi.yaml"]
+    assert sheet_inputs("pid/P-01.xml") == ["pid/P-01.xml"]
+    (plant / "pid" / "P-01.dexpi.yaml").write_text("model\n")
+    drawing = plant / "pid" / "P-01.drawing.dexpi.yaml"
+    drawing.write_text("drawing\n")
+    _git(plant, "add", "-A")
+    _git(plant, "commit", "-q", "-m", "yaml")
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=plant, check=True, capture_output=True, text=True
+    ).stdout.strip()
+    assert changed_since(plant, "pid/P-01.dexpi.yaml", commit) == []
+    drawing.write_text("moved\n")
+    assert changed_since(plant, "pid/P-01.dexpi.yaml", commit) == ["pid/P-01.drawing.dexpi.yaml"]
+    assert content_changes(plant, commit, ["pid/P-01.dexpi.yaml"]) == [
+        "pid/P-01.drawing.dexpi.yaml"
+    ]

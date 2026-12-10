@@ -32,11 +32,17 @@ class CheckStatus:
 
 
 def _glob_inside(workspace: Workspace, pattern: str) -> bool | None:
-    """Whether *pattern* matches a file inside the repository; ``None`` when it may not be used."""
+    """Whether *pattern* matches a file inside the repository; ``None`` when it may not be used.
+
+    A sheet counts in either notation: ``pid/*.xml`` (``pid/P-01.xml``) is matched by a sheet in
+    pyDEXPI's YAML notation too, ``pid/*.dexpi.yaml`` (ADR 0080, #484)."""
     parts = PurePosixPath(pattern.replace("\\", "/")).parts
     if not pattern or PurePosixPath(pattern).is_absolute() or ".." in parts:
         return None
-    return any(workspace.contains(match) for match in workspace.root.glob(pattern))
+    patterns = [pattern]
+    if pattern.endswith(".xml"):
+        patterns.append(pattern[: -len(".xml")] + ".dexpi.yaml")
+    return any(workspace.contains(m) for p in patterns for m in workspace.root.glob(p))
 
 
 def _run_command(

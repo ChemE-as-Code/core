@@ -106,7 +106,9 @@ def _junction_label(key: str) -> str:
     if key.startswith("opc:"):
         return f"the off-page connector pair of {key.split(':')[1]}"
     sheet, _, ref = key.rpartition(":")
-    stem = sheet.rsplit("/", 1)[-1].removesuffix(".xml")
+    from chemeascode.domains.piping.dexpi_io import sheet_stem
+
+    stem = sheet_stem(sheet) if sheet else ""
     return f"{ref} on {stem}" if stem else ref
 
 

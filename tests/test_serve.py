@@ -46,6 +46,15 @@ def renumber_valve(root: Path) -> None:
 # -- repository -----------------------------------------------------------------
 
 
+def test_repo_lists_a_sheet_in_both_notations_once(committed: Path):
+    """As ``Workspace.unlisted_pid_files``: the XML, which plant.yaml would name the YAML over."""
+    from chemeascode.domains.piping import dexpi_io
+
+    dexpi_io.export_yaml((committed / SHEET).read_bytes(), committed / "pid" / "P-01")
+    data = client(committed).get("/api/repo").json()
+    assert data["sheets"] == [{"id": "P-01", "file": SHEET, "title": "", "kind": "pid"}]
+
+
 def test_repo(committed: Path):
     api = client(committed)
     data = api.get("/api/repo").json()

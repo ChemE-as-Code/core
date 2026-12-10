@@ -405,6 +405,28 @@ def test_a_changed_analysed_input_asks_for_reassessment_an_unrelated_change_does
     assert "cheme.hazop-input-changed" not in _rules(_study(example))
 
 
+def test_a_sheet_converted_to_yaml_asks_for_reassessment_and_stamp_records_its_drawing(
+    example, monkeypatch
+):
+    """``--replace`` names the YAML with the XML's revision; ``stamp`` records the model and its
+    drawing, and a change to the drawing alone asks again (#484)."""
+    monkeypatch.chdir(example)
+    out = runner.invoke(app, ["pid", "yaml", "export", "--replace", "pid/P-01.xml"])
+    assert out.exit_code == 0, out.output
+    assert "cheme safety hazop stamp H-01 --write" in out.output
+    changed = [f for f in _study(example) if f.rule == "cheme.hazop-input-changed"]
+    assert [f.ids for f in changed] == [["pid/P-01.dexpi.yaml"]]
+    out = runner.invoke(app, ["safety", "hazop", "stamp", "H-01", "--write"])
+    assert out.exit_code == 0, out.output
+    study = (example / STUDY).read_text(encoding="utf-8")
+    assert "path: pid/P-01.drawing.dexpi.yaml" in study
+    assert "cheme.hazop-input-changed" not in _rules(_study(example))
+    drawing = example / "pid" / "P-01.drawing.dexpi.yaml"
+    drawing.write_text(drawing.read_text(encoding="utf-8") + "# moved\n", encoding="utf-8")
+    changed = [f for f in _study(example) if f.rule == "cheme.hazop-input-changed"]
+    assert [f.ids for f in changed] == [["pid/P-01.drawing.dexpi.yaml"]]
+
+
 def _commit(root):
     git(root, "init", "-q", "-b", "main")
     git(root, "config", "user.email", "test@example.org")

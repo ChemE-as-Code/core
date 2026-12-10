@@ -78,7 +78,8 @@ class Check(Strict):
     )
     files: list[str] = Field(
         default_factory=list,
-        description="Globs, for kind=files (kind=review: the records to consider).",
+        description="Globs, for kind=files (kind=review: the records to consider). A glob ending "
+        "in .xml is also met by the sheet in YAML (pid/*.xml by pid/*.dexpi.yaml).",
     )
     command: str | None = Field(default=None, description="Shell command, for kind=command.")
     applies: bool = Field(default=True, description="False marks the check not applicable.")
