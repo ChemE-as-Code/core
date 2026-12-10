@@ -459,7 +459,9 @@ def detach(workspace: Workspace, entry: SheetEntry) -> list[str]:
     if entry.kind != "pid":
         raise GeneratorError(f"{entry.id} is a {entry.kind}: its source is process/*.yaml")
     plant = workspace.root / PLANT_FILE
-    plant.write_text(remove_generator(plant.read_text(encoding="utf-8"), entry.id), "utf-8")
+    plant.write_text(
+        remove_generator(plant.read_text(encoding="utf-8"), entry.id), "utf-8", newline="\n"
+    )
     return [
         f"{PLANT_FILE}: {entry.id} is hand-maintained now (generator removed); {entry.file} is "
         "the source, edit it (skill pid-edit)",

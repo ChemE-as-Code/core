@@ -2548,7 +2548,7 @@ def write_stack_inputs(root: Path, report: StackReport) -> WriteResult:
             }
             new_text = set_duty_volume(new_text, did, changes[did])
         _check_duties(text, new_text, changes)
-        path.write_text(new_text, encoding="utf-8")
+        path.write_text(new_text, encoding="utf-8", newline="\n")
         for entry in volumes.values():
             entry.status = "written"
         written.written[DUTIES_FILE] = sorted(volumes)
@@ -2573,7 +2573,7 @@ def write_stack_inputs(root: Path, report: StackReport) -> WriteResult:
             _check_shared_list(text, new_text, changes)
         else:
             _check_list(text, new_text, changes)
-        path.write_text(new_text, encoding="utf-8")
+        path.write_text(new_text, encoding="utf-8", newline="\n")
         for entry in dims.values():
             entry.status = "written"
         written.written[EQUIPMENT_LIST] = sorted(dims)
@@ -2602,6 +2602,7 @@ def write_stack_inputs(root: Path, report: StackReport) -> WriteResult:
         path.write_text(
             header + yaml.safe_dump(data, sort_keys=False, allow_unicode=True, width=100),
             encoding="utf-8",
+            newline="\n",
         )
         written.written[f"{DATASHEET_DIR}/{tag}.yaml"] = [tag]
     return written

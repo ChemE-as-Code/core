@@ -247,7 +247,7 @@ def add_entry(root: Path, entry_id: str, write: bool = True) -> Added:
         for path, text in texts.items():
             target = root / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8")
+            target.write_text(text, encoding="utf-8", newline="\n")
             result.written.append(path)
     return result
 

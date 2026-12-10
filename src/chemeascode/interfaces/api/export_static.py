@@ -813,5 +813,7 @@ def _export(
         "withheld": withheld + list(exporter.withheld.values()),
         "entries": dict(sorted(exporter.entries.items())),
     }
-    (out / "manifest.json").write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    (out / "manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", newline="\n"
+    )
     return manifest

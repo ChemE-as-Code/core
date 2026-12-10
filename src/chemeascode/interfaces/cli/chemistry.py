@@ -387,6 +387,7 @@ def microkinetics(
             export.write_text(
                 cantera_yaml(found.mechanism, chemistry.formulas(), name=reaction),
                 encoding="utf-8",
+                newline="\n",
             )
         except ValueError as failure:
             typer.echo(f"no Cantera input: {failure}", err=True)

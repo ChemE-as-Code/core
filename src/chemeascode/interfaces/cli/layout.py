@@ -238,7 +238,7 @@ def render(
             typer.echo(str(failure), err=True)
             raise typer.Exit(1) from failure
     else:
-        out.write_text(svg, encoding="utf-8")
+        out.write_text(svg, encoding="utf-8", newline="\n")
     typer.echo(f"wrote {Path('build') / out.name}")
 
 
@@ -308,7 +308,7 @@ def cables(
             stale.append(name)
             if write:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text, encoding="utf-8")
+                path.write_text(text, encoding="utf-8", newline="\n")
         if check:
             for name in stale:
                 typer.echo(f"{name} is not current: run cheme layout cables --write")
@@ -362,7 +362,7 @@ def lifting(
             stale.append(name)
             if write:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text(text, encoding="utf-8")
+                path.write_text(text, encoding="utf-8", newline="\n")
         if check:
             for name in stale:
                 typer.echo(f"{name} is not current: run cheme layout lifting --write")

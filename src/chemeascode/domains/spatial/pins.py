@@ -191,7 +191,7 @@ def _save(
             )
     if write:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(new, encoding="utf-8")
+        path.write_text(new, encoding="utf-8", newline="\n")
 
 
 def _entry_of(data: dict[str, Any], section: str, ident: str) -> dict[str, Any]:

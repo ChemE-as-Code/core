@@ -104,7 +104,9 @@ class LocalPythonTransport:
                     ):
                         raise ValueError(f"Model input changed while staging: {name}")
                 req, response = temp / "request.json", temp / "response.json"
-                req.write_text(request.model_dump_json(by_alias=True), encoding="utf-8")
+                req.write_text(
+                    request.model_dump_json(by_alias=True), encoding="utf-8", newline="\n"
+                )
                 # Record exact inputs before the worker can edit its disposable staging copy.
                 shutil.copytree(stage, evidence / "cheme-inputs")
                 allowed = (

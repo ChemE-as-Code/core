@@ -286,6 +286,6 @@ def write_matrix(workspace: Workspace, model: Any, out: Path | None = None) -> l
     html_path.parent.mkdir(parents=True, exist_ok=True)
     csv_path = html_path.with_suffix(".csv")
     title = f"Cause and effect: {workspace.config().name}"
-    html_path.write_text(to_html(table, title), encoding="utf-8")
-    csv_path.write_text(to_csv(table), encoding="utf-8")
+    html_path.write_text(to_html(table, title), encoding="utf-8", newline="\n")
+    csv_path.write_text(to_csv(table), encoding="utf-8", newline="\n")
     return [html_path, csv_path]

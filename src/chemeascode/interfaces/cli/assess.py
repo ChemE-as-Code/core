@@ -35,7 +35,7 @@ def _write_or_check(
         for name, text in outputs.items():
             path = workspace.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
+            path.write_text(text, encoding="utf-8", newline="\n")
             typer.echo(f"wrote {name}")
         return True
     if check:
@@ -325,7 +325,7 @@ def _lca_case(case: str, write: bool, check: bool) -> bool:
             raise typer.Exit(1)
         path = workspace.root / result.path
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(result.text, encoding="utf-8")
+        path.write_text(result.text, encoding="utf-8", newline="\n")
         typer.echo(f"wrote {result.path}")
     elif check:
         stale = stale_finding(workspace.root, result)
@@ -406,7 +406,7 @@ def _lca(
             typer.echo(f"lca/lca.yaml: error: cheme.lca-pact: {problem}", err=True)
         if document is None:
             raise typer.Exit(1)
-        pact.write_text(footprint_json(document), encoding="utf-8")
+        pact.write_text(footprint_json(document), encoding="utf-8", newline="\n")
         typer.echo(f"wrote {pact}", err=True)
         if not (write or check or as_json or csv or coverage or inventory or dataset):
             return report

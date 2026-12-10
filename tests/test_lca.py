@@ -220,9 +220,15 @@ def test_cli_matches_function_and_writes(blocks: Path, monkeypatch: pytest.Monke
     assert shown.stdout == results_csv(lca_report(blocks))
     check = runner.invoke(app, ["assess", "lca", "--check"])
     assert check.exit_code == 1
-    assert runner.invoke(app, ["assess", "lca", "--write"]).exit_code == 0
+    written = runner.invoke(app, ["assess", "lca", "--write"])
+    assert written.exit_code == 0
     for name in (INVENTORY_CSV, RESULTS_CSV, RESULTS_MD):
         assert (blocks / name).is_file()
+    # LF on every platform (#493): no CRLF in any file the command wrote
+    names = [line.removeprefix("wrote ") for line in written.stdout.splitlines()]
+    assert {INVENTORY_CSV, RESULTS_CSV, RESULTS_MD} <= set(names)
+    for name in names:
+        assert b"\r\n" not in (blocks / name).read_bytes(), name
     assert runner.invoke(app, ["assess", "lca", "--check"]).exit_code == 0
     assert (blocks / INVENTORY_CSV).read_text() == inventory_csv(lca_report(blocks))
     markdown = (blocks / RESULTS_MD).read_text()
