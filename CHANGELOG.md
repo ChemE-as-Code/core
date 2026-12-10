@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## 1.15.0 (2026-12-10)
+
+Minor release. Aspen Plus becomes an experimental project-worker adapter (ADR 0097): a reviewed
+`.bkp`, committed with the study, runs through core's own Windows worker with guarded, read-back
+writes and a convergence decided by core. It is not yet run against Aspen; the verify-live
+checklist is the next step. Two fixes from the reviews of the shared-format migration: a
+described line end in a shared line list gets the boundary its words name (ADR 0095, amended),
+and review records of one date are ordered by round. Every file cheme writes is LF on every
+platform. No plant needs regeneration: a line list migrated with 1.14.0 reads the same, its
+described ends still written as utility headers.
+
 ### Added
 
 - Aspen Plus as a project-worker adapter, experimental and not yet run against Aspen (ADR 0097,
