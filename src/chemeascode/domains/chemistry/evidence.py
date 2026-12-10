@@ -59,7 +59,7 @@ from pydantic import Field, ValidationError, model_validator
 
 from chemeascode.domains.chemistry.reactions import REACTIONS_FILE, Reaction
 from chemeascode.foundation.findings import Finding
-from chemeascode.foundation.schema_base import Strict, unsupported_schema
+from chemeascode.foundation.schema_base import Strict, UnitText, unsupported_schema
 from chemeascode.foundation.units import PRESSURE_UNITS, TEMPERATURE_UNITS, to_kelvin, to_kpa_abs
 from chemeascode.foundation.yamlsource import _yaml_line, syntax_finding
 
@@ -92,7 +92,7 @@ class Value(Strict):
 
     value: float | None = None
     range: tuple[float, float] | None = None
-    unit: str = Field(description="As reported; '1' for a dimensionless number or fraction.")
+    unit: UnitText = Field(description="As reported; '1' for a dimensionless number or fraction.")
     status: ValueStatus = "reported"
     derived_from: str = ""
     uncertainty: float | None = Field(
@@ -208,6 +208,24 @@ class KineticsEvidence(Strict):
     fitting: str = Field(default="", description="Data, reactor and method of the fit.")
 
 
+class Bioprocess(Strict):
+    """What a fermentation or cell-culture observation reports (ADR 0082), so that strains and
+    routes can be compared: organism, mode, titre, productivity, yields, duration, scale, medium.
+    Every number is a :class:`Value` with its unit as the source gives it."""
+
+    organism: str = Field(default="", description="Species and strain or cell line.")
+    mode: Literal["batch", "fed-batch", "continuous", "perfusion"] | None = None
+    titre: Value | None = Field(default=None, description="Product at harvest, e.g. g/L.")
+    productivity: Value | None = Field(
+        default=None, description="Volumetric productivity, e.g. g/(L h), over the stated time."
+    )
+    yield_xs: Value | None = Field(default=None, description="Y_x/s, e.g. g dry cells/g.")
+    yield_ps: Value | None = Field(default=None, description="Y_p/s, e.g. g product/g.")
+    duration: Value | None = Field(default=None, description="Inoculation to harvest (s, min, h).")
+    scale: str = Field(default="", description="Working volume and vessel, as reported.")
+    medium: str = Field(default="", description="Carbon and nitrogen sources, complex media.")
+
+
 class Observation(Strict):
     """One experiment or operating example of one source, with its context."""
 
@@ -231,6 +249,12 @@ class Observation(Strict):
     byproducts: list[str] = Field(default_factory=list)
     separation: str = Field(default="", description="Separation and recycle context reported.")
     kinetics: KineticsEvidence | None = None
+    bio: Bioprocess | None = Field(
+        default=None,
+        description="A fermentation or cell culture: organism, mode, titre, productivity, "
+        "yields, duration, scale, medium (ADR 0082).",
+        exclude_if=lambda value: value is None,
+    )
     missing: list[str] = Field(
         default_factory=list, description="What the source does not report (left unfilled)."
     )
@@ -269,6 +293,11 @@ class Observation(Strict):
             ):
                 if getattr(k, name) is not None:
                     found.append((["kinetics", name], kind, getattr(k, name)))
+        if self.bio is not None:
+            for name in ("titre", "productivity", "yield_xs", "yield_ps", "duration"):
+                if getattr(self.bio, name) is not None:
+                    kind = "time" if name == "duration" else "other"
+                    found.append((["bio", name], kind, getattr(self.bio, name)))
         return found
 
 
@@ -1377,8 +1406,9 @@ def model_support(
             temperature = _span(cond.temperature if cond else None, to_kelvin)
             pressure_value = cond.pressure if cond else None
             pressure = None
-            if pressure_value is not None:
-                factor = PRESSURE_UNITS.get(pressure_value.unit, (1.0, None))[0] or 1.0
+            if pressure_value is not None and pressure_value.unit in PRESSURE_UNITS:
+                # another unit is refused where the observation is read (not a factor of 1)
+                factor = PRESSURE_UNITS[pressure_value.unit][0]
                 pressure = _span(pressure_value, to_kpa_abs, factor)
             blocked = errors.observations.get(obs.id)
             on = _catalyst(obs)
@@ -1490,8 +1520,8 @@ def model_support(
         if temperature is not None:
             found.temperature = _widen(found.temperature, *temperature)
         cond = obs.conditions
-        if cond is not None and cond.pressure is not None:
-            factor = PRESSURE_UNITS.get(cond.pressure.unit, (1.0, None))[0] or 1.0
+        if cond is not None and cond.pressure is not None and cond.pressure.unit in PRESSURE_UNITS:
+            factor = PRESSURE_UNITS[cond.pressure.unit][0]
             pressure = _span(cond.pressure, to_kpa_abs, factor)
             if pressure is not None:
                 found.pressure = _widen(found.pressure, *pressure)

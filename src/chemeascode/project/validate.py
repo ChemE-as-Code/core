@@ -47,6 +47,7 @@ from chemeascode.foundation.acceptance import (  # noqa: F401 (also imported fro
     stale_quote,
 )
 from chemeascode.foundation.findings import _SEVERITY, Finding, Level
+from chemeascode.foundation.plant_lists import SHARED_KINDS, is_shared
 from chemeascode.foundation.workspace import LIST_FILES, Workspace, schema_hint
 from chemeascode.foundation.yamlsource import (  # also imported from here
     _compose,
@@ -1365,6 +1366,38 @@ def _cross_check_equipment(
 # ---------------------------------------------------------------------------
 
 
+def _sheets_listed_twice(config: Any, plant_yaml: Any) -> list[Finding]:
+    """``cheme.sheet-notation-twice``: two sheets of ``plant.yaml`` with the same stem in one
+    folder (``pid/P-01.xml`` and ``pid/P-01.dexpi.yaml``). Keys, findings and the layout's routes
+    are named after the stem (``dexpi_io.sheet_stem``), so the two would mix (#484)."""
+    import posixpath
+
+    from chemeascode.domains.piping.dexpi_io import sheet_stem
+
+    seen: dict[tuple[str, str], str] = {}
+    found = []
+    for position, entry in enumerate(config.sheets):
+        file = posixpath.normpath(entry.file.replace("\\", "/"))
+        key = (posixpath.dirname(file), sheet_stem(file))
+        first = seen.setdefault(key, file)
+        if first == file:
+            continue
+        found.append(
+            Finding(
+                "plant.yaml",
+                "error",
+                "cheme.sheet-notation-twice",
+                f"sheets {first} and {file} have the same name {key[1]}: findings, keys and "
+                "the layout's routes are named after it and would mix",
+                line=_yaml_line(plant_yaml, ["sheets", position]),
+                ids=[entry.id],
+                hint="list the sheet once, in the notation that is the sheet (cheme pid yaml "
+                "export --replace converts it)",
+            )
+        )
+    return found
+
+
 def validate_workspace(
     workspace: Workspace, only: Iterable[Path] | None = None, *, generators: bool = False
 ) -> Report:
@@ -1429,12 +1462,15 @@ def validate_workspace(
                     hint="list sheets by a path relative to the repository root, without '..'",
                 )
             )
+        report.findings += _sheets_listed_twice(config, plant_yaml)
     for path in workspace.pid_files():
         if targets is not None and path.resolve() not in targets:
             continue
         name = workspace.relative(path)
         position, entry = entries.get(path.resolve(), (None, None))
-        sheet_id = entry.id if entry is not None else path.stem
+        from chemeascode.domains.piping.dexpi_io import sheet_stem
+
+        sheet_id = entry.id if entry is not None else sheet_stem(path)
         where = _yaml_line(plant_yaml, ["sheets", position]) if position is not None else None
         if not path.is_file():
             if entry is not None and entry.status == "planned":
@@ -1493,14 +1529,24 @@ def validate_workspace(
     )
 
     parsed: dict[str, Any] = {}
+    shared_reads: dict[str, Any] | None = None  # the shared lists, read once (they name each other)
     for kind in LIST_SCHEMAS:
         path = workspace.list_file(kind)
         if path is None or (targets is not None and path.resolve() not in targets):
             continue
         name = workspace.relative(path)
-        report.files.append(name)
+        if name not in report.files:  # a shared list is counted by the shared checks already
+            report.files.append(name)
         report.compared["lists"].append(kind)
-        findings, model = validate_list(path, kind, name)
+        if kind in SHARED_KINDS and is_shared(kind, (workspace.list_text(kind) or ("", ""))[1]):
+            # a list in the shared format (ADR 0095): plant-formats checks it (the shared checks
+            # above), and what cheme-as-code cannot read of it is reported here
+            if shared_reads is None:
+                shared_reads = workspace.read_lists(SHARED_KINDS)
+            read = shared_reads[kind]
+            findings, model = read.findings, read.model
+        else:
+            findings, model = validate_list(path, kind, name)
         report.findings += findings
         if model is not None:
             parsed[kind] = model
@@ -1690,6 +1736,11 @@ def validate_workspace(
     if extraction_path.is_file() and (targets is None or extraction_path.resolve() in targets):
         report.files.append(extraction.EXTRACTION_FILE)
         report.findings += extraction.load(workspace.root)[2]
+
+    # Plant as Code's provenance word estimated, read as assumed (ADR 0096).
+    from chemeascode.project.provenance_words import estimated_provenance_findings
+
+    report.findings += estimated_provenance_findings(workspace, targets)
 
     # Decision references (D-NNN) against the DESIGN.md register.
     from chemeascode.project.decisions import decision_findings

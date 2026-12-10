@@ -69,10 +69,23 @@ EXCEPTIONS = {
         "the git textconv driver prints a readable projection of a P&ID: piping logic that "
         "belongs in domains/piping, with integrations/git.py keeping only the git setup"
     ),
-    ("chemeascode.foundation.workspace", "chemeascode.schemas"): (
-        "Workspace.parsed_lists validates each engineering list against its domain's schema "
-        "through the catalogue's LIST_SCHEMAS; the callers (project.status, process.streams) "
-        "could pass the schemas in instead"
+    ("chemeascode.foundation.plant_lists", "chemeascode.schemas"): (
+        "read_lists (behind Workspace.parsed_lists) validates each engineering list against its "
+        "domain's schema through the catalogue's LIST_SCHEMAS; the callers (project.status, "
+        "process.streams) could pass the schemas in instead"
+    ),
+    ("chemeascode.foundation.plant_lists", "chemeascode.integrations.plant_formats"): (
+        "a list with a `schema: pac/...` header is checked by plant-formats before it is mapped "
+        "(ADR 0095); imported lazily, only for such a list. The seam could move to project once "
+        "the domains take their lists from it rather than from Workspace"
+    ),
+    ("chemeascode.foundation.plant_lists", "chemeascode.integrations.shared_lists"): (
+        "the mapping of a shared list to cheme-as-code's list models (ADR 0095); imported "
+        "lazily, only for a list with a `schema: pac/...` header"
+    ),
+    ("chemeascode.foundation.workspace", "chemeascode.integrations.plant_formats"): (
+        "Workspace.read_lists resolves the `{ref}` values of a shared list through the plant's "
+        "manifest (ADR 0095); imported lazily, only when a list is shared"
     ),
 }
 
@@ -324,6 +337,10 @@ BASIC_IMPORTS = [
     "chemeascode.domains.chemistry.carbonate",
     "chemeascode.domains.chemistry.properties",
     "chemeascode.integrations.rdkit",
+    "chemeascode.domains.chemistry.estimates",
+    "chemeascode.integrations.group_contribution",
+    "chemeascode.integrations.water",
+    "chemeascode.domains.process.props_aqueous",
     "chemeascode.schemas",
     "chemeascode.project.validate",
     "chemeascode.project.impact",

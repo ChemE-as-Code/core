@@ -13,7 +13,7 @@
 #
 # tests/test_electrolytes.py checks every claimed property against the reference data in
 # tests/data/electrolytes/nacl-h2o-reference.yaml (Hamer and Wu 1972; Pitzer, Peiper and Busey
-# 1984), on the solver version below.
+# 1984) and hcl-h2o-reference.yaml (Hamer and Wu 1972), on the solver version below.
 
 meta:
   version: 1
@@ -146,14 +146,107 @@ systems:
       notes:
         - "the 1977 parameters were fitted largely to data the 1984 evaluation also used: the comparison checks the transcription, the solver and the range, it is no independent validation of Pitzer's model"
 
+  - id: HCl-H2O
+    name: aqueous hydrochloric acid
+    method: PITZER-RKS
+    solvent: {species: H2O(L), cas: 7732-18-5, name: water}
+    apparent_components:
+      - id: HCl
+        name: hydrogen chloride
+        cas: 7647-01-0
+        elements: {H: 1, Cl: 1}
+        molar_mass_g_per_mol: 36.4609  # IUPAC 2013 standard atomic weights (H 1.008, Cl 35.453)
+        dissociation: {H+: 1, Cl-: 1}
+    species:
+      - {id: H2O(L), charge: 0, elements: {H: 2, O: 1}}
+      - {id: H+, charge: 1, elements: {H: 1}}
+      - {id: Cl-, charge: -1, elements: {Cl: 1}}
+    speciation: >-
+      Complete dissociation, HCl -> H+ + Cl-: a strong acid (no molecular HCl in the liquid is
+      modelled). OH- from the self-ionisation of water is negligible in the acid and not
+      modelled.
+    basis:
+      composition: >-
+        Molality of HCl, mol per kg of water. Also accepted: the mass fraction of HCl in the
+        solution, or the species molalities of H+ and Cl-, which must balance in charge.
+      activity: >-
+        As NaCl-H2O: solutes on the molality scale (unsymmetric, gamma -> 1 at infinite
+        dilution), only the mean ionic activity coefficient gamma+- = (gamma_H+ gamma_Cl-)^(1/2)
+        reported; water on the mole-fraction scale (pure liquid water at T and P). Cantera's
+        HMW phase is used on its unscaled (Pitzer) pH scale.
+      osmotic_coefficient: "molal: phi = -ln(a_w) / (M_w * (m_H+ + m_Cl-))"
+      enthalpy: "Not claimed: the parameters have no temperature dependence."
+      vapour: >-
+        The water partial pressure only: p_w = a_w * p_w_sat(T), IAPWS-95, ideal gas. HCl is
+        volatile: its own partial pressure over the solution is NOT computed (not claimed); the
+        boiling check uses the water partial pressure alone, which at 298.15 K and up to 6
+        mol/kg is far below any pressure in the range.
+    reference_conditions:
+      temperature_K: 298.15
+      pressure_kPa: 101.325
+      note: "the parameters are at 298.15 K and 0.1 MPa, with no temperature or pressure dependence"
+    model:
+      thermo: HMW-electrolyte
+      temperature_model: constant
+      A_Debye: variable
+      interactions:
+        - species: [H+, Cl-]
+          beta0: 0.1775
+          beta1: 0.2945
+          beta2: 0.0
+          Cphi: 0.0008
+          alpha1: 2.0
+      parameter_source: >-
+        K. S. Pitzer and G. Mayorga, Thermodynamics of electrolytes. II. Activity and osmotic
+        coefficients for strong electrolytes with one or both ions univalent, J. Phys. Chem.
+        77 (1973) 2300-2308, doi:10.1021/j100638a009, Table I (HCl: beta0 0.1775, beta1
+        0.2945, Cphi 0.00080, fitted to 6 mol/kg, standard deviation 0.0015 in phi). Not
+        refitted by cheme-as-code.
+      water: "liquid-water-IAPWS95: Cantera's IAPWS-95 water for the solvent's density and the Debye-Hueckel slope"
+      standard_states: "Not used (as NaCl-H2O): the input sets them to zero."
+    application_range:
+      temperature_K: [298.15, 298.15]
+      # the parameters carry no pressure dependence; from 0.1 to 0.2 MPa ln gamma+- changes by
+      # (V2 - V2inf) dp / (2 R T), at most 1e-4 for |V2 - V2inf| <= 5 cm3/mol (ASSUMED bound on
+      # the partial molar volume's change with molality, not a transcribed value)
+      pressure_kPa: [null, 200.0]
+      # Pitzer and Mayorga fitted to 6 mol/kg, but at 6 mol/kg the parameters depart from Hamer
+      # and Wu beyond the tolerance; the claim ends at 5 mol/kg, with a margin (phi by 0.015 at 6 mol/kg; tests/test_electrolytes.py)
+      molality_mol_per_kg: [0.0, 5.0]
+      enthalpy_temperature_K: null
+    properties:
+      - "mean ionic activity coefficient (molality scale) and osmotic coefficient at 298.15 K, up to 5 mol/kg and 200 kPa(a)"
+      - "water activity and the water partial pressure over the solution (see basis.vapour)"
+      - "species and element closure: H, Cl and O of the apparent components equal those of the species; zero net charge"
+    tolerances:
+      ln_mean_activity_coefficient_abs: 0.02
+      osmotic_coefficient_abs: 0.01
+      closure_rel: 1.0e-9
+    tolerance_basis: >-
+      The same as NaCl-H2O: 2 % in gamma+- and 0.01 in phi, against Hamer and Wu's (1972)
+      evaluation, whose own fit has a standard deviation of 0.0024 in phi and 0.0032 in gamma
+      (Table 4); the largest deviation found is asserted in tests/test_electrolytes.py.
+    not_claimed:
+      - "relative apparent molar enthalpy and heat capacity: the parameters have no temperature dependence"
+      - "above 5 mol/kg: the 1973 parameters miss Hamer and Wu by 0.015 in phi and 0.017 in ln gamma+- at 6 mol/kg, beyond the tolerance"
+      - "any temperature other than 298.15 K; above 200 kPa(a)"
+      - "the partial pressure of HCl over the solution, and any vapour-liquid flash"
+      - "a mixture with other electrolytes (e.g. HCl with NaCl): refused"
+    benchmark:
+      test: tests/test_electrolytes.py
+      reference:
+        - "W. J. Hamer and Y.-C. Wu, Osmotic coefficients and mean activity coefficients of uni-univalent electrolytes in water at 25 C, J. Phys. Chem. Ref. Data 1 (1972) 1047, doi:10.1063/1.3253108, Table 4 (HCl, p. 1060: 0.001-5 mol/kg claimed; the 6 mol/kg row shown to fall outside)"
+      notes:
+        - "Pitzer and Mayorga fitted largely the data Hamer and Wu also evaluated: the comparison checks the transcription, the solver and the range, it is no independent validation"
+
 # Components that dissociate in water, refused by the phase and simulation routes when water is
-# present (they would be computed as neutral molecules). The NaCl-H2O system above runs NaCl.
+# present (they would be computed as neutral molecules). The systems above run NaCl and HCl.
 apparent_electrolytes:
   - {cas: 7647-14-5, name: sodium chloride, system: NaCl-H2O}
   - {cas: 7447-40-7, name: potassium chloride}
   - {cas: 1310-73-2, name: sodium hydroxide}
   - {cas: 1310-58-3, name: potassium hydroxide}
-  - {cas: 7647-01-0, name: hydrogen chloride}
+  - {cas: 7647-01-0, name: hydrogen chloride, system: HCl-H2O}
   - {cas: 7664-93-9, name: sulfuric acid}
   - {cas: 7697-37-2, name: nitric acid}
   - {cas: 7757-82-6, name: sodium sulfate}

@@ -21,8 +21,8 @@ An id is stable when it matches `ID_PATTERN` (`foundation/schema_base.py`): lett
 | Evidence source, route, observation | `id` (one set per file) | `process/reaction-evidence.yaml` | unique (`cheme.evidence-duplicate-id`); a source's DOI and patent publication number (`cheme.evidence-identity`) |
 | Operating case | `cases[].id` | `process/flowsheet.yaml` | unique, at most one default; pattern `cheme.contract-id` (warning) |
 | Control loop, sequence, step; narrative section, objective, failure | `id` | `control/loops.yaml`, `control/sequences.yaml`, front matter of `process/narrative.md`, `control/philosophy.md` | pattern (schema); unique `cheme.control-duplicate` (error) |
-| Equipment, instrument, piping item | `tag` | the lists | duplicates (warning); against the P&IDs |
-| Line | `number` | `piping/line-list.yaml` | duplicates (warning); against the P&IDs |
+| Equipment, instrument, piping item | `tag` (`TagName` in a shared list, beside its `id`) | the lists | duplicates (warning); against the P&IDs |
+| Line | `number` (`LineNumber` in a shared list, beside its `id`) | `piping/line-list.yaml` | duplicates (warning); against the P&IDs |
 | Sheet | `id` | `plant.yaml` | unique |
 | LCA flow, consumable, dataset | `feed:<id>`, `product:<id>`, `emission:<component>`; `id` | `lca/*.yaml` | pattern (schema); resolved by `cheme assess lca` |
 | HAZOP node, deviation, scenario, safeguard, action, mode | `id` | `safety/hazop/<id>/study.yaml` | pattern (schema); unique across the study: `cheme.hazop-duplicate-id` (error) |
@@ -98,6 +98,10 @@ flow: {value: 12735.5, unit: kg/h, provenance: calculated,
   - `given`: the user's figure (a specification, a vendor figure, a measurement);
   - `assumed`: an engineering guess, which should cite its basis (a `D-NNN`, a reference);
   - `calculated`: a tool's result, never edited by hand.
+  The shared plant formats' `specified` (a requirement or a design decision) is read as
+  `given`, and Plant as Code's `estimated` as `assumed` with a warning
+  (`cheme.provenance-estimated`; an LCA exchange keeps its own `estimated`). Units are read in
+  UCUM too (`bar{g}`, `Cel`, `m3{normal}/h`) as the unit cheme spells otherwise (ADR 0096).
   A tool marks its own values by starting `source` with its name (`cheme process simulate:`,
   `cheme process propagate:`, `cheme process props`, `cheme datasheets fill`); it rewrites only
   those. Conversions and equilibrium-constant fits admit only `given` or `assumed`.

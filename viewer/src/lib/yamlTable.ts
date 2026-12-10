@@ -80,8 +80,10 @@ function tableRows(doc: YamlDoc): { key: string | null; rows: Obj[] } | undefine
   const { data, kind } = doc;
   if (isRowList(data)) return { key: null, rows: data };
   if (!isRecord(data)) return undefined;
-  const ofKind = kind ? data[kind] : undefined;
-  if (kind && isRowList(ofKind)) return { key: kind, rows: ofKind };
+  // a list in the shared format keeps its entries under its own key (`special_items`)
+  const entries = doc.entries ?? kind;
+  const ofKind = entries ? data[entries] : undefined;
+  if (entries && isRowList(ofKind)) return { key: entries, rows: ofKind };
   const [only, ...others] = Object.keys(data);
   const rows = only === undefined ? undefined : data[only];
   if (!kind && only !== undefined && others.length === 0 && isRowList(rows) && rows.length > 0) return { key: only, rows };

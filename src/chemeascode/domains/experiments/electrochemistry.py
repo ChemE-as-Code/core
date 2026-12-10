@@ -95,8 +95,16 @@ from pydantic import Field, ValidationError, model_validator
 
 from chemeascode.domains.chemistry.formulas import parse_formula
 from chemeascode.foundation.findings import Finding
-from chemeascode.foundation.schema_base import Origin, Provenance, Strict, unsupported_schema
-from chemeascode.foundation.units import to_kelvin
+from chemeascode.foundation.schema_base import (
+    Origin,
+    Provenance,
+    Strict,
+    UnitText,
+    estimate_origin,
+    unit_of,
+    unsupported_schema,
+)
+from chemeascode.foundation.units import known_unit, to_kelvin
 from chemeascode.foundation.yamlsource import _compose, _yaml_line, syntax_finding
 
 SCHEMA = "cheme/electrochemical-measurements/v1"
@@ -163,7 +171,7 @@ class Value(Strict):
     """A stated or measured number with its unit (and, where it is not the file's, a source)."""
 
     value: float
-    unit: str | None = None
+    unit: UnitText | None = None
     source: str = ""
 
 
@@ -225,7 +233,7 @@ class GasInlet(Strict):
 
 
 class Gas(Strict):
-    flow_unit: Literal["sccm", "slpm", "mol/s"]
+    flow_unit: unit_of("sccm", "slpm", "mol/s")
     standard_conditions: StandardConditions | None = Field(
         default=None,
         description="Required for sccm and slpm: the meter's reference state (never assumed).",
@@ -250,7 +258,7 @@ class TitrationVolumes(Strict):
     V0: float = Field(ge=0)
     V1: float = Field(ge=0)
     V2: float = Field(ge=0)
-    unit: Literal["mL", "L"] = "mL"
+    unit: unit_of("mL", "L") = "mL"
 
 
 class Voltage(Strict):
@@ -260,7 +268,7 @@ class Voltage(Strict):
     value: float | None = None
     series: list[tuple[float, float]] | None = None
     window: tuple[float, float] | None = None
-    unit: str = "V"
+    unit: UnitText = "V"
 
     @model_validator(mode="after")
     def _one(self) -> Voltage:
@@ -360,6 +368,11 @@ class ElectrochemicalMeasurements(Strict):
         if self.schema_ != SCHEMA:
             raise ValueError(unsupported_schema(self.schema_, SCHEMA))
         return self
+
+    @model_validator(mode="before")
+    @classmethod
+    def _estimate_origin(cls, data: Any) -> Any:
+        return estimate_origin(data)
 
 
 # -- results ------------------------------------------------------------------------------------
@@ -560,7 +573,7 @@ class _Out:
         """*quantity* in the base unit of *units*; None (and a unit error) for another unit."""
         if quantity is None:
             return None
-        factor = units.get(quantity.unit)
+        factor = units.get(known_unit(quantity.unit, units))  # a UCUM spelling too (ADR 0096)
         if factor is None:
             self.add(
                 "error",
@@ -751,7 +764,7 @@ def _context(data: ElectrochemicalMeasurements, out: _Out, report: MeasurementRe
 
 
 def _voltage(voltage: Voltage, out: _Out, loc, ids) -> tuple[float | None, int | None]:
-    factor = _VOLTAGE.get(voltage.unit)
+    factor = _VOLTAGE.get(known_unit(voltage.unit, _VOLTAGE))
     if factor is None:
         out.add("error", "unit", f"voltage in unit {voltage.unit!r}", loc, ids, "V or mV")
         return None, None

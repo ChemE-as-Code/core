@@ -20,12 +20,13 @@ re-exports them (the same objects).
 
 from chemeascode.domains.assessment.lca.schemas import (
     FactorFile,
+    LabRecipe,
     LcaFile,
     LciDataset,
     LciEstimate,
     MappingProfile,
 )
-from chemeascode.domains.assessment.schemas import CostBasis, RateFile
+from chemeascode.domains.assessment.schemas import CostBasis, FacilityUtilities, RateFile
 from chemeascode.domains.assessment.tea.schemas import TeaFile
 from chemeascode.domains.chemistry.catalysts import Catalysts
 from chemeascode.domains.chemistry.evidence import ReactionEvidence
@@ -60,6 +61,7 @@ from chemeascode.domains.process.schema import Flowsheet, Materials
 from chemeascode.domains.process.separations.extraction import ExtractionFile
 from chemeascode.domains.process.separations.schema import Adsorption
 from chemeascode.domains.process.simulation.schema import Simulation
+from chemeascode.domains.process.solutions import Solutions
 from chemeascode.domains.process.thermodynamics.assay import Assays
 from chemeascode.domains.requirements.schemas import DesignBasis
 from chemeascode.domains.safety.schemas import HazopStudy, RiskMatrix
@@ -116,6 +118,7 @@ OTHER_SCHEMAS = {
     "process-reactions": (Reactions, "process/reactions.yaml"),
     "process-catalysts": (Catalysts, "process/catalysts.yaml"),
     "process-recipe": (Recipe, "process/recipe.yaml"),
+    "process-solutions": (Solutions, "process/solutions.yaml"),
     "process-assays": (Assays, "process/assays.yaml"),
     "process-cells": (Cells, "process/cells.yaml"),
     "process-duties": (Duties, "process/duties.yaml"),
@@ -140,6 +143,8 @@ OTHER_SCHEMAS = {
     "narrative": (Narrative, "process/narrative.md (front matter)"),
     "control_philosophy": (Philosophy, "control/philosophy.md (front matter)"),
     "process-run": (RunRecord, "runs/<run-id>/run.yaml"),
+    "lab_recipe": (LabRecipe, "lca/lab-recipe.yaml"),
+    "facility-utilities": (FacilityUtilities, "lca/facility-utilities.yaml"),
 }
 
 __all__ = [
@@ -153,6 +158,7 @@ __all__ = [
     "Adsorption",
     "Check",
     "CostBasis",
+    "FacilityUtilities",
     "CheckList",
     "Datasheet",
     "Duties",
@@ -169,6 +175,7 @@ __all__ = [
     "InstrumentList",
     "Interlock",
     "LayoutModelFile",
+    "LabRecipe",
     "LcaFile",
     "LciDataset",
     "LciEstimate",
@@ -198,6 +205,7 @@ __all__ = [
     "Assays",
     "Catalysts",
     "Recipe",
+    "Solutions",
     "Cells",
     "ReactionEvidence",
     "ExtractionFile",

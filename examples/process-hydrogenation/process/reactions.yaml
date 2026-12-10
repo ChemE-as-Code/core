@@ -1,0 +1,24 @@
+# The hydrogenation of tris(hydroxymethyl)nitromethane to the amine (Tris) on a slurry nickel
+# catalyst. FIXTURE kinetics: first order in the nitro compound and in the dissolved hydrogen,
+# the catalyst loading taken into k; the rate constant and activation energy are illustrative.
+# The heat of reaction, -4.6 MJ per kg of Tris, is of the order reported for nitro reductions
+# (about -550 kJ/mol); illustrative here (provenance assumed).
+schema: cheme/reactions/v1
+kind: reactions
+reactions:
+  - id: HYD
+    title: Nitro hydrogenation to the amine
+    equation: C4H9NO5 + 3 H2 -> C4H11NO3 + 2 H2O
+    stoichiometry: {NITRO: -1, H2: -3, TRIS: 1, H2O: 2}
+    phase: liquid
+    heat_of_reaction: {value: -557000, provenance: assumed, source: "-4.6 MJ/kg of Tris: the order of a nitro reduction; illustrative"}
+    rate:
+      form: power_law
+      basis: volume
+      driving: concentration
+      # k = 2 m3/(kmol s) at 323.15 K, with the catalyst charged (fixture)
+      k: {A: 5.84e6, Ea: 40000}
+      orders: {NITRO: 1, H2: 1}
+      temperature_range: [298.15, 373.15]
+      provenance: assumed
+      source: "first order in the nitro compound and the dissolved hydrogen; illustrative fixture"

@@ -33,7 +33,7 @@ from chemeascode.domains.chemistry.reactions import REACTIONS_FILE, Reaction
 from chemeascode.domains.chemistry.reactions import SCHEMA as REACTIONS_SCHEMA
 from chemeascode.domains.process import MATERIALS_FILE, SCHEMA
 from chemeascode.domains.process.schema import Component
-from chemeascode.foundation.schema_base import Strict, unsupported_schema
+from chemeascode.foundation.schema_base import InputProvenance, Strict, unsupported_schema
 
 LIBRARY_SCHEMA = "cheme/library/v1"
 
@@ -62,7 +62,7 @@ class ModelBasis(Strict):
     """
 
     kind: ModelBasisKind
-    provenance: Literal["given", "assumed"] | None = Field(
+    provenance: InputProvenance | None = Field(
         default=None, description="conversion_selectivity: given (sourced) or assumed."
     )
     note: str = Field(default="", description="What the classification does not cover.")

@@ -110,6 +110,7 @@ from __future__ import annotations
 import bisect
 import json
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -124,6 +125,7 @@ from chemeascode.domains.process.electrochemical_cell import (
     Stack,
 )
 from chemeascode.foundation.findings import Finding
+from chemeascode.foundation.units import known_unit
 from chemeascode.foundation.yamlsource import _yaml_line
 
 #: The model this module evaluates, as recorded with every result.
@@ -406,7 +408,7 @@ class _Inputs:
         ``stack-schema`` error then). *low*: ``positive`` (above 0) or ``nonnegative``."""
         if q is None:
             return None
-        factor = units.get(q.unit)
+        factor = units.get(known_unit(q.unit, units))  # a UCUM spelling too (ADR 0096)
         if factor is None:
             self.invalid.append(what)
             self.out.add(
@@ -672,11 +674,12 @@ def size_stack(
     p = stack.product
     rate = p.rate
     kmol = point.molar_mass  # kg/kmol == g/mol
-    if rate.unit in _RATE_MASS:
-        kg_h = rate.value * _RATE_MASS[rate.unit]
+    rate_unit = known_unit(rate.unit, [*_RATE_MASS, *_RATE_MOLAR])
+    if rate_unit in _RATE_MASS:
+        kg_h = rate.value * _RATE_MASS[rate_unit]
         mol_s = kg_h / kmol * 1000 / 3600
-    elif rate.unit in _RATE_MOLAR:
-        mol_s = rate.value * _RATE_MOLAR[rate.unit]
+    elif rate_unit in _RATE_MOLAR:
+        mol_s = rate.value * _RATE_MOLAR[rate_unit]
         kg_h = mol_s * kmol * 3600 / 1000
     else:
         return refuse(
@@ -1383,16 +1386,14 @@ def _skid(
             "nonnegative",
         )
         density = getattr(dosing, "density", None)
-        rate_l_h = (
-            rate.value * _DUTY_FLOW[rate.unit]
-            if rate is not None and rate.unit in _DUTY_FLOW
+        flow = _DUTY_FLOW.get(known_unit(rate.unit, _DUTY_FLOW)) if rate is not None else None
+        rate_l_h = rate.value * flow if flow is not None else None
+        per = (
+            _DUTY_DENSITY.get(known_unit(density.unit, _DUTY_DENSITY))
+            if density is not None
             else None
         )
-        rho = (
-            density.value * _DUTY_DENSITY[density.unit] * 1000
-            if density is not None and density.unit in _DUTY_DENSITY
-            else None
-        )
+        rho = density.value * per * 1000 if per is not None else None
         reason = (
             f"duty {duty.id} doses nothing"
             if rate is None
@@ -1488,9 +1489,11 @@ def _skid(
     result.values["bleed_l"] = Sized(
         totals.get("bleed_l") or 0.0, "L", "calculated", f"bled over duty {duty.id}", False
     )
-    if getattr(duty.bleed, "rate", None) is not None and duty.bleed.rate.unit in _DUTY_FLOW:  # type: ignore[union-attr]
+    bleed = getattr(duty.bleed, "rate", None)
+    bleed_flow = _DUTY_FLOW.get(known_unit(bleed.unit, _DUTY_FLOW)) if bleed is not None else None
+    if bleed is not None and bleed_flow is not None:
         result.values["bleed_rate_l_h"] = Sized(
-            duty.bleed.rate.value * _DUTY_FLOW[duty.bleed.rate.unit],  # type: ignore[union-attr]
+            bleed.value * bleed_flow,
             "L/h",
             "given",
             f"{DUTIES_FILE} duty {duty.id} bleed.rate",
@@ -2110,10 +2113,22 @@ def _equipment_data(root: Path) -> dict[str, Any] | None:
     if not path.is_file():
         return None
     try:
-        data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except yaml.YAMLError:
+        text = path.read_text(encoding="utf-8")
+        if _shared_list(text):  # the shared format (ADR 0095): as cheme-as-code reads it
+            from chemeascode.foundation.workspace import Workspace
+
+            model = Workspace(root).parsed_lists(("equipment",)).get("equipment")
+            return model.model_dump(by_alias=True, exclude_unset=True) if model else None
+        data = yaml.safe_load(text)
+    except (OSError, UnicodeDecodeError, yaml.YAMLError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def _shared_list(text: str) -> bool:
+    from chemeascode.foundation.plant_lists import is_shared
+
+    return is_shared("equipment", text)
 
 
 def _numbers_equal(a: Any, b: Any) -> bool:
@@ -2540,17 +2555,24 @@ def write_stack_inputs(root: Path, report: StackReport) -> WriteResult:
     if dims:
         path = root / EQUIPMENT_LIST
         text = path.read_text(encoding="utf-8")
-        data = yaml.safe_load(text)
+        shared = _shared_list(text)
+        data = _shared_equipment(text) if shared else yaml.safe_load(text)
         new_text = text
         changes: dict[str, dict[str, Any] | None] = {}
         for tag, entry in dims.items():
             if entry.complete:
                 changes[tag] = list_dimensions(entry, _old(data, tag))
-                new_text = set_dimensions(new_text, tag, changes[tag])  # type: ignore[arg-type]
+                if not shared:
+                    new_text = set_dimensions(new_text, tag, changes[tag])  # type: ignore[arg-type]
             else:  # sizes this tool wrote, which the design basis no longer gives
                 changes[tag] = None
-                new_text = remove_dimensions(new_text, tag)
-        _check_list(text, new_text, changes)
+                if not shared:
+                    new_text = remove_dimensions(new_text, tag)
+        if shared:
+            new_text = set_shared_dimensions(text, changes)
+            _check_shared_list(text, new_text, changes)
+        else:
+            _check_list(text, new_text, changes)
         path.write_text(new_text, encoding="utf-8")
         for entry in dims.values():
             entry.status = "written"
@@ -2621,6 +2643,105 @@ def _check_list(old_text: str, new_text: str, changes: dict[str, dict[str, Any] 
             f"{EQUIPMENT_LIST}: the edit does not give a valid file ({failure})"
         ) from failure
     if found != expected:
+        raise ValueError(
+            f"{EQUIPMENT_LIST}: the edit changes more than the dimensions of "
+            f"{', '.join(sorted(changes))}; nothing written (write them by hand)"
+        )
+
+
+def _shared_equipment(text: str) -> dict[str, Any]:
+    """A shared equipment list's *text* as cheme-as-code's list data (ADR 0095)."""
+    from chemeascode.integrations.shared_lists import cheme_lists
+
+    data = yaml.safe_load(text) or {}
+    found = cheme_lists({"equipment": data}).data.get("equipment") or {}
+    return {"equipment": list(found.get("equipment") or [])}
+
+
+def _dump_item(kind: str, entry: Any) -> dict[str, Any] | None:
+    from pydantic import ValidationError
+
+    from chemeascode.domains.equipment.schemas.equipment import EquipmentItem
+
+    try:
+        return EquipmentItem.model_validate(dict(entry)).model_dump(by_alias=True)
+    except (ValidationError, TypeError, ValueError):
+        return None
+
+
+def set_shared_dimensions(text: str, changes: dict[str, dict[str, Any] | None]) -> str:
+    """*text* of an equipment list in the shared format (ADR 0095) with the dimensions of
+    *changes* (tag -> cheme-as-code's ``dimensions``; None: removed): each item's shared
+    ``dimensions`` and its ``x-cheme`` values written anew from the mapping, the rest of the
+    text, comments included, as it was."""
+    from chemeascode.integrations.shared_lists import TOOL_KEY, shared_entry, tool_data
+
+    items = {str(i.get("tag")).strip(): i for i in _shared_equipment(text)["equipment"]}
+    raw = (yaml.safe_load(text) or {}).get("equipment") or []
+    ids = {
+        str(e.get("TagName")).strip(): str(e.get("id"))
+        for e in raw
+        if isinstance(e, dict) and e.get("TagName") is not None
+    }
+    new_text = text
+    for tag, dimensions in changes.items():
+        if tag not in items or tag not in ids:
+            raise ValueError(f"{EQUIPMENT_LIST} has no item {tag}")
+        item = {k: v for k, v in items[tag].items() if k != "dimensions"}
+        if dimensions is not None:
+            item["dimensions"] = dimensions
+        entry = shared_entry("equipment", item, {}, {"equipment": ids}, ids[tag])
+        tool = tool_data("equipment", item, entry, {"equipment": ids}, _dump_item)
+        shared_dimensions = entry.data().get("dimensions")
+        if shared_dimensions:
+            new_text = set_dimensions(
+                new_text, tag, shared_dimensions, tag_key="TagName", scalar=_yaml_scalar
+            )
+        else:
+            new_text = remove_dimensions(new_text, tag, tag_key="TagName")
+        if tool:
+            new_text = set_dimensions(
+                new_text,
+                tag,
+                tool,
+                key_name=TOOL_KEY,
+                tag_key="TagName",
+                scalar=_yaml_scalar,
+                flow=True,
+            )
+        else:
+            new_text = remove_dimensions(new_text, tag, key_name=TOOL_KEY, tag_key="TagName")
+    return new_text
+
+
+def _check_shared_list(
+    old_text: str, new_text: str, changes: dict[str, dict[str, Any] | None]
+) -> None:
+    """The edited shared equipment list is valid and reads as the old one with *changes*
+    only."""
+    from chemeascode.domains.equipment.schemas.equipment import EquipmentList
+    from chemeascode.integrations.plant_formats import validate_list_text
+
+    expected = _shared_equipment(old_text)
+    for item in expected["equipment"]:
+        tag = str(item.get("tag")).strip()
+        if tag in changes:
+            item.pop("dimensions", None)
+            if changes[tag] is not None:
+                item["dimensions"] = changes[tag]
+    data, problems = validate_list_text(new_text, EQUIPMENT_LIST)
+    if data is None:
+        first = next((p for p in problems if getattr(p, "level", "") == "error"), None)
+        raise ValueError(
+            f"{EQUIPMENT_LIST}: the edit does not give a valid shared list"
+            + (f" ({getattr(first, 'message', first)})" if first is not None else "")
+        )
+    try:
+        found = EquipmentList.model_validate(_shared_equipment(new_text)).model_dump()
+        wanted = EquipmentList.model_validate(expected).model_dump()
+    except ValueError as failure:
+        raise ValueError(f"{EQUIPMENT_LIST}: the edit does not read back ({failure})") from failure
+    if found != wanted:
         raise ValueError(
             f"{EQUIPMENT_LIST}: the edit changes more than the dimensions of "
             f"{', '.join(sorted(changes))}; nothing written (write them by hand)"
@@ -2709,8 +2830,16 @@ def _scalar(value: Any) -> str:
     return json.dumps(text, ensure_ascii=False)
 
 
-def _flow(mapping: dict[str, Any]) -> str:
-    return "{" + ", ".join(f"{k}: {_scalar(v)}" for k, v in mapping.items()) + "}"
+def _flow(mapping: dict[str, Any], scalar: Callable[[Any], str] = _scalar) -> str:
+    return "{" + ", ".join(f"{k}: {scalar(v)}" for k, v in mapping.items()) + "}"
+
+
+def _yaml_scalar(value: Any) -> str:
+    """*value* (a mapping too) as YAML on one line, quoted where a YAML 1.1 or 1.2 reader would
+    read plain text otherwise."""
+    from chemeascode.foundation.yamlsource import yaml_flow
+
+    return yaml_flow(value)
 
 
 def _end(node: Any) -> int:
@@ -2722,35 +2851,53 @@ def _end(node: Any) -> int:
     return node.end_mark.index
 
 
-def set_dimensions(text: str, tag: str, dimensions: dict[str, Any]) -> str:
-    """*text* of an equipment list with item *tag*'s ``dimensions`` replaced by (or given)
-    *dimensions*, in the item's own style (a block mapping, or a flow mapping on one line);
-    the rest of the text, comments included, as it was. Raises ValueError when the item is not
-    there."""
-    item = _item_node(text, tag)
-    found = next(((k, v) for k, v in item.value if getattr(k, "value", None) == "dimensions"), None)
+def set_dimensions(
+    text: str,
+    tag: str,
+    dimensions: dict[str, Any],
+    *,
+    key_name: str = "dimensions",
+    tag_key: str = "tag",
+    scalar: Callable[[Any], str] = _scalar,
+    flow: bool = False,
+) -> str:
+    """*text* of an equipment list with item *tag*'s ``dimensions`` (*key_name*) replaced by (or
+    given) *dimensions*, in the item's own style (a block mapping, or a flow mapping on one
+    line; *flow*: a flow mapping on the key's line either way); the rest of the text, comments
+    included, as it was. *tag_key* is the item's tag field (``TagName`` in the shared format).
+    Raises ValueError when the item is not there."""
+    item = _item_node(text, tag, tag_key)
+    found = next(((k, v) for k, v in item.value if getattr(k, "value", None) == key_name), None)
+    body = _flow(dimensions, scalar)
     if item.flow_style:
-        body = _flow(dimensions)
         if found is not None:
             key, value = found
             return text[: key.end_mark.index] + ": " + body + text[_end(value) :]
         close = item.end_mark.index - 1  # the closing brace
-        return text[:close].rstrip() + f", dimensions: {body}" + text[close:]
+        return text[:close].rstrip() + f", {key_name}: {body}" + text[close:]
     indent = " " * item.value[0][0].start_mark.column
-    block = "\n".join(f"{indent}  {k}: {_scalar(v)}" for k, v in dimensions.items())
+    if flow:
+        if found is not None:
+            key, value = found
+            return text[: key.end_mark.index] + ": " + body + text[_line_end(text, _end(value)) :]
+        end = _line_end(text, _end(item.value[-1][1]))
+        return text[:end] + f"\n{indent}{key_name}: {body}" + text[end:]
+    block = "\n".join(f"{indent}  {k}: {scalar(v)}" for k, v in dimensions.items())
     if found is not None:
         key, value = found
         return text[: key.end_mark.index] + ":\n" + block + text[_line_end(text, _end(value)) :]
     # after the item's last line, its trailing comment kept on it
     end = _line_end(text, _end(item.value[-1][1]))
-    return text[:end] + f"\n{indent}dimensions:\n" + block + text[end:]
+    return text[:end] + f"\n{indent}{key_name}:\n" + block + text[end:]
 
 
-def remove_dimensions(text: str, tag: str) -> str:
-    """*text* of an equipment list without item *tag*'s ``dimensions`` (the rest as it was);
-    *text* when it has none. Raises ValueError when the item is not there."""
-    item = _item_node(text, tag)
-    found = next(((k, v) for k, v in item.value if getattr(k, "value", None) == "dimensions"), None)
+def remove_dimensions(
+    text: str, tag: str, *, key_name: str = "dimensions", tag_key: str = "tag"
+) -> str:
+    """*text* of an equipment list without item *tag*'s ``dimensions`` (*key_name*; the rest as
+    it was); *text* when it has none. Raises ValueError when the item is not there."""
+    item = _item_node(text, tag, tag_key)
+    found = next(((k, v) for k, v in item.value if getattr(k, "value", None) == key_name), None)
     if found is None:
         return text
     key, value = found
@@ -2758,7 +2905,7 @@ def remove_dimensions(text: str, tag: str) -> str:
         # from the comma before the key (the tag comes first) to the end of the value
         comma = text.rfind(",", item.start_mark.index, key.start_mark.index)
         if comma < 0:
-            raise ValueError(f"{EQUIPMENT_LIST} item {tag}: dimensions before its tag")
+            raise ValueError(f"{EQUIPMENT_LIST} item {tag}: {key_name} before its tag")
         return text[:comma] + text[_end(value) :]
     start = text.rfind("\n", 0, key.start_mark.index) + 1
     end = _line_end(text, _end(value))
@@ -2767,8 +2914,8 @@ def remove_dimensions(text: str, tag: str) -> str:
     return text[:start] + text[end:]
 
 
-def _item_node(text: str, tag: str) -> Any:
-    """The mapping node of item *tag* of an equipment list's text."""
+def _item_node(text: str, tag: str, tag_key: str = "tag") -> Any:
+    """The mapping node of item *tag* (its *tag_key*) of an equipment list's text."""
     root = yaml.compose(text)
     if not isinstance(root, yaml.MappingNode):
         raise ValueError(f"{EQUIPMENT_LIST} is no mapping")
@@ -2781,7 +2928,7 @@ def _item_node(text: str, tag: str) -> Any:
             for node in seq.value
             if isinstance(node, yaml.MappingNode)
             and any(
-                getattr(k, "value", None) == "tag" and str(getattr(v, "value", "")).strip() == tag
+                getattr(k, "value", None) == tag_key and str(getattr(v, "value", "")).strip() == tag
                 for k, v in node.value
             )
         ),

@@ -149,3 +149,24 @@ def test_show_names_a_reference_valve_by_its_printed_tag():
     assert sheet.label(valve) == "ButterflyValve1 (ButterflyValve 66KL21)"
     assert sheet.find("66KL21") == [valve]
     assert valve in sheet.find("C1")  # still found by its segment number
+
+
+def test_a_shared_special_item_list_is_checked_alike(plant: Path, monkeypatch):
+    """The shared list's entries are under ``special_items`` (ADR 0095): their lines are found
+    there, and the findings are those of cheme-as-code's own list."""
+    from chemeascode.project.pac_migration.lists import migrate_lists
+
+    monkeypatch.chdir(plant)
+    write_list(plant, "{tag: S-4101, type: Silencer, line: 47125, sheet: P-01}", SV)
+    own = sorted((f["rule"], tuple(f["ids"])) for f in findings(plant))
+    changes, problems, _ = migrate_lists(plant)
+    assert not problems
+    for change in changes:
+        if change.name == LIST:
+            change.path.write_text(change.after, encoding="utf-8")
+    text = (plant / LIST).read_text()
+    assert text.startswith("schema: pac/special-item-list/")
+    shared = findings(plant)
+    assert sorted((f["rule"], tuple(f["ids"])) for f in shared) == own
+    (missing,) = [f for f in shared if f["rule"] == "cheme.piping-item-not-on-pid"]
+    assert text.splitlines()[missing["line"] - 1].strip() == "- id: sp_s_4101"

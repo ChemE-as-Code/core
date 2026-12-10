@@ -107,7 +107,7 @@ from chemeascode.domains.process import FLOWSHEET_FILE, MATERIALS_FILE
 from chemeascode.domains.process.schema import DUTY_UNITS, Materials, Quantity
 from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.schema_base import Strict, unsupported_schema
-from chemeascode.foundation.units import to_kelvin
+from chemeascode.foundation.units import known_unit, to_kelvin
 from chemeascode.foundation.yamlsource import _compose, _yaml_line
 
 SCHEMA = "cheme/electrochemical-cells/v1"
@@ -673,7 +673,7 @@ def _value(
 ) -> float | None:
     if quantity is None:
         return None
-    factor = units.get(quantity.unit)
+    factor = units.get(known_unit(quantity.unit, units))  # a UCUM spelling too (ADR 0096)
     if factor is None:
         out.add(
             "error",

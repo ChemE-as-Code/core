@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -133,3 +134,44 @@ def _duplicates(
             )
         )
     return findings
+
+
+# ---- writing YAML a YAML 1.1 and a YAML 1.2 reader read alike ---------------------------------
+
+#: The plain scalars YAML 1.2's core schema reads as no string (null, bool, int, float), and
+#: YAML 1.1's one-letter booleans (``y``, ``n``) PyYAML does not resolve; with PyYAML's own
+#: resolvers this covers ``1e3``, ``0o17`` and ``-1E-3``, which 1.1 reads as strings and a 1.2
+#: reader (Plant as Code, JavaScript) as numbers.
+_YAML12_NON_STRING = re.compile(
+    r"""^(?:~|null|Null|NULL|true|True|TRUE|false|False|FALSE|y|Y|n|N
+    |[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+
+    |[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?
+    |[-+]?\.(?:inf|Inf|INF)|\.nan|\.NaN|\.NAN)$""",
+    re.VERBOSE,
+)
+
+
+def yaml_scalar(value: Any) -> str:
+    """*value* as one YAML scalar, safe in a flow mapping, that a YAML 1.1 and a YAML 1.2 reader
+    both read back as *value*: a text that either would read as a number, a boolean or null is
+    quoted."""
+    if isinstance(value, str) and _YAML12_NON_STRING.match(value):
+        return "'" + value.replace("'", "''") + "'"
+    text = yaml.safe_dump([value], default_flow_style=True, width=10**9, allow_unicode=True)
+    return text.strip().removeprefix("[").removesuffix("]")
+
+
+def yaml_flow(value: Any) -> str:
+    """*value* (a mapping or list too, in its order) as YAML on one line, its texts quoted as
+    :func:`yaml_scalar` quotes them."""
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{yaml_scalar(k)}: {yaml_flow(v)}" for k, v in value.items()) + "}"
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(yaml_flow(v) for v in value) + "]"
+    return yaml_scalar(value)
+
+
+def strip_bom(text: str) -> str:
+    """*text* without a leading byte order mark (U+FEFF): YAML ignores it, and a ``# comment``
+    or ``schema:`` on the first line is then where it is."""
+    return text[1:] if text.startswith("\ufeff") else text

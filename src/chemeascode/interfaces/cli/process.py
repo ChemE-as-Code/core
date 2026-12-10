@@ -205,6 +205,68 @@ def stills(
         raise typer.Exit(1)
 
 
+@process_app.command("columns")
+def columns(
+    case: Annotated[str | None, typer.Option(help="Case id (default: the default case).")] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="As JSON.")] = False,
+) -> None:
+    """Each chromatography, ion-exchange or resin-adsorption column (column:, ADR 0083): the
+    bed loaded per hour from the binding capacity and load ratio, each phase's column volumes,
+    time, buffer volume and mass, the outlets with the bound component's concentration, the
+    step yields, the component balance, the cycle and step time and the resin used; per batch
+    (process/recipe.yaml) the bed volume and diameter and the buffers. Exit 1 on an error
+    finding."""
+    from chemeascode.domains.process.columns import UnknownCase, column_report, report_text
+
+    workspace = _workspace()
+    try:
+        report = column_report(workspace.root, case)
+    except UnknownCase as failure:
+        typer.echo(str(failure), err=True)
+        raise typer.Exit(2) from failure
+    loading = [f for f in report.findings if not f.rule.startswith("cheme.process-column")]
+    _refuse_unloaded(report.process, loading)
+    typer.echo(report.to_json() if as_json else report_text(report))
+    if not as_json:
+        for finding in report.findings:
+            if finding.rule.startswith("cheme.process-column"):
+                typer.echo(finding.format())
+    if any(f.level == "error" for f in report.findings):
+        raise typer.Exit(1)
+
+
+@process_app.command("fermenter")
+def fermenter(
+    node: Annotated[
+        str | None, typer.Argument(help="The block or step (default: every fermenter).")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="As JSON.")] = False,
+) -> None:
+    """Each aerobic fermenter (fermenter:, ADR 0082) per batch: the black-box stoichiometry
+    from the yields and maintenance closed by element balance (substrate, nitrogen source, O2,
+    CO2, water), the peak and mean OUR, CER and RQ, C* from Henry's law and the required kLa
+    against the declared one, the air rate and vent water, the gassed P/V, the metabolic heat
+    plus agitation against the cooling, and the electricity. Exit 1 on an error finding (O2
+    transfer or heat removal limits, a refused balance or range)."""
+    from chemeascode.domains.process.fermenter import UnknownNode, fermenter_report, report_text
+
+    workspace = _workspace()
+    try:
+        report = fermenter_report(workspace.root, node)
+    except UnknownNode as failure:
+        typer.echo(str(failure), err=True)
+        raise typer.Exit(2) from failure
+    loading = [f for f in report.findings if not f.rule.startswith("cheme.process-fermenter")]
+    _refuse_unloaded(report.process, loading)
+    typer.echo(report.to_json() if as_json else report_text(report))
+    if not as_json:
+        for finding in report.findings:
+            if finding.rule.startswith("cheme.process-fermenter"):
+                typer.echo(finding.format())
+    if any(f.level == "error" for f in report.findings):
+        raise typer.Exit(1)
+
+
 @process_app.command("reactor-uncertainty")
 def reactor_uncertainty(
     node: Annotated[str, typer.Argument(help="The reactor block or step.")],
@@ -277,6 +339,26 @@ def recipe(
         svg.write_text(gantt_svg(result))
     typer.echo(json.dumps(result.as_dict(), indent=2) if as_json else recipe_text(result))
     if any(f.level in ("warning", "error") for f in result.findings):
+        raise typer.Exit(1)
+
+
+@process_app.command("solutions")
+def solutions(
+    as_json: Annotated[bool, typer.Option("--json", help="As JSON.")] = False,
+) -> None:
+    """The media, buffers and cleaning solutions of process/solutions.yaml made up: kg of each
+    component (by molarity, g/L or wt%), the solvent the rest of density x volume, their mass
+    and mole fractions (domains/process/solutions.py, ADR 0090). Exit 1 on a warning or error,
+    2 without the file."""
+    from chemeascode.domains.process.solutions import solutions_report, solutions_text
+
+    workspace = _workspace()
+    report = solutions_report(workspace.root)
+    if report is None:
+        typer.echo("no process/solutions.yaml", err=True)
+        raise typer.Exit(2)
+    typer.echo(json.dumps(report.as_dict(), indent=2) if as_json else solutions_text(report))
+    if any(f.level in ("warning", "error") for f in report.findings):
         raise typer.Exit(1)
 
 
@@ -1168,7 +1250,8 @@ def electrolyte(
 ) -> None:
     """Mean ionic activity coefficient, osmotic coefficient, water activity and vapour
     pressure, and relative enthalpy of a qualified aqueous electrolyte system (electrolytes.yml;
-    today NaCl-H2O) through Pitzer's equations in Cantera (extras `cantera` and `props`).
+    today NaCl-H2O and HCl-H2O) through Pitzer's equations in Cantera (extras `cantera`,
+    `props`).
 
     Inside the claimed range only: anything else (another salt or ion, a charge imbalance, a
     state outside the range, a boiling solution) is refused with exit code 3. Exit 2 on invalid

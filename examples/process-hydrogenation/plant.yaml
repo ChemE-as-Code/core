@@ -1,0 +1,6 @@
+name: process-hydrogenation
+description: A semi-batch nitro hydrogenation with hydrogen fed on demand at constant pressure, kLa-limited uptake and a slurry catalyst (cheme process, reactor semibatch, dosing.on_demand)
+stage: concept
+sheets:
+  - {id: BFD, kind: bfd, title: Block flow diagram}
+  - {id: PFD, kind: pfd, title: Process flow diagram}

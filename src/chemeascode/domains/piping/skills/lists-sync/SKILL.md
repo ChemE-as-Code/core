@@ -16,6 +16,40 @@ with a line naming what it compared (sheets, lists, cross-checks). The schemas a
 The sheets in `pid/`, `equipment/equipment-list.yaml`, `piping/line-list.yaml`,
 `control/instrument-list.yaml`; leave unknown values out rather than guessing (step 2).
 
+**Read each list's `schema:` header first.** A list is in one of two formats at the same path
+(ADR 0095): cheme-as-code's own (`schema: cheme/<kind>/v1`, the field names in the steps below)
+or the format shared with Plant as Code (`schema: pac/equipment-list/0.2`,
+`pac/line-list/0.2`, `pac/instrument-list/0.1`, `pac/special-item-list/0.1`), which a new plant
+gets from `cheme init` and `cheme migrate --to plant-formats` writes. Edit a list in the format
+it is in; `cheme schema <kind>` prints the schema of the plant's own format. In the shared
+format every entry has an `id` (`eq_...`, `ln_...`, `in_...`, `sp_...`, never changed once
+given), a line's `from`/`to` and an item's `line` name those ids, and quantities carry their
+unit:
+
+| cheme-as-code field | shared field |
+|---|---|
+| equipment `tag`, `service`, `material`, `notes` | `TagName`, `EquipmentDescription`, `MaterialOfConstructionCode`, `note` |
+| `design_pressure_barg: 10` | `UpperLimitDesignPressure: {value: 10, unit: "bar{g}"}` |
+| `design_temperature_degc: 180` (below 0 C: the minimum) | `UpperLimitDesignTemperature: {value: 180, unit: Cel}` (`LowerLimitDesignTemperature` for a minimum) |
+| `dimensions: {diameter, height, length, width}` (m) | `dimensions: {outside diameter, height, length, width}` as `{value, unit: m}` |
+| `dimensions: {weight, lift_weight}` (t), `head`, `support` | `dry weight`, `lift weight` (`{value, unit: t}`), `head type`, `support type` |
+| line `number`, `nominal_diameter`, `pressure_class`, `insulation`, `fluid`, `notes` | `LineNumber`, `NominalDiameterRepresentation`, `PipingClassCode`, `InsulationType`, `service`, `note` (a `FluidCode` is read as the fluid when there is no `service`) |
+| line `from: P-101`, `to: BL` | `from: eq_p101`, `to: {boundary: battery_limit}` |
+| `segments: [{number, nominal_diameter, notes}]` | `segments: [{SegmentNumber, NominalDiameterRepresentation, note}]` |
+| instrument `tag`, `service`, `sheet`, `notes` | `tag`, `service`, `sheet`, `note` |
+| `piping_items:` `tag`, `line: G-201`, `set_pressure_barg` | `special_items:` `TagName`, `line: ln_g_201`, `set pressure: {value, unit: "bar{g}"}` |
+
+Identifiers are text: quote one YAML would read as a number (`LineNumber: '47126'`). A value
+the shared format has no field for (a relief case, a support `none`, a line end that is no
+listed item, a nozzle after a tag) is kept under the entry's `x-cheme:` key in cheme-as-code's
+own field names. `x-cheme` never overrides a shared field: it may only spell the same thing as
+cheme-as-code wrote it (`from: battery_limit` with `x-cheme: {from: B/L}`); edit the shared
+field, and an `x-cheme` value that no longer agrees is reported and not read (remove it). A
+value cheme-as-code cannot read (an unknown unit, a reference that does not resolve, such an
+`x-cheme` value) is `cheme.shared-list-value`; one it has no place for (a lower design
+temperature beside the upper, a support type it lacks) or an entry it cannot read is
+`cheme.shared-list-unread`.
+
 ## Workflow and tools
 
 1. Run `cheme validate` and collect the cross-check findings:
@@ -62,6 +96,19 @@ The sheets in `pid/`, `equipment/equipment-list.yaml`, `piping/line-list.yaml`,
        - {number: S5, nominal_diameter: DN25, notes: instrument connection PI-4712.01}
        - {number: S9, nominal_diameter: DN25, notes: instrument connection PICSA-4712.02}
    ```
+   In the shared format the same line (the ends are the items' ids; the comments stay on their
+   values):
+   ```yaml
+   - id: ln_n47126
+     LineNumber: '47126'
+     NominalDiameterRepresentation: DN50  # the main run
+     from: eq_p4712  # Nozzle9 of the reciprocating pump
+     to: eq_h1008  # Nozzle10 of the heat exchanger
+     note: 'DN25 branches - one drain, two instrument connections'
+     segments:
+       - {SegmentNumber: S2, NominalDiameterRepresentation: DN25, note: drain via ball valve}
+       - {SegmentNumber: S5, NominalDiameterRepresentation: DN25, note: instrument connection PI-4712.01}
+   ```
    `line-dn-mismatch` then compares segment by segment -- only the segments listed, so a
    missing one goes unchecked.
 5. **DN changes**: after changing a line's DN on the sheet (dexpi-xml recipe "Change a line's DN
@@ -79,6 +126,19 @@ The sheets in `pid/`, `equipment/equipment-list.yaml`, `piping/line-list.yaml`,
      - {tag: PSV-201, type: SpringLoadedGlobeSafetyValve, line: G-201, sheet: P-04,
         set_pressure_barg: 34, relief_case: blocked outlet}
      - {tag: S-201, type: Silencer, line: VNT-201, sheet: P-04}
+   ```
+   In the shared format (`schema: pac/special-item-list/...`) the entries are `special_items`,
+   the line is the line's id, and the relief case, which has no shared field, stays under
+   `x-cheme`:
+   ```yaml
+   special_items:
+     - id: sp_psv_201
+       TagName: PSV-201
+       type: SpringLoadedGlobeSafetyValve
+       line: ln_g_201
+       sheet: P-04
+       set pressure: {value: 34, unit: "bar{g}"}
+       x-cheme: {relief_case: blocked outlet}
    ```
    The tag is the component's `PipingComponentNumber` (or `PositionNumber`, else
    `PipingComponentName`) as printed; a segment-local number such as `C1` is no tag.

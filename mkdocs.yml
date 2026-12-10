@@ -221,4 +221,20 @@ nav:
       - "0078 Batch still: jacket boil-up and activity coefficients": adr/0078-batch-still-jacket-boilup-and-activity-coefficients.md
       - "0079 Activated-sludge snapshot review": adr/0079-activated-sludge-snapshot-review.md
       - "0080 Shared plant formats": adr/0080-shared-plant-formats-adapter.md
+      - "0081 Lumps by elemental composition": adr/0081-lumps-by-elemental-composition.md
+      - "0082 Aerobic fermenter design check": adr/0082-aerobic-fermenter-design-check.md
+      - "0083 Chromatography and ion-exchange column step": adr/0083-chromatography-and-ion-exchange-column-step.md
+      - "0084 Aqueous speciation and component charge": adr/0084-aqueous-speciation-and-component-charge.md
+      - "0085 Tier 1b lab-recipe scale-up": adr/0085-tier-1b-lab-recipe-scale-up.md
+      - "0086 Green chemistry metrics": adr/0086-green-chemistry-metrics.md
+      - "0087 A gas fed on demand, kLa-limited": adr/0087-gas-fed-on-demand-with-kla-limited-uptake.md
+      - "0088 TD24 from decomposition kinetics; energetic groups": adr/0088-td24-from-decomposition-kinetics-and-energetic-group-screen.md
+      - "0089 Batch plant TEA: cost classes, labour, QC/QA, campaign": adr/0089-batch-plant-cost-classes-labour-qc-and-campaign.md
+      - "0090 Bioprocess recipe: seed train, sterilisation, solutions": adr/0090-bioprocess-recipe-seed-train-sterilisation-and-solutions.md
+      - "0091 Antisolvent solubility tables and hydrate water": adr/0091-antisolvent-solubility-tables-and-hydrate-water.md
+      - "0092 Estimated properties and a dilute-aqueous package": adr/0092-estimated-properties-and-a-dilute-aqueous-package.md
+      - "0093 GMP facility utilities": adr/0093-gmp-facility-utilities.md
+      - "0094 Converting a sheet's notation changes no result": adr/0094-converting-a-sheets-notation-changes-no-result.md
+      - "0095 The shared lists are the source": adr/0095-shared-lists-are-the-source.md
+      - "0096 UCUM units and the shared provenance words": adr/0096-ucum-units-and-the-shared-provenance-words.md
       - Template: adr/template.md

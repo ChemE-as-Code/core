@@ -39,7 +39,7 @@ from typing import Any
 import yaml
 
 from chemeascode.foundation.findings import Finding
-from chemeascode.foundation.provenance import file_fingerprint
+from chemeascode.foundation.provenance import file_fingerprint, sheet_inputs
 from chemeascode.foundation.workspace import LAYOUT_FILES, LAYOUT_MODEL_FILE, LIST_FILES, Workspace
 from chemeascode.foundation.yamlsource import _yaml_line
 
@@ -55,6 +55,7 @@ GENERATOR_MODULES = (
     "floors.py",
     "geometry3d.py",
     "hvac.py",
+    "data/cleanroom-air.yaml",
     "data/duct-sizing.yaml",
     "layout_distances.py",
     "layout_validate.py",
@@ -898,7 +899,13 @@ def build_model(
     sources = [LAYOUT_FILES[kind] for kind in LAYOUT_FILES if workspace.layout_file(kind)]
     sources += [LIST_FILES[kind] for kind in INPUT_LISTS if workspace.list_file(kind)]
     sources += cabling_sources or []
-    sources += [workspace.relative(path) for path in used_sheets]
+    # a sheet in YAML is its model and its drawing, which places the nozzles (#484)
+    sources += [
+        name
+        for path in used_sheets
+        for name in sheet_inputs(workspace.relative(path))
+        if (workspace.root / name).is_file()
+    ]
     fingerprints = {path: file_fingerprint(workspace.root / path) for path in sorted(sources)}
     document["provenance"] = {
         "generator": GENERATOR,

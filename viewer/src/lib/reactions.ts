@@ -85,14 +85,18 @@ export function lnText(v: number | null | undefined): string {
   return Math.abs(v) > 0 && Math.abs(v) < 1e-3 ? v.toExponential(2) : formatNumber(Number(v.toFixed(4)));
 }
 
-/** Tag -> sheet of an equipment list (`/api/yaml` data of `equipment/equipment-list.yaml`). */
+/**
+ * Tag -> sheet of an equipment list (`/api/yaml` data of `equipment/equipment-list.yaml`): its
+ * `tag`, or `TagName` in a list in the shared format (ADR 0095).
+ */
 export function equipmentSheets(data: unknown): Map<string, string> {
   const out = new Map<string, string>();
   const items = isRecord(data) ? data.equipment : undefined;
   if (!Array.isArray(items)) return out;
   for (const item of items) {
     if (!isRecord(item)) continue;
-    const { tag, sheet } = item;
+    const tag = item.tag ?? item.TagName;
+    const { sheet } = item;
     if (typeof tag === "string" && typeof sheet === "string") out.set(tag, sheet);
   }
   return out;

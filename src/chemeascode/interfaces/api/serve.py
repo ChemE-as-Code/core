@@ -89,7 +89,6 @@ from chemeascode.project.validate import validate_workspace
 from chemeascode.schemas import (
     LAYOUT_SCHEMAS,
     LIST_SCHEMAS,
-    EquipmentList,
     LayoutModelFile,
     PlantConfig,
 )
@@ -403,11 +402,18 @@ class Snapshot:
         and ``pid/*.dexpi.yaml``."""
         if config.sheets:
             return [sheet.model_dump() for sheet in config.sheets]
-        return [
-            {"id": _sheet_stem(e.path), "file": e.path, "title": "", "kind": "pid"}
+        files = [
+            e.path
             for e in self.entries()
             if e.type == "file" and PurePosixPath(e.path).parent.as_posix() == "pid"
             if e.path.endswith(".xml") or _is_yaml_sheet(e.path)
+        ]
+        # a sheet in both notations counts once, as its XML (Workspace.unlisted_pid_files)
+        xml = {f.removesuffix(".xml") for f in files if f.endswith(".xml")}
+        return [
+            {"id": _sheet_stem(f), "file": f, "title": "", "kind": "pid"}
+            for f in files
+            if f.endswith(".xml") or f.removesuffix(".dexpi.yaml") not in xml
         ]
 
 
@@ -977,6 +983,19 @@ def create_app(
         else:
             kind = _KIND_BY_LIST_PATH.get(path)
             model = LIST_SCHEMAS.get(kind) if kind else None
+            from chemeascode.foundation.plant_lists import SHARED_FORMATS, is_shared
+
+            if kind and is_shared(kind, content.decode("utf-8", errors="replace")):
+                # a list in the shared format (ADR 0095): its own schema, its entries' key
+                from chemeascode.integrations.plant_formats import format_schema
+
+                name, entries = SHARED_FORMATS[kind]
+                return {
+                    "data": data,
+                    "kind": kind,
+                    "schema": format_schema(name),
+                    "entries": entries,
+                }
         schema = model.model_json_schema(by_alias=True) if model else None
         return {"data": data, "kind": kind, "schema": schema}
 
@@ -991,18 +1010,44 @@ def create_app(
         except UnicodeDecodeError:
             raise ApiError(422, f"{path} is not UTF-8 text") from None
 
+    def _list_texts(snapshot: Snapshot, kinds: tuple[str, ...]) -> dict[str, Any]:
+        """``(path, text)`` of the lists of *kinds* at *snapshot* (None: absent or not served);
+        the equipment, line, instrument and special-item lists together when one of them is in
+        the shared format, whose line ends name the others' ids (ADR 0095)."""
+        from chemeascode.foundation.plant_lists import SHARED_KINDS, is_shared
+
+        def one(kind: str) -> Any:
+            try:
+                text = _text(snapshot, LIST_FILES[kind])
+            except ApiError:
+                return None
+            if text is None:
+                return None
+            from chemeascode.foundation.yamlsource import strip_bom
+
+            return LIST_FILES[kind], strip_bom(text)
+
+        texts = {kind: one(kind) for kind in kinds}
+        if any(v is not None and is_shared(k, v[1]) for k, v in texts.items()):
+            for kind in SHARED_KINDS:
+                if kind not in texts:
+                    texts[kind] = one(kind)
+        return texts
+
+    def _list_read(snapshot: Snapshot, kind: str) -> Any:
+        """The list of *kind* at *snapshot* as ``plant_lists.ListRead``, or None (absent)."""
+        from chemeascode.foundation.plant_lists import read_lists
+
+        texts = _list_texts(snapshot, (kind,))
+        if texts.get(kind) is None:
+            return None
+        return read_lists(texts, (kind,))[kind]
+
     def _list_model(snapshot: Snapshot, kind: str) -> Any:
-        """The parsed list of *kind* at *snapshot*, or None (absent or invalid)."""
-        try:
-            text = _text(snapshot, LIST_FILES[kind])
-        except ApiError:
-            return None
-        if text is None:
-            return None
-        try:
-            return LIST_SCHEMAS[kind].model_validate(yaml.safe_load(text) or {})
-        except (ValidationError, yaml.YAMLError):
-            return None
+        """The parsed list of *kind* at *snapshot*, or None (absent or invalid); a list in the
+        shared format is read as cheme-as-code's model (ADR 0095)."""
+        read = _list_read(snapshot, kind)
+        return read.model if read is not None else None
 
     def _drawn_tags(snapshot: Snapshot, files: list[str]) -> set[str]:
         """The tags drawn on the sheets (not line numbers), cached per file content."""
@@ -1086,12 +1131,7 @@ def create_app(
             raise ApiError(404, f"no layout files (layout/*.yaml) at {snapshot.label}")
         equipment_path = LIST_FILES["equipment"]
         equipment_text = _text(snapshot, equipment_path)
-        equipment = None
-        if equipment_text is not None:
-            try:
-                equipment = EquipmentList.model_validate(yaml.safe_load(equipment_text) or {})
-            except (ValidationError, yaml.YAMLError):
-                equipment = None
+        equipment = _list_model(snapshot, "equipment") if equipment_text is not None else None
         piping_items = _list_model(snapshot, "piping_items")
         lines = _list_model(snapshot, "lines")
         lines_text = _text(snapshot, LIST_FILES["lines"]) if lines is not None else None
@@ -1329,12 +1369,21 @@ def create_app(
                 texts[path] = optional
 
         def compute() -> tuple[dict[str, Any] | None, int, str]:
-            try:
-                equipment = LIST_SCHEMAS["equipment"].model_validate(
-                    yaml.safe_load(texts[EQUIPMENT_FILE][0]) or {}
-                )
-            except (ValidationError, yaml.YAMLError) as failure:
-                return None, 422, f"{EQUIPMENT_FILE}: {_first_line(failure)}"
+            from chemeascode.foundation.plant_lists import is_shared, read_lists
+
+            raw = texts[EQUIPMENT_FILE][0]
+            text = raw.decode("utf-8", errors="replace")
+            if is_shared("equipment", text):  # the shared format (ADR 0095)
+                read = read_lists({"equipment": (EQUIPMENT_FILE, text)}, ("equipment",))
+                equipment = read["equipment"].model
+                if equipment is None:
+                    found = read["equipment"].findings
+                    return None, 422, f"{EQUIPMENT_FILE}: {found[0].message if found else '?'}"
+            else:
+                try:
+                    equipment = LIST_SCHEMAS["equipment"].model_validate(yaml.safe_load(raw) or {})
+                except (ValidationError, yaml.YAMLError) as failure:
+                    return None, 422, f"{EQUIPMENT_FILE}: {_first_line(failure)}"
             if not equipment.equipment:
                 return None, 404, f"nothing to estimate: no items in {EQUIPMENT_FILE}"
             basis_text = texts.get(BASIS_FILE)
@@ -1403,6 +1452,18 @@ def create_app(
                 continue  # an input that cannot be served counts as absent
             if found is not None:
                 texts[path] = found
+        lines = texts.get(LIST_FILES["lines"])
+        if lines is not None:
+            from chemeascode.foundation.plant_lists import is_shared
+
+            if is_shared("lines", lines[0].decode("utf-8", errors="replace")):
+                # a shared line list names the special items' ids (ADR 0095)
+                try:
+                    found = _small(snapshot, LIST_FILES["piping_items"])
+                except ApiError:
+                    found = None
+                if found is not None:
+                    texts[LIST_FILES["piping_items"]] = found
 
         def compute() -> Any:
             # The report reads files: a private temporary copy, never the repository.

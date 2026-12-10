@@ -125,7 +125,8 @@ criterion. Say which input is missing instead of guessing it.
 ## Outputs and provenance
 
 Record in `piping/line-list.yaml` the `nominal_diameter`, `pressure_class`, `fluid` and
-`insulation`; the schema has no sizing fields, so put the basis in the line's `notes` (design
+`insulation` (their shared-format names when the list's header is `schema: pac/line-list/...`:
+skill `lists-sync`); the schema has no sizing fields, so put the basis in the line's `notes` (design
 flow, phase, velocity, drop per 100 m, the criterion used and whether it is ASSUMED), and keep the
 project's velocity and drop criteria once in `DESIGN.md` so every line cites the same basis. A
 size change goes through `lists-sync` so the P&ID and the list agree. Agitator choice (impeller

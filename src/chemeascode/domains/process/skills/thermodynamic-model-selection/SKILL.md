@@ -45,7 +45,7 @@ route does not, the nearest model it runs as a `substitution` with what it `lose
 substitution (electrolytes, petroleum pseudocomponents: unsupported on both routes; a sourced
 petroleum assay has its own limited Peng-Robinson flash, `cheme process assay`). For
 Pitzer, `methods[].electrolyte` names the qualified systems the electrolyte route runs
-(`cheme process electrolyte`: aqueous NaCl only, liquid properties in the range of
+(`cheme process electrolyte`: aqueous NaCl and, at 25 C, HCl only, liquid properties in the range of
 `electrolytes.yml`); the result's `notes` say so.
 
 The selection does not choose the stream-property package. `materials.yaml` `property_method`
@@ -72,7 +72,7 @@ pressures need the `units` extra.
   named as a substitution with what it loses; use it only with the engineer's approval. With
   no substitution (electrolytes, pseudocomponents) the regime is unsupported: say that, do
   not fall back to another model. The one exception is a system the electrolyte route
-  qualifies (aqueous NaCl): use `cheme process electrolyte` for its liquid properties, inside
+  qualifies (aqueous NaCl; HCl at 25 C): use `cheme process electrolyte` for its liquid properties, inside
   its range only.
 
 ## Outputs and provenance

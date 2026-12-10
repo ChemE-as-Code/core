@@ -1466,9 +1466,10 @@ def _disposed(
     return _treated(exchange, disposal.treatment(), model, problem)
 
 
-def _batches(process: Process | None, problem, case: str) -> tuple[float, float, str] | None:
-    """(batches per year, hours, a note) of the plant's recipe (process/recipe.yaml) in *case*,
-    or None with an error when it gives no cycle."""
+def _batches(process: Process | None, problem, case: str) -> tuple[float, float, str, list] | None:
+    """(batches per year, hours, a note, what its operations use per batch, ADR 0090) of the
+    plant's recipe (process/recipe.yaml) in *case*, or None with an error when it gives no
+    cycle."""
     from chemeascode.domains.process.recipe import RECIPE_FILE, evaluate, load_recipe
 
     recipe, doc, found = load_recipe(process.root) if process is not None else (None, None, [])
@@ -1493,7 +1494,58 @@ def _batches(process: Process | None, problem, case: str) -> tuple[float, float,
         f"{result.batches_per_year:.6g} batches in {result.hours_per_year:g} h "
         f"({RECIPE_FILE}, case {case}, bottleneck {result.bottleneck})"
     )
-    return result.batches_per_year, result.hours_per_year, note
+    return result.batches_per_year, result.hours_per_year, note, result.uses
+
+
+def _recipe_uses(item, kind: str, uses: list, problem) -> tuple[float, list[str]] | None:
+    """(kg or m3 per batch, the keys) of the recipe's uses (ADR 0090) that consumable *item*'s
+    ``from_recipe`` globs match, summed; None with an error when none matches or one is of
+    another kind (a volume for a mass)."""
+    from chemeascode.domains.process.recipe import RECIPE_FILE
+
+    matched = [u for u in uses if _matches(u.key, item.from_recipe)]
+    wanted = "kg" if kind == "mass" else "m3"
+    wrong = [u.key for u in matched if u.unit != wanted]
+    if not matched or wrong:
+        problem(
+            "error",
+            "cheme.lca-per-batch",
+            f"consumable {item.id}: from_recipe "
+            + (
+                f"matches {', '.join(wrong)} in another unit than {wanted}"
+                if wrong
+                else f"{', '.join(item.from_recipe)} matches no use of {RECIPE_FILE}"
+            ),
+            f"id: {item.id}",
+            "cheme process recipe lists the uses' keys and units; give the consumable's unit "
+            "of the same kind (kg for a mass, m3 for a volume)",
+            [f"consumable:{item.id}"],
+        )
+        return None
+    return sum(u.amount for u in matched), [u.key for u in matched]
+
+
+def _resin(process: Process | None, item, problem, case: str | None) -> tuple[float, str] | None:
+    """(kg per hour of the flowsheet's flows, a note) of the resin of consumable *item*'s
+    ``column:`` step (ADR 0083), or None with an error when the column does not give it."""
+    from chemeascode.domains.process.columns import ColumnError, resin_per_hour
+
+    if process is None:
+        why = "no process loads"
+    else:
+        try:
+            return resin_per_hour(process, item.column, case or process.flowsheet.default_case())
+        except ColumnError as failure:
+            why = str(failure)
+    problem(
+        "error",
+        "cheme.lca-column",
+        f"consumable {item.id}: no resin use from column {item.column}: {why}",
+        f"id: {item.id}",
+        "name a column step whose load is known and whose resin gives bulk_density "
+        "(cheme process columns)",
+    )
+    return None
 
 
 def _supplies(
@@ -1512,13 +1564,36 @@ def _supplies(
     found: list[DatasetExchange] = []
     operation = scope.operation
     model = scope.model
-    batches: tuple[float, float, str] | None = None
-    if any(c.per_batch is not None for c in scope.consumables):
+    batches: tuple[float, float, str, list] | None = None
+    if any(c.per_batch is not None or c.from_recipe is not None for c in scope.consumables):
         batches = _batches(process, problem, case or process.flowsheet.default_case())
     for item in scope.consumables:
         kind, per = FACTOR_UNITS[item.unit]
         source = item.source
-        if item.per_batch is not None:
+        if item.column is not None:
+            found_resin = _resin(process, item, problem, case)
+            if found_resin is None:
+                continue
+            per_hour, note = found_resin
+            source = "; ".join(s for s in (item.source, note) if s)
+        elif item.from_recipe is not None:  # ADR 0090: the recipe's uses per batch
+            if batches is None:
+                continue
+            found_uses = _recipe_uses(item, kind, batches[3], problem)
+            if found_uses is None:
+                continue
+            amount, keys = found_uses
+            per_hour = amount * batches[0] / batches[1]  # kg or m3, the inventory's units
+            source = "; ".join(
+                s
+                for s in (
+                    item.source,
+                    f"{amount:.6g} {INVENTORY_UNITS[kind]} per batch ({', '.join(keys)}, "
+                    f"cheme process recipe) x {batches[2]}",
+                )
+                if s
+            )
+        elif item.per_batch is not None:
             if batches is None:
                 continue
             per_hour = item.per_batch * per * batches[0] / batches[1]
@@ -1538,7 +1613,7 @@ def _supplies(
             if item.initial_charge:
                 per_year += item.initial_charge / operation.life_years
             per_hour = per_year * per / operation.hours_per_year
-        if item.per_batch is not None and item.initial_charge:
+        if (item.per_batch is not None or item.from_recipe is not None) and item.initial_charge:
             per_hour += item.initial_charge * per / operation.life_years / operation.hours_per_year
         consumed = DatasetExchange(
             key=f"consumable:{item.id}",

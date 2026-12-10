@@ -8,14 +8,24 @@ stream property its provenance: ``given`` (a design input), ``assumed`` or ``cal
 from __future__ import annotations
 
 import math
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from chemeascode.domains.chemistry.eos import Critical
+from chemeascode.domains.chemistry.formulas import ATOMIC_MASS, formula_from_mass_fractions
 from chemeascode.domains.chemistry.thermochemistry import IdealGas
 from chemeascode.domains.process import SCHEMA
-from chemeascode.foundation.schema_base import INCHIKEY_RE, Origin, unsupported_schema
+from chemeascode.foundation.schema_base import (
+    INCHIKEY_RE,
+    InputProvenance,
+    Origin,
+    UnitText,
+    estimate_origin,
+    shared_provenance,
+    unit_of,
+    unsupported_schema,
+)
 from chemeascode.foundation.schemas.worker import Producer
 from chemeascode.foundation.uncertainty import Uncertainty
 from chemeascode.foundation.units import PRESSURE_UNITS as PRESSURE_UNITS  # the unit convention
@@ -29,7 +39,9 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-Provenance = Literal["given", "assumed", "calculated"]
+#: The shared provenance words (foundation.schema_base.Provenance), kept here because the
+#: generator's fingerprint covers this module; ``specified`` reads as ``given`` (ADR 0096).
+Provenance = shared_provenance(Literal["given", "assumed", "calculated", "specified"])
 Direction = Literal["in", "out"]
 FlowKind = Literal["material", "energy", "information"]
 
@@ -71,8 +83,8 @@ class Versioned(Strict):
 # -- materials.yaml -----------------------------------------------------------------------------
 
 
-#: kPa per unit of an Antoine pressure.
-ANTOINE_PRESSURE = {"bar": 100.0, "kPa": 1.0, "Pa": 0.001, "mmHg": 0.133322368}
+#: kPa per unit of an Antoine pressure (mmHg as everywhere else in cheme, Pint's factor).
+ANTOINE_PRESSURE = {"bar": 100.0, "kPa": 1.0, "Pa": 0.001, "mmHg": PRESSURE_UNITS["mmHg(a)"][0]}
 
 
 class VapourPressure(Strict):
@@ -84,8 +96,8 @@ class VapourPressure(Strict):
     b: float
     c: float = 0.0
     form: Literal["log10", "ln"] = "log10"
-    pressure_unit: Literal["bar", "kPa", "Pa", "mmHg"] = "bar"
-    temperature_unit: Literal["K", "degC"] = "K"
+    pressure_unit: unit_of("bar", "kPa", "Pa", "mmHg") = "bar"
+    temperature_unit: unit_of("K", "degC") = "K"
     temperature_range: tuple[float, float] | None = Field(
         default=None, description="(K, K) the parameters were fitted over."
     )
@@ -106,10 +118,92 @@ class VapourPressure(Strict):
         return low <= kelvin <= high
 
 
+#: How far a lump's mass fractions (with ash, and moisture on a wet basis) may sum from 1.
+#: ASSUMED: an ultimate analysis with oxygen by difference sums to 1 exactly; 1 % leaves room for
+#: rounding and a measured oxygen.
+LUMP_SUM_TOLERANCE = 0.01
+
+
+class ElementalComposition(Strict):
+    """A lump's composition by element (an ultimate analysis): microbial biomass, a medium
+    (molasses, corn steep liquor), a solid fuel. The component is the material's dry matter (its
+    water is the stream's H2O); its formula for element balances is per C-mol, given as
+    ``formula`` (fractional counts allowed, e.g. CH1.8O0.5N0.2) or derived from
+    ``mass_fractions``. Its molar mass is per C-mol of that formula, without ash: the ash (and
+    the water) of the analysed material are components of their own, so that a reaction making
+    or burning the lump conserves mass. ADR 0081; standard lumps in
+    chemistry/data/biomass-and-media.yaml."""
+
+    mass_fractions: dict[str, float] = Field(
+        default_factory=dict,
+        description="Element symbol -> kg per kg on basis (C, H, N, O, S, P, Cl, ...); the "
+        "per-C-mol formula is derived from them. Empty: the component's formula is the "
+        "composition.",
+    )
+    ash: float = Field(
+        default=0.0,
+        ge=0.0,
+        lt=1.0,
+        description="kg ash per kg on basis: the analysed material's mass in no element of the "
+        "formula. Not part of the component (its molar mass is ash-free): a stream carries the "
+        "ash as a component of its own.",
+    )
+    basis: Literal["dry", "wet"] = Field(
+        default="dry",
+        description="dry: fractions of the dry matter; wet: of the wet material, its water "
+        "given as moisture (whose H and O are not in the H and O fractions).",
+    )
+    moisture: float | None = Field(
+        default=None, ge=0.0, lt=1.0, description="kg water per kg wet material (basis wet)."
+    )
+    source: str = Field(min_length=1, description="Where the analysis comes from.")
+
+    @model_validator(mode="after")
+    def _consistent(self) -> ElementalComposition:
+        unknown = sorted(set(self.mass_fractions) - set(ATOMIC_MASS))
+        if unknown:
+            raise ValueError(f"mass_fractions: no element {', '.join(unknown)}")
+        if any(not 0.0 <= v <= 1.0 for v in self.mass_fractions.values()):
+            raise ValueError("mass_fractions are in [0, 1]")
+        if (self.basis == "wet") != (self.moisture is not None):
+            raise ValueError("give moisture with basis wet, and only then")
+        if self.mass_fractions:
+            if self.mass_fractions.get("C", 0.0) <= 0.0:
+                raise ValueError("mass_fractions need carbon: the formula is per C-mol")
+            total = sum(self.mass_fractions.values()) + self.ash + (self.moisture or 0.0)
+            if abs(total - 1.0) > LUMP_SUM_TOLERANCE:
+                raise ValueError(
+                    f"mass_fractions, ash and moisture sum to {total:.4f}, not 1 (within "
+                    f"{LUMP_SUM_TOLERANCE:g})"
+                )
+        return self
+
+    def dry(self) -> tuple[dict[str, float], float]:
+        """(element -> kg per kg dry matter, kg ash per kg dry matter)."""
+        scale = 1.0 / (1.0 - (self.moisture or 0.0))
+        return {e: v * scale for e, v in self.mass_fractions.items()}, self.ash * scale
+
+    def formula(self) -> str:
+        """The per-C-mol formula derived from mass_fractions ('' when none are given)."""
+        return formula_from_mass_fractions(self.dry()[0]) if self.mass_fractions else ""
+
+
 class Component(Strict):
     id: str
     name: str
     formula: str = ""
+    charge: int | None = Field(
+        default=None,
+        description="Ionic charge (Na+: 1, SO4-2: -2); unset is neutral. Reactions and reactive "
+        "balances check the charge with it (cheme.reaction-charge-balance, ADR 0084).",
+        exclude_if=lambda value: value is None,
+    )
+    elemental_composition: ElementalComposition | None = Field(
+        default=None,
+        description="Declares the component a lump (biomass, a medium, a solid fuel) and gives "
+        "its composition by element; its formula may then be fractional, per C-mol (ADR 0081).",
+        exclude_if=lambda value: value is None,
+    )
     cas: str = ""
     chebi: str = ""
     inchikey: str | None = Field(
@@ -176,6 +270,27 @@ class Component(Strict):
         "substance dissolved. A stream's dry solid is the sum of its solid components, the rest "
         "is liquid (mother liquor or moisture): see chemeascode.domains.process.solids.",
     )
+    pmi_class: Literal["reagent", "solvent", "water"] | None = Field(
+        default=None,
+        description="The class the component counts in when it enters the plant, for the "
+        "process mass intensity (cheme assess metrics; ACS GCI Pharmaceutical Roundtable): "
+        "reagent (reactants, reagents, catalysts, raw materials), solvent or water. Unset: "
+        "water for formula H2O, reagent for a reactant of process/reactions.yaml, else "
+        "unclassified (cheme.metrics-unclassified).",
+        exclude_if=lambda value: value is None,  # a component's dump stays as it was
+    )
+
+    def balance_formula(self) -> str:
+        """The formula element balances use: formula, else the one derived from
+        elemental_composition ('' when neither gives one)."""
+        lump = self.elemental_composition
+        return self.formula or (lump.formula() if lump is not None else "")
+
+    def ash(self) -> float:
+        """kg ash per kg of the analysed dry material (0 unless elemental_composition gives it);
+        the component itself is ash-free."""
+        lump = self.elemental_composition
+        return lump.dry()[1] if lump is not None else 0.0
 
 
 class Template(Strict):
@@ -224,6 +339,14 @@ class ApplicationRange(Strict):
         default=None,
         description="Pair ('CAS&CAS') -> CAS number -> the largest mole fraction of that "
         "component in a mixture holding both at which the pair is claimed. None: no limits.",
+    )
+    max_solute_mass_fraction: float | None = Field(
+        default=None,
+        gt=0.0,
+        lt=1.0,
+        description="A solvent package (dilute-aqueous): any component besides the listed "
+        "solvent counts as a solute, and a liquid is claimed only while the solutes' total mass "
+        "fraction is at most this. None: no solutes beyond the listed components (ADR 0092).",
     )
 
 
@@ -283,9 +406,9 @@ class EnthalpyReference(Strict):
 class Units(Strict):
     """The units a property without its own ``unit`` is in."""
 
-    pressure: str = "kPa(a)"
-    temperature: str = "K"
-    flow: str = "kg/h"
+    pressure: UnitText = "kPa(a)"
+    temperature: UnitText = "K"
+    flow: UnitText = "kg/h"
     duty: str = "kW"
     enthalpy: str = "kJ/kmol"
     normal_conditions: NormalConditions | None = Field(
@@ -298,7 +421,9 @@ class Units(Strict):
 
 #: How a case's operating point is known. ``extrapolated``: outside what a model or data were
 #: checked for; such a case is labelled, never read as predictive.
-CaseProvenance = Literal["given", "calculated", "assumed", "extrapolated"]
+CaseProvenance = shared_provenance(
+    Literal["given", "calculated", "assumed", "extrapolated", "specified"]
+)
 
 
 class CaseApplicability(Strict):
@@ -462,10 +587,35 @@ class AgitatorPower(Strict):
     source: str = ""
 
 
+class OnDemandGas(Strict):
+    """A gas fed on demand at constant pressure (ADR 0087; a hydrogenator on its pressure
+    regulator): the liquid takes up ``min(kinetic demand, kLa (c* - c_L))``, ``c*`` from
+    Henry's law at the gas's partial ``pressure`` (``x* = p / H``), and the regulator supplies
+    what the liquid takes up. The dose's stream is the supply: its flow the most the batch may
+    draw (per hour of charge)."""
+
+    gas: str = Field(description="The component fed on demand (the dose's stream carries only it).")
+    pressure: float = Field(
+        gt=0, description="kPa(a): the gas's partial pressure over the liquid, held constant."
+    )
+    kla: float = Field(
+        gt=0,
+        description="1/s: the volumetric gas-liquid mass-transfer coefficient on the liquid's "
+        "volume, from a measurement or a source for this vessel, agitation and liquid.",
+    )
+    henry: HenryConstant = Field(
+        description="The gas's Henry's-law constant in the batch's liquid (kPa per mole "
+        "fraction), with its source: a value for water does not hold in an organic solvent."
+    )
+    provenance: Provenance
+    source: str = ""
+
+
 class Dosing(Strict):
     """A feed dosed into a semi-batch (``reactor: semibatch``): an inlet stream of the step,
     its flow the amount dosed per hour of charge, fed from ``start`` at a constant rate over
-    ``time``, or in the ``profile``'s segments one after the other."""
+    ``time``, or in the ``profile``'s segments one after the other; or a gas fed ``on_demand``
+    at constant pressure (ADR 0087), at the rate the liquid takes it up."""
 
     stream: str = Field(description="The inlet stream dosed (the step's other inlets: the charge).")
     time: float | None = Field(default=None, gt=0, description="s of dosing at a constant rate")
@@ -497,9 +647,23 @@ class Dosing(Strict):
         "duty and dT_ad, not in the MTSR (ADR 0063).",
         exclude_if=lambda value: value is None,  # a dose's fingerprint stays as it was
     )
+    on_demand: OnDemandGas | None = Field(
+        default=None,
+        description="A gas fed on demand at constant pressure, kLa-limited (ADR 0087): {gas, "
+        "pressure kPa(a), kla 1/s, henry}; instead of time or profile.",
+        exclude_if=lambda value: value is None,  # a dose's fingerprint stays as it was
+    )
 
     @model_validator(mode="after")
     def _form(self) -> Dosing:
+        if self.on_demand is not None:
+            if self.time is not None or self.profile:
+                raise ValueError("on_demand: the gas follows its uptake; no time or profile")
+            if self.start or self.after_initiation:
+                raise ValueError("on_demand: fed from the charge on (no start, after_initiation)")
+            if self.absorbed is not None or self.heat_of_solution is not None:
+                raise ValueError("on_demand: no absorbed share or heat_of_solution (ADR 0087)")
+            return self
         if (self.time is None) == (not self.profile):
             raise ValueError("give time or profile, one of them")
         if any(d <= 0 or s < 0 for d, s in self.profile):
@@ -509,7 +673,9 @@ class Dosing(Strict):
         return self
 
     def segments(self) -> list[tuple[float, float, float]]:
-        """(start s, end s, share of the feed) of each segment."""
+        """(start s, end s, share of the feed) of each segment; none fed on demand."""
+        if self.on_demand is not None:
+            return []
         found, clock = [], self.start
         for duration, share in self.profile or [(self.time or 0.0, 1.0)]:
             found.append((clock, clock + duration, share))
@@ -1016,6 +1182,14 @@ class Batch(Strict):
             raise ValueError("heat_up: an isothermal batch (at reflux it starts at its boil)")
         if self.initiation is None and any(d.after_initiation for d in self.dosing):
             raise ValueError("dosing.after_initiation: give batch.initiation")
+        on_demand = [d for d in self.dosing if d.on_demand is not None]
+        if len(on_demand) > 1:
+            raise ValueError("dosing.on_demand: one gas fed on demand (ADR 0087)")
+        alone = on_demand and len(on_demand) == len(self.dosing)
+        if alone and self.time is None and self.target is None:
+            raise ValueError("a gas fed on demand alone: give time or target, one of them")
+        if on_demand and self.heat != "isothermal":
+            raise ValueError("dosing.on_demand: an isothermal batch (ADR 0087)")
         return self
 
     def segments(self, dosing: Dosing) -> list[tuple[float, float, float]]:
@@ -1074,6 +1248,60 @@ class Selectivity(Strict):
         return self
 
 
+class Decomposition(Strict):
+    """Measured decomposition kinetics of the reaction mass (DSC, ARC; ADR 0088), from which
+    ``cheme process reactor-hazards`` calculates TMRad(T) = cp R T^2 / (q(T) Ea) and TD24
+    (Townsend and Tou 1980; Stoessel 2008): adiabatic, zero order, the heat release rate
+    ``q(T) = w dH_d A exp(-Ea/(R T))`` or ``w q_ref exp(-Ea/R (1/T - 1/T_ref))``."""
+
+    onset: float | None = Field(
+        default=None,
+        gt=0,
+        description="K: the onset temperature of the exotherm as measured (state the scan rate "
+        "or the ARC sensitivity in source); a TD24 at or above it is refused as inconsistent.",
+    )
+    dH_d: float | None = Field(
+        default=None,
+        gt=0,
+        description="kJ/kg of the tested sample: the decomposition energy released (positive, "
+        "as DSC reports it in J/g).",
+    )
+    Ea: float | None = Field(
+        default=None, gt=0, description="kJ/mol: the apparent activation energy."
+    )
+    A: float | None = Field(
+        default=None,
+        gt=0,
+        description="1/s: the zero-order pre-exponential factor of the conversion rate (with "
+        "dH_d); or give q_ref at T_ref.",
+    )
+    q_ref: float | None = Field(
+        default=None,
+        gt=0,
+        description="W/kg of the tested sample: the heat release rate measured at T_ref.",
+    )
+    T_ref: float | None = Field(default=None, gt=0, description="K: where q_ref was measured.")
+    order: Literal["zero"] = Field(
+        default="zero",
+        description="The kinetic model: zero (the TMRad formula's; neglecting the consumption "
+        "of the decomposing material shortens the TMRad, on the safe side).",
+    )
+    cp: float | None = Field(
+        default=None,
+        gt=0,
+        description="kJ/(kg K): the specific heat capacity of the reaction mass.",
+    )
+    mass_fraction: float = Field(
+        default=1.0,
+        gt=0,
+        le=1,
+        description="The tested sample's mass share of the reaction mass (default 1: the "
+        "sample is the reaction mass); the heat release scales with it.",
+    )
+    provenance: Provenance
+    source: str = ""
+
+
 class ReactionHazard(Strict):
     """What the thermal screening of a reactor (``cheme process reactor-hazards``) needs beyond
     the reactions: the decomposition and the technical limit, from calorimetry and the design."""
@@ -1082,7 +1310,14 @@ class ReactionHazard(Strict):
         default=None,
         gt=0,
         description="K: the temperature at which the decomposition's adiabatic time to maximum "
-        "rate is 24 h (DSC, ARC; never estimated here).",
+        "rate is 24 h (DSC, ARC; never estimated here). With decomposition as well, this "
+        "value is used and a calculated TD24 that disagrees is reported.",
+    )
+    decomposition: Decomposition | None = Field(
+        default=None,
+        description="Measured decomposition kinetics (DSC, ARC): TD24 is calculated from them "
+        "where td24 is not given (ADR 0088).",
+        exclude_if=lambda value: value is None,
     )
     mtt: float | None = Field(
         default=None,
@@ -1243,6 +1478,66 @@ class LiquorComposition(Strict):
         return self
 
 
+class JouybanAcree(Strict):
+    """The Jouyban-Acree model of a solubility in a binary solvent mixture (Jouyban 2008, J.
+    Pharm. Pharm. Sci. 11(1):32-58): ``ln s_m = f1 ln s1 + f2 ln s2 + (f1 f2 / T) sum_i J_i
+    (f1 - f2)^i``, with ``f1`` the antisolvent's mass fraction in the solute-free solvent
+    mixture, ``f2 = 1 - f1``, ``s1`` and ``s2`` the solubilities in the neat antisolvent and the
+    neat solvent at ``T`` (the table's columns at fractions 1 and 0) and ``J_i`` in K, fitted on
+    the table's unit (ADR 0091). A source whose solvent 1 is water (the solvent here) gives the
+    odd ``J_i`` with the opposite sign."""
+
+    constants: list[float] = Field(
+        min_length=1, max_length=3, description="J0, J1, J2 in K (J1 and J2 may be left out)."
+    )
+    provenance: Provenance
+    source: str = ""
+
+
+class SolubilityTable(Strict):
+    """A solubility in a solvent mixture over temperature and the antisolvent's mass fraction
+    on a solute-free basis (ADR 0091): ``values[i][j]`` at ``temperatures[i]`` and
+    ``fractions[j]``, in the solubility's ``unit`` per kg of the solute-free solvent mixture
+    (solvent and antisolvent). Interpolated bilinearly inside the data, or across the
+    fractions by ``jouyban_acree:``; outside the data it is refused, never extrapolated."""
+
+    antisolvent: str = Field(
+        description="The antisolvent (a spectator of the crystallizer, carried in its liquor)."
+    )
+    temperatures: list[float] = Field(min_length=2, description="K, strictly increasing.")
+    fractions: list[float] = Field(
+        min_length=2,
+        description="The antisolvent's mass fraction in the solute-free solvent mixture, "
+        "strictly increasing in [0, 1].",
+    )
+    values: list[list[float]] = Field(
+        description="One row per temperature, one value per fraction."
+    )
+    jouyban_acree: JouybanAcree | None = Field(
+        default=None,
+        description="Across the fractions by the Jouyban-Acree model on the neat solvents' "
+        "columns (fractions 0 and 1) instead of linearly.",
+        exclude_if=lambda value: value is None,
+    )
+
+    @model_validator(mode="after")
+    def _grid(self) -> SolubilityTable:
+        t, w = self.temperatures, self.fractions
+        if any(x <= 0 for x in t) or t != sorted(set(t)):
+            raise ValueError("table.temperatures: K, positive and strictly increasing")
+        if any(not 0 <= x <= 1 for x in w) or w != sorted(set(w)):
+            raise ValueError("table.fractions: in [0, 1] and strictly increasing")
+        if len(self.values) != len(t) or any(len(row) != len(w) for row in self.values):
+            raise ValueError("table.values: one row per temperature, one value per fraction")
+        if any(v <= 0 for row in self.values for v in row):
+            raise ValueError("table.values: positive")
+        if self.jouyban_acree is not None and (w[0] != 0 or w[-1] != 1):
+            raise ValueError(
+                "table.jouyban_acree: needs the neat solvents' columns (fractions 0 and 1)"
+            )
+        return self
+
+
 class Solubility(Strict):
     """The solubility of a crystallizer's solute in its solvent: ``points`` (temperature in K,
     value), interpolated linearly at the crystallizer's temperature and never extrapolated, or
@@ -1254,12 +1549,17 @@ class Solubility(Strict):
     With spectator solutes (``crystallizer.spectators``), the solubility is either measured in
     that mother liquor (``measured_in: mother_liquor``) or the pure solvent's corrected by a
     ``salting_out:`` (Setschenow) coefficient per spectator; a pure-solvent value alone is
-    refused (``cheme.process-crystallizer``)."""
+    refused (``cheme.process-crystallizer``).
 
-    unit: Literal["kg/kg_solvent", "mass_fraction", "kg/kg_liquor"] = Field(
+    In a solvent mixture (an antisolvent, ADR 0091) a ``table:`` over temperature and the
+    antisolvent's solute-free mass fraction replaces the points; the solvent is then the
+    solute-free mixture."""
+
+    unit: Literal["kg/kg_solvent", "mass_fraction", "kg/kg_liquor", "mol/kg_solvent"] = Field(
         description="kg of anhydrous solute per kg of solvent (g/100 g divided by 100), the "
         "solute's mass fraction in the saturated solution (spectators included), or kg per kg "
-        "of solute-free liquor (solvent plus spectators; measured_in: mother_liquor)."
+        "of solute-free liquor (solvent plus spectators; measured_in: mother_liquor); "
+        "mol/kg_solvent (molality, with a table only)."
     )
     points: list[tuple[float, float]] = Field(
         default_factory=list, description="(K, value) pairs, increasing in temperature."
@@ -1290,13 +1590,31 @@ class Solubility(Strict):
         "measured in, compared with the solved mother liquor.",
         exclude_if=lambda value: value is None,
     )
+    table: SolubilityTable | None = Field(
+        default=None,
+        description="Over temperature and the antisolvent's solute-free mass fraction, in a "
+        "solvent mixture (ADR 0091).",
+        exclude_if=lambda value: value is None,
+    )
     provenance: Provenance
     source: str = ""
 
     @model_validator(mode="after")
     def _form(self) -> Solubility:
-        if bool(self.points) == (self.value is not None):
-            raise ValueError("give points or value, one of them")
+        if sum((bool(self.points), self.value is not None, self.table is not None)) != 1:
+            raise ValueError("give points, value or table, one of them")
+        if self.unit == "mol/kg_solvent" and self.table is None:
+            raise ValueError("unit mol/kg_solvent: with a table: only")
+        if self.table is not None and (
+            self.unit == "kg/kg_liquor"
+            or self.measured_in != "pure_solvent"
+            or self.salting_out is not None
+            or self.transfer is not None
+        ):
+            raise ValueError(
+                "table: is measured in the solute-free solvent mixture: unit kg/kg_solvent, "
+                "mol/kg_solvent or mass_fraction, and no measured_in, salting_out or transfer"
+            )
         if self.transfer is not None and len(self.points) != 1:
             raise ValueError(
                 "transfer: carries one point (points: [[K, value]]) to the crystallizer's "
@@ -1322,6 +1640,7 @@ class Solubility(Strict):
         if any(t <= 0 for t in temperatures) or temperatures != sorted(set(temperatures)):
             raise ValueError("points: temperatures in K, positive and strictly increasing")
         values = [v for _, v in self.points] + ([self.value] if self.value is not None else [])
+        values += [v for row in self.table.values for v in row] if self.table is not None else []
         if any(v <= 0 for v in values):
             raise ValueError("solubility values must be positive")
         if self.unit == "mass_fraction" and any(v >= 1 for v in values):
@@ -1599,7 +1918,11 @@ class Crystallizer(Strict):
             raise ValueError("basis: solubility needs solubility:")
         if self.basis == "yield" and self.yield_ is None:
             raise ValueError("basis: yield needs yield:")
-        if self.solubility is not None and self.solubility.points and self.temperature is None:
+        if (
+            self.solubility is not None
+            and (self.solubility.points or self.solubility.table is not None)
+            and self.temperature is None
+        ):
             raise ValueError("solubility points need the crystallizer's temperature:")
         if self.recycle is not None and self.separation is None:
             raise ValueError("recycle: needs separation: (the filtrate is what is recycled)")
@@ -1643,6 +1966,18 @@ class Crystallizer(Strict):
                 "solubility.salting_out.coefficients: one coefficient for each "
                 + ("dissolved spectator, not the second liquid's" if oil else "spectator")
                 + " (0 where it has no effect), no others"
+            )
+        table = self.solubility.table if self.solubility is not None else None
+        if table is not None and (self.spectators != [table.antisolvent] or oil):
+            raise ValueError(
+                "solubility.table: the antisolvent is the crystallizer's one spectator "
+                "(spectators: [ANTISOLVENT]); other dissolved components or a second liquid in "
+                "a solvent mixture are not modelled"
+            )
+        if table is not None and self.evaporation is not None:
+            raise ValueError(
+                "solubility.table with evaporation: the vapour of a solvent mixture is not "
+                "modelled (evaporate before the antisolvent is added)"
             )
         liquor = self.solubility.liquor if self.solubility is not None else None
         if liquor is not None and set(liquor.mass_fraction) - (set(self.spectators) - oil):
@@ -1798,6 +2133,18 @@ class Sublimation(Strict):
         return self
 
 
+class DryerHydrate(Strict):
+    """A hydrate in the dried product (ADR 0091): the ``crystal`` (``phase: solid``) is the
+    ``anhydrous`` component plus n of the volatile ``water``, read from the formulas (e.g.
+    ``MgSO4(H2O)7``). The product's bound water is reported and a residual moisture
+    below it is a warning (``cheme.process-dryer-hydrate``): over-drying loses crystal
+    water."""
+
+    crystal: str
+    anhydrous: str
+    water: str = Field(description="The volatile the crystal binds (a dryer volatile).")
+
+
 class Dryer(Strict):
     """A batch (filter-)dryer or vacuum dryer (:mod:`.dryer`): one wet-cake inlet, the dried
     product and the vapour out. The ``volatiles`` leave as vapour down to the
@@ -1842,9 +2189,17 @@ class Dryer(Strict):
     sublimation: Sublimation | None = Field(default=None, exclude_if=lambda value: value is None)
     cooling: DryerCooling | None = Field(default=None, exclude_if=lambda value: value is None)
     condenser: DryerCondenser | None = Field(default=None, exclude_if=lambda value: value is None)
+    hydrate: DryerHydrate | None = Field(
+        default=None,
+        description="A hydrate in the product: its bound water is checked against the residual "
+        "moisture (ADR 0091).",
+        exclude_if=lambda value: value is None,
+    )
 
     @model_validator(mode="after")
     def _consistent(self) -> Dryer:
+        if self.hydrate is not None and self.hydrate.water not in self.volatiles:
+            raise ValueError("dryer.hydrate.water: one of the dryer's volatiles")
         if set(self.outlets) - {"condensate"} != {"product", "vapour"}:
             raise ValueError("dryer.outlets: give product and vapour")
         if "condensate" in self.outlets and self.condenser is None:
@@ -1950,7 +2305,7 @@ class Boilup(Strict):
     With a ``column`` it is the reboiler's: (R + 1) times the distillate (ADR 0061)."""
 
     value: float = Field(gt=0)
-    unit: Literal["kmol/h", "kmol/s", "kg/h", "kW", "1/h", "m3/h", "kW/K"]
+    unit: unit_of("kmol/h", "kmol/s", "kg/h", "kW", "1/h", "m3/h", "kW/K")
     medium_temperature: float | None = Field(
         default=None,
         gt=0,
@@ -2352,7 +2707,427 @@ class Separating(Strict):
     )
 
 
-class Block(Node, Reacting, Solids, Distilling, Energetic, Separating):
+class BindingCapacity(Strict):
+    """The dynamic binding capacity of a column's resin for one component (ADR 0083): g of it
+    bound per L of packed bed at the breakthrough the value was measured to, at the residence
+    time it was measured at."""
+
+    component: str = Field(description="The component the capacity is of (what binds).")
+    value: float = Field(gt=0, description="g of the component per L of packed resin bed.")
+    residence_time: float | None = Field(
+        default=None,
+        gt=0,
+        description="min (bed height over the load's velocity) the capacity was measured at: "
+        "a load at a shorter residence time is refused (the capacity falls with it).",
+    )
+    provenance: Provenance
+    source: str = ""
+
+
+class Resin(Strict):
+    """A column's resin: its lifetime in cycles and its bulk density, the resin used per batch
+    for the LCA (ADR 0083)."""
+
+    name: str = Field(default="", description="e.g. a protein A or strong-acid cation resin.")
+    lifetime: int = Field(gt=0, description="Cycles before the resin is replaced.")
+    bulk_density: float | None = Field(
+        default=None,
+        gt=0,
+        description="kg of resin per L of packed bed (as bought, for the LCA consumable's "
+        "mass); without it the resin is reported in L only.",
+    )
+    provenance: Provenance
+    source: str = ""
+
+
+class ColumnCut(Strict):
+    """A fraction a column phase's outlet liquid is collected in (ADR 0083): its column volumes
+    from the phase's start, and the share of each load component that leaves in it."""
+
+    outlet: str = Field(description="The step's material outlet port the fraction leaves by.")
+    start: float = Field(ge=0, description="Column volumes from the phase's start.")
+    end: float = Field(gt=0, description="Column volumes from the phase's start.")
+    yields: dict[str, float] = Field(
+        default_factory=dict,
+        description="Component -> the fraction of its flow in the load that leaves in this "
+        "fraction (a step yield, measured or stated).",
+    )
+
+    @model_validator(mode="after")
+    def _range(self) -> ColumnCut:
+        if self.end <= self.start:
+            raise ValueError(f"cut {self.outlet}: end after start (column volumes)")
+        if any(not 0.0 <= v <= 1.0 for v in self.yields.values()):
+            raise ValueError(f"cut {self.outlet}: yields in [0, 1]")
+        return self
+
+
+class ColumnPhase(Strict):
+    """One phase of a column's cycle (ADR 0083): the liquid it pumps through the bed (column
+    volumes of a buffer of the given composition, or the load), the inlet and outlet ports it
+    takes, and the share of each load component that leaves with it."""
+
+    id: str = Field(description="Unique in the column, e.g. equilibrate, load, wash, elute.")
+    kind: Literal["equilibrate", "load", "wash", "elute", "strip", "regenerate", "cip", "other"] = (
+        Field(description="One phase is the load; the others pump a buffer.")
+    )
+    inlet: str = Field(
+        description="The step's material inlet port its liquid enters by (the load: the feed)."
+    )
+    outlet: str = Field(
+        description="The step's material outlet port its liquid leaves by (outside its cuts)."
+    )
+    volumes: float | None = Field(
+        default=None,
+        gt=0,
+        description="Column volumes of buffer per cycle; not for the load (its volume follows "
+        "from the feed, the capacity and the load ratio).",
+    )
+    composition: dict[str, float] = Field(
+        default_factory=dict,
+        description="A buffer's mass fractions (component -> fraction, summing to 1).",
+    )
+    density: float | None = Field(
+        default=None, gt=0, description="kg/m3 of the buffer, or of the load (its volume)."
+    )
+    velocity: float | None = Field(
+        default=None, gt=0, description="cm/h, superficial; default: the column's velocity."
+    )
+    yields: dict[str, float] = Field(
+        default_factory=dict,
+        description="Component -> the fraction of its flow in the load that leaves with this "
+        "phase by its outlet (bound and released: a wash's, a strip's); not for the load, "
+        "which takes what no phase or cut takes (the flow-through).",
+    )
+    cuts: list[ColumnCut] = Field(
+        default_factory=list,
+        description="Fractions of the phase's liquid collected apart (an elution's main cut): "
+        "each its column volumes and yields; the rest of the phase's buffer leaves by outlet.",
+    )
+
+    @model_validator(mode="after")
+    def _phase(self) -> ColumnPhase:
+        name = f"phase {self.id}"
+        if self.kind == "load":
+            if self.volumes is not None or self.composition or self.yields or self.cuts:
+                raise ValueError(
+                    f"{name}: the load's volume, composition and flow-through follow from the "
+                    "feed: give only its inlet, outlet, density and velocity"
+                )
+        else:
+            if self.volumes is None or not self.composition or self.density is None:
+                raise ValueError(f"{name}: a buffer gives volumes, composition and density")
+            total = sum(self.composition.values())
+            if any(v < 0 for v in self.composition.values()) or abs(total - 1.0) > 1e-6:
+                raise ValueError(f"{name}: composition: mass fractions summing to 1")
+        if any(not 0.0 <= v <= 1.0 for v in self.yields.values()):
+            raise ValueError(f"{name}: yields in [0, 1]")
+        spans = sorted((c.start, c.end) for c in self.cuts)
+        if any(b[0] < a[1] for a, b in zip(spans, spans[1:], strict=False)):
+            raise ValueError(f"{name}: cuts overlap")
+        if self.volumes is not None and spans and spans[-1][1] > self.volumes + 1e-9:
+            raise ValueError(f"{name}: a cut ends after the phase's {self.volumes:g} volumes")
+        return self
+
+
+class ChromatographyColumn(Strict):
+    """A packed chromatography, ion-exchange or resin-adsorption column run in bind-and-elute
+    cycles (:mod:`.columns`, ADR 0083). The bed is sized from the load: the bound component's
+    flow over its dynamic binding capacity times the load ratio, split into ``cycles`` per
+    batch; every buffer is column volumes of that bed. Each load component leaves as its
+    ``yields`` say (step yields, specified), the rest with the load's flow-through; each
+    buffer leaves by its phase's outlet or cut. No isotherm or breakthrough model."""
+
+    capacity: BindingCapacity = Field(description="The resin's dynamic binding capacity.")
+    load_ratio: float = Field(
+        gt=0, le=1, description="The load per cycle as a fraction of the dynamic capacity."
+    )
+    cycles: int = Field(gt=0, description="Cycles of the column per batch.")
+    bed_height: float = Field(gt=0, description="cm of packed bed.")
+    velocity: float = Field(gt=0, description="cm/h, superficial (linear), of every phase.")
+    resin: Resin
+    phases: list[ColumnPhase] = Field(min_length=2, description="In the order of the cycle.")
+    provenance: Provenance
+    source: str = Field(
+        default="",
+        description="Where the volumes, yields and cuts come from (vendor data, a balance "
+        "script, a DESIGN.md decision).",
+    )
+
+    @model_validator(mode="after")
+    def _cycle(self) -> ChromatographyColumn:
+        ids = [p.id for p in self.phases]
+        if len(set(ids)) != len(ids):
+            raise ValueError("column phases: each id once")
+        loads = [p for p in self.phases if p.kind == "load"]
+        if len(loads) != 1:
+            raise ValueError("column phases: one load phase")
+        if loads[0].density is None:
+            raise ValueError(f"phase {loads[0].id}: the load's density (kg/m3) gives its volume")
+        return self
+
+    @property
+    def load(self) -> ColumnPhase:
+        return next(p for p in self.phases if p.kind == "load")
+
+
+class Chromatographic(Strict):
+    """The chromatography or ion-exchange column of a block or step (ADR 0083)."""
+
+    column: ChromatographyColumn | None = Field(
+        default=None,
+        description="A chromatography, ion-exchange or resin-adsorption column in cycles: "
+        "buffers, eluate and step time from its capacity, column volumes and step yields.",
+        exclude_if=lambda value: value is None,  # a node's dump stays as it was
+    )
+
+
+class FermenterComponents(Strict):
+    """The component ids (process/materials.yaml) the fermenter's black-box balance reads."""
+
+    substrate: str = Field(description="The carbon and energy source (glucose, sucrose).")
+    biomass: str = Field(description="The cell mass: a lump with a per-C-mol formula (ADR 0081).")
+    nitrogen: str = Field(description="The nitrogen source (NH3, urea).")
+    oxygen: str = "O2"
+    carbon_dioxide: str = "CO2"
+    water: str = "H2O"
+    product: str | None = Field(default=None, description="The product, if any is formed.")
+
+
+class FermenterYields(Strict):
+    """Black-box yields on the substrate (Pirt 1965): with ``maintenance`` the biomass yield is
+    the true (growth) yield; without it, the observed overall one."""
+
+    biomass: float = Field(gt=0, description="Y_x/s: kg dry cells (with ash) per kg substrate.")
+    product: float | None = Field(
+        default=None, gt=0, description="Y_p/s: kg product per kg substrate (with product)."
+    )
+    maintenance: float | None = Field(
+        default=None,
+        ge=0,
+        description="m_s: kg substrate per (kg dry cells h), oxidised to CO2 and water.",
+    )
+    provenance: Provenance
+    source: str = ""
+
+
+class FermenterOxygen(Strict):
+    """The dissolved oxygen the culture is held at, and the gas it is aerated with."""
+
+    critical: float | None = Field(
+        default=None,
+        gt=0,
+        description="mol/m3 (mmol/L): the dissolved O2 the culture must not fall below.",
+    )
+    saturation: float | None = Field(
+        default=None,
+        gt=0,
+        lt=1,
+        description="Instead of critical: the DO set point as a fraction of the air saturation "
+        "at the vessel's head-space pressure and temperature (0.2 for 20 % DO).",
+    )
+    fraction: float = Field(
+        default=0.2095,
+        gt=0,
+        le=1,
+        description="Mole fraction of O2 in the dry inlet gas (default: dry air, 0.209476 in "
+        "the U.S. Standard Atmosphere 1976).",
+    )
+    solubility_factor: float = Field(
+        default=1.0,
+        gt=0,
+        le=1,
+        description="C* of the broth over that of pure water (salting out by the medium); 1: "
+        "pure water, ASSUMED unless measured.",
+    )
+    provenance: Provenance = "given"
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _one(self) -> FermenterOxygen:
+        if (self.critical is None) == (self.saturation is None):
+            raise ValueError("oxygen: give critical or saturation, one of them")
+        return self
+
+
+class DeclaredRate(Strict):
+    """A declared figure with its source (a kLa, a UA)."""
+
+    value: float = Field(gt=0)
+    provenance: Provenance
+    source: str = ""
+
+
+class FermenterAir(Strict):
+    """The aeration: a given air rate (vvm) or one derived from the O2 uptake at a stated
+    transfer efficiency; the compressor that delivers it."""
+
+    vvm: float | None = Field(
+        default=None,
+        gt=0,
+        description="Normal m3 (0 degC, 101.325 kPa) of inlet gas per m3 of final broth per "
+        "minute, constant over the run.",
+    )
+    transfer_efficiency: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="Instead of vvm: the share of the O2 fed that the broth takes up; the air "
+        "rate follows from the O2 uptake.",
+    )
+    discharge_pressure: float | None = Field(
+        default=None,
+        gt=0,
+        description="kPa(a) at the compressor's outlet (head space plus liquid head, sparger "
+        "and filters); with efficiency, the compressor's electricity.",
+    )
+    efficiency: float | None = Field(
+        default=None, gt=0, le=1, description="The compressor's isentropic efficiency."
+    )
+    suction_pressure: float = Field(default=101.325, gt=0, description="kPa(a)")
+    suction_temperature: float = Field(default=293.15, gt=0, description="K")
+    provenance: Provenance = "given"
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _one(self) -> FermenterAir:
+        if (self.vvm is None) == (self.transfer_efficiency is None):
+            raise ValueError("air: give vvm or transfer_efficiency, one of them")
+        if self.discharge_pressure is not None and self.discharge_pressure <= (
+            self.suction_pressure
+        ):
+            raise ValueError("air.discharge_pressure: above the suction pressure")
+        return self
+
+
+class FermenterAgitation(Strict):
+    """The gassed agitator power (shaft) that ends as heat in the broth: a given kW, or kW per
+    m3 of final broth."""
+
+    power: float | None = Field(default=None, gt=0, description="kW, gassed, at the shaft.")
+    power_per_volume: float | None = Field(
+        default=None, gt=0, description="kW/m3 of final broth, gassed (instead of power)."
+    )
+    drive_efficiency: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="Shaft power over electric power (motor and gearbox); None: the "
+        "electricity is reported at the shaft.",
+    )
+    provenance: Provenance
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _one(self) -> FermenterAgitation:
+        if (self.power is None) == (self.power_per_volume is None):
+            raise ValueError("agitation: give power or power_per_volume, one of them")
+        return self
+
+
+class FermenterCooling(Strict):
+    """The jacket or coil's capacity: UA (kW/K) times the mean temperature difference between
+    broth and coolant (K)."""
+
+    ua: float = Field(gt=0, description="kW/K")
+    delta_t: float = Field(gt=0, description="K, broth minus the coolant's mean.")
+    provenance: Provenance
+    source: str = ""
+
+
+class FermenterVolume(Strict):
+    initial: float = Field(gt=0, description="m3 of broth after inoculation.")
+    final: float = Field(gt=0, description="m3 of broth at harvest.")
+
+    @model_validator(mode="after")
+    def _grows(self) -> FermenterVolume:
+        if self.final < self.initial:
+            raise ValueError("volume: final not below initial (no draw-off is modelled)")
+        return self
+
+
+class FermenterBiomass(Strict):
+    initial: float = Field(default=0.0, ge=0, description="kg dry cells/m3 after inoculation.")
+    final: float = Field(gt=0, description="kg dry cells/m3 at harvest.")
+
+
+class Fermenter(Strict):
+    """An aerobic fermenter at concept level (:mod:`.fermenter`, ADR 0082): the black-box
+    stoichiometry from yields and maintenance (Pirt 1965) closed by element balance, the O2
+    uptake, CO2 evolution and RQ, the required kLa against a declared one, the air rate,
+    the gassed power, the metabolic heat (Cooney et al. 1969) against the cooling, the vent's
+    water and the electricity per batch. A design check beside the step's balance: it does not
+    write streams."""
+
+    organism: str = ""
+    mode: Literal["batch", "fed-batch"]
+    duration: float = Field(gt=0, description="h from inoculation to harvest.")
+    volume: FermenterVolume
+    temperature: float = Field(gt=0, description="K of the broth.")
+    pressure: float = Field(gt=0, description="kPa(a) of the head space.")
+    components: FermenterComponents
+    biomass: FermenterBiomass
+    titre: float | None = Field(
+        default=None, gt=0, description="kg product per m3 of final broth (with a product)."
+    )
+    yields: FermenterYields
+    profile: list[tuple[float, float]] = Field(
+        default_factory=list,
+        description="(h, share of the growth and product formation) segments one after the "
+        "other over the duration, each at a constant rate; default: one segment (constant "
+        "rate, linear growth).",
+        exclude_if=lambda value: not value,
+    )
+    trace_elements: list[str] = Field(
+        default_factory=list,
+        description="Elements of the product or biomass formula the medium's salts supply "
+        "(Co, P, S): left out of the element balance and reported.",
+        exclude_if=lambda value: not value,
+    )
+    oxygen: FermenterOxygen
+    kla: DeclaredRate | None = Field(
+        default=None, description="1/h: the kLa the vessel achieves, with its source."
+    )
+    air: FermenterAir
+    agitation: FermenterAgitation | None = None
+    cooling: FermenterCooling | None = None
+    provenance: Provenance
+    source: str = ""
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Fermenter:
+        if (self.components.product is None) != (self.titre is None):
+            raise ValueError("give components.product and titre together")
+        if (self.components.product is None) != (self.yields.product is None):
+            raise ValueError("give components.product and yields.product together")
+        if self.mode == "batch" and self.volume.final != self.volume.initial:
+            raise ValueError("mode batch: volume.final equals volume.initial")
+        if self.profile:
+            if any(d <= 0 or s < 0 for d, s in self.profile):
+                raise ValueError("profile: durations positive, shares not negative")
+            if abs(sum(s for _, s in self.profile) - 1.0) > 1e-6:
+                raise ValueError("profile: the shares add up to 1")
+            if abs(sum(d for d, _ in self.profile) - self.duration) > 1e-6 * self.duration:
+                raise ValueError("profile: the durations add up to duration")
+        return self
+
+    def segments(self) -> list[tuple[float, float]]:
+        """(h, share) of each segment."""
+        return list(self.profile) or [(self.duration, 1.0)]
+
+
+class Fermenting(Strict):
+    """The fermenter design check of a block or step (ADR 0082)."""
+
+    fermenter: Fermenter | None = Field(
+        default=None,
+        description="An aerobic batch or fed-batch fermenter: black-box stoichiometry, OUR, "
+        "required kLa, air, gassed power, metabolic heat (cheme process fermenter).",
+        exclude_if=lambda value: value is None,  # a node's dump stays as it was
+    )
+
+
+class Block(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic, Fermenting):
     class_: str = Field(default="ProcessStep", alias="class", description="DEXPI step class.")
     method: str | None = Field(
         default=None, description="The class's method where DEXPI has one (e.g. Compressing)."
@@ -2372,7 +3147,7 @@ class Block(Node, Reacting, Solids, Distilling, Energetic, Separating):
     )
 
 
-class Step(Node, Reacting, Solids, Distilling, Energetic, Separating):
+class Step(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic, Fermenting):
     block: str
     class_: str = Field(default="ProcessStep", alias="class", description="DEXPI step class.")
     method: str | None = Field(
@@ -2396,7 +3171,7 @@ class Step(Node, Reacting, Solids, Distilling, Energetic, Separating):
 
 class Quantity(Strict):
     value: float
-    unit: str | None = None
+    unit: UnitText | None = None
     basis: FlowBasis | None = None
     provenance: Provenance
     source: str = ""
@@ -2420,6 +3195,11 @@ class Quantity(Strict):
         "simulated (cheme process simulate) or correlation (cheme process props). Another "
         "pairing is cheme.provenance-origin. No calculated value's fingerprint includes it.",
     )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _estimate_origin(cls, data: Any) -> Any:
+        return estimate_origin(data)
 
 
 #: What crosses the plant boundary at a terminal (``Terminal.category``): what the TEA and LCA
@@ -2512,6 +3292,11 @@ class CompositionValue(Strict):
         default=None, description="What kind of figure it is (as on a quantity)."
     )
 
+    @model_validator(mode="before")
+    @classmethod
+    def _estimate_origin(cls, data: Any) -> Any:
+        return estimate_origin(data)
+
 
 class PhaseValue(Strict):
     value: Literal["vapor", "liquid", "two-phase"]
@@ -2585,7 +3370,7 @@ class TearGuess(Strict):
     """The first guess of a tear stream, where its loop's iterations start (ADR 0060)."""
 
     flow: float = Field(default=0.0, ge=0, description="In `unit`; 0: an empty recycle.")
-    unit: str | None = Field(default=None, description="A flow unit; default: units.flow.")
+    unit: UnitText | None = Field(default=None, description="A flow unit; default: units.flow.")
     basis: Literal["mole_fraction", "mass_fraction"] = "mass_fraction"
     composition: dict[str, float] = Field(
         default_factory=dict, description="Component id -> fraction on `basis`."
@@ -2646,7 +3431,7 @@ class SpecVariable(Strict):
     initial: float = Field(
         ge=0, description="Where the iterations start: the flow (in unit) or the fraction."
     )
-    unit: str | None = Field(
+    unit: UnitText | None = Field(
         default=None,
         description="A stream's flow: the flow unit of initial, low, high and the written "
         "flow; default units.flow.",
@@ -2696,7 +3481,7 @@ class SpecTarget(Strict):
         "of per (basis mole or mass); fraction: its share of the stream (basis).",
     )
     value: float = Field(ge=0)
-    unit: str | None = Field(
+    unit: UnitText | None = Field(
         default=None,
         description="flow: a flow unit (default units.flow); annual: t (default) or kg.",
     )
@@ -2744,8 +3529,9 @@ class DesignSpec(Strict):
     cases: list[str] = Field(
         default_factory=list, description="The cases it holds in; default every case."
     )
-    provenance: Literal["given", "assumed"] = Field(
-        description="Of the target: a design input (given) or an assumption."
+    provenance: InputProvenance = Field(
+        description="Of the target: a design input (given; specified reads as given) or an "
+        "assumption."
     )
     source: str = Field(default="", description="Where the target comes from.")
 

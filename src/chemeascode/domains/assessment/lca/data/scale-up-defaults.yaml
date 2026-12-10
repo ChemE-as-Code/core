@@ -1,0 +1,299 @@
+# The defaults of the Tier 1b scale-up of a lab or patent recipe: what `cheme assess
+# lci-estimate --method piccinno` uses where the recipe and process/materials.yaml give no
+# value. Versioned: a change of a value or a rule bumps `version`, and every generated dataset
+# records the version it was built with (generation.defaults).
+#
+# The method's structure (scale each lab step to an industrial batch at the lab's ratios, then
+# estimate heating with vessel heat loss and a heating efficiency, cooling, stirring, vacuum,
+# drying, filtration, solvent recovery and the waste fates) follows Piccinno, Hischier, Seeger,
+# Som (2016). No open copy of that paper was available when this file was written, so NO value
+# below is attributed to a table of it: where a number is ascribed to Piccinno et al. it is
+# through a secondary source that says so, and that is stated.
+#
+# Each value states its source and `status`:
+#   confirmed - the value was read in the cited publication (`checked` says where and when);
+#   secondary - the value was read in the cited (secondary) publication, which gives no primary
+#               source for it or attributes it to one that was not read;
+#   ASSUMED   - an engineering rule of thumb chosen for this file: not read in any source.
+#               Replace it with a sourced value (in the recipe or a scenario) before the
+#               dataset supports more than screening.
+# The numbers are published facts or engineering judgement restated in our own form (no text or
+# table is copied).
+#
+# `pedigree` is the ecoinvent pedigree (Weidema et al. 2013) every exchange taking the default
+# gets: [reliability, completeness, temporal, geographical, technological] (cheme's convention,
+# ASSUMED). `floors` gives the best scores Tier 1b allows (as Tier 1's, see ADR 0085).
+#
+# Alternatives considered for the solvent-recovery energy, not used numerically: the empirical
+# distillation inventories of Capello et al. (2005, Environ. Sci. Technol. 39:5885,
+# doi:10.1021/es048114o: about 150 industrial waste-solvent distillations; the ranges were not
+# read), the gate-to-gate energy estimates of Kim and Overcash (2003, J. Chem. Technol.
+# Biotechnol. 78:995) and the fine-chemical LCI procedure of Geisler, Hofstetter and
+# Hungerbuehler (2004, Int. J. LCA 9:101). Each would replace `solvent-recovery-steam` once its
+# number is read.
+schema: cheme/lci_defaults/v1
+id: cheme scale-up-defaults
+version: 1.0.0
+sources:
+  - id: piccinno-2016
+    citation: >-
+      Piccinno, F., Hischier, R., Seeger, S., Som, C. (2016): From laboratory to industrial
+      scale: a scale-up framework for chemical processes in life cycle assessment studies.
+      J. Clean. Prod. 135, 1085-1097, doi:10.1016/j.jclepro.2016.06.164
+    open_version: ""
+  - id: ansar-2025
+    citation: >-
+      Ansar, M.A., van Zelm, R., Ragas, A.M.J. (2025): Closing data gaps for LCA of
+      pharmaceutical production: estimating energy usage by upscaling laboratory data. ACS
+      Sustainable Chem. Eng. 13(47), 20363-20376, doi:10.1021/acssuschemeng.5c04708
+    open_version: https://pmc.ncbi.nlm.nih.gov/articles/PMC12673579/
+  - id: iapws
+    citation: >-
+      IAPWS-IF97 / standard steam tables: saturated water and steam at 100 degC
+    open_version: ""
+defaults:
+  energy-model:
+    title: The scale-up energy equations (heating, heat loss, cooling, stirring, vacuum, drying)
+    value: 1
+    unit: rule
+    status: ASSUMED
+    source: >-
+      the energy of each lab operation recomputed for an industrial batch: sensible heat
+      m cp dT over the heating efficiency, the vessel's heat loss U A dT t, refrigeration below
+      the cooling-water limit over a COP, stirring Np rho N^3 D^5 t over the drive efficiency
+      (the stirring equation Ansar et al. 2025, Table 2, attribute to Piccinno et al. 2016),
+      vacuum pump power times time, drying as evaporation over a dryer efficiency. The
+      structure follows Piccinno et al. 2016 as summarised in its abstract and by Ansar et al.
+      2025; the equations were not checked against the paper itself
+    checked: "2026-12-09: Ansar et al. 2025 (PMC12673579), Table 2 attributes eq. 13 (stirring) to Piccinno et al. 2016; Piccinno et al. 2016 not read"
+    pedigree: [4, 5, 4, 5, 4]
+  ambient-temperature:
+    title: Temperature the batch starts from and loses heat to
+    value: 25
+    unit: degC
+    status: ASSUMED
+    source: a round indoor plant temperature; not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  reactor-volume:
+    title: Nominal volume of the industrial vessel of the largest step
+    value: 6.3
+    unit: m3
+    status: ASSUMED
+    source: >-
+      a common nominal size of multipurpose batch vessels in fine-chemical plants (the DIN
+      28136 series of agitated vessels includes 6.3 m3; the series was not re-read); the
+      choice of size is a judgement, not a source's
+    pedigree: [4, 5, 4, 5, 4]
+  filling-degree:
+    title: Working volume over the nominal volume of a batch vessel
+    value: 0.8
+    unit: fraction
+    status: ASSUMED
+    source: a rule of thumb for agitated batch vessels; not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  vessel-aspect-ratio:
+    title: Height over diameter of the cylindrical vessel (for its surface)
+    value: 1.5
+    unit: ratio
+    status: ASSUMED
+    source: a rule of thumb for agitated vessels; not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  heat-loss-coefficient:
+    title: Overall heat-loss coefficient of an insulated vessel wall
+    value: 0.8
+    unit: W/(m2 K)
+    status: ASSUMED
+    source: >-
+      about 50 mm of mineral wool at a conductivity of about 0.04 W/(m K), the outer film
+      neglected; engineering judgement, not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  heating-efficiency:
+    title: Heat taken up by the batch over the heat supplied (steam jacket)
+    value: 0.8
+    unit: fraction
+    status: ASSUMED
+    source: >-
+      a round engineering value for jacket heating with steam (condensate and distribution
+      losses); not read in Piccinno et al. 2016 or Kim and Overcash 2003
+    pedigree: [4, 5, 4, 5, 4]
+  cooling-water-limit:
+    title: Lowest batch temperature reached with cooling water
+    value: 30
+    unit: degC
+    status: ASSUMED
+    source: >-
+      cooling water supplied at about 25 degC with an approach of about 5 K; below it the
+      batch is cooled by refrigeration (brine). Engineering judgement, not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  refrigeration-cop:
+    title: Coefficient of performance of the brine refrigeration
+    value: 3.0
+    unit: kWh heat removed per kWh electricity
+    status: ASSUMED
+    source: a round value for a brine chiller near 0 degC; not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  stirrer-power-number:
+    title: Power number of the impeller in the turbulent regime
+    value: 5.0
+    unit: "-"
+    status: ASSUMED
+    source: >-
+      the commonly quoted turbulent power number of a six-blade Rushton turbine (mixing
+      chapters of the chemical engineering handbooks; not re-read for this file)
+    pedigree: [4, 5, 4, 5, 4]
+  stirrer-speed:
+    title: Impeller speed of the industrial vessel
+    value: 2.0
+    unit: 1/s
+    status: ASSUMED
+    source: 120 rpm, a judgement for a vessel of a few m3; not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  impeller-diameter-ratio:
+    title: Impeller over vessel diameter
+    value: 0.333
+    unit: ratio
+    status: ASSUMED
+    source: the standard tank configuration of mixing textbooks (D/T = 1/3); not re-read
+    pedigree: [4, 5, 4, 5, 4]
+  stirrer-efficiency:
+    title: Shaft power over electricity of the stirrer drive
+    value: 0.8
+    unit: fraction
+    status: ASSUMED
+    source: a round motor and gearbox efficiency; not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  vacuum-power:
+    title: Vacuum pump electricity per m3 of vessel
+    value: 0.5
+    unit: kW/m3
+    status: ASSUMED
+    source: >-
+      a judgement for a liquid-ring pump serving a batch vessel down to a few kPa; not read in
+      a source. Valid from 1 kPa absolute; the estimate refuses lower pressures
+    pedigree: [4, 5, 4, 5, 4]
+  dryer-efficiency:
+    title: Heat that evaporates the liquid over the heat supplied to the dryer
+    value: 0.5
+    unit: fraction
+    status: ASSUMED
+    source: a round value for a batch contact dryer; not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  filter-cake-liquid:
+    title: Liquid in the filter cake that the dryer evaporates
+    value: 0.3
+    unit: kg per kg of dry solid
+    status: ASSUMED
+    source: >-
+      a judgement for a crystalline cake from a filter; not read in a source. Used only when a
+      dry operation does not give evaporate
+    pedigree: [4, 5, 4, 5, 4]
+  filtration-energy:
+    title: Electricity of filtration per t of dry solid
+    value: 1.0
+    unit: kWh/t
+    status: secondary
+    source: >-
+      Ansar et al. 2025, Table 2, give 1 and 10 kWh per t of dry material for filtration and
+      centrifugation and attribute the equations to Piccinno et al. 2016; which value belongs
+      to which operation is not stated there: the lower is taken for filtration (ASSUMED)
+    checked: "2026-12-09: Ansar et al. 2025 (PMC12673579), Table 2"
+    pedigree: [4, 5, 4, 5, 4]
+  centrifugation-energy:
+    title: Electricity of centrifugation per t of dry solid
+    value: 10.0
+    unit: kWh/t
+    status: secondary
+    source: >-
+      Ansar et al. 2025, Table 2 (see filtration-energy): the higher value is taken for
+      centrifugation (ASSUMED assignment)
+    checked: "2026-12-09: Ansar et al. 2025 (PMC12673579), Table 2"
+    pedigree: [4, 5, 4, 5, 4]
+  solvent-recovery:
+    title: Share of an organic solvent recovered by distillation and reused
+    value: 0.75
+    unit: fraction of the solvent used
+    status: ASSUMED
+    source: >-
+      the base scenario of Ansar et al. 2025 (sensitivity 0.5 and 0.9), a scenario value with
+      no source given there, not an industry statistic; the rest goes to incineration
+      (solvent-fate). Water is not recovered (water-fate)
+    checked: "2026-12-09: Ansar et al. 2025 (PMC12673579), sensitivity analysis"
+    pedigree: [4, 5, 4, 5, 4]
+  solvent-recovery-steam:
+    title: Steam per kg of solvent recovered by distillation
+    value: 1.21
+    unit: kg steam per kg solvent
+    status: secondary
+    source: >-
+      Ansar et al. 2025, Table 2 (solvent recovery), with no primary source given there;
+      converted to heat with the latent heat of steam (steam-latent-heat)
+    checked: "2026-12-09: Ansar et al. 2025 (PMC12673579), Table 2"
+    pedigree: [4, 5, 4, 5, 4]
+  steam-latent-heat:
+    title: Heat released by condensing steam
+    value: 2256.4
+    unit: kJ/kg
+    status: confirmed
+    source: >-
+      enthalpy of vaporisation of water at 100 degC, 101.325 kPa (IAPWS-IF97 steam tables):
+      the heat of 1 kg of saturated steam at atmospheric pressure (a slightly high figure for
+      steam at a few bar)
+    checked: "2026-12-09: standard steam-table value (2256.4 kJ/kg at 100 degC)"
+    pedigree: [4, 5, 4, 5, 4]
+  solvent-fate:
+    title: Where the unrecovered organic solvent goes
+    value: 1
+    unit: waste (incineration)
+    status: ASSUMED
+    source: >-
+      spent organic solvent and distillation residue to hazardous-waste incineration, the
+      usual route for non-recovered solvent in fine chemicals; a judgement, not read in a
+      source
+    pedigree: [4, 5, 4, 5, 4]
+  water-fate:
+    title: Where water used as a solvent or formed goes
+    value: 1
+    unit: wastewater
+    status: ASSUMED
+    source: aqueous mother liquor to wastewater treatment; a judgement, not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  unconverted-fate:
+    title: Where the unconverted reactants and the excess go
+    value: 1
+    unit: waste (incineration)
+    status: ASSUMED
+    source: >-
+      the excess and the unconverted reactants leave with the mother liquor and its solvent
+      to incineration; a judgement, not read in a source
+    pedigree: [4, 5, 4, 5, 4]
+  catalyst-fate:
+    title: Share of a catalyst or auxiliary recovered, and the rest's fate
+    value: 0
+    unit: fraction recovered (rest to waste)
+    status: ASSUMED
+    source: >-
+      no recovery, all to waste treatment: the conservative choice when the source says
+      nothing (a Raney nickel or a precious-metal catalyst is usually recovered: give
+      recovery in the recipe with its source)
+    pedigree: [4, 5, 4, 5, 4]
+  default-heat-capacity:
+    title: Liquid heat capacity of a component without liquid_heat_capacity
+    value: 2.0
+    unit: kJ/(kg K)
+    status: ASSUMED
+    source: >-
+      a round value for organic liquids and solids in solution; not read in a source. The
+      estimate warns (cheme.lci-scale-up-property) for each component that takes it
+    pedigree: [4, 5, 4, 5, 4]
+  default-density:
+    title: Density of a component without liquid_molar_volume
+    value: 1000
+    unit: kg/m3
+    status: ASSUMED
+    source: a round value; not read in a source. Only the vessel volume depends on it
+    pedigree: [4, 5, 4, 5, 4]
+validity:
+  temperature: [-20, 200]
+  vacuum_pressure_min: 1.0
+floors:
+  1b: [3, 4, 3, 3, 3]

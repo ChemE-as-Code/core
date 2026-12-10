@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
 
 from chemeascode.foundation.workspace import Workspace
@@ -187,11 +186,14 @@ class LoadedSheet:
 
 
 def sheet_id_of(workspace: Workspace, name: str) -> str:
-    """The sheet id ``plant.yaml`` gives the file *name*, else its stem (``pid/P-03.xml``: P-03)."""
+    """The sheet id ``plant.yaml`` gives the file *name*, else its stem (``pid/P-03.xml`` and
+    ``pid/P-03.dexpi.yaml``: P-03)."""
+    from chemeascode.domains.piping.dexpi_io import sheet_stem
+
     for sheet in workspace.config().sheets:
         if sheet.file.replace("\\", "/").lstrip("./") == name:
             return sheet.id
-    return Path(name).stem
+    return sheet_stem(name)
 
 
 def load_sheets(workspace: Workspace) -> list[LoadedSheet]:
@@ -217,4 +219,6 @@ def load_sheets(workspace: Workspace) -> list[LoadedSheet]:
 def matches_sheet(sheet: LoadedSheet, wanted: str) -> bool:
     """Whether *wanted* names *sheet*: its id (``P-03``), file (``pid/P-03.xml``) or stem."""
     wanted = wanted.strip()
-    return wanted in (sheet.sheet_id, sheet.name, Path(sheet.name).stem)
+    from chemeascode.domains.piping.dexpi_io import sheet_stem
+
+    return wanted in (sheet.sheet_id, sheet.name, sheet_stem(sheet.name))

@@ -24,7 +24,7 @@ SUM_TOLERANCE = 1e-9
 #: Behaviours (:func:`.propagate.behaviour`) that are no component separator.
 NOT_SEPARATING = ("pass-through", "mixer", "splitter", "reactor")
 #: The other models a block or step can carry; a component separator has none of them.
-OTHER_MODELS = ("crystallizer", "solid_separation", "dryer", "still", "reactor")
+OTHER_MODELS = ("crystallizer", "solid_separation", "dryer", "still", "reactor", "column")
 
 
 def other_model(node: Any) -> str | None:

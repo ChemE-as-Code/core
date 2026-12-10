@@ -89,6 +89,69 @@ def props(
         raise typer.Exit(1)
 
 
+@chemistry_app.command("estimate")
+def estimate(
+    smiles: Annotated[str, typer.Argument(help="SMILES of one neutral molecule.")],
+    prop: Annotated[
+        list[str],
+        typer.Option("--property", "-p", help="Property to estimate (repeat for several)."),
+    ],
+    temperature: Annotated[float, typer.Option(help="K, for cp_ideal_gas and cp_solid.")] = 298.15,
+    tb: Annotated[
+        float | None, typer.Option(help="Measured normal boiling point, K (Joback's Tc).")
+    ] = None,
+    melting_point: Annotated[
+        float | None, typer.Option(help="Melting point, K (needed for cp_solid).")
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="Results as JSON.")] = False,
+) -> None:
+    """Estimate properties of a molecule no database holds (extras props and chemistry, offline).
+
+    Joback and Reid 1987 (Tb, Tc, Pc, Vc, ideal-gas dHf and Cp) and Lastovka et al. 2008 (solid
+    Cp). Every value is labelled estimated (ASSUMED) with its method; a molecule or temperature
+    outside a method's stated range is refused with the reason. Exits 1 when any property was
+    refused, 2 on an unknown property or an unreadable SMILES.
+    """
+    from chemeascode.domains.chemistry.estimates import PROPERTIES
+    from chemeascode.domains.chemistry.estimates import estimate as run_estimate
+    from chemeascode.integrations.group_contribution import EstimationError, installed
+
+    missing = installed()
+    if missing:
+        typer.echo(
+            f"not installed: {', '.join(missing)} (uv tool install 'cheme-as-code[props,"
+            "chemistry]')",
+            err=True,
+        )
+        raise typer.Exit(2)
+    unknown = [p for p in prop if p not in PROPERTIES]
+    if unknown:
+        typer.echo(f"unknown property: {', '.join(unknown)}", err=True)
+        typer.echo(f"known: {', '.join(PROPERTIES)}", err=True)
+        raise typer.Exit(2)
+    try:
+        results = run_estimate(smiles, prop, temperature, tb=tb, melting_point=melting_point)
+    except EstimationError as failure:
+        typer.echo(str(failure), err=True)
+        raise typer.Exit(2) from failure
+    if as_json:
+        typer.echo(json.dumps([r.to_dict() for r in results], indent=2, ensure_ascii=False))
+    else:
+        for r in results:
+            if r.ok:
+                at = f" at {r.temperature:g} K" if r.temperature is not None else ""
+                typer.echo(
+                    f"{r.property}: {r.value:.6g} {r.units}{at} [estimated, ASSUMED: {r.method}]"
+                )
+            else:
+                typer.echo(f"{r.property}: refused ({r.method}: {r.refused})")
+        cited = {r.method: r.citation for r in results}
+        for method, citation in cited.items():
+            typer.echo(f"  {method}: {citation}")
+    if not all(r.ok for r in results):
+        raise typer.Exit(1)
+
+
 @chemistry_app.command("thermo")
 def thermo(
     components: Annotated[list[str], typer.Argument(help="Names or CAS numbers.")],
@@ -339,6 +402,128 @@ def microkinetics(
         typer.echo(f"{failure}; install the extra: pip install 'cheme-as-code[cantera]'", err=True)
         raise typer.Exit(2) from failure
     typer.echo(json.dumps(result, indent=2) if as_json else report_text(result))
+
+
+@chemistry_app.command("speciation")
+def speciation(
+    add: Annotated[
+        list[str] | None,
+        typer.Option("--add", "-a", help="REAGENT=MOLALITY (mol/kg water), e.g. Tris=0.1."),
+    ] = None,
+    temperature: Annotated[float, typer.Option(help="Temperature.")] = 298.15,
+    temperature_unit: Annotated[str, typer.Option(help="Unit of --temperature.")] = "K",
+    salt: Annotated[
+        str | None,
+        typer.Option(help="SYSTEM:FORM: the titrant demand to form this salt, e.g. tris:TrisH+."),
+    ] = None,
+    target_ph: Annotated[
+        float | None, typer.Option(help="The titrant demand to reach this pH.")
+    ] = None,
+    titrant: Annotated[
+        str | None, typer.Option(help="Strong acid or base titrant (default HCl or NaOH).")
+    ] = None,
+    ph: Annotated[
+        float | None, typer.Option(help="With --system: the fractions at this pH only.")
+    ] = None,
+    system: Annotated[str | None, typer.Option(help="Acid-base system for --ph.")] = None,
+    ionic_strength: Annotated[
+        float, typer.Option(help="With --ph: the ionic strength, mol/kg.")
+    ] = 0.0,
+    list_data: Annotated[
+        bool, typer.Option("--list", help="List the systems and reagents.")
+    ] = False,
+    as_json: Annotated[bool, typer.Option("--json", help="The result as JSON.")] = False,
+) -> None:
+    """Aqueous acid-base speciation (screening): pH, species fractions, buffer capacity and the
+    acid or base demand of a neutralisation or salt formation, from the charge balance with the
+    pK data of acid_base.yml and Davies activity coefficients.
+
+    Refused (exit 3, with a rule id) above I = 0.5 mol/kg, outside 0-50 C, or for an unknown
+    reagent or system; exit 2 on invalid input."""
+    from chemeascode.domains.chemistry.speciation import (
+        SpeciationError,
+        acid_base_table,
+        speciate,
+        species_fractions,
+    )
+    from chemeascode.foundation.units import convert_units
+
+    if list_data:
+        table = acid_base_table()
+        for s in table.systems:
+            steps = ", ".join(f"{p.pK:g}" for p in s.steps)
+            typer.echo(f"system {s.id}: {' / '.join(s.forms)} (pK {steps} at 25 C)")
+        for r in table.reagents:
+            where = f"{r.system} as {r.form}" if r.system else "strong"
+            ions = ", ".join(f"{n} {i}" for i, n in r.ions.items())
+            typer.echo(f"reagent {r.id}: {r.name} ({where}{'; ' + ions if ions else ''})")
+        return
+    try:
+        temperature_K = convert_units(temperature, temperature_unit, "K")
+        if ph is not None:
+            if system is None or add:
+                raise ValueError("--ph needs --system and no --add")
+            fractions = species_fractions(system, ph, temperature_K, ionic_strength)
+            if as_json:
+                typer.echo(json.dumps(fractions.model_dump(mode="json"), indent=2))
+                return
+            typer.echo(
+                f"{fractions.system} at pH {fractions.pH:g}, {fractions.temperature_K:.2f} K, "
+                f"I = {fractions.ionic_strength_mol_per_kg:g} mol/kg"
+            )
+            for form, f in fractions.fractions.items():
+                typer.echo(f"  {form}: {f:.6f}")
+            typer.echo(
+                "pK (I = 0): "
+                + ", ".join(f"{p:.3f}" for p in fractions.pK)
+                + "; apparent pK' at this I: "
+                + ", ".join(f"{p:.3f}" for p in fractions.apparent_pK)
+            )
+            return
+        composition: dict[str, float] = {}
+        for item in add or []:
+            name, sep, value = item.partition("=")
+            if not sep:
+                raise ValueError(f"--add {item!r}: give REAGENT=MOLALITY")
+            composition[name.strip()] = composition.get(name.strip(), 0.0) + float(value)
+        salt_form = None
+        if salt is not None:
+            sid, sep, form = salt.partition(":")
+            if not sep:
+                raise ValueError(f"--salt {salt!r}: give SYSTEM:FORM, e.g. tris:TrisH+")
+            salt_form = (sid.strip(), form.strip())
+        result = speciate(
+            composition, temperature_K, target_ph=target_ph, salt=salt_form, titrant=titrant
+        )
+    except SpeciationError as refusal:
+        typer.echo(f"refused {refusal.rule}: {refusal.message} -- {refusal.hint}", err=True)
+        raise typer.Exit(3) from refusal
+    except ValueError as failure:
+        typer.echo(str(failure), err=True)
+        raise typer.Exit(2) from failure
+    if as_json:
+        typer.echo(json.dumps(result.model_dump(mode="json"), indent=2))
+        return
+    typer.echo(
+        f"pH {result.pH:.3f} (activity; -log10 m(H+) {result.p_mH:.3f}) at "
+        f"{result.temperature_K:.2f} K, I = {result.ionic_strength_mol_per_kg:.4g} mol/kg"
+    )
+    for s in result.systems:
+        forms = ", ".join(f"{form} {f:.4f}" for form, f in s.fractions.items())
+        apparent = ", ".join(f"{p:.3f}" for p in s.apparent_pK)
+        typer.echo(f"  {s.system} {s.total_mol_per_kg:.6g} mol/kg: {forms} (pK' {apparent})")
+    typer.echo(f"buffer capacity: {result.buffer_capacity_mol_per_kg_pH:.4g} mol/(kg pH)")
+    if result.demand is not None:
+        d = result.demand
+        typer.echo(
+            f"demand ({d.basis} {d.target}): {d.amount_mol_per_kg:.6g} mol {d.titrant} per kg "
+            f"water; end point pH {d.end_point_pH:.3f}, I = "
+            f"{d.end_point_ionic_strength_mol_per_kg:.4g} mol/kg"
+        )
+    for note in result.notes:
+        typer.echo(f"note: {note}")
+    for limitation in result.limitations:
+        typer.echo(f"limitation: {limitation}")
 
 
 @chemistry_app.command("library")

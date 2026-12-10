@@ -335,6 +335,18 @@ def render(
         if rev is not None:
             sheet = workspace.relative(path)  # type: ignore[union-attr]
             content = git_show(workspace.root, commit, sheet)  # type: ignore[union-attr,arg-type]
+            at_rev = path
+            if content is None:
+                # the sheet in its other notation then: converted since (#484)
+                other = path.with_name(
+                    stem + (".xml" if dexpi_io.is_yaml(path) else dexpi_io.YAML_SUFFIX)
+                )
+                content = git_show(
+                    workspace.root,  # type: ignore[union-attr]
+                    commit,  # type: ignore[arg-type]
+                    workspace.relative(other),  # type: ignore[union-attr]
+                )
+                at_rev = other if content is not None else path
             if content is None and path.resolve() in planned:
                 continue
             if content is None:
@@ -342,17 +354,17 @@ def render(
                 failed = True
                 continue
             source = content
-            if dexpi_io.is_yaml(path):
+            if dexpi_io.is_yaml(at_rev):
                 # The model and its drawing file, both from that revision, side by side.
                 import tempfile
 
                 drawing = git_show(
                     workspace.root,  # type: ignore[union-attr]
                     commit,  # type: ignore[arg-type]
-                    workspace.relative(dexpi_io.drawing_of(path)),  # type: ignore[union-attr]
+                    workspace.relative(dexpi_io.drawing_of(at_rev)),  # type: ignore[union-attr]
                 )
                 folder = Path(scratch.enter_context(tempfile.TemporaryDirectory()))
-                source = folder / path.name
+                source = folder / at_rev.name
                 source.write_bytes(content)
                 if drawing is not None:
                     dexpi_io.drawing_of(source).write_bytes(drawing)
@@ -578,6 +590,18 @@ def diff(
             new = path.read_bytes() if path.exists() else None
         else:
             new = git_show(workspace.root, new_commit, sheet)
+        if old is not None and new is None:
+            # converted to pyDEXPI's YAML notation since (#484), not removed
+            twin = sheet[: -len(".xml")] + ".dexpi.yaml"
+            moved = (
+                (workspace.root / twin).is_file()
+                if new_commit is None
+                else git_show(workspace.root, new_commit, twin) is not None
+            )
+            if moved:
+                typer.echo(f"{sheet}: now {twin}; not compared: {YAML_NOT_COMPARED}", err=True)
+                failed = failed or bool(paths)
+                continue
         # XML line endings are not an engineering change (Git may normalize them).
         if old == new or (
             old is not None
@@ -1172,7 +1196,31 @@ def schema(
     if kind not in schemas:
         typer.echo(f"Unknown kind {kind!r}; one of {', '.join(schemas)}", err=True)
         raise typer.Exit(2)
+    shared = _shared_list_schema(kind)
+    if shared is not None:
+        typer.echo(json.dumps(shared, indent=2))
+        return
     typer.echo(json.dumps(schemas[kind].model_json_schema(by_alias=True), indent=2))
+
+
+def _shared_list_schema(kind: str) -> dict | None:
+    """The shared format's schema of *kind* when the plant around the working directory writes
+    that list in it (ADR 0095), else None."""
+    from chemeascode.foundation.plant_lists import SHARED_FORMATS, SHARED_KINDS, is_shared
+    from chemeascode.foundation.workspace import NotAPlantRepository, Workspace
+
+    if kind not in SHARED_KINDS:
+        return None
+    try:
+        workspace = Workspace.find()
+    except NotAPlantRepository:
+        return None
+    found = workspace.list_text(kind)
+    if found is None or not is_shared(kind, found[1]):
+        return None
+    from chemeascode.integrations.plant_formats import format_schema
+
+    return format_schema(SHARED_FORMATS[kind][0])
 
 
 @app.command()
@@ -1200,10 +1248,13 @@ def migrate(
     Exits 1 when --check finds a file to change or a file cannot be migrated.
 
     With --to plant-formats, move the plant towards the shared formats: the design basis in
-    place (units out of key names, UCUM, provenance from its ASSUMED markers), shared documents
-    derived from the materials, simulation and lists into pac/, and the shared manifest
-    plant.pac.yaml. Without --write it prints the plan, the findings and a diff. What it cannot
-    convert safely it leaves and reports."""
+    place (units out of key names, UCUM, provenance from its ASSUMED markers); the equipment,
+    line, instrument and special-item lists rewritten in place in the shared format, as the
+    source cheme reads (ADR 0095; all or none, read back before anything is written; ADR 0080's
+    copies of them in pac/ removed unless edited by hand); shared documents derived from the
+    materials and simulation into pac/; and the shared manifest plant.pac.yaml. Without --write
+    it prints the plan, the findings (what reads the lists as text, what goes stale) and a diff.
+    What it cannot convert safely it leaves and reports."""
     if check and write:
         typer.echo("--check and --write do not go together.", err=True)
         raise typer.Exit(2)
@@ -1284,9 +1335,21 @@ def _migrate_to_plant_formats(workspace: Workspace, write: bool) -> None:
     def changes(written: bool) -> None:
         for change in migration.changes:
             if written:
-                verb = "rewrote" if change.before is not None else "wrote"
+                verb = (
+                    "removed"
+                    if change.after is None
+                    else "rewrote"
+                    if change.before is not None
+                    else "wrote"
+                )
             else:
-                verb = "would rewrite" if change.before is not None else "would write"
+                verb = (
+                    "would remove"
+                    if change.after is None
+                    else "would rewrite"
+                    if change.before is not None
+                    else "would write"
+                )
             typer.echo(f"{change.name}: {verb} ({change.what})")
 
     if not write or migration.refused:

@@ -1,0 +1,26 @@
+# The components of the Tris recipe (schema cheme/process/v1). Formulas give the molar masses
+# and the element balance. Liquid properties are given only where they were read:
+#   liquid_heat_capacity (kJ/(kmol K), near 298 K) and heat_of_vaporization (kJ/kmol, at the
+#   normal boiling point) from the NIST Chemistry WebBook (read 2026-12-09): methanol
+#   Cp 81.13 (Carlson and Westrum 1971), dvapH 35210 at 337.7 K (Majer and Svoboda 1985);
+#   acetone Cp 125.45 (Malhotra and Woolf 1991), dvapH 29100 at 329.3 K (Majer and Svoboda
+#   1985); nitromethane Cp 105.98 (Jones and Giauque 1947); water Cp 75.3 from the Shomate
+#   coefficients of Chase 1998 (NIST-JANAF) at 298.15 K, dvapH 40650 at 373.15 K from the
+#   IAPWS steam-table value 2256.4 kJ/kg. Normal boiling points: NIST WebBook averages.
+#   liquid_molar_volume (m3/kmol) from densities at 20-25 degC (CRC Handbook of Chemistry and
+#   Physics: methanol 791.4, acetone 784.5, water 997.05 kg/m3; not re-read for this file).
+# The other components take the scale-up defaults (warning cheme.lci-scale-up-property).
+schema: cheme/process/v1
+kind: materials
+components:
+  - {id: CH3NO2, name: Nitromethane, formula: CH3NO2, cas: 75-52-5, normal_boiling_point: 374.1, liquid_heat_capacity: 105.98}
+  - {id: CH2O, name: "Formaldehyde (charged as paraformaldehyde, per CH2O unit)", formula: CH2O, cas: 50-00-0}
+  - {id: TNM, name: "Tris(hydroxymethyl)nitromethane", formula: C4H9NO5, cas: 126-11-4}
+  - {id: TRIS, name: "Tris(hydroxymethyl)aminomethane", formula: C4H11NO3, cas: 77-86-1}
+  - {id: H2, name: Hydrogen, formula: H2, cas: 1333-74-0, normal_boiling_point: 20.28}
+  - {id: H2O, name: Water, formula: H2O, cas: 7732-18-5, normal_boiling_point: 373.17, liquid_heat_capacity: 75.3, liquid_molar_volume: 0.018069, heat_of_vaporization: 40650}
+  - {id: CH3OH, name: Methanol, formula: CH4O, cas: 67-56-1, normal_boiling_point: 337.8, liquid_heat_capacity: 81.13, liquid_molar_volume: 0.040488, heat_of_vaporization: 35210}
+  - {id: ACETONE, name: Acetone, formula: C3H6O, cas: 67-64-1, normal_boiling_point: 329.3, liquid_heat_capacity: 125.45, liquid_molar_volume: 0.074034, heat_of_vaporization: 29100}
+  - {id: KOH, name: Potassium hydroxide, formula: KOH, cas: 1310-58-3}
+  - {id: TEA, name: Triethylamine, formula: C6H15N, cas: 121-44-8}
+  - {id: NI, name: "Nickel (Raney nickel catalyst)", formula: Ni, cas: 7440-02-0}

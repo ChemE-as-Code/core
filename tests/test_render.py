@@ -70,3 +70,17 @@ def test_made_up_ids_are_not_written():
     # The reference P&ID has no XML ids: pyDEXPI invents new ones on every load.
     groups = _sheet_groups(render_svg(load_model(REFERENCE)))
     assert [i for c, i in groups if c in ("label", "border")] == [None, None]
+
+
+def test_a_group_whose_represents_did_not_load_does_not_stop_naming():
+    """pyDEXPI #100: a top-level group whose Represents reference does not resolve is drawn
+    without an id; matching the groups must not read the id of a missing object."""
+    from pydexpi.pydexpi_classes import Diagram, RepresentationGroup
+
+    from chemeascode.domains.piping.render import name_sheet_drawings
+
+    group = RepresentationGroup.model_construct(id="RG1", represents=None, graphics=[])
+    diagram = Diagram.model_construct(groups=[group])
+    svg = etree.fromstring(b'<svg><g class="diagram"><g class="representation-group"/></g></svg>')
+
+    assert name_sheet_drawings(svg, diagram) is svg

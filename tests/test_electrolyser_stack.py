@@ -998,10 +998,14 @@ def test_validate_reports_stack_findings_without_the_duty(tmp_path):
     _edit(
         root,
         "process/cells.yaml",
-        lambda c: c["stacks"][0]["electrical"]["max_stack_voltage"].update(unit="volt"),
+        # "volt" would be read as V (the same unit, ADR 0096); kg is no voltage
+        lambda c: c["stacks"][0]["electrical"]["max_stack_voltage"].update(unit="kg"),
     )
     report = validate_workspace(Workspace(root))
-    assert any(f.rule == "cheme.stack-schema" and "volt" in f.message for f in report.findings)
+    assert any(
+        f.rule == "cheme.stack-schema" and "volt" in f.message and "'kg'" in f.message
+        for f in report.findings
+    )
     # a stack the schema refuses refuses the file, as any part of it does
     _edit(root, "process/cells.yaml", lambda c: c["stacks"][0].update(colour="red"))
     report = validate_workspace(Workspace(root))
@@ -1510,3 +1514,41 @@ def test_the_report_text_gives_the_product_formed_and_delivered(tmp_path):
     text = report_text(report)
     assert "delivered (formed" in text and "at recovery 0.9" in text
     assert f"{s.number('product_formed_duty_kg_h'):.6g}" in text
+
+
+# -- a list in the shared format (ADR 0095) -------------------------------------------------------
+
+
+def _as_shared(root: Path) -> None:
+    """The plant's lists rewritten in the shared format, as `cheme migrate` writes them."""
+    from chemeascode.project.pac_migration.lists import migrate_lists
+
+    changes, _, _ = migrate_lists(root)
+    for change in changes:
+        if change.after is not None:
+            change.path.write_text(change.after, encoding="utf-8")
+
+
+def _read_list(root: Path) -> dict:
+    from chemeascode.foundation.workspace import Workspace
+
+    model = Workspace(root).parsed_lists(("equipment",))["equipment"]
+    return {i.tag: i.model_dump(exclude_none=True) for i in model.equipment}
+
+
+def test_a_shared_list_gets_the_same_dimensions(tmp_path):
+    own = _plant(tmp_path / "own")
+    shared = _plant(tmp_path / "shared")
+    _as_shared(shared)
+    assert "schema: pac/equipment-list/" in (shared / "equipment/equipment-list.yaml").read_text()
+    written = write_stack_inputs(shared, stack_report(shared))
+    write_stack_inputs(own, stack_report(own))
+    assert written.written["equipment/equipment-list.yaml"]
+    assert _read_list(shared) == _read_list(own)
+    after = (shared / "equipment/equipment-list.yaml").read_text()
+    assert "schema: pac/equipment-list/" in after and "outside diameter" in after
+    # written again: nothing outdated, the file as it is
+    again = stack_report(shared)
+    assert not any(e.status == "outdated" for s in again.stacks for e in s.equipment)
+    write_stack_inputs(shared, again)
+    assert (shared / "equipment/equipment-list.yaml").read_text() == after

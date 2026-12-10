@@ -160,6 +160,10 @@ def plan(kind: str, path: Path, target: str) -> Migration | None:
     except (OSError, UnicodeDecodeError, yaml.YAMLError, MigrationRefused) as failure:
         return Migration(path, kind, "?", target, problem=f"not read: {failure}")
     found = data.get("schema")
+    from chemeascode.foundation.plant_lists import is_shared
+
+    if is_shared(kind, text):
+        return None  # the shared format (ADR 0095): its versions are plant-formats'
     if (kind, found) in LEGACY_IDS:
         version = LEGACY_IDS[(kind, found)]
     elif found is None:

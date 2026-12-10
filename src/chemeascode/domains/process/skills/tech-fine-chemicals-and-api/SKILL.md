@@ -149,39 +149,51 @@ has `process/flowsheet.yaml`, `reactions.yaml`, `materials.yaml` and `recipe.yam
   With `vessel.jacket.shortest_dosing: true` in the recipe, `cheme process recipe` reports the
   shortest dosing the jacket can cool; write it into `batch.dosing` yourself with that source.
   A step with only a sourced yield is `reactor: conversion`, a closed batch `reactor: batch`.
-  Hydrogen fed on demand as it is consumed is not modelled until core#454 lands; until then dose it
-  on a stated schedule as `4-aminophenol-1` does.
+  Hydrogen fed on demand at constant pressure is a dose `{stream, on_demand: {gas: H2, pressure,
+  kla, henry}}` (ADR 0087, `examples/process-hydrogenation`): the uptake is min(kinetics, kLa
+  (c* - c_L)); `process reactors` gives the H2 drawn, its peak rate (regulator, compressor) and
+  the share of the batch the transfer limits; reactor-hazards warns `gas-limited` where the
+  nitro compound accumulates. Give a measured or sourced kLa and a Henry constant for the batch's
+  solvent (water's, Sander 2023, does not hold in an organic one); never invent either.
 - **Thermal screening per step.** `cheme process reactor-hazards` gives dT_ad, the MTSR (over
   the dosing for a semi-batch), the MTT and Stoessel's criticality class. Give `hazard: {td24,
   provenance, source}` from DSC or ARC data and `hazard.mtt` or `hazard.mtt_from` where the
-  default is wrong; never estimate a TD24. Deriving TD24 from decomposition kinetics is not in
-  core until core#455 lands. Classes 3 to 5 are warnings and go to `process-safety`.
+  default is wrong; never estimate a TD24. With sourced DSC or ARC kinetics,
+  `hazard.decomposition: {onset, dH_d, Ea, A, cp, mass_fraction, provenance, source}` gives the
+  TD24 and the TMRad (ADR 0088); a given `hazard.td24` that disagrees by more than 5 K is
+  reported. Components with a `smiles` are screened for energetic groups. Classes 3 to 5 are
+  warnings and go to `process-safety`.
 - **Work-up.** Extraction as `cheme process extract` (`process/extraction.yaml`) where an LLE
-  system is sourced, else a separator with `recovery:`. pH-dependent splits and salt formation
-  in water are specified splits until core#451 (aqueous speciation) lands.
+  system is sourced, else a separator with `recovery:`. For pH-dependent splits and salt
+  formation in water, `cheme chemistry speciation` (ADR 0084, skill `aqueous-speciation`) gives
+  the species fractions at a pH, or the titrant to reach one, from sourced pKa values; carry the
+  result into the split with that source. It is a screening speciation, not an LLE model.
 - **Batch stills and solvent swaps.** `still:` on the distilling step (Raoult with sourced
   Antoine data, `feed` for a swap, `cuts` for a vacuum ramp, `still.column` for a batch
   rectification); `cheme process stills` reports cuts, residue, boil-up time and energy per
-  batch. Continuous column steps for solvent recovery are not available until core#450 lands;
-  until then use a still or a specified `recovery:` split.
+  batch. A continuous solvent-recovery column is a flowsheet column with specified splits, its
+  stages from `cheme datasheets fill` (Fenske-Underwood-Gilliland). A resin step (adsorption,
+  ion exchange, chromatographic purification, decolourising on a resin bed) is a `column:` step
+  (ADR 0083); `cheme process columns` reports buffers, eluate, cycles and resin per batch.
 - **Crystalliser, filter, dryer.** `crystallizer:` with `basis: solubility` (sourced solubility)
   or `basis: yield`, its `separation:` or a following `solid_separation:` (cake liquid, a
   `wash:`), and `dryer:` (volatiles to a `residual_moisture`, from the ICH Q3C limit);
   `cheme process crystallizers` reports yields, balances and duties. Antisolvent crystallisation
-  is not modelled until core#458 lands: model it as `basis: yield` with the source's yield, or
-  as cooling in the mixed solvent with sourced solubility. A filter-dryer is one unit procedure
+  takes `crystallizer.solubility.table` with the antisolvent as the crystallizer's spectator
+  (ADR 0091), from sourced solubility over temperature and antisolvent fraction; without such
+  data use `basis: yield` with the source's yield. A filter-dryer is one unit procedure
   in the recipe with `units: [...]` and `filter` and `dry` operations `from:` the steps. A mill
   or sieve is a specified split with a stated energy per kg.
 - **Recipe.** `process/recipe.yaml` holds `batch_size` (the stream and the amount per batch),
   `hours_per_year` and the unit procedures with their operations (`charge`, `heat`, `dose`,
-  `react`, `cool`, `transfer`, `distil`, `filter`, `dry`, `clean`, `hold`); durations come from
+  `react`, `cool`, `transfer`, `distil`, `filter`, `dry`, `column`, `clean`, `hold`); durations come from
   the step models through `from:` where they exist. `cheme process recipe` gives the cycle, the
   bottleneck, batches per year and the Gantt chart (`--svg`); `cheme.recipe-basis` names the batch
   size that meets the flowsheet's rate.
-- **PMI and solvent balance.** Core does not compute PMI or step metrics until core#453 lands.
-  Until then compute PMI from `cheme process streams` (all mass fed, water and solvents
-  included, over the product) per step and overall, and state it in `DESIGN.md` with the
-  stream ids. `cheme assess lca` and `cheme assess tea` take the solvent make-up and the waste
+- **PMI and solvent balance.** `cheme assess metrics --by-step` (ADR 0086, skill
+  `pharma-green-metrics`) gives PMI by class (reagents, solvents, water) and by step, the
+  E-factors, atom economy and RME; set a material's `pmi_class` in `materials.yaml` where the
+  default rule is wrong, and state the result in `DESIGN.md`. `cheme assess lca` and `cheme assess tea` take the solvent make-up and the waste
   streams as they are on the flowsheet, so each solvent's fate must be a stream.
 - **Property method.** Ideal liquid with Antoine data is usual for screening a still; state its
   limits for polar and aqueous mixtures (skill `thermodynamic-model-selection`).
@@ -251,9 +263,6 @@ the process safety assessment, and the regulatory filing. This skill certifies n
   the manufacture of different medicinal products in shared facilities (EMA/CHMP/CVMP/SWP/169430/2012).
 - Library examples (ChemE-as-Code/process-library): `processes/ibuprofen-1`,
   `processes/paracetamol-1`, `processes/acetylsalicylic-acid-1`, `processes/4-aminophenol-1`.
-- Core issues for capabilities not yet on main: core#166 (campaigns on a multipurpose train),
-  core#450 (column steps), core#451 (aqueous speciation), core#453 (assess metrics, PMI),
-  core#454 (hydrogenation on demand), core#455 (decomposition kinetics, TD24), core#458
-  (antisolvent crystallisation).
+- Core issue for a capability not yet on main: core#166 (campaigns on a multipurpose train).
 - General practice, ASSUMED: solvent volumes per kg, fill fractions, mother-liquor losses per
   isolation, the volume above which a dedicated train pays. Verify before use.

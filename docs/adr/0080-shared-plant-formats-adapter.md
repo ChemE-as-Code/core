@@ -73,7 +73,9 @@ P&IDs accept the YAML notation. (c) is decided.
    - derived documents in `pac/` (cheme-as-code keeps reading its sources):
      `pac/components` (materials), `pac/simulation-basis` (profile `pac-process`, from the
      simulation file and the flowsheet's cases and `units:`), `pac/equipment-list`,
-     `pac/line-list`, `pac/instrument-list`. Each records its sources with their fingerprints
+     `pac/line-list`, `pac/instrument-list` (the three lists: replaced by ADR 0095, which
+     rewrites the lists in place as the source and removes these copies). Each records its
+     sources with their fingerprints
      (`# cheme-derived-from: <path> sha256:...`); `cheme validate` reports
      `cheme.pac-derived-outdated` once a source changed. Each is validated by plant-formats
      before it is written and is not written if it has an error (`cheme.migrate-invalid`);
@@ -138,7 +140,8 @@ P&IDs accept the YAML notation. (c) is decided.
 - Known limitations and follow-ups:
   - make the derived documents the sources: the list loaders (`Workspace.parsed_lists`,
     `LIST_SCHEMAS` and the raw readers in layout, estimate, LCA, TEA, datasheets), the
-    materials and the simulation input read `pac/...` through adapters, then the cheme copies go;
+    materials and the simulation input read `pac/...` through adapters, then the cheme copies go
+    (the lists: done by ADR 0095, one loader in front of cheme-as-code's list models);
   - `foundation.units` reads UCUM (`bar{g}`, `Cel`, `m3{normal}/h`) so that the process YAML,
     the datasheets and the control files can move to UCUM in place (the migration reports their
     legacy spellings today); cheme's provenance gains `specified`;

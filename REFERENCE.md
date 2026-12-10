@@ -120,6 +120,8 @@ cheme process propagate --fill                # compositions/flows through mixer
 cheme process reactors                        # per reactor: extents, heats of reaction, ln(Q/K), duty
 cheme process crystallizers                   # per crystallizer/filter/dryer: basis, crystals, recovery, dry solid, moisture, duty
 cheme process stills                          # per batch still/solvent swap/column: cuts, residue, purity, recovery, reflux, boil-up time, duty per batch
+cheme process columns                         # per chromatography/ion-exchange column: buffers, eluate, CV, cycle and step time, bed and resin per batch
+cheme process fermenter [NODE]                # per aerobic fermenter and batch: black-box balance, OUR/CER/RQ, required kLa, air, P/V, heat, electricity
 cheme process energy                          # energy balances, simulation energy audit, boundary gaps
 cheme process pinch --dt-min 10               # pinch targets of the recorded simulation run
 cheme process furnace [K-101]                 # lime kiln: elements, off-gas, furnace energy closure (extra cantera)
@@ -139,12 +141,13 @@ cheme assess equipment [--write]              # equipment costs from published c
 cheme assess tea [--write] [--compare REV]    # TEA: capex build-up, cash flow, NPV/IRR/LCOP, drivers
 cheme assess lca [--write | --check]          # LCA per functional unit; lca/dataset.yaml, results
 cheme assess lca --write --case B             # case B's own LCI dataset: lca/datasets/<id>-b.yaml
+cheme assess metrics [--by-step] [--json]     # PMI by class and step, E-factors, atom economy, RME
 cheme datasheets draft [--tag T]              # draft datasheets for items without one (sources, TBD)
 cheme datasheets fill [--tag T] [--param k=v] # calculated sizes with their basis into the drafts
 cheme schema [equipment]                      # JSON Schema of a YAML file kind (none: list them)
 cheme migrate [--check | --write]             # add `schema: cheme/<kind>/v1` where a YAML input lacks it
 cheme migrate [PLANT] --to plant-formats [--write]  # towards the shared plant formats (plan + diff)
-cheme pid yaml export SHEET... | import MODEL  # a P&ID in pyDEXPI's YAML notation and back
+cheme pid yaml export SHEET... [--replace] | import MODEL  # a P&ID in pyDEXPI's YAML notation and back
 cheme serve                                   # read-only JSON API on 127.0.0.1:8765
 ```
 
@@ -398,7 +401,12 @@ build ventilates the buildings: terminals in each room, supply and extract ducts
 routed inside the building, the intake and exhaust to their louvres, each duct sized within
 its velocity limit (findings `layout-hvac-capacity`, `-duct-unrouted`, `-clash-duct`; skill
 `hvac-ducts`). The sections and rules:
-[docs/framework/layout-model.md](docs/framework/layout-model.md).
+[docs/framework/layout-model.md](docs/framework/layout-model.md). A room may name its EU GMP
+Annex 1 `grade` or ISO 14644-1 `iso_class` (default air changes ASSUMED, finding
+`layout-hvac-grade-air-changes`); `cheme assess facility-utilities` counts the fans, the
+heating, cooling and humidification of the outdoor air, WFI and clean steam per year or batch
+from `lca/facility-utilities.yaml` and prints them as `consumables:` for `lca/lca.yaml`
+(`--lca`; skill `gmp-facility-utilities`, ADR 0093).
 
 **Access and lifting.** The rules on the model check headroom over every walking surface
 (stairs, landings, platforms, structure floors), a free standing space in front of valves,
@@ -434,6 +442,25 @@ and `provenance`; never over a file it did not generate, `cheme.lca-dataset-not-
 undeclared case exits 2 and lists the declared ones. The study's own case is
 `lca/dataset.yaml`, unchanged. Details:
 [docs/framework/lci-scenarios.md](docs/framework/lci-scenarios.md), ADR 0045.
+
+**Green chemistry metrics.** `cheme assess metrics` gives the mass efficiency per kg of the
+reference product (`functional_unit.product` of `lca/lca.yaml`, `--product`, or the one product
+of category `product`; `--component` for the product's component in its streams): the process
+mass intensity in total and by class (reagents, solvents, water, consumables; ACS GCI
+Pharmaceutical Roundtable, Jimenez-Gonzalez et al. 2011), the complete (cEF = PMI - 1) and
+simple (sEF, without solvents and water) E-factors of Roschangar et al. 2015, solvent and water
+intensity, the solvent leaving the plant recovered, incinerated, to other waste treatment,
+emitted, in the product or of unknown fate (from the product's `category` or its `treatment` in
+`lca/lca.yaml`), the atom economy of each reaction (Trost 1991) and the reaction mass efficiency
+of each reactive block or step (Constable et al. 2002). A component's class is declared
+(`pmi_class: reagent | solvent | water` in `process/materials.yaml`) or follows a stated rule
+(formula H2O is water, a reactant of `process/reactions.yaml` a reagent); any other is
+`cheme.metrics-unclassified` and counted unclassified. Utility feeds are left out; consumables
+of `lca/lca.yaml` count in a mass unit only. `--by-step` adds each top-level block's own PMI per
+kg of the final product and its cumulative PMI with every block upstream (convergent routes).
+`--write` writes `checks/metrics.json` and `checks/metrics.md`; `--check` exits 1 when they are
+stale. Findings `cheme.metrics-*`; a negative sEF or an atom economy or RME above 1 is refused,
+not reported. Skill `pharma-green-metrics`, ADR 0086.
 
 **Techno-economic analysis.** `cheme assess tea` evaluates the economics against the decision
 `estimate/tea.yaml` states (npv, irr, lcop or cash cost and a threshold). It works for continuous
@@ -908,7 +935,12 @@ The block flow diagram (BFD) and process flow diagram (PFD) are generated, never
 Their source is two YAML files, schema `cheme/process/v1`:
 
 - `process/materials.yaml` (kind `process-materials`): components (id, name, formula, CAS, molar
-  mass, optional InChIKey and SMILES, checked by `cheme validate`), templates (ordered component lists) and the property method;
+  mass, optional InChIKey and SMILES, checked by `cheme validate`; a lump such as microbial
+  biomass declares `elemental_composition: {mass_fractions, ash, basis: dry|wet, moisture,
+  source}` and may then have a fractional per-C-mol formula, e.g. `CH1.8O0.5N0.2`, or have it
+  derived from the mass fractions; its `molar_mass` is per C-mol without ash, which is a
+  component of its own; `cheme.process-lump-*`, ADR 0081; standard lumps with sources in
+  `domains/chemistry/data/biomass-and-media.yaml`), templates (ordered component lists) and the property method;
 - `process/flowsheet.yaml` (kind `process-flowsheet`): units (every value without its own unit
   is in these; pressure absolute, gauge only as an explicit unit, `Nm3/h` only with
   `normal_conditions`), cases, the balance tolerance, `feeds` and `products` (DEXPI `Source` and
@@ -1099,7 +1131,17 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   `hazard.mtt_from: bubble-point` takes the MTT from the content's bubble point at the vessel's
   pressure instead (Raoult's law over `vapour_pressure`, else `normal_boiling_point` and
   `heat_of_vaporization`; the lower of the worst moment's content and that after the cooling
-  failure; dissolved gases left out; JSON `bubble_point`).
+  failure; dissolved gases left out; JSON `bubble_point`). ADR 0088
+  (`domains/safety/decomposition.py`, `energetic.py`): `hazard.decomposition: {onset, dH_d,
+  Ea, A | q_ref at T_ref, cp, mass_fraction, provenance, source}` from DSC/ARC gives a TD24
+  calculated from TMRad = cp R T^2 / (q(T) Ea) (Townsend and Tou; adiabatic, zero order) and
+  TMRad at T_p and the MTSR (JSON `decomposition`); incomplete kinetics leave it open, a TD24
+  at or above the onset is refused, and a given `hazard.td24` is used with a disagreement over
+  5 K reported (`cheme.reactor-hazard-decomposition`). Components with a `smiles` are screened
+  (RDKit, extra `chemistry`) for energetic groups (UN Manual of Tests and Criteria Appendix 6,
+  Bretherick; `domains/safety/data/energetic-groups.yaml`) with their oxygen balance (JSON
+  `energetic`): `cheme.reactor-hazard-energetic` asks for calorimetry (a warning on a reactor
+  without TD24), `cheme.reactor-hazard-toxic` flags a cyanide.
 - **Reactor choice**: **`cheme process reactor-choice NODE --product P [--key K] [--tanks N]
   [--case C] [--svg FILE] [--region-svg FILE] [--json | --csv]`** compares an ideal PFR, one CSTR and N CSTRs in series for a
   step's reactions: yield and selectivity of P against the key's conversion over a range of
@@ -1124,14 +1166,25 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   conversion, products: {id: S}}` (kmol formed per kmol of the key converted); `process
   propagate` solves the extents of its parallel and series reactions
   (`chemistry.reactions.selectivity_extents`), refusing selectivities the reactions cannot give.
+- **Bioprocess recipe** (ADR 0090): a unit procedure's `seed_train: [{id, volume |
+  inoculum_ratio, transfer_fraction, parallel, duration | operations, vessel}]` sizes each stage's
+  vessel and counts it in the cycle (`<procedure>/<stage>`); a `sterilise` operation's
+  `sterilise: {mode: batch | continuous, hold_temperature (default 394.15 K), hold,
+  start_temperature, end_temperature, volume, density, heat_capacity, steam_latent_heat, flow,
+  heat_recovery}` and a `sip`'s `{mode: vessel, heat_up, hold}` give their time and steam per
+  batch; `uses: [{id, material | solution, amount, unit}]` on any operation lists what it uses
+  per batch (keys `<procedure>/<operation>/<use>[/<component>]`), which an LCA consumable takes
+  with `from_recipe: [glob]`. **`cheme process solutions [--json]`** makes up
+  `process/solutions.yaml` (`cheme/solutions/v1`: components by `molarity`, `g_per_L` or
+  `wt_percent`, the `solvent` the rest of `density` x `volume`).
 - **Batch recipe**: **`cheme process recipe [--case C] [--svg FILE] [--json]`** reads
   `process/recipe.yaml` (`cheme/recipe/v1`, ADR 0051): the `batch_size` (kg, t or m3 of one
   stream per batch), the `hours_per_year`, and the `unit_procedures` (ISA-88 names: a unit, its
   `parallel` units, its ordered operations charge, heat, dose, react, cool, transfer, distil,
-  filter, dry, clean, hold or other, each with a `duration` or, for dose and react, `from:` a
+  filter, dry, column, clean, hold, sterilise, cip, sip, inoculate or other, each with a `duration` or, for dose and react, `from:` a
   batch or semi-batch step's model; for distil, `from:` a still step's boil-up time (ADR 0055);
   for dry and filter, `from:` a dryer or a filter with `filtration:` (ADR 0057); for transfer,
-  `from:` the semi-batch whose dose takes what the unit makes, that dose's time (ADR 0073); a
+  `from:` the semi-batch whose dose takes what the unit makes, that dose's time (ADR 0073); for column, `from:` a `column:` step's cycles x cycle time (ADR 0083); a
   unit procedure gives `unit:` or `units:`, several steps in one vessel). It gives each unit's
   occupancy, the cycle time (the bottleneck), the batches per year, one batch's timeline (a unit starts at the previous one's `transfer`, or at
   its `start`) and the batch-size stream's year-average rate; `--svg` draws one batch as a
@@ -1410,6 +1463,22 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   solid`), a surface rate's solid not in `batch.solids`, a photochemical rate law without
   `batch.light` ((warning) a light without one), an undeclared absorber, reflux, solids or a
   light on reactions not all liquid-phase.
+  A gas fed on demand at constant pressure (ADR 0087): a `batch.dosing` entry `{stream,
+  on_demand: {gas, pressure, kla, henry: {points, provenance, source}, provenance, source}}`
+  (no `time` or `profile`; one per batch; isothermal) whose stream carries only the gas, its
+  flow the most the batch may draw. The liquid takes up `min(kinetic demand, kLa (c* - c_L))`
+  with `x* = pressure / H(T)` (Henry's law on the liquid's moles, `kla` 1/s on the liquid's
+  volume), the dissolved gas quasi-steady; a batch drawing more than its stream supplies is
+  refused (the message gives what it draws), what it does not draw leaves by the vent, else with
+  the liquid (a note). `process reactors` gives `on_demand` (`drawn_kmol_h`, `drawn_kg_h`,
+  `peak_kmol_s`, `peak_kg_h`, `peak_kmol_s_m3`, `peak_time_s`, `gas_limited_s`,
+  `gas_limited_fraction`, `feed_limited_by`, `profile`), the amounts and the peak per hour of
+  charge; `process recipe` gives them per batch (`gases`: `peak_rate` kmol/s, `peak_kg_h`,
+  `peak_time`, `kmol`, `kg`), as its vents; the cooling-failure potential leaves
+  the gas's supply open (it never limits an extent). `reactor-hazards` gives `on_demand` and
+  `cheme.reactor-hazard-gas-limited` (warning: the transfer limits the reaction for part of the
+  batch, the dosed reactant accumulating); `cheme.process-reactor` (warning) where the stream's
+  flow is not what the batch draws.
 - **Liquid-phase reactions**: a reaction with `phase: liquid` takes its `equilibrium_constant`
   on `basis: mole_fraction`, `activity` (UNIFAC from the components' CAS numbers, extra
   `props`; `activity_model: ideal` in `reactions.yaml` for activity coefficients of 1) or
@@ -1543,6 +1612,32 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
     cooling or condenser is assumed.
   - The tests are `tests/test_solids_followups.py`, the decision
     `docs/adr/0076-crystallizer-wash-and-dryer-follow-ups.md`.
+- **Antisolvent crystallization and a hydrate's bound water** (ADR 0091):
+  - `crystallizer.solubility.table: {antisolvent, temperatures, fractions, values,
+    jouyban_acree}` gives the solubility in a solvent mixture over temperature (K) and the
+    antisolvent's mass fraction in the solute-free solvent mixture, in the solubility's `unit`
+    (`kg/kg_solvent`, `mol/kg_solvent` or `mass_fraction`) per kg of that mixture. The
+    antisolvent is the crystallizer's one spectator (`spectators: [ANTISOLVENT]`); no
+    evaporation. The solubility is read at the mother liquor's solute-free composition, so
+    `C = (S - s (W + A)) / (a - s (1 - a))`; a hydrate takes its water from the free solvent
+    (successive substitution). Bilinear inside the data; with `jouyban_acree: {constants: [J0,
+    J1, J2], provenance, source}` across the fractions by `ln s_m = f1 ln s1 + f2 ln s2 + (f1 f2
+    / T) sum J_i (f1 - f2)^i` on the neat solvents' columns (Jouyban 2008, J. Pharm. Pharm. Sci.
+    11(1):32-58; `f1` the antisolvent's fraction). A temperature or composition outside the
+    table is refused (`cheme.process-crystallizer` in validate,
+    `cheme.process-crystallizer-unsupported` in the report), never extrapolated.
+  - `cheme process crystallizers` reports `antisolvent`: its solute-free mass fraction in the
+    mother liquor, the kg fed per kg of product, the kg/h leaving by each outlet and the stream
+    and node it goes to; `cheme.process-crystallizer-antisolvent` (info) says so, and whether
+    it leaves at a product (not recovered in the flowsheet).
+  - `dryer.hydrate: {crystal, anhydrous, water}`: n water per formula unit from the formulas
+    (the crystal's water stays in the product); the bound water's mass fraction of the product
+    is reported, and a residual moisture below it is `cheme.process-dryer-hydrate` (warning:
+    a total-water specification that low is reached only by over-drying the crystal).
+  - Predicted solubilities (COSMO-RS, UNIFAC, ML) are screening evidence only: a table from a
+    prediction carries `provenance: assumed` and the method in `source`.
+  - The tests are `tests/test_antisolvent_crystallization.py` (Tris in water-methanol,
+    Schindler, Robinson and Bates 1968, J. Res. NBS 72A:141, Table 2).
 
 - **Batch still and solvent swap**: a block or step with `still:` (ADR 0055,
   `domains/process/batch_still.py`) is a batch (Rayleigh) still: one equilibrium stage, total
@@ -1749,6 +1844,55 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
     the still's at the end of the cut where it rises (there the distillate's is no bound).
     Worked example `examples/process-batch-rectification`. One reflux policy for all cuts; the
     column and its condenser are not sized.
+- **Chromatography and ion-exchange columns** (ADR 0083, `domains/process/columns.py`): a step
+  (or a block without steps) with `column:` is a packed resin bed run in bind-and-elute cycles.
+  It gives the dynamic binding `capacity` (`component`, g/L of bed, optionally the
+  `residence_time` in min it was measured at), the `load_ratio`, `cycles` per batch,
+  `bed_height` (cm), `velocity` (cm/h), the `resin` (`lifetime` in cycles, `bulk_density` kg/L)
+  and the `phases` in order (`equilibrate`, `load`, `wash`, `elute`, `strip`, `regenerate`,
+  `cip`, `other`): each names its material `inlet` and `outlet` port; a buffer gives `volumes`
+  (CV), `composition` (mass fractions) and `density`; `yields` (component -> fraction of its
+  load) and `cuts` (`outlet`, `start` and `end` in CV of the phase, `yields`) say where the load
+  components go; what none takes leaves with the load's flow-through. The bed loaded per hour
+  is `1000 m_bound / (capacity x load_ratio)` L, every buffer CV of it; the balance closes by
+  construction. No isotherm or breakthrough curve (stated capacity and yields).
+  - `process propagate --fill` writes the buffer inlets and every outlet (rule `column`).
+  - **`cheme process columns [--case C] [--json]`** reports the bed loaded per hour, each
+    phase's CV, time, volume and mass, the outlets with the bound component's concentration,
+    the yields, the balance, the cycle and step time, the resin used, and per batch of
+    `process/recipe.yaml` the bed volume and diameter and the buffers
+    (`cheme.process-column-unsolved`, `-outlet`, `-batch`, `-note`).
+  - `validate` reports `cheme.process-column`: a column beside another model, ports no phase
+    names or that are not the node's, the load's inlet shared with a buffer, undeclared
+    components, yields beyond 1, and a load whose residence time is shorter than the
+    capacity's (refused, not extrapolated).
+  - A recipe operation `kind: column` takes `from:` the column its step time (cycles x cycle).
+    An LCA consumable with `column: <step>` (a mass unit) takes the resin used up, the bed
+    loaded over the lifetime times the bulk density, with its `disposal:`.
+- **Aerobic fermenters** (ADR 0082, `domains/process/fermenter.py`): a step (or block) with
+  `fermenter:` is checked per batch, beside its own balance (it writes no streams). It gives
+  `mode` (batch, fed-batch), `duration` (h), `volume` (initial, final m3), `temperature` (K),
+  `pressure` (head space, kPa(a)), `components` (substrate, biomass lump, nitrogen source,
+  optional product; O2, CO2, H2O), `biomass` (initial, final kg dry cells/m3), `titre`,
+  `yields` (Y_x/s, Y_p/s, maintenance m_s), an optional growth `profile` of (h, share)
+  segments, `trace_elements` (Co, P supplied by the medium, left out of the balance),
+  `oxygen` (DO limit: `critical` mol/m3 or `saturation` share; inlet `fraction`,
+  `solubility_factor`), a declared `kla` with source, `air` (`vvm` or `transfer_efficiency`,
+  compressor `discharge_pressure` and `efficiency`), `agitation` (gassed shaft `power` or
+  `power_per_volume`, `drive_efficiency`) and `cooling` (`ua` kW/K, `delta_t` K). Substrate =
+  G / Y_x/s + P / Y_p/s + m_s integral(X V dt) (Pirt 1965); C, H, O, N balances give the
+  nitrogen source, O2, CO2 and water (refused when they cannot close). C* from the Henry
+  constant of O2 (Sander 2023; 274-328 K, refused outside) at the outlet gas's O2 fraction;
+  required kLa = OUR / (C* - C_min), the largest over both ends of every profile segment. Heat 460 kJ/mol O2 (Cooney et al. 1969) plus
+  agitation. No kinetics and no kLa correlation (inputs with their source).
+  - **`cheme process fermenter [NODE] [--json]`** reports substrate, nitrogen source, O2, CO2,
+    water and the carbon split, peak and mean OUR, CER, RQ, C*, the required and declared kLa,
+    the air (Nm3 per batch, vvm, transfer efficiency), vent water, P/V, the heat per batch and
+    the peak duty against UA dT, and the electricity per batch and per kg product
+    (`cheme.process-fermenter-unsolved`, `-range`, `-oxygen`, `-heat`, `-note`; exit 1 on an
+    error).
+  - Reaction evidence observations take `bio:` (organism, mode, titre, productivity,
+    `yield_xs`, `yield_ps`, duration, scale, medium).
 - **Model duties on energy streams** (ADR 0059, `domains/process/duties.py`): an isothermal
   `reactor: batch` or `semibatch`, a `still:`, a `crystallizer:` with `energy:` and a
   conversion step (`reactions:` with conversions or a `selectivity:`) give the heat they
@@ -1902,6 +2046,19 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
 - **`cheme chemistry thermo NAME... [--fit LO,HI]`** (extra `props`) prints a component's
   `ideal_gas` entry from chemicals: ATcT formation enthalpy, entropy and Poling's Cp/R (to
   1000 K), or Cp/R fitted to thermo's ideal-gas heat capacity over LO to HI K.
+- **`cheme chemistry speciation -a REAGENT=M ... [--temperature T] [--salt SYSTEM:FORM |
+  --target-ph PH] [--titrant HCl] [--json]`** (ADR 0084, skill `aqueous-speciation`) is a
+  screening acid-base speciation: the charge balance of the reagents (mol per kg of water) with
+  the pK, ionization enthalpy and heat capacity of `domains/chemistry/acid_base.yml` (Goldberg,
+  Kishore and Lennen 2002; HCN Izatt et al. 1962) and Davies activity coefficients. It prints
+  the activity pH, each system's fractions and apparent pK', the buffer capacity and, with
+  `--salt` or `--target-ph`, the demand of a strong acid or base titrant and the pH at that end
+  point. `--system S --ph PH [--ionic-strength I]` prints the fractions at a given pH; `--list`
+  the systems and reagents. Refused with exit code 3 (`cheme.chemistry-speciation-ionic-strength`
+  above I = 0.5 mol/kg, `-range` outside 0-50 C, `-unknown`, `-end-point`, `-titrant`).
+  Python: `chemistry.speciation.speciate`, `species_fractions`. A component of
+  `process/materials.yaml` that is an ion takes `charge:`; `cheme validate` then checks the
+  charge of every reaction (`cheme.reaction-charge-balance`) and of every reactive block or step.
 - **`cheme process streams [--case C] [--md | --csv | --json]`** prints the stream table
   (value, unit and provenance per property, calculated values, stale ones marked) and the
   balances.
@@ -2174,7 +2331,7 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   are refused by the phase route and by the simulation
   translation, `cheme.process-sim-electrolyte`; the phase route has no solid phase).
   Electrolytes are `limited`: the electrolyte route runs Pitzer's liquid model for aqueous NaCl
-  only (`cheme process electrolyte`, below). The phase route claims no application range; the simulation
+  and, at 25 C, HCl only (`cheme process electrolyte`, below). The phase route claims no application range; the simulation
   route claims one only where a test benchmarks it (today Peng-Robinson (PR) for N2/O2/Ar and their
   mixtures, Soave-Redlich-Kwong (SRK) for each of them alone, NRTL for the ethanol + water
   bubble points at 101.3 kPa(a) against measured VLE data, on DWSIM 9.0.5,
@@ -2191,7 +2348,7 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   when a pair is missing. Python: `thermodynamics.coverage.interaction_parameter_coverage`.
 - **`cheme process electrolyte --temperature T --pressure P [--temperature-unit K]
   [--pressure-unit bar(a)] (--molality M | --mass-fraction W | --species Na+=M,Cl-=M)
-  [--system NaCl-H2O] [--json]`** (extras `cantera` and `props`) runs a
+  [--system NaCl-H2O|HCl-H2O] [--json]`** (extras `cantera` and `props`) runs a
   qualified aqueous electrolyte system of the versioned contract
   `domains/process/thermodynamics/electrolytes.yml` (ADR 0027): today NaCl-H2O, through Pitzer's
   equations in Cantera's `HMW-electrolyte` phase with the Silvester and Pitzer (1977) parameters,
@@ -2208,7 +2365,10 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   ion, `-charge-balance`, `-phase` for a boiling solution, `-system`), never computed with a
   neutral-fluid model. A brine in a mass balance with specified splits (an inventory) needs no
   property model; its properties come from this route or stay unclaimed. Python:
-  `thermodynamics.electrolytes.electrolyte_state`.
+  `thermodynamics.electrolytes.electrolyte_state`. `--system HCl-H2O` (ADR 0084): Pitzer and Mayorga's
+  (1973) parameters, complete dissociation into H+ and Cl-, at 298.15 K only, up to 200 kPa(a)
+  and 5 mol/kg, checked against Hamer and Wu (1972) Table 4 within the same tolerances; no
+  enthalpy, and the HCl partial pressure over the solution is not computed.
   A converged run is also checked for energy, independently of the duty balance DWSIM closes
   itself; the record keeps the audit under `energy`. Exchangers: the hot and cold composite
   curves from the solved temperatures and duties (counter-current, constant heat capacity flow
@@ -2429,7 +2589,7 @@ file's schema.
 | kind | passes when |
 |---|---|
 | `validate` | no `cheme validate` finding at `fail_on` (`error`, the default; `warning`; `info`) or above, among the `rules` (ids, `*` matches; default all), that neither the gate's `accept: [{id, reason}]` nor the repository-wide `accept:` list names (errors are never accepted); a gate that `cheme.generated-sheet-drift` could fail runs the P&ID generators, as `cheme validate` does, and fails on `cheme.generator-failed` (a generator that cannot run) as on drift: a rule that matches the drift (`cheme.generated-*` included) matches it too |
-| `files` | every glob of `files` matches a file inside the repository |
+| `files` | every glob of `files` matches a file inside the repository; a glob ending in `.xml` is also met by the sheet in pyDEXPI's YAML notation (`pid/*.xml` by `pid/*.dexpi.yaml`) |
 | `command` | the shell `command`, run at the repository root, exits 0 |
 | `on-sheet` | the `tags` are drawn on the `sheet` (or each of `sheets`; neither: any sheet), and at least `min_count` (1) items of each of `classes` |
 | `datasheets` | every equipment-list item has a valid `equipment/datasheets/<TAG>.yaml` (`cheme schema datasheet`; an empty list fails) |
@@ -2578,6 +2738,19 @@ first key is `schema: pac/...`, and reports its findings with their own rule ids
 (`pac.unit-legacy`, `pac.ref-unresolved`, `pac.provenance-missing`, ...), then cheme-as-code's
 rules. A plant without such files is checked exactly as before.
 
+The equipment, line, instrument and special-item lists may be written in the shared format at
+their own paths (ADR 0095): `schema: pac/equipment-list/...`, `pac/line-list/...`,
+`pac/instrument-list/...`, `pac/special-item-list/...` (`cheme init` writes its equipment, line
+and instrument lists so; it writes no special-item list). Such a list
+is the source every tool reads, through one loader, as cheme-as-code's list: its fields map to
+cheme-as-code's (`TagName` is `tag`, `UpperLimitDesignPressure` in any pressure unit is
+`design_pressure_barg`, ids name the items a line connects), and `x-cheme:` holds what the shared
+fields have no place for, never overriding them. What cheme-as-code cannot read of it is
+`cheme.shared-list-value` (a unit, a reference, an id, an `x-cheme` value the shared field
+contradicts) or `cheme.shared-list-unread` (a value it has no place for, an entry or list it
+cannot read). `cheme schema <kind>` prints the shared schema in such a plant; skill `lists-sync`
+gives the field table.
+
 `cheme migrate [PLANT] --to plant-formats` prints what it would change, its findings and a diff;
 `--write` writes it:
 
@@ -2586,16 +2759,35 @@ rules. A plant without such files is checked exactly as before.
   become UCUM (`bar(a)` -> `bar{a}`, `°C` -> `Cel`), a composition keyed by formulas becomes one
   keyed by component ids, and the provenance comes from the file's markers (default
   `specified`; `assumed` where its comment or entry says ASSUMED);
-- `pac/components.yaml`, `pac/simulation-basis.yaml`, `pac/equipment-list.yaml`,
-  `pac/line-list.yaml`, `pac/instrument-list.yaml` derived from cheme-as-code's files, which
-  stay the sources (`# cheme-derived-from:` lines; `cheme.pac-derived-outdated` once they change);
-- `plant.pac.yaml`, declaring them and the YAML P&IDs.
+- the equipment, line, instrument and special-item lists in place, in the shared format: the
+  source from then on (ADR 0095). Every value and comment is carried (a byte order mark is not
+  written back); before anything is written the plan is read back, values and comments, and a
+  list it would not carry exactly refuses the migration on the source line. All the lists or
+  none: one that does not read, or that lists a tag twice, keeps them all as they are. ADR
+  0080's derived copies in `pac/` are removed, unless one was edited by hand (compared whole,
+  comments too, with what ADR 0080 derives now): then the migration is refused on it. The plan
+  names the check commands and scripts that read a list as text and the generated files whose
+  recorded fingerprint goes stale (`cheme.migrate-note`);
+- `pac/components.yaml` and `pac/simulation-basis.yaml` derived from cheme-as-code's files, which
+  stay their sources (`# cheme-derived-from:` lines; `cheme.pac-derived-outdated` once they
+  change);
+- `plant.pac.yaml`, declaring them, the lists and the YAML P&IDs.
 
 What it does not convert safely it reports: `cheme.migrate-unconverted`, `cheme.migrate-dropped`,
 `cheme.migrate-provenance`, `cheme.migrate-note`. `cheme pid yaml export pid/P-01.xml` writes
 `pid/P-01.dexpi.yaml` and `pid/P-01.drawing.dexpi.yaml` (pyDEXPI's notation) and checks the
-round trip; point the sheet's `file:` at the YAML file and remove the XML (and rename the
-sheet's ids in `checks/checks.yaml` `accept:`) once it is the sheet. `validate`, `render` and the
+round trip; with `--replace` the YAML becomes the sheet, all of it or nothing: it also rewrites
+the sheet's `file:` in `plant.yaml`, the ids in `checks/checks.yaml` `accept:` (a pattern when
+every file it matches is converted), the sheet a gate's `command:` reads, and a HAZOP study's
+analysed input (the XML's revision kept: `validate` asks for the reassessment that `cheme safety
+hazop stamp` records); removes the XML; and reports what else names the file
+(`cheme.pid-yaml-reference`: gate commands to check, and those reading the sheets by a pattern
+or running a script that names them; the layout model, lifting study and what
+cites the layout model's output to regenerate, datasheets citing it, scripts, texts; ADR 0094).
+A sheet's keys and default id are its stem in either notation, so the layout model does not
+change; a sheet listed in both notations is an error (`cheme.sheet-notation-twice`). A sheet in
+YAML is its model and its drawing file: what records the sheet as an input (the layout model,
+a HAZOP study's analysed inputs) records both. `validate`, `render` and the
 viewer read YAML sheets; `fmt`, `show`, `copy`, `move`, `rename`, `set`, `fragment` and the
 authoring API are XML-only. `cheme pid yaml import` writes DEXPI XML back.
 
@@ -2711,6 +2903,7 @@ skills in `.claude/skills/`:
 | `structures-access` | what goes on a steel structure, frames, cold boxes and enclosures, platforms, ladders and stairs for manways and valves above 2.5 m, escape routes, maintenance envelopes |
 | `tea` | techno-economic analysis: `estimate/tea.yaml` (decision, basis, capex build-up from the estimate, prices with sources, fixed opex, finance, uncertainty, scenarios), `cheme assess tea`, the dominating premises and break-even values, `--compare` on a shared basis |
 | `area-classification` | `layout/zones.yaml`: hazardous, oxygen-enriched and oxygen-deficient zones from release sources (release grade, substance) and the ASSUMED radius table, keep-clear and escape zones; review by a competent person |
+| `pharma-green-metrics` | PMI by class (reagents, solvents, water, consumables) and by step, cEF and sEF, solvent and water intensity, solvent recovered vs incinerated, atom economy and RME with `cheme assess metrics`; what counts, literature ranges and pitfalls (recycles, process water, fermentation media) |
 
 Agents edit the XML files directly. There is deliberately no MCP server and no edit-operation
 API: the experiment is how far direct file editing with validation goes. `copy` and `fragment`

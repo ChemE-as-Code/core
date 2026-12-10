@@ -928,9 +928,14 @@ def _stream_values(process: Process, stream: StreamDef) -> dict[str, list[Any]]:
     for case, state in stream.state.items():
         sid = f"{stream.id}.{case}"
         old = set(stale(process, stream, case))
-        if state.pressure is not None and "pressure" not in old:
-            unit = state.pressure.unit or fs.units.pressure
-            factor, kind = PRESSURE_UNITS.get(unit, (1.0, "absolute"))
+        unit = state.pressure.unit or fs.units.pressure if state.pressure is not None else None
+        if state.pressure is not None and "pressure" not in old and unit not in PRESSURE_UNITS:
+            # another unit is a validate error (cheme.process-unit), never read with a factor 1
+            values.setdefault("notes", []).append(
+                f"pressure not exported ({case}): {unit!r} is no absolute or gauge unit"
+            )
+        elif state.pressure is not None and "pressure" not in old:
+            factor, kind = PRESSURE_UNITS[unit]
             dexpi_unit = (
                 C.PressureAbsoluteUnit.KILOPASCAL
                 if kind == "absolute"
