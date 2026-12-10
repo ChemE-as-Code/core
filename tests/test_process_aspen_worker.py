@@ -339,6 +339,24 @@ def test_names_skip_missing_elements_and_leaves():
     assert aspen_worker.names(Tree(), "\\X") == []
 
 
+@pytest.mark.parametrize(
+    ("command", "image"),
+    [
+        (  # V14, as registered: unquoted, with spaces
+            "C:\\Program Files\\AspenTech\\Aspen Plus V14.0\\GUI\\Xeq\\aspenplus.exe -Automation",
+            "C:\\Program Files\\AspenTech\\Aspen Plus V14.0\\GUI\\Xeq\\aspenplus.exe",
+        ),
+        (
+            '"C:\\Program Files\\A\\AspenPlus.EXE" -Automation',
+            "C:\\Program Files\\A\\AspenPlus.EXE",
+        ),
+        ("C:\\A\\server.exe", "C:\\A\\server.exe"),
+    ],
+)
+def test_the_server_image_is_read_from_its_command(command, image):
+    assert aspen_worker.server_image(command) == image
+
+
 def test_values_are_json_safe():
     found = FakeAspenPlus().node("\\Data\\X")
     found.value = float("nan")

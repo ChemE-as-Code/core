@@ -87,9 +87,7 @@ class WindowsHost:
                 server = winreg.QueryValue(key, None)
         except OSError:
             return None
-        command = server.strip()
-        image = command[1:].split('"', 1)[0] if command.startswith('"') else command.split()[0]
-        return clsid, image
+        return clsid, server_image(server)
 
     def file_version(self, image: str) -> str | None:
         try:
@@ -171,6 +169,17 @@ class WindowsHost:
         import pythoncom
 
         pythoncom.CoUninitialize()
+
+
+def server_image(command: str) -> str:
+    """The executable of a ``LocalServer32`` command. V14 registers it unquoted, with spaces in
+    the path (``C:\\Program Files\\AspenTech\\...\\aspenplus.exe -Automation``, verify-live
+    item 1)."""
+    command = command.strip()
+    if command.startswith('"'):
+        return command[1:].split('"', 1)[0]
+    end = command.lower().find(".exe")
+    return command[: end + 4] if end >= 0 else command.split()[0]
 
 
 def allow_bad_context() -> None:

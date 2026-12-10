@@ -44,7 +44,8 @@ RELEASES = {"V14": Release("V14", "Apwn.Document.40.0", "40.")}
 #: Aspen unit spelling -> cheme's spelling (ADR 0096: never a UCUM code; Aspen's ``C`` would be
 #: the coulomb in UCUM). Aspen pressures are absolute. An alias enters only with a check of its
 #: factor against Aspen (verify-live item 12: the same results read under the ENG and SI unit
-#: sets agree with cheme's factors to Aspen's nine digits; Btu is the IT Btu). ``lbmol/hr`` has
+#: sets, and tonne/hr against kg/sec, agree with cheme's factors to Aspen's nine digits; Btu
+#: is the IT Btu). ``lbmol/hr`` has
 #: no cheme unit and the calorie is unchecked (cheme's is the thermochemical one), so both wait.
 UNIT_ALIASES = {
     "K": "K",
@@ -65,6 +66,7 @@ UNIT_ALIASES = {
     "F": "degF",
     "psia": "psi(a)",
     "lb/hr": "lb/h",
+    "tonne/hr": "t/h",
     "Btu/hr": "Btu/h",
 }
 

@@ -640,6 +640,9 @@ def test_aspen_names_and_units():
     assert convert_units(315.0, aspen.aspen_unit("psia"), "Pa(a)") == pytest.approx(2171848.55)
     assert convert_units(13322.3919, aspen.aspen_unit("lb/hr"), "kg/s") == pytest.approx(1.67859315)
     assert convert_units(1409996.63, aspen.aspen_unit("Btu/hr"), "W") == pytest.approx(413229.221)
+    assert convert_units(11.8610276, aspen.aspen_unit("tonne/hr"), "kg/s") == pytest.approx(
+        3.2947299
+    )
     with pytest.raises(KeyError):
         aspen.aspen_unit("lbmol/hr")
     with pytest.raises(KeyError):
