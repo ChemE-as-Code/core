@@ -235,4 +235,5 @@ nav:
       - "0092 Estimated properties and a dilute-aqueous package": adr/0092-estimated-properties-and-a-dilute-aqueous-package.md
       - "0093 GMP facility utilities": adr/0093-gmp-facility-utilities.md
       - "0094 Converting a sheet's notation changes no result": adr/0094-converting-a-sheets-notation-changes-no-result.md
+      - "0095 The shared lists are the source": adr/0095-shared-lists-are-the-source.md
       - Template: adr/template.md
