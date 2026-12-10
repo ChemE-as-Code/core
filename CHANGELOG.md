@@ -27,6 +27,18 @@
 
 ### Fixed
 
+- A described line end in a shared line list gets the boundary its words name (ADR 0095,
+  amended): `cheme migrate --to plant-formats` wrote every end that is no id, tag or boundary
+  word as a `utility_header`, so battery-limit feeds, product rundowns, carrier manifolds and
+  vents became utility headers. A small table (`shared_lists.END_WORDS`) now gives `atmosphere`,
+  `drain`, `road_tanker` or `utility_header` by the end's words, else `battery_limit`. The reader
+  takes a described end of every boundary as its description without a
+  `cheme.shared-list-unread` finding (it reported a described `battery_limit`), and reads it back
+  as the text cheme-as-code wrote.
+- Review records of one date added in one commit (a history import) are ordered by round:
+  `<date>-<topic>` is round 1 and `<date>-<topic>-<n>` round *n*, so `-2` comes before `-10`.
+  They were ordered by file name, so the unsuffixed first round counted as the latest and
+  findings later rounds had closed stayed open in `cheme status`, the review gates and sign-off.
 - Every file cheme writes is LF on every platform (#493). The writers opened their outputs in
   text mode with the platform newline, so on Windows `cheme assess lca --write`,
   `cheme assess metrics --write` and the other writing commands produced CRLF files (`lca/*.csv`,

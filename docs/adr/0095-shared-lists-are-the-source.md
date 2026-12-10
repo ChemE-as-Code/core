@@ -52,7 +52,7 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
      listed tag followed by a nozzle (`P-101 N2`) is the tag's id; an unlisted tag, or its
      nozzle (`E-999 N1`), has no shared end and stays under `x-cheme`; other text, a word
      without a digit too (`CW`, `flare`), is a utility header with its description (one
-     without a description reads `utility header`). A shared end names equipment, special items
+     without a description reads `utility header`; amended below: the boundary by its words). A shared end names equipment, special items
      and lines (an instrument's id is reported), an item's `line` a line; an id that names
      nothing, at a line end or as an item's `line`, is reported and not read;
    - a quantity is written as its number as written when that is a plain decimal (`10.50`),
@@ -198,3 +198,23 @@ document (6 plants with layout files) and the datasheet report.
 - A second run: "Nothing to migrate" for the 157 that migrate.
 - asu-1 as ADR 0080 left it (96a696ab): its three derived copies compared and removed, the
   manifest repointed, every output identical, `cheme validate` exit 0 before and after.
+
+## Amendment (2026-12-10): a described line end's boundary by its words
+
+Decision 3 made every described line end a `utility_header`, so battery-limit feeds, product
+rundowns, carrier manifolds and vents to the atmosphere were written as utility headers (184
+ends in the process library, 26 in lng-terminal-1). And the reader reported a described
+`battery_limit` (`{boundary, description}` beside a boundary other than `utility_header`) as
+unread, so a plant could not correct one.
+
+- A described end (text that is no boundary word, id or tag) gets the boundary its words name,
+  from a small table (`shared_lists.END_WORDS`), matched as whole words in any case, in this
+  order: `atmosphere` (atmosphere, atm, silencer), `drain` (drain, sewer, OWS, CDS, oily water),
+  `road_tanker` (tanker, truck), `utility_header` (cooling water, steam, condensate, nitrogen,
+  instrument and plant air, fuel gas, flare, fire water, demineralised water and their
+  abbreviations, header, users); anything else is the `battery_limit`. Where a line ends comes
+  before what it carries: a steam silencer is the atmosphere, a condensate drain a drain.
+- A described end of any of the five boundaries reads as its description, without a finding:
+  cheme-as-code keeps the text, and its migration derives the boundary from it again. A
+  boundary outside the five stays unread (plant-formats refuses it before).
+- The way back is unchanged and exact: the description is cheme-as-code's end text as written.

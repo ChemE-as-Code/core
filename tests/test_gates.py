@@ -3,6 +3,7 @@
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 from typer.testing import CliRunner
 
@@ -449,6 +450,34 @@ def test_previous_findings_must_be_carried_forward(plant: Path, monkeypatch):
 
     still_open = {row.id for row in open_findings(load_records(Workspace(plant)))}
     assert still_open == {"2026-10-18-design#1"}
+
+
+@pytest.mark.parametrize("rounds", [2, 3, 10])
+def test_records_of_one_date_and_commit_are_ordered_by_round(plant: Path, rounds: int):
+    """A history import adds a day's rounds in one commit: the unsuffixed record is round 1 and
+    ``-2`` comes before ``-10``, so the last round's status is the finding's status."""
+    from chemeascode.foundation import gitinfo
+    from chemeascode.foundation.reviews import load_records, open_findings
+
+    fix = commit_all(plant)
+    names = ["2026-11-05-design"] + [f"2026-11-05-design-{n}" for n in range(2, rounds + 1)]
+    for n, name in enumerate(names, start=1):
+        own = "| 2026-11-05-design#1 | P-01 | T4750 | no vent | high | open | add one |\n"
+        if n > 1:
+            own = f"| {name}#1 | P-01 | T4750 | font | low | accepted: cosmetic, A. P. | - |\n"
+        path = write_record(plant, name=name, body=own)
+        if n > 1:
+            status = f"closed {fix[:7]}" if n == rounds else "open"
+            path.write_text(
+                path.read_text()
+                + "\n## Previous findings\n\n| id | finding | severity | status |\n"
+                f"|---|---|---|---|\n| 2026-11-05-design#1 | no vent | high | {status} |\n"
+            )
+    commit_all(plant, "import the review history")
+    records = load_records(Workspace(plant))
+    assert len({gitinfo.first_added(plant, r.name) for r in records}) == 1
+    assert [r.stem for r in records] == names
+    assert not open_findings(records)
 
 
 def test_schema_review_and_hyphenated_kinds():
