@@ -6,7 +6,6 @@ exclusive writer lock, concurrent-input check and archived entry make that bound
 
 from __future__ import annotations
 
-import contextlib
 import json
 import math
 import os
@@ -20,6 +19,7 @@ from chemeascode.domains.process import FLOWSHEET_FILE
 from chemeascode.domains.process.fill import _child, _last_line
 from chemeascode.domains.process.schema import CALCULATED_UNITS, Flowsheet
 from chemeascode.domains.process.simulation import SOURCE, record, worker_model
+from chemeascode.foundation.locks import held_lock, try_lock
 from chemeascode.foundation.project_paths import local_path
 from chemeascode.foundation.units import same_unit
 from chemeascode.integrations.workers import evidence_files
@@ -171,58 +171,16 @@ def _scalar(sid, key, cell, measured, doc):
     return cell
 
 
-def _try_lock(fd):
-    """Take an exclusive lock on *fd* without waiting (False: another process holds it). The
-    operating system releases it when the process ends, however it ends."""
-    if os.name == "nt":
-        import msvcrt
-
-        try:
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-        except OSError:
-            return False
-        return True
-    import fcntl
-
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return False
-    return True
+#: Kept for callers and tests that take the publication lock themselves.
+_try_lock = try_lock
 
 
-@contextlib.contextmanager
 def _publication_lock(lock):
     """Hold *lock* while publishing. A lock file left by a killed run holds no lock and is taken
     over; only a live publication refuses (#320)."""
-    while True:
-        fd = os.open(lock, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o644)
-        try:
-            if not _try_lock(fd):
-                raise ValueError(
-                    f"Another simulate --fill is publishing ({lock.name}); retry when it ends"
-                )
-            try:
-                same = os.path.samestat(os.fstat(fd), os.stat(lock))
-            except FileNotFoundError:
-                same = False
-        except BaseException:
-            os.close(fd)
-            raise
-        if same:  # else the holder removed the file between our open and lock: open the new one
-            break
-        os.close(fd)
-    try:
-        yield
-    finally:
-        if os.name == "nt":  # an open file cannot be removed; another run may hold it by now
-            os.close(fd)
-            with contextlib.suppress(OSError):
-                lock.unlink()
-        else:
-            with contextlib.suppress(FileNotFoundError):
-                lock.unlink()
-            os.close(fd)
+    return held_lock(
+        lock, f"Another simulate --fill is publishing ({lock.name}); retry when it ends"
+    )
 
 
 def publish(root, case, entry, evidence, original, content, inputs_before, config, previous):

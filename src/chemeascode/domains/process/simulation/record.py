@@ -336,7 +336,7 @@ def view(
         case = case or process.flowsheet.default_case()
         found = (
             translate(process, sim, sim_doc, case)
-            if backend.molecular
+            if backend.translates
             else backend.prepare(process, sim, case, fingerprints)
         )
         current = found.fingerprint or None
@@ -373,7 +373,7 @@ def view(
             status, reason = "excluded", left_out[uid]
         elif uid in model_units:
             status, reason = "simulated", ""
-        elif process is None or (not backend.molecular and uid in ran):
+        elif process is None or (not backend.translates and uid in ran):
             status, reason = ran.get(uid, {}).get("status", "unknown"), ""
         else:
             refused = [f.message for f in findings if uid in f.ids and f.level == "error"]
@@ -406,7 +406,7 @@ def view(
         "cases": cases,
         "spec": {
             "simulator": sim.simulator,
-            "property_package": sim.property_package if backend.molecular else None,
+            "property_package": sim.property_package if backend.translates else None,
             **backend.spec(sim),
             "components": dict(sim.components),
             "tolerance": sim.tolerance.model_dump(mode="json"),

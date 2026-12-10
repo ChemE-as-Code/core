@@ -42,9 +42,9 @@ not implemented yet.
 | Hook | Default | What it is for |
 | --- | --- | --- |
 | `request_mode(config, case)` | `config.mode` | a mode per case |
-| `request_configuration(config, process, case)` | `config.options` | a resolved plan in the request's `configuration` |
+| `request_configuration(config, process, case, sim_doc=None)` | `config.options` | a resolved plan in the request's `configuration` |
 | `finding_rule(rule)` | `cheme.process-worker` | the adapter's own rule ids for the findings its worker reports |
-| `static_findings(config, process, sim_doc)` | none | mapping findings with lines, reported by `ProjectWorkerBackend.prepare` before any execution |
+| `static_findings(config, process, sim_doc, case)` | none | mapping findings with lines: `worker_run.run` refuses the run's case on an error before any transport starts, and `cheme validate` checks every case (`case=None`) |
 
 The same ADR splits the backend's `molecular` flag in two:
 

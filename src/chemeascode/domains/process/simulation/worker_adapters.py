@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
+from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.schemas.run import AdapterResult
 from chemeascode.foundation.schemas.worker import Producer, WorkerRequest
 from chemeascode.integrations.workers import LocalPythonTransport, WorkerTransport, interpreter
@@ -32,6 +33,30 @@ class ProjectAdapter:
             raise ValueError(f"{self.title} does not support mode {config.mode}")
         if config.options:
             raise ValueError(f"{self.title} does not declare any additional worker options")
+
+    # -- hooks added by ADR 0097 (amending ADR 0072); the defaults keep ADR 0072's behaviour --
+
+    def request_mode(self, config: WorkerConfiguration, case: str) -> str:
+        """The execution mode of *case*'s request."""
+        return config.mode
+
+    def request_configuration(
+        self, config: WorkerConfiguration, process: Any, case: str, sim_doc: Any = None
+    ) -> dict[str, Any]:
+        """The request's ``configuration``: the declared options, or a plan the adapter
+        resolves from them for *case*."""
+        return config.options
+
+    def finding_rule(self, rule: str | None) -> str:
+        """The rule id of a finding the worker reported under *rule*."""
+        return "cheme.process-worker"
+
+    def static_findings(
+        self, config: WorkerConfiguration, process: Any, sim_doc: Any, case: str | None
+    ) -> list[Finding]:
+        """Findings about the configuration that need no execution: *case* None checks every
+        case (``cheme validate``), a case id that case (before a run starts)."""
+        return []
 
     def producer(self, config: WorkerConfiguration) -> Producer:
         return Producer(adapter=self.id, model=config.model)

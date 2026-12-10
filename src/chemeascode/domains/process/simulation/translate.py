@@ -458,7 +458,7 @@ def property_package_findings(
     - ``cheme.process-sim-method-unrecorded`` (info, only with *require_selection*, for
       maturity checks): no ``method_selection`` is recorded.
     """
-    if not BACKENDS[sim.simulator].molecular:
+    if not BACKENDS[sim.simulator].translates:
         return []  # ASM components are not molecular thermodynamic property packages.
 
     from chemeascode.domains.process.thermodynamics.methods import (
@@ -657,7 +657,7 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
     """The simulator model of *case*, or the findings why it cannot be made."""
     fs = process.flowsheet
     out = Translation()
-    if not BACKENDS[sim.simulator].molecular:
+    if not BACKENDS[sim.simulator].translates:
         return BACKENDS[sim.simulator].prepare(process, sim, case)
     out.findings += property_package_findings(sim, sim_doc)
     refused = any(f.level == "error" for f in out.findings)

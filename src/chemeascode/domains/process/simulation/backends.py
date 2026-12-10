@@ -194,8 +194,12 @@ def model_findings(model: dict[str, Any], sim: Any, sim_doc: Any) -> list[Findin
 
 
 class Backend:
-    """Process-specific hooks. Molecular solvers share translation, fill and recording."""
+    """Process-specific hooks. Molecular solvers share translation, fill and recording.
 
+    ``translates``: the backend runs cheme's own translation path (DWSIM, IDAES).
+    ``molecular``: the backend publishes molecular stream values (ADR 0097)."""
+
+    translates = True
     molecular = True
     worker = None
 
@@ -211,10 +215,14 @@ class Backend:
 class ProjectWorkerBackend(Backend):
     """Bind simulator semantics to shared orchestration, without a transport assumption."""
 
-    molecular = False
+    translates = False
 
     def __init__(self, adapter):
         self.adapter = adapter
+
+    @property
+    def molecular(self):
+        return self.adapter.publication == "molecular"
 
     def config(self, sim):
         return getattr(sim, self.adapter.configuration_name)
@@ -267,7 +275,11 @@ class ProjectWorkerBackend(Backend):
         return Translation(fingerprint=key or "", findings=findings)
 
 
-BACKENDS = {DWSIM: Backend(), IDAES: Backend(), QSDSAN: ProjectWorkerBackend(QSDsanAdapter())}
+BACKENDS = {
+    DWSIM: Backend(),
+    IDAES: Backend(),
+    QSDSAN: ProjectWorkerBackend(QSDsanAdapter()),
+}
 
 
 def declared_inputs(sim_bytes, *, workers_only=False):

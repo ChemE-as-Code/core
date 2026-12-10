@@ -631,7 +631,33 @@ def _predictive(
 
     from chemeascode.domains.process.simulation.backends import BACKENDS
 
-    if sim is not None and not BACKENDS[sim.simulator].molecular:
+    backend = BACKENDS[sim.simulator] if sim is not None else None
+    if backend is not None and backend.molecular and not backend.translates:
+        # A project worker's own property method (ADR 0097): named, never benchmarked here.
+        methods = sorted(
+            {
+                (entry.get("solver") or entry.get("simulator") or {}).get("method") or ""
+                for entry in ((data or {}).get("cases") or {}).values()
+                if isinstance(entry, dict)
+            }
+            - {""}
+        )
+        detail = (
+            f"{backend.adapter.title} property method "
+            f"{', '.join(methods) if methods else '(not yet recorded by a run)'} "
+            "is not benchmarked by core (ADR 0014)."
+        )
+        for key in ("property-package", "property-regime"):
+            out.append(
+                Requirement(
+                    "predictive." + key,
+                    "predictive",
+                    "Molecular property methods",
+                    status="unsupported",
+                    detail=detail,
+                )
+            )
+    elif backend is not None and not backend.molecular:
         for key in ("property-package", "property-regime"):
             out.append(
                 Requirement(
