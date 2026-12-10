@@ -176,7 +176,9 @@ core from what the worker read after it:
    `FLOWBASE` guard, which it therefore needs); other writes must name their `used:` node.
 
 A `TOTFLOW` write needs a `require:` guard on `FLOWBASE` (`MASS` or `MOLE`), and a composition
-write one on `BASIS` with the token of its basis (`MOLE-FRAC` or `MASS-FRAC`).
+write one on `BASIS` with the token of its basis (`MOLE-FRAC` or `MASS-FRAC`). The guard must
+name the node of the stream the write sets (`{stream}` in a guard's path expands like the
+write's); a guard on another stream's node does not count.
 
 The model's component list must equal `components:`. A composition write sets every component,
 writing zero for those your case lacks. The write's `basis:` must match your case's composition
@@ -223,9 +225,16 @@ which comes in Aspen's installed language:
 Define the model's tear convergence blocks explicitly. cheme finds the loops of your flowsheet
 from `process/flowsheet.yaml`; a run of a flowsheet with a loop that shows no convergence block,
 or a convergence block whose iteration count cannot be read, fails
-(`cheme.aspen-not-converged`). So does a run from which no block could be read. The engine is reinitialised before each run (`keep_estimates: true` is refused until the live
-checks show a run re-executes every block). An unconverged run is
-recorded in `process/simulation-attempts/` and publishes nothing.
+(`cheme.aspen-not-converged`). So does a run from which no block could be read.
+
+Only the loops of cheme's own flowsheet are seen. A loop that exists only inside the Aspen model
+(a pumparound drawn as separate blocks where cheme has one step, say) is not detected until the
+live checks show how Aspen's own tear list can be read (verify-live item 9), so define its
+convergence block explicitly, too.
+
+The engine is reinitialised before each run (`keep_estimates: true` is refused until the live
+checks show a run re-executes every block). An unconverged run is recorded in
+`process/simulation-attempts/` and publishes nothing.
 
 ## Aspen Dynamics (later release)
 

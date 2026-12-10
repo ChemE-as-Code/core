@@ -411,7 +411,36 @@ STATIC = {
         "guard on BASIS",
     ),
     "sign on a temperature": (_output(0, sign=-1), "cheme.aspen-mapping-invalid", "duty only"),
+    "composition guarded on another stream's BASIS": (
+        _write(
+            3,
+            require=[{"path": "\\Data\\Streams\\OTHER\\Input\\BASIS\\MIXED", "token": "MOLE-FRAC"}],
+        ),
+        "cheme.aspen-mapping-invalid",
+        "guard on BASIS (token MOLE-FRAC) of its own stream",
+    ),
+    "flow guarded on another stream's FLOWBASE": (
+        _write(
+            2, require=[{"path": "\\Data\\Streams\\OTHER\\Input\\FLOWBASE\\MIXED", "token": "MASS"}]
+        ),
+        "cheme.aspen-mapping-invalid",
+        "FLOWBASE (MASS or MOLE) of its own stream",
+    ),
 }
+
+
+def test_guards_and_used_paths_follow_the_stream_template():
+    """A ``{stream}`` guard names each stream's own node; another stream's node is no guard."""
+    from types import SimpleNamespace
+
+    guard = SimpleNamespace(
+        path="\\Data\\Streams\\{stream}\\Input\\BASIS\\MIXED", token="MOLE-FRAC"
+    )
+    item = SimpleNamespace(require=[guard])
+    path = "\\Data\\Streams\\F1\\Input\\FLOW\\MIXED\\N2"
+    assert aspen._guarded(item, "F1", path, "BASIS\\MIXED") == ["MOLE-FRAC"]
+    assert aspen._guarded(item, "F2", path, "BASIS\\MIXED") == []
+    assert aspen._on_stream(guard.path, "F1") == "\\Data\\Streams\\F1\\Input\\BASIS\\MIXED"
 
 
 @pytest.mark.parametrize("case", STATIC)
@@ -557,7 +586,7 @@ def test_mole_flow_guard_chooses_the_used_node():
     data["aspen"]["writes"][2]["unit"] = "kmol/hr"
     config = Simulation.model_validate(data).aspen
     entries, _ = aspen.expand(config)
-    assert aspen._default_used(entries[2].paths[None], entries[2].item) == (
+    assert aspen._default_used(entries[2].paths[None], entries[2].item, entries[2].native) == (
         f"{FEED}\\Output\\RES_MOLEFLOW",
         "kmol/hr",
     )

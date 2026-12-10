@@ -614,31 +614,46 @@ def _write_findings(entry, config, units, cases, doc, checked, bad) -> list[Find
                     f"case {each} gives {entry.stream}'s composition as {cell.get('basis')}, "
                     f"the write says {item.basis}"
                 )
-    if "\\Input\\TOTFLOW\\" in path and _flowbase(item) is None:
-        bad("a TOTFLOW write needs a require: guard on FLOWBASE (MASS or MOLE)")
+    if "\\Input\\TOTFLOW\\" in path and _flowbase(item, entry.native, path) is None:
+        bad("a TOTFLOW write needs a require: guard on FLOWBASE (MASS or MOLE) of its own stream")
     if "\\Input\\FLOW\\MIXED\\" in path and item.basis in BASIS_TOKENS:
         token = BASIS_TOKENS[item.basis]
         if not any(
-            g.path.endswith("\\Input\\BASIS\\MIXED") and tokens_equal(g.token, token)
-            for g in item.require
+            tokens_equal(guard, token)
+            for guard in _guarded(item, entry.native, path, "BASIS\\MIXED")
         ):
-            bad(f"a composition write needs a require: guard on BASIS (token {token})")
-    if item.used is None and _default_used(path, item) is None:
+            bad(
+                "a composition write needs a require: guard on BASIS "
+                f"(token {token}) of its own stream"
+            )
+    if item.used is None and _default_used(path, item, entry.native) is None:
         bad("give used: (the result node that shows the value Aspen used)")
     return []
 
 
-def _flowbase(item) -> str | None:
-    for guard in item.require:
-        if guard.path.endswith("\\FLOWBASE\\MIXED") and guard.token.strip().upper() in (
-            "MASS",
-            "MOLE",
-        ):
-            return guard.token.strip().upper()
+def _on_stream(template: str, native: str | None) -> str:
+    """*template* with ``{stream}`` replaced by the Aspen stream id *native*."""
+    return template.replace("{stream}", native) if native else template
+
+
+def _guarded(item, native: str | None, path: str, node: str) -> list[str]:
+    """The tokens of the ``require:`` guards on the stream's own *node* (``FLOWBASE\\MIXED``,
+    ``BASIS\\MIXED``): the guard must name the node of the stream *path* writes, not another
+    stream's."""
+    if "\\Input\\" not in path:
+        return []
+    want = (path.split("\\Input\\", 1)[0] + "\\Input\\" + node).upper()
+    return [g.token for g in item.require if _on_stream(g.path, native).upper() == want]
+
+
+def _flowbase(item, native: str | None, path: str) -> str | None:
+    for token in _guarded(item, native, path, "FLOWBASE\\MIXED"):
+        if token.strip().upper() in ("MASS", "MOLE"):
+            return token.strip().upper()
     return None
 
 
-def _default_used(path: str, item) -> tuple[str, str | None] | None:
+def _default_used(path: str, item, native: str | None) -> tuple[str, str | None] | None:
     """The result node and unit that show the value Aspen used for a feed specification."""
     for node, result in (
         ("\\Input\\TEMP\\MIXED", "\\Output\\RES_TEMP"),
@@ -647,7 +662,7 @@ def _default_used(path: str, item) -> tuple[str, str | None] | None:
         if path.endswith(node):
             return path[: -len(node)] + result, item.unit
     if path.endswith("\\Input\\TOTFLOW\\MIXED"):
-        base = _flowbase(item)
+        base = _flowbase(item, native, path)
         if base is None:
             return None
         result = "\\Output\\RES_MASSFLOW" if base == "MASS" else "\\Output\\RES_MOLEFLOW"
@@ -737,12 +752,12 @@ def _plan_writes(entry, doc, units, case) -> list[dict[str, Any]]:
             raw, unit = _value(doc, units, entry.stream, source.case or case, source.quantity)
             value = convert_units(raw, unit, aspen_unit(item.unit))
         if item.used is not None:
-            used_path, used_unit = item.used.path, item.used.unit
+            used_path, used_unit = _on_stream(item.used.path, entry.native), item.used.unit
             if component is not None:
                 used_path = used_path.replace("{component}", path.rsplit("\\", 1)[1])
             tolerance = item.used.tolerance
         else:
-            used_path, used_unit = _default_used(path, item)
+            used_path, used_unit = _default_used(path, item, entry.native)
             tolerance = None
         expected = value
         if used_unit is not None and item.unit is not None and used_unit != item.unit:
@@ -753,7 +768,10 @@ def _plan_writes(entry, doc, units, case) -> list[dict[str, Any]]:
                 "path": path,
                 "value": value,
                 "unit": item.unit,
-                "require": [{"path": g.path, "token": g.token} for g in item.require],
+                "require": [
+                    {"path": _on_stream(g.path, entry.native), "token": g.token}
+                    for g in item.require
+                ],
                 "used": {
                     "path": used_path,
                     "unit": used_unit,
