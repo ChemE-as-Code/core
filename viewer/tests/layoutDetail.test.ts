@@ -1,7 +1,7 @@
 /**
  * Level of detail and the new part kinds: torus and frustum primitives (model and geometry),
  * the `lod` of parts through the scene, instancing of repeated detail, the grating texture and
- * the URL state of the realistic look and the detail mode.
+ * the URL state of the looks and the detail mode, and the photo look's pure parts.
  */
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
@@ -9,6 +9,7 @@ import type { LayoutModel, ModelEquipment, ModelPart } from "@/api";
 import { buildModelScene, frustumCorners, lodOf, partPrim, primBounds, ringBasis, type MeshSpec, type Prim } from "@/lib/layoutModel";
 import { detailCell, instanceable, primGeometry, primInstance } from "@/lib/layoutThree";
 import { gratingTexture, REAL_SURFACE } from "@/lib/layoutRealism";
+import { GRAIN_PROGRAM, grainShader, grainUniforms, photoGrain, PHOTO_GRAIN, setGrain, siteToSky } from "@/lib/layoutPhoto";
 import { layoutQuery, parseLayoutQuery } from "@/lib/layoutUrl";
 
 const base = { refs: {}, source: "generated" as const };
@@ -308,12 +309,91 @@ describe("realistic look", () => {
 
   it("keeps the look and the detail mode in the URL", () => {
     const state = parseLayoutQuery({ look: "realistic", detail: "full" });
-    expect(state.realistic).toBe(true);
+    expect(state.look).toBe("realistic");
     expect(state.detail).toBe("full");
     expect(layoutQuery(state)).toMatchObject({ look: "realistic", detail: "full" });
     const plain = parseLayoutQuery({ detail: "bogus" });
-    expect(plain.realistic).toBe(false);
+    expect(plain.look).toBe("normal");
     expect(plain.detail).toBe("auto");
     expect(layoutQuery(plain)).toMatchObject({ look: undefined, detail: undefined });
+  });
+});
+
+describe("photo look", () => {
+  it("keeps the photo look in the URL; an unknown look is the normal one", () => {
+    const state = parseLayoutQuery({ look: "photo" });
+    expect(state.look).toBe("photo");
+    expect(layoutQuery(state)).toMatchObject({ look: "photo" });
+    expect(parseLayoutQuery(layoutQuery(state)).look).toBe("photo");
+    const bogus = parseLayoutQuery({ look: "cinematic" });
+    expect(bogus.look).toBe("normal");
+    expect(layoutQuery(bogus).look).toBeUndefined();
+  });
+
+  it("turns a site direction (z up) into the sky's frame (y up)", () => {
+    const v = siteToSky(new THREE.Vector3(1, 2, 3));
+    expect(v.toArray()).toEqual([1, 3, -2]);
+    // The site's up is the sky's up.
+    expect(siteToSky(new THREE.Vector3(0, 0, 1)).toArray()).toEqual([0, 1, -0]);
+  });
+
+  it("gives surface detail by material hint", () => {
+    expect(photoGrain("glass")).toBeNull();
+    const base = photoGrain("no-such-hint");
+    expect(base).not.toBeNull();
+    expect(base!.scale).toBeGreaterThan(0);
+    expect(PHOTO_GRAIN["no-such-hint"]).toBeUndefined();
+    // Stainless is finer than concrete, and concrete bumps more.
+    expect(photoGrain("stainless")!.scale).toBeGreaterThan(photoGrain("concrete")!.scale);
+    expect(photoGrain("concrete")!.bump).toBeGreaterThan(photoGrain("stainless")!.bump);
+  });
+
+  it("gives each grain its uniforms, about a local origin", () => {
+    const u = grainUniforms(photoGrain("concrete")!, new THREE.Vector3(1200, -350, 7));
+    const c = photoGrain("concrete")!;
+    expect(u.photoGrainA.value.toArray()).toEqual([c.scale, c.bump, c.rough, c.tint]);
+    expect(u.photoGrainB.value.toArray()).toEqual([c.dirt, c.dust]);
+    // The noise about a local origin in plan, so large site coordinates keep their precision.
+    expect(u.photoOrigin.value.toArray()).toEqual([1200, -350, 0]);
+  });
+
+  it("patches three's physical shader where its chunks are, one program for every grain", () => {
+    const physical = THREE.ShaderLib.physical;
+    const patch = (grain: NonNullable<ReturnType<typeof photoGrain>>) => {
+      const shader = { vertexShader: physical.vertexShader, fragmentShader: physical.fragmentShader, uniforms: THREE.UniformsUtils.clone(physical.uniforms) };
+      grainShader(grainUniforms(grain))(shader as unknown as THREE.WebGLProgramParametersWithUniforms);
+      return shader;
+    };
+    const concrete = patch(photoGrain("concrete")!);
+    expect(concrete.vertexShader).toContain("vPhotoWorld =");
+    expect(concrete.vertexShader).toContain("varying vec3 vPhotoWorld;");
+    expect(concrete.fragmentShader).toContain("varying vec3 vPhotoWorld;");
+    // The colour, roughness and normal chunks were found (each patch follows its include).
+    expect(concrete.fragmentShader).toContain("float photoFine = photoFbm(");
+    expect(concrete.fragmentShader).toMatch(/#include <roughnessmap_fragment>\nroughnessFactor = /);
+    expect(concrete.fragmentShader).toContain("normal = photoPerturb(");
+    expect(concrete.uniforms).toHaveProperty("photoGrainA");
+    // The grain is in the uniforms, not the source: grains share their program.
+    const grating = patch(photoGrain("grating")!);
+    expect(grating.fragmentShader).toBe(concrete.fragmentShader);
+    expect(grating.vertexShader).toBe(concrete.vertexShader);
+  });
+
+  it("gives a material a grain and takes it away, recompiling only then", () => {
+    const m = new THREE.MeshStandardMaterial();
+    const version = () => m.version;
+    const v0 = version();
+    setGrain(m, photoGrain("painted"));
+    expect(m.customProgramCacheKey()).toBe(GRAIN_PROGRAM);
+    const v1 = version();
+    expect(v1).toBeGreaterThan(v0);
+    // Another grain: new uniforms, the same program.
+    setGrain(m, photoGrain("concrete"));
+    expect(version()).toBe(v1);
+    setGrain(m, null);
+    expect(version()).toBeGreaterThan(v1);
+    expect(m.customProgramCacheKey()).toBe("");
+    // Nothing of the grain in userData (exports copy it into glTF extras).
+    expect(m.userData).toEqual({});
   });
 });

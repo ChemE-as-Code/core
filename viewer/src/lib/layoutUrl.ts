@@ -1,6 +1,6 @@
 /**
  * The layout view's state in the URL query, so a view can be shared and reloaded: selection,
- * visible layers, colour mode, x-ray, realistic look, level of detail, camera view or pose,
+ * visible layers, colour mode, x-ray, look (realistic or photo), level of detail, camera view or pose,
  * section box, tab and 2D settings.
  * Defaults are left out of the query.
  */
@@ -18,6 +18,9 @@ export const COLOR_MODES: ColorMode[] = ["normal", "class", "provenance"];
 /** Level of detail: by camera distance, all of it, or the envelopes only. */
 export type DetailMode = "auto" | "full" | "envelope";
 export const DETAIL_MODES: DetailMode[] = ["auto", "full", "envelope"];
+/** How surfaces look: flat, realistic (materials, shadows, ambient occlusion) or photo (daylight sky, surface detail, haze). */
+export type LookMode = "normal" | "realistic" | "photo";
+export const LOOKS: LookMode[] = ["normal", "realistic", "photo"];
 const VIEW_NAMES: ViewName[] = ["iso", "top", "north", "east", "south", "west", "site"];
 
 export interface LayoutUrlState {
@@ -25,8 +28,7 @@ export interface LayoutUrlState {
   shown: Toggle[];
   mode: ColorMode;
   xray: boolean;
-  /** Physically based materials, shadows and ambient occlusion. */
-  realistic: boolean;
+  look: LookMode;
   detail: DetailMode;
   view: ViewName | null;
   /** Camera position and target, when the user moved it after the last named view. */
@@ -70,7 +72,7 @@ export function parseLayoutQuery(query: Raw): LayoutUrlState {
     shown,
     mode: oneOf(COLOR_MODES, first(query.mode)) ?? "normal",
     xray: first(query.xray) === "1",
-    realistic: first(query.look) === "realistic",
+    look: oneOf(LOOKS, first(query.look)) ?? "normal",
     detail: oneOf(DETAIL_MODES, first(query.detail)) ?? "auto",
     view: oneOf(VIEW_NAMES, first(query.view)),
     cam: cam ? { position: [cam[0], cam[1], cam[2]], target: [cam[3], cam[4], cam[5]] } : null,
@@ -102,7 +104,7 @@ export function layoutQuery(state: LayoutUrlState): Record<string, string | unde
     layers: isDefault ? undefined : shown.length ? shown.join(",") : "none",
     mode: state.mode === "normal" ? undefined : state.mode,
     xray: state.xray ? "1" : undefined,
-    look: state.realistic ? "realistic" : undefined,
+    look: state.look === "normal" ? undefined : state.look,
     detail: state.detail === "auto" ? undefined : state.detail,
     view: state.cam ? undefined : (state.view ?? undefined),
     cam: state.cam ? [...state.cam.position, ...state.cam.target].map(r2).join(",") : undefined,

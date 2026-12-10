@@ -29,6 +29,7 @@ import {
 } from "./layoutScene";
 import { declutter, distanceFade, labelRange, type ScreenLabel } from "./labelDeclutter";
 import { EYE_HEIGHT, frustumCorners, measure, provenanceColor, REVIEW_COLOR, ringBasis, sectionPlanes, snapFloor, stepFloor, type Box3 } from "./layoutModel";
+import { createPhoto, PHOTO_SUN, photoGrain, setGrain, type Photo } from "./layoutPhoto";
 import { createRealism, GRATING_PITCH, gratingTexture, REAL_SURFACE, type Realism } from "./layoutRealism";
 
 export interface Theme {
@@ -40,8 +41,11 @@ export interface Theme {
 }
 
 export type ColorMode = "normal" | "class" | "provenance";
-/** How surfaces look: flat colours, or physically based materials with shadows and ambient occlusion. */
-export type Look = "normal" | "realistic";
+/**
+ * How surfaces look: flat colours; physically based materials with shadows and ambient occlusion;
+ * or those under a daylight sky with surface detail, haze and a camera's finish (photo).
+ */
+export type Look = "normal" | "realistic" | "photo";
 /** Which level of detail draws: by camera distance, all of it, or the envelopes only. */
 export type Detail = "auto" | "full" | "envelope";
 export type NavMode = "orbit" | "walk" | "fly";
@@ -237,6 +241,13 @@ export function stlBytes(meshes: THREE.Mesh[], { scale, base }: StlOptions): Arr
   }
   return out.buffer;
 }
+
+/** Light of the photo look: sun (intensity, colour), sky (environment intensity) and exposure. */
+export const PHOTO_LIGHT = { sun: 3.8, sunColor: "#fff0d8", environment: 0.28, background: 0.6, exposure: 0.85 };
+/** Photo look: how far the model's diagram colours move towards grey (paint, not a legend). */
+export const PHOTO_DESATURATE = 0.25;
+/** Photo look: area slabs become paving with a trace of their colour, and fainter. */
+const PHOTO_AREA = { color: new THREE.Color("#a29e94"), mix: 0.75, opacity: 0.6 };
 
 const LOD_NAMES = ["", ":envelope", ":detail"];
 /** Within this distance of the camera (m) the detail (LOD 2) parts draw in `auto` detail. */
@@ -616,6 +627,8 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
   const SUN_DIRECTION = new THREE.Vector3(-0.6, -0.9, 1.4).normalize();
+  /** Towards the sun: the photo look's sun is lower, to match its sky. */
+  const sunDirection = SUN_DIRECTION.clone();
   sun.position.copy(SUN_DIRECTION).multiplyScalar(span);
   scene.add(sun);
   scene.add(sun.target);
@@ -967,12 +980,19 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   let selected: string | null = null;
   let highlighted = new Set<string>();
   const color = new THREE.Color();
+  const greyColor = new THREE.Color();
   function baseColor(m: MeshSpec): THREE.Color {
     if (colorMode === "provenance") return color.set(m.review ? REVIEW_COLOR : provenanceColor(m.source));
     if (m.clash) return color.copy(CLASH);
     if (colorMode === "class" && m.classColor) return color.set(m.classColor);
-    const real = surfaceLook === "realistic" ? REAL_SURFACE[m.material]?.color : undefined;
-    return color.set(real ?? m.color);
+    const real = surfaceLook !== "normal" ? REAL_SURFACE[m.material]?.color : undefined;
+    color.set(real ?? m.color);
+    if (surfaceLook === "photo") {
+      if (m.layer === "areas") return color.lerp(PHOTO_AREA.color, PHOTO_AREA.mix);
+      const grey = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
+      color.lerp(greyColor.setRGB(grey, grey, grey), PHOTO_DESATURATE);
+    }
+    return color;
   }
   function paintRange(batch: Batch, range: Range): void {
     const c = baseColor(range.spec);
@@ -1015,7 +1035,8 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   let dark = options.theme.dark;
   /** Materials, opacity and shadows of every batch for the look, x-ray and theme. */
   function applyOpacity(list = batches): void {
-    const real = surfaceLook === "realistic";
+    const real = surfaceLook !== "normal";
+    const photo = surfaceLook === "photo";
     for (const batch of list) {
       const mat = batch.mesh.material;
       const surface = real ? REAL_SURFACE[batch.material] : undefined;
@@ -1025,7 +1046,9 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       // Dark theme: in the normal look the area slabs are boosted to stay visible on the dark
       // ground; the realistic look's sun and tone mapping light them up, so there they are
       // damped to a tint, and the ground still reads as a dark-theme ground.
-      if (batch.layer === "areas" && dark) opacity = real ? opacity * DARK_REAL_AREA_DAMP : Math.min(opacity * DARK_AREA_BOOST, 0.6);
+      // The photo look is daylight in either theme.
+      if (batch.layer === "areas" && photo) opacity *= PHOTO_AREA.opacity;
+      if (batch.layer === "areas" && dark && !photo) opacity = real ? opacity * DARK_REAL_AREA_DAMP : Math.min(opacity * DARK_AREA_BOOST, 0.6);
       if (xray && opacity >= 1) opacity = 0.22;
       const transparent = opacity < 1;
       const patterned = real && batch.material === "grating" && !transparent;
@@ -1039,6 +1062,8 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       mat.alphaMap = patterned ? grating : null;
       mat.alphaTest = patterned ? 0.5 : 0;
       mat.side = transparent || patterned ? THREE.DoubleSide : THREE.FrontSide;
+      // Photo: surface detail in the shader on what is solid.
+      setGrain(mat, photo && !transparent ? photoGrain(batch.material) : null, plantCentre);
       // Solids cast shadows; they and the ground-level slabs (areas, roads) receive them.
       const ghost = batch.layer === "zones" || batch.layer === "envelopes";
       batch.mesh.castShadow = real && !transparent && !ghost && batch.layer !== "areas" && batch.layer !== "roads" && batch.layer !== "site";
@@ -1187,6 +1212,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   // -------------------------------------------------------------------------------------------
   // Drawing: detail by distance, the sun's shadow frustum, the realistic composer.
   let realism: Realism | null = null;
+  let photo: Photo | null = null;
   let detailShown = 0;
   /** The distance a view looks from: the camera's, or for the plan view a perspective one of the same scale. */
   function viewDistance(point: THREE.Vector3): number {
@@ -1203,7 +1229,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       batch.mesh.visible = batch.lod === 2 ? close : !close;
       if (batch.lod === 2 && close && batch.mesh.parent?.visible) detailShown++;
     }
-    const real = surfaceLook === "realistic";
+    const real = surfaceLook !== "normal";
     for (const batch of batches) if (batch.edges) batch.edges.visible = batch.mesh.visible && !real;
   }
   const plantCentre = new THREE.Vector3(
@@ -1228,7 +1254,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     shadowCamera.far = plantRadius * 4 + near * 2;
     shadowCamera.updateProjectionMatrix();
     sun.target.position.copy(centre);
-    sun.position.copy(centre).addScaledVector(SUN_DIRECTION, plantRadius * 2 + near);
+    sun.position.copy(centre).addScaledVector(sunDirection, plantRadius * 2 + near);
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
     // About 1.5 texels of normal offset against acne.
@@ -1238,7 +1264,10 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   function draw(): void {
     renderer.info.reset();
     updateDetail();
-    if (surfaceLook === "realistic") {
+    if (surfaceLook === "photo" && photo) {
+      fitShadow();
+      photo.render(camera);
+    } else if (surfaceLook === "realistic") {
       fitShadow();
       realism ??= createRealism(renderer, scene, camera, width(), height());
       scene.environment = realism.environment;
@@ -1250,15 +1279,28 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   function setLook(next: Look): void {
     if (next === surfaceLook) return;
     surfaceLook = next;
-    const real = surfaceLook === "realistic";
+    const real = surfaceLook !== "normal";
+    const isPhoto = surfaceLook === "photo";
     renderer.shadowMap.enabled = real;
     renderer.shadowMap.type = THREE.PCFShadowMap;
-    renderer.toneMapping = real ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+    renderer.toneMapping = isPhoto ? THREE.ACESFilmicToneMapping : real ? THREE.NeutralToneMapping : THREE.NoToneMapping;
     sun.castShadow = real;
-    sun.intensity = real ? 2.2 : 1.4;
-    hemi.intensity = real ? 0.25 : 1.6;
-    scene.environmentIntensity = 0.35;
-    renderer.toneMappingExposure = 1;
+    sun.intensity = isPhoto ? PHOTO_LIGHT.sun : real ? 2.2 : 1.4;
+    sun.color.set(isPhoto ? PHOTO_LIGHT.sunColor : 0xffffff);
+    sun.shadow.radius = isPhoto ? 2 : 3;
+    sunDirection.copy(isPhoto ? PHOTO_SUN : SUN_DIRECTION);
+    hemi.intensity = isPhoto ? 0 : real ? 0.25 : 1.6;
+    scene.environmentIntensity = isPhoto ? PHOTO_LIGHT.environment : 0.35;
+    scene.backgroundIntensity = isPhoto ? PHOTO_LIGHT.background : 1;
+    renderer.toneMappingExposure = isPhoto ? PHOTO_LIGHT.exposure : 1;
+    if (isPhoto) {
+      photo ??= createPhoto(renderer, scene, camera, width(), height(), { ground, centre: plantCentre, span });
+      photo.enable(true);
+    } else {
+      photo?.enable(false);
+      scene.background = background;
+    }
+    if (gridHelper) gridHelper.visible = !isPhoto;
     if (!real) scene.environment = null;
     groundMaterial.needsUpdate = true;
     applyOpacity();
@@ -1465,7 +1507,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
         const result = measure(measureA, b);
         const line = new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...measureA), new THREE.Vector3(...b)]),
-          new THREE.LineBasicMaterial({ color: 0xff8a00, depthTest: false }),
+          new THREE.LineBasicMaterial({ color: 0xff8a00, depthTest: false, fog: false }),
         );
         line.name = "measure-line";
         line.renderOrder = 10;
@@ -1487,7 +1529,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   labelRenderer.domElement.addEventListener("pointerup", onUp);
 
   function marker(p: Vec3, name: string): THREE.Mesh {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(Math.max(span / 600, 0.08), 12, 8), new THREE.MeshBasicMaterial({ color: 0xff8a00, depthTest: false }));
+    const m = new THREE.Mesh(new THREE.SphereGeometry(Math.max(span / 600, 0.08), 12, 8), new THREE.MeshBasicMaterial({ color: 0xff8a00, depthTest: false, fog: false }));
     m.position.set(...p);
     m.name = name;
     m.renderOrder = 10;
@@ -1525,6 +1567,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     renderer.setSize(width(), height());
     labelRenderer.setSize(width(), height());
     realism?.setSize(width(), height());
+    photo?.setSize(width(), height());
     requestRender();
   });
   resize.observe(container);
@@ -1532,9 +1575,10 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   const background = new THREE.Color();
   function setTheme(theme: Theme): void {
     background.set(theme.background);
-    scene.background = background;
+    if (surfaceLook !== "photo") scene.background = background;
     groundMaterial.color.set(theme.ground);
     addGrid(theme.grid);
+    if (gridHelper) gridHelper.visible = surfaceLook !== "photo";
     dark = theme.dark;
     applyOpacity();
     requestRender();
@@ -1562,7 +1606,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     if (box) {
       const size: Vec3 = [box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]];
       const geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(Math.max(size[0], 0.05), Math.max(size[1], 0.05), Math.max(size[2], 0.05)));
-      const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: FINDING_COLOR, depthTest: false }));
+      const lines = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: FINDING_COLOR, depthTest: false, fog: false }));
       lines.position.set((box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2, (box.min[2] + box.max[2]) / 2);
       lines.name = "finding-box";
       lines.renderOrder = 10;
@@ -1576,7 +1620,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     const group = new THREE.Group();
     group.name = "route";
     // Thin tubes rather than lines (a line is one pixel whatever the zoom), drawn over the model.
-    const material = new THREE.MeshBasicMaterial({ color: ROUTE_COLOR, depthTest: false, transparent: true, opacity: 0.9 });
+    const material = new THREE.MeshBasicMaterial({ color: ROUTE_COLOR, depthTest: false, transparent: true, opacity: 0.9, fog: false });
     const geometry = new THREE.CylinderGeometry(1, 1, 1, 8, 1, false);
     const radius = Math.max(span / 1500, 0.04);
     for (const path of paths)
@@ -1751,6 +1795,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     dispose() {
       if (benchFrame) cancelAnimationFrame(benchFrame);
       realism?.dispose();
+      photo?.dispose();
       if (frame) cancelAnimationFrame(frame);
       nav = "orbit";
       resize.disconnect();
