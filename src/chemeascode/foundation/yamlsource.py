@@ -169,3 +169,9 @@ def yaml_flow(value: Any) -> str:
     if isinstance(value, (list, tuple)):
         return "[" + ", ".join(yaml_flow(v) for v in value) + "]"
     return yaml_scalar(value)
+
+
+def strip_bom(text: str) -> str:
+    """*text* without a leading byte order mark (U+FEFF): YAML ignores it, and a ``# comment``
+    or ``schema:`` on the first line is then where it is."""
+    return text[1:] if text.startswith("\ufeff") else text

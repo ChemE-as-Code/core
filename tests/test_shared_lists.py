@@ -891,25 +891,10 @@ STRESS_LINES = """lines:
 
 
 def _all_comments(text: str) -> collections.Counter:
-    """The comment texts of *text*: outside quotes and outside block scalars."""
-    from chemeascode.project.pac_migration.common import comment_start
+    """The comment texts of *text*: outside quotes, block scalars and multi-line values."""
+    from chemeascode.project.pac_migration.common import comment_lines
 
-    inside: set[int] = set()
-    stack = [yaml.compose(text)]
-    while stack:
-        node = stack.pop()
-        if isinstance(node, yaml.MappingNode):
-            stack += [n for pair in node.value for n in pair]
-        elif isinstance(node, yaml.SequenceNode):
-            stack += node.value
-        elif isinstance(node, yaml.ScalarNode) and node.style in ("|", ">"):
-            inside.update(range(node.start_mark.line + 1, node.end_mark.line))
-    found = collections.Counter()
-    for number, line in enumerate(text.splitlines()):
-        at = comment_start(line) if number not in inside else -1
-        if at >= 0:
-            found[line[at + 1 :].strip()] += 1
-    return found
+    return collections.Counter(comment for _, comment in comment_lines(text))
 
 
 def test_every_comment_of_every_nesting_lands_once(tmp_path: Path):
@@ -1192,3 +1177,119 @@ def test_a_quantity_not_written_as_a_plain_decimal_is_written_as_its_value(tmp_p
     assert written not in (tmp_path / "equipment/equipment-list.yaml").read_text()
     assert value == before["equipment"]["equipment"][0]["design_pressure_barg"]
     assert _dumps(tmp_path) == before
+
+
+# ---- round 4 ------------------------------------------------------------------------------------
+
+
+def test_a_byte_order_mark_hides_no_comment_and_is_not_written(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "control/instrument-list.yaml",
+        "﻿# basis D-001\ninstruments:\n  - {tag: PI-1}\n",
+    )
+    assert text.startswith("# basis D-001\nschema: pac/instrument-list/")
+
+
+def test_a_shared_list_with_a_byte_order_mark_is_read_as_shared(tmp_path: Path):
+    write(tmp_path, "plant.yaml", "name: BOM plant\n")
+    path = tmp_path / "control/instrument-list.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(
+        "﻿schema: pac/instrument-list/0.1\ninstruments:\n  - {id: in_pi_1, tag: PI-1}\n",
+        encoding="utf-8",
+    )
+    read = Workspace(tmp_path).read_lists(("instruments",))["instruments"]
+    assert read.shared and not read.findings and read.model.instruments[0].tag == "PI-1"
+
+
+@pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        (
+            "---\n# after the document start\ninstruments:\n  - {tag: PI-1}\n",
+            "# after the document start\n",
+        ),
+        (
+            "schema: cheme/instruments/v1  # the schema line\ninstruments: []\n",
+            "  # the schema line\n",
+        ),
+        ("instruments: []  # none yet\n", "instruments: []  # none yet\n"),
+        ("instruments:  # the entries\n  - {tag: PI-1}\n", "instruments:  # the entries\n"),
+        (
+            "instruments:\n  - tag: PI-1\n    notes: |+  # on the indicator\n      text\n",
+            "  # on the indicator\n",
+        ),
+        (
+            "instruments:\n  - tag: PI-1\n    notes: first\n      second  # after the value\n",
+            "  # after the value\n",
+        ),
+    ],
+)
+def test_a_comment_on_a_key_line_or_after_the_document_start_is_kept(tmp_path, text, kept):
+    after = _migrated(tmp_path, "control/instrument-list.yaml", text)
+    assert kept in after
+
+
+def test_an_indentation_indicator_keeps_a_hash_line_text(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "control/instrument-list.yaml",
+        "instruments:\n  - tag: PI-1\n    notes: |2\n        deep first\n      # text, not a comment\n",
+    )
+    assert _all_comments(text) == collections.Counter()
+
+
+def test_an_alias_does_not_repeat_its_anchor_s_comment(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "equipment/equipment-list.yaml",
+        "equipment:\n  - {tag: V-1, type: Tank, design_pressure_barg: &dp 7}  # the first\n"
+        "  - tag: V-2\n    type: Tank\n    design_pressure_barg: *dp\n",
+    )
+    assert _all_comments(text) == collections.Counter({"the first": 1})
+
+
+def test_a_comment_after_a_dimension_stays_with_the_dimensions(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "equipment/equipment-list.yaml",
+        "equipment:\n  - tag: E-1\n    type: Tank\n    dimensions:\n      diameter: 1\n"
+        "      height: 2\n      # after the last dimension\n    notes: n\n",
+    )
+    assert "height: {value: 2, unit: m}\n      # after the last dimension\n" in text
+
+
+def test_an_x_cheme_that_is_no_mapping_and_an_unknown_end_are_reported():
+    lines = (
+        "schema: pac/line-list/0.2\nlines:\n"
+        "  - {id: ln_1, LineNumber: L-1, from: battery_limit, to: eq_zz, x-cheme: oops}\n"
+    )
+    read = read_lists({"lines": ("piping/line-list.yaml", lines)})["lines"]
+    assert read.model.lines[0].to == ""  # an unknown id is not read
+    assert sorted(f.key for f in read.findings) == ["lines.0.to", "lines.0.x-cheme"]
+
+
+@pytest.mark.parametrize(
+    ("edit", "found"),
+    [
+        (
+            lambda t: t.replace("equipment:\n", "equipment:\n  # HAND NOTE: rerated\n", 1),
+            "HAND NOTE",
+        ),
+        (
+            lambda t: t.replace(
+                "    TagName: V-101\n", "    TagName: V-101\n    TagName: V-101\n", 1
+            ),
+            "given twice",
+        ),
+    ],
+)
+def test_a_hand_comment_or_a_doubled_key_in_a_derived_copy_is_an_edit(lists: Path, edit, found):
+    from chemeascode.project.pac_migration.adr0080 import equipment_document
+
+    text = edit(equipment_document(lists)[0])
+    write(lists, "pac/equipment-list.yaml", text)
+    migration = plan_migration(lists)
+    (error,) = [f for f in migration.findings if f.file == "pac/equipment-list.yaml"]
+    assert error.level == "error" and found in error.message, error.message

@@ -24,9 +24,11 @@ import yaml
 
 from chemeascode.foundation.plant_lists import SHARED_FORMATS, SHARED_KINDS, is_shared
 from chemeascode.foundation.workspace import LIST_FILES
+from chemeascode.foundation.yamlsource import strip_bom
 from chemeascode.project.pac_migration.common import (
     UNCONVERTED,
     Change,
+    comment_lines,
     comment_start,
     compose,
     content_end,
@@ -93,6 +95,7 @@ class _Entry:
         self.texts: dict[str, str] = {}
         self.comments: dict[str, list[str]] = {}  # source key -> comment lines above it
         self.trailing: dict[str, str] = {}  # source key -> the comment on its line
+        self.tails: dict[str, list[str]] = {}  # a mapping's or list's comments after its last
         self._read(node, "")
 
     def _read(self, node: yaml.Node, prefix: str, start: int | None = None) -> None:
@@ -102,23 +105,43 @@ class _Entry:
             return
         at = node.start_mark.index if start is None else start
         seen_lines: set[int] = set()
+        inner: tuple[str, int] | None = None  # the block collection before: its name, column
         for key, key_node, value in mapping_items(node):
             name = f"{prefix}{key}"
             above = (
-                _comments(self.text, at, key_node.start_mark.index)
+                _comments(self.text, at, key_node.start_mark.index, stripped=False)
                 if at < key_node.start_mark.index
                 else []
             )
+            if inner is not None:
+                # indented as the collection before: its last comments, not this key's
+                tail = []
+                while above and len(above[0]) - len(above[0].lstrip()) >= inner[1]:
+                    tail.append(above.pop(0).strip())
+                if tail:
+                    self.tails[inner[0]] = tail
+            above = [line.strip() for line in above]
             if above:
                 self.comments[name] = above
             if isinstance(value, yaml.ScalarNode):
                 self.texts[name] = self.text[value.start_mark.index : value.end_mark.index]
-                line = value.end_mark.line
-                if line not in seen_lines and value.end_mark.line == key_node.start_mark.line:
+                if value.style in ("|", ">"):
+                    # a block scalar: the comment on its indicator's line (``notes: |+  # c``)
+                    line = value.start_mark.line
+                    rest = self.text[
+                        value.start_mark.index : line_end(self.text, value.start_mark.index)
+                    ]
+                    at = comment_start(rest, after_value=True)
+                    comment = rest[at + 1 :].strip() if at >= 0 else ""
+                else:
+                    # the comment after the value, on its last line (a plain or quoted value
+                    # over several lines too)
+                    line = value.end_mark.line
                     comment = line_comment(self.text, value)
-                    if comment:
-                        self.trailing[name] = comment
-                        seen_lines.add(line)
+                alias = value.start_mark.index < key_node.start_mark.index  # *anchor: its node
+                if comment and line not in seen_lines and not alias:
+                    self.trailing[name] = comment
+                    seen_lines.add(line)
             else:
                 # a mapping or list value: the comment on its key's line (``dimensions:  # c``),
                 # or after it when it is a flow collection on that line
@@ -130,6 +153,8 @@ class _Entry:
                     self._read(value, f"{key}.", line_end(self.text, key_node.end_mark.index))
                 elif isinstance(value, yaml.SequenceNode) and prefix == "":
                     self._items(value, name, key_node)
+            block = isinstance(value, yaml.CollectionNode) and not value.flow_style and value.value
+            inner = (name, value.start_mark.column) if block else None
             at = line_end(self.text, content_end(value))
 
     def _items(self, node: yaml.SequenceNode, name: str, key_node: yaml.Node) -> None:
@@ -221,6 +246,7 @@ def _entry_lines(
                     f"{body}  {scalar(inner)}: {_value_text(inner_value)}"
                     f"{trailing((f'dimensions.{cheme}',))}"
                 )
+            lines += [f"{body}  {c}" for c in entry.tails.get("dimensions", [])]
         elif isinstance(value, list):
             lines.append(f"{lead}{key}:{trailing(sources)}")
             source = sources[0] if sources else key
@@ -229,6 +255,7 @@ def _entry_lines(
                     lines.append(f"{body}  {comment}")
                 shown = _flow(item) if isinstance(item, Mapping) else scalar(item)
                 lines.append(f"{body}  - {shown}{trailing((f'{source}.{i}',))}")
+            lines += [f"{body}  {c}" for c in entry.tails.get(source, [])]
         else:
             lines.append(f"{lead}{key}: {_value_text(value)}{trailing(sources)}")
     # what no shared field took: the comments above a key, then each line comment on a line
@@ -339,6 +366,15 @@ def _header_comments(text: str, key: str) -> list[str]:
     return _comments(text, first, entries.start_mark.index)
 
 
+def _top_comments(text: str, key: str) -> tuple[str, str]:
+    """The line comments of the ``schema:`` key and of the entries' key *key*."""
+    node = compose(text)
+    found = {
+        k: _key_line_comment(text, key_node, value) for k, key_node, value in mapping_items(node)
+    }
+    return found.get("schema", ""), found.get(key, "")
+
+
 @functools.lru_cache(maxsize=16)
 def _string_lines(text: str) -> dict[int, int]:
     return string_lines(text)
@@ -398,11 +434,14 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
     findings: list[Any] = []
     shared_after: dict[str, str] = {}
     texts: dict[str, str] = {}
+    raw: dict[str, str] = {}  # as on disk (a byte order mark kept), for the diff
     for kind in SHARED_KINDS:
         path = root / LIST_FILES[kind]
         if path.is_file():
             try:
-                texts[kind] = path.read_text(encoding="utf-8")
+                raw[kind] = path.read_text(encoding="utf-8")
+                # a byte order mark is not written back: YAML ignores it (ADR 0095)
+                texts[kind] = strip_bom(raw[kind])
             except (OSError, UnicodeDecodeError):
                 findings.append(
                     finding(
@@ -484,6 +523,9 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
         format_name, shared_key = SHARED_FORMATS[kind]
         entries, tail = _source_entries(text, kind)
         lines = [*leading_comments(text), f"schema: {_format_version(format_name)}"]
+        schema_comment, entries_comment = _top_comments(text, kind)
+        if schema_comment:
+            lines[-1] += f"  # {schema_comment}"
         if kind in _PROVENANCE:
             lines.append(f"provenance: {_PROVENANCE[kind]}")
         lines += _header_comments(text, kind)
@@ -497,13 +539,16 @@ def migrate_lists(root: Path) -> tuple[list[Change], list[Any], dict[str, str]]:
             shared = shared_entry(kind, data, entry.texts, ids, own_id)
             tool = _raw_tool(data, tool_data(kind, data, shared, ids, _dump))
             body += _entry_lines(entry, shared, tool)
+        on_key = f"  # {entries_comment}" if entries_comment else ""
         if body:
-            lines += [f"{shared_key}:", *body]
+            lines += [f"{shared_key}:{on_key}", *body]
         else:
-            lines.append(f"{shared_key}: []")
+            lines.append(f"{shared_key}: []{on_key}")
         lines += tail
         after = "\n".join(lines) + "\n"
-        changes.append(Change(root / name, name, after, text, "shared list, the source (ADR 0095)"))
+        changes.append(
+            Change(root / name, name, after, raw[kind], "shared list, the source (ADR 0095)")
+        )
         shared_after[ALIASES[kind]] = name
     # the safety net: the planned lists, read back, make cheme-as-code's lists as they are now
     planned = {c.name: c.after for c in changes}
@@ -588,7 +633,44 @@ def _copy_state(root: Path, kind: str, copy_text: str) -> tuple[bool, list[str]]
         return False, ["it does not read as derived"]
     ours.pop("schema", None)
     theirs.pop("schema", None)
-    return False, _differences(ours, theirs, "")
+    edited = [f"line {line}: {key} given twice" for line, key in _duplicate_keys(copy_text)]
+    edited += _differences(ours, theirs, "")
+    # a comment the derivation does not write is a hand note too (the format version aside)
+    derived_comments = collections.Counter(_unversioned(c) for _, c in comment_lines(derived or ""))
+    for line, comment in comment_lines(copy_text):
+        if derived_comments[_unversioned(comment)] > 0:
+            derived_comments[_unversioned(comment)] -= 1
+        else:
+            edited.append(f"line {line}: the comment {comment!r} (not derived)")
+    return False, edited
+
+
+def _unversioned(comment: str) -> str:
+    """*comment* with each shared format's version left out (``pac/equipment-list/*``)."""
+    return re.sub(r"\bpac/([a-z][a-z0-9-]*)/[0-9][0-9.]*", r"pac/\1/*", comment)
+
+
+def _duplicate_keys(text: str) -> list[tuple[int, str]]:
+    """``(line, key)`` of every key a mapping of *text* gives twice (YAML keeps the last)."""
+    try:
+        root = compose(text)
+    except yaml.YAMLError:
+        return []
+    found: list[tuple[int, str]] = []
+    stack = [root] if root is not None else []
+    while stack:
+        node = stack.pop()
+        if isinstance(node, yaml.MappingNode):
+            seen: set[str] = set()
+            for key, value in node.value:
+                if isinstance(key, yaml.ScalarNode):
+                    if key.value in seen:
+                        found.append((key.start_mark.line + 1, key.value))
+                    seen.add(key.value)
+                stack.append(value)
+        elif isinstance(node, yaml.SequenceNode):
+            stack += node.value
+    return sorted(found)
 
 
 def _differences(ours: Any, theirs: Any, path: str) -> list[str]:
@@ -795,7 +877,6 @@ def _comment_gaps(own: Mapping[str, str], after: Mapping[str, str]) -> list[Any]
     """An error on every comment of the lists *own* (kind -> text now) that their planned
     shared form (*after*) would not carry, and on every comment it would add: each comment
     line lands exactly once (a line comment no shared field takes as ``<key>: <comment>``)."""
-    from chemeascode.project.pac_migration.common import comment_lines
 
     found: list[Any] = []
     for kind, text in own.items():

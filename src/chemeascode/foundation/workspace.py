@@ -258,7 +258,9 @@ class Workspace:
         if path is None:
             return None
         try:
-            return self.relative(path), path.read_text(encoding="utf-8")
+            from chemeascode.foundation.yamlsource import strip_bom
+
+            return self.relative(path), strip_bom(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             return None
 

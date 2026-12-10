@@ -384,12 +384,13 @@ def apply(text: str, edits: Iterable[Edit]) -> str:
 
 
 def leading_comments(text: str) -> list[str]:
-    """The comment lines a file starts with (before its first key)."""
+    """The comment lines a file starts with (before its first key; a ``---`` document start
+    among them is passed over)."""
     lines = []
     for line in text.splitlines():
         if line.startswith("#"):
             lines.append(line)
-        elif line.strip():
+        elif line.strip() and line.rstrip() != "---":
             break
     return lines
 
@@ -415,6 +416,13 @@ def _block_scalar_end(node: yaml.ScalarNode) -> int:
     start, end = node.start_mark.index, node.end_mark.index
     lines = text[start:end].split("\n")
     indent = None  # the indentation of the block's text
+    indicator = re.match(r"[|>][+-]?([1-9])|[|>]([1-9])[+-]?", lines[0])
+    if indicator:
+        # an explicit indentation indicator: the text is that much deeper than its parent's
+        # line, whatever its first line starts with
+        own = text.rfind("\n", 0, start) + 1
+        parent = len(text[own:start]) - len(text[own:start].lstrip())
+        indent = parent + int(indicator.group(1) or indicator.group(2))
     last = start + len(lines[0])  # after the indicator line (an empty block)
     at = start + len(lines[0]) + 1
     for line in lines[1:]:

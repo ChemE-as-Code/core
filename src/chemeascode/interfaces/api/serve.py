@@ -1021,7 +1021,11 @@ def create_app(
                 text = _text(snapshot, LIST_FILES[kind])
             except ApiError:
                 return None
-            return (LIST_FILES[kind], text) if text is not None else None
+            if text is None:
+                return None
+            from chemeascode.foundation.yamlsource import strip_bom
+
+            return LIST_FILES[kind], strip_bom(text)
 
         texts = {kind: one(kind) for kind in kinds}
         if any(v is not None and is_shared(k, v[1]) for k, v in texts.items()):

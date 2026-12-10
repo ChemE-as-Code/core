@@ -53,8 +53,8 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
      nozzle (`E-999 N1`), has no shared end and stays under `x-cheme`; other text, a word
      without a digit too (`CW`, `flare`), is a utility header with its description (one
      without a description reads `utility header`). A shared end names equipment, special items
-     and lines (an instrument's id is reported), an item's `line` a line (an unknown id is
-     reported and not read);
+     and lines (an instrument's id is reported), an item's `line` a line; an id that names
+     nothing, at a line end or as an item's `line`, is reported and not read;
    - a quantity is written as its number as written when that is a plain decimal (`10.50`),
      else as its value (`010`, `0x1A`, `1:30`, `1_000` read alike by no two YAML readers);
    - identifiers that YAML 1.1 or YAML 1.2's core schema would read as a number, a boolean or
@@ -84,6 +84,7 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
      edit of `from:` to `eq_r101`) is not read and is reported (`cheme.shared-list-value`). So
      an edit of any shared field is read, an `x-cheme` end stays read once its item is listed,
      and the way there and back gives cheme's model dump unchanged for every library plant.
+     An `x-cheme` that is no mapping is reported and not read.
      `depth` has no shared dimension; it stays under `x-cheme`. An entry whose `x-cheme` values
      no longer make a valid item (its shared `dimensions` deleted, `support: none` left) is
      read as its shared fields say, with a warning on that item: the list stays read;
@@ -103,13 +104,18 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
    lands once: own-line comments above their key (the file's header, the comments below
    `schema:`, those of a line's segments), a value's line comment on its new line, one no
    shared field takes on a line of its own (`# <key>: <comment>`, so a block-style segment's
-   comments go above its one-line form); a comment on a mapping's or list's key line, above a
-   nested mapping's first key, indented into an entry after a block scalar, or below the
-   `schema:` of a list without entries is kept where it was; no `#` inside a value is a
-   comment. A comment safety net counts the source's comments (outside quotes, block scalars
-   and multi-line values) against the planned text and refuses, on the comment's line, one
-   that would be lost (a comment between a key and its value, on an item's dash, inside a flow
-   list over several lines) or added. It is all or nothing: a list that does not read as cheme's, or that lists a
+   comments go above its one-line form); a comment on a key's line (a mapping's or list's,
+   the entries' key, `schema:`, a block scalar's indicator), after a value over several lines,
+   above a nested mapping's first key or after its last, indented into an entry after a block
+   scalar, after a `---` document start, or below the `schema:` of a list without entries is
+   kept; no `#` inside a value is a comment (a block scalar's explicit indentation indicator
+   honoured). A byte order mark is ignored on reading and not written back. A comment safety
+   net counts the source's comments (outside quotes, block scalars and multi-line values)
+   against the planned text and refuses, on the comment's line, one that would be lost or
+   added: today a comment between a key and its value, on an item's dash, inside a flow list
+   over several lines, or after an alias. It counts comments, not their places: within an
+   entry the shared fields' order decides where a comment lands (a `note:` comes before the
+   `dimensions`, so their comments do too). It is all or nothing: a list that does not read as cheme's, or that lists a
    tag twice (plant-formats takes each tag once; cheme validate only warns), leaves every list
    as it is (a warning on the source line), and plant-formats' check of the migrated plant
    refuses the whole migration on the source line (a tag of a line and an item alike, as ADR
@@ -117,10 +123,10 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
    refuses, on the source entry, any value that would read back otherwise: a gap in the
    mapping cannot write a plant silently. A plant migrated by ADR 0080 moves forward: the derived copies in `pac/` (with their
    `# cheme-derived-from:` header) are removed and the manifest repointed. A copy whose recorded
-   source has not changed is compared, as a whole document (its own keys, nested values,
-   ids), with what ADR 0080's derivation writes from the list now (`pac_migration/adr0080.py`,
-   that derivation kept for this only); any difference is a hand edit, which keeps the copy and
-   refuses the migration on it. A copy whose source changed since is removed with a warning. The plan says what else the new text affects (`cheme.migrate-note`):
+   source has not changed is compared, as a whole document (its own keys, nested values, ids,
+   its comments, a key given twice), with what ADR 0080's derivation writes from the list now
+   (`pac_migration/adr0080.py`, that derivation kept for this only; the format version aside);
+   any difference is a hand edit, which keeps the copy and refuses the migration on it. A copy whose source changed since is removed with a warning. The plan says what else the new text affects (`cheme.migrate-note`):
    check commands and plant scripts that read a list as text or name cheme-as-code's list
    fields, and the generated files that record a list's fingerprint (the LCA dataset, manifest
    and scenarios, the layout model, the maturity report), with the command that writes each

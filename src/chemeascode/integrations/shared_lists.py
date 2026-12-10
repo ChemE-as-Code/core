@@ -336,13 +336,14 @@ class _Reader:
             return self.tags[text]
         if text in self.tags:
             return self.tags[text]
+        # an unknown id is not read, as a special item's unknown line
         self.problem(
             kind,
             where,
-            f"{text!r} is no id of the plant's shared lists",
+            f"{text!r} is no id of the plant's shared lists: not read",
             "name a listed item, line or special item by its id",
         )
-        return text
+        return ""
 
     def others(self, kind: str, where: tuple[Any, ...], item: Mapping[str, Any], known) -> None:
         """A problem for every key of *item* cheme-as-code does not read."""
@@ -587,6 +588,13 @@ class _Reader:
         or respells what they say alike (``B/L`` for ``battery_limit``); one that says something
         else is not applied (a problem): the shared field wins."""
         if not isinstance(tool, Mapping):
+            if tool is not None:
+                self.problem(
+                    kind,
+                    where,
+                    f"x-cheme is not read: a mapping of cheme-as-code's fields, not {tool!r}",
+                    "write x-cheme as a mapping, or remove it",
+                )
             return _drop_none(entry)
         for key, value in tool.items():
             if isinstance(value, Mapping) and key == "dimensions":

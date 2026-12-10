@@ -56,7 +56,7 @@ def _head(path: Path) -> str:
                 if not more:
                     break
                 head += more
-            return head.decode("utf-8", errors="replace")
+            return head.decode("utf-8-sig", errors="replace")  # a byte order mark aside
     except OSError:
         return ""
 

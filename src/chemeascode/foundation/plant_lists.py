@@ -41,7 +41,7 @@ VALUE_RULE = "cheme.shared-list-value"
 #: does not read).
 UNREAD_RULE = "cheme.shared-list-unread"
 
-_HEADER = re.compile(r"^schema:[ \t]*['\"]?pac/(?P<name>[a-z][a-z0-9-]*)/", re.MULTILINE)
+_HEADER = re.compile(r"^\ufeff?schema:[ \t]*['\"]?pac/(?P<name>[a-z][a-z0-9-]*)/", re.MULTILINE)
 
 
 def shared_format(text: str | None) -> str | None:
