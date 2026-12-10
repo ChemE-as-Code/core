@@ -163,7 +163,8 @@ instruments, 102 special items). Per plant: the parsed lists, `validate`'s findi
 line numbers and `cheme.hazop-input-changed`), the equipment estimate, the layout model's
 document (6 plants with layout files) and the datasheet report.
 
-- Not migrated, origin/main (fe2ff331) against this change: all 158 identical in every output.
+- Not migrated, origin/main (4061f35b) against this change: all 158 identical in every output.
+- The migration reads its plan back before writing: no plant of the library is refused by it.
 - Migrated (`cheme migrate --to plant-formats --write`): 154 plants rewrite their lists (146
   three, 8 four), 3 have none, hydrogen-peroxide-1 is refused whole (a line and an item tagged
   A-201, refused by ADR 0080's migration too). Before against after: lists, estimate, layout and
