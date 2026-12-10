@@ -462,7 +462,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -645,7 +646,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -834,7 +836,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -918,7 +921,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -1301,7 +1305,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -1389,7 +1394,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -1445,7 +1451,8 @@
                   "given",
                   "calculated",
                   "assumed",
-                  "extrapolated"
+                  "extrapolated",
+                  "specified"
                 ],
                 "type": "string"
               },
@@ -1566,7 +1573,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -1688,7 +1696,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -1899,7 +1908,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -2221,7 +2231,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -2253,7 +2264,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -2284,7 +2296,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -2423,7 +2436,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -2471,10 +2485,11 @@
             "type": "array"
           },
           "provenance": {
-            "description": "Of the target: a design input (given) or an assumption.",
+            "description": "Of the target: a design input (given; specified reads as given) or an assumption.",
             "enum": [
               "given",
-              "assumed"
+              "assumed",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -2790,7 +2805,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -2872,7 +2888,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -2960,7 +2977,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3026,7 +3044,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3144,7 +3163,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3292,7 +3312,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3370,7 +3391,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3468,7 +3490,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3581,7 +3604,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3654,7 +3678,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3733,7 +3758,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3812,7 +3838,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3845,7 +3872,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3883,7 +3911,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3925,7 +3954,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -3966,7 +3996,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4011,7 +4042,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4043,7 +4075,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4091,7 +4124,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4127,7 +4161,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4245,7 +4280,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4330,7 +4366,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4363,7 +4400,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4439,7 +4477,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4490,7 +4529,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4656,7 +4696,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4836,7 +4877,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4873,7 +4915,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4914,7 +4957,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -4989,7 +5033,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -5033,7 +5078,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -5079,7 +5125,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -5126,7 +5173,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -5228,7 +5276,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -5278,7 +5327,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -5441,7 +5491,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -5538,7 +5589,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -6341,7 +6393,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -6628,7 +6681,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -6726,7 +6780,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -6843,7 +6898,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -7316,7 +7372,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -7512,7 +7569,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
@@ -7573,7 +7631,8 @@
             "enum": [
               "given",
               "assumed",
-              "calculated"
+              "calculated",
+              "specified"
             ],
             "title": "Provenance",
             "type": "string"
