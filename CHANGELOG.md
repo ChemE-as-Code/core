@@ -85,6 +85,9 @@ described ends still written as utility headers.
 
 ### Fixed
 
+- The packaged `ipcc2021` method characterises SF6 with the published AR6 Table 7.SM.7
+  values (GWP100 24300, GWP20 18200) instead of the pre-publication draft (25200, 18300)
+  (core#442). LCA results with SF6 emissions change.
 - A described line end in a shared line list gets the boundary its words name (ADR 0095,
   amended): `cheme migrate --to plant-formats` wrote every end that is no id, tag or boundary
   word as a `utility_header`, so battery-limit feeds, product rundowns, carrier manifolds and
