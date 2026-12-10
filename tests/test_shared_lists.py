@@ -9,6 +9,7 @@ import collections
 import json
 import textwrap
 from pathlib import Path
+from typing import Any
 
 import pytest
 import yaml
@@ -1111,3 +1112,83 @@ def test_a_derived_copy_as_adr_0080_wrote_it_is_removed(lists: Path):
     migration = plan_migration(lists)
     assert [c.name for c in migration.changes if c.removes] == ["pac/equipment-list.yaml"]
     assert not [f for f in migration.findings if f.file == "pac/equipment-list.yaml"]
+
+
+# ---- round 3: what a hand-written list says is read as it means ------------------------------
+
+
+def _read_equipment(entry: str) -> tuple[Any, list]:
+    text = f"schema: pac/equipment-list/0.2\nprovenance: assumed\nequipment:\n{entry}"
+    read = read_lists({"equipment": ("equipment/equipment-list.yaml", text)})["equipment"]
+    return read.model, read.findings
+
+
+def test_a_lower_limit_at_or_above_0_c_is_no_design_temperature():
+    model, findings = _read_equipment(
+        "  - {id: eq_a, TagName: A-1, type: Tank, LowerLimitDesignTemperature: {value: 5, unit: Cel}}\n"
+    )
+    assert model.equipment[0].design_temperature_degc is None
+    assert [(f.rule, f.key) for f in findings] == [
+        (VALUE_RULE, "equipment.0.LowerLimitDesignTemperature")
+    ]
+    model, findings = _read_equipment(
+        "  - {id: eq_a, TagName: A-1, type: Tank, LowerLimitDesignTemperature: {value: -40, unit: Cel}}\n"
+    )
+    assert model.equipment[0].design_temperature_degc == -40 and not findings
+
+
+def test_a_special_item_on_an_unknown_line_is_reported(lists: Path):
+    _migrate(lists)
+    data = _shared_data(lists, "piping/special-items.yaml")
+    data["special_items"][0]["line"] = "ln_typo"
+    models, findings = _read_edited(lists, "piping/special-items.yaml", data)
+    assert models["piping_items"]["piping_items"][0]["line"] is None
+    assert [(f.rule, f.key) for f in findings] == [(VALUE_RULE, "special_items.0.line")]
+
+
+def test_an_x_cheme_that_no_longer_fits_loses_the_item_s_values_not_the_list(lists: Path):
+    _migrate(lists)
+    data = _shared_data(lists, "equipment/equipment-list.yaml")
+    del data["equipment"][1]["dimensions"]  # C-201 keeps x-cheme {dimensions: {support: none}}
+    data["equipment"][1]["x-cheme"] = {"dimensions": {"support": "none", "depth": 1}}
+    models, findings = _read_edited(lists, "equipment/equipment-list.yaml", data)
+    assert len(models["equipment"]["equipment"]) == 3  # the list is read
+    assert models["equipment"]["equipment"][1]["dimensions"] is None
+    assert [(f.rule, f.level, f.key) for f in findings] == [
+        (VALUE_RULE, "warning", "equipment.1.x-cheme")
+    ]
+
+
+def test_utility_header_reads_one_way_and_an_instrument_end_is_reported():
+    lines = (
+        "schema: pac/line-list/0.2\nlines:\n"
+        "  - {id: ln_1, LineNumber: L-1, from: {boundary: utility_header}, to: utility_header}\n"
+        "  - {id: ln_2, LineNumber: L-2, from: utility_header, to: in_x}\n"
+    )
+    instruments = "schema: pac/instrument-list/0.1\ninstruments:\n  - {id: in_x, tag: FT-1}\n"
+    reads = read_lists(
+        {
+            "lines": ("piping/line-list.yaml", lines),
+            "instruments": ("control/instrument-list.yaml", instruments),
+        }
+    )
+    first, second = reads["lines"].model.lines
+    assert first.from_ == first.to == "utility header"
+    assert second.to == "FT-1"
+    assert [f.key for f in reads["lines"].findings] == ["lines.1.to"]
+
+
+@pytest.mark.parametrize("written", ["010", "0x1A", "1:30", "1_000"])
+def test_a_quantity_not_written_as_a_plain_decimal_is_written_as_its_value(tmp_path, written):
+    write(
+        tmp_path,
+        "equipment/equipment-list.yaml",
+        f"equipment:\n  - {{tag: V-1, type: Tank, design_pressure_barg: {written}}}\n",
+    )
+    before = _dumps(tmp_path)
+    assert not _migrate(tmp_path)
+    data = _shared_data(tmp_path, "equipment/equipment-list.yaml")
+    value = data["equipment"][0]["UpperLimitDesignPressure"]["value"]
+    assert written not in (tmp_path / "equipment/equipment-list.yaml").read_text()
+    assert value == before["equipment"]["equipment"][0]["design_pressure_barg"]
+    assert _dumps(tmp_path) == before

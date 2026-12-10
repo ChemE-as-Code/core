@@ -229,8 +229,30 @@ def _read_shared(
             for p in read.problems
             if p.kind == kind
         ]
+        data = read.data.get(kind) or {}
+        model = None
         try:
-            model = schemas[kind].model_validate(read.data.get(kind) or {})
+            model = schemas[kind].model_validate(data)
+        except ValidationError as first:
+            # an entry whose x-cheme values do not make a valid item is read as its shared
+            # fields say it, with a finding on it: the list stays read
+            data, dropped = _without_tool(data, kind, first, read.plain.get(kind) or [])
+            findings += [
+                Finding(
+                    name,
+                    "warning",
+                    VALUE_RULE,
+                    f"{SHARED_FORMATS[kind][1]}.{index}.x-cheme: not applied, the item would not "
+                    f"be valid with it ({message})",
+                    line=_yaml_line(document, (SHARED_FORMATS[kind][1], index)),
+                    hint="remove from x-cheme what the shared fields no longer agree with",
+                    key=f"{SHARED_FORMATS[kind][1]}.{index}.x-cheme",
+                )
+                for index, message in dropped
+            ]
+        try:
+            if model is None:
+                model = schemas[kind].model_validate(data)
         except ValidationError as failure:
             key = SHARED_FORMATS[kind][1]
             findings += [
@@ -250,3 +272,29 @@ def _read_shared(
             model = None
         out[kind] = ListRead(model, findings, shared=True)
     return out
+
+
+def _without_tool(
+    data: dict[str, Any], kind: str, failure: Any, plain: list[dict[str, Any]]
+) -> tuple[dict[str, Any], list[tuple[int, str]]]:
+    """*data* with each entry *failure* names replaced by its *plain* form (without its x-cheme
+    values) where that is a valid item; and ``(index, why)`` of each entry replaced."""
+    from pydantic import ValidationError
+
+    from chemeascode.schemas import LIST_SCHEMAS
+
+    key = "piping_items" if kind == "piping_items" else SHARED_FORMATS[kind][1]
+    entries = list(data.get(key) or [])
+    item_model = LIST_SCHEMAS[kind].model_fields[key].annotation.__args__[0]
+    dropped: list[tuple[int, str]] = []
+    for index in sorted({e["loc"][1] for e in failure.errors() if len(e["loc"]) > 1}):
+        if not isinstance(index, int) or index >= min(len(entries), len(plain)):
+            continue
+        try:
+            item_model.model_validate(plain[index])
+        except ValidationError:
+            continue  # not the x-cheme values: the shared fields themselves do not make one
+        why = next(e["msg"] for e in failure.errors() if e["loc"][1:2] == (index,))
+        entries[index] = plain[index]
+        dropped.append((index, why))
+    return {**data, key: entries}, dropped

@@ -156,6 +156,11 @@ class _Entry:
             at = line_end(self.text, end)
 
 
+#: A number written so that a YAML 1.1 and a YAML 1.2 reader read it alike (not ``010``,
+#: ``0x1A``, ``1:30`` or ``1_000``, which are written as their value).
+_PLAIN_DECIMAL = re.compile(r"^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?$")
+
+
 def _value_text(value: Any) -> str:
     """A shared value as YAML text on one line."""
     from chemeascode.integrations.shared_lists import SharedQuantity, Source
@@ -165,9 +170,9 @@ def _value_text(value: Any) -> str:
             isinstance(value.value, (int, float))
             and not isinstance(value.value, bool)
             and value.text
-            and "\n" not in value.text
+            and _PLAIN_DECIMAL.match(value.text)
         ):
-            return value.text
+            return value.text  # the number as written (10.50 stays 10.50)
         return scalar(value.value)
     if isinstance(value, SharedQuantity):
         parts = [f"value: {_value_text(value.value)}", f"unit: {unit_text(value.unit)}"]

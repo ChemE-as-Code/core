@@ -138,11 +138,12 @@ def _duplicates(
 
 # ---- writing YAML a YAML 1.1 and a YAML 1.2 reader read alike ---------------------------------
 
-#: The plain scalars YAML 1.2's core schema reads as no string (null, bool, int, float); with
-#: PyYAML's YAML 1.1 resolvers this covers ``1e3``, ``0o17`` and ``-1E-3``, which 1.1 reads as
-#: strings and a 1.2 reader (Plant as Code, JavaScript) as numbers.
+#: The plain scalars YAML 1.2's core schema reads as no string (null, bool, int, float), and
+#: YAML 1.1's one-letter booleans (``y``, ``n``) PyYAML does not resolve; with PyYAML's own
+#: resolvers this covers ``1e3``, ``0o17`` and ``-1E-3``, which 1.1 reads as strings and a 1.2
+#: reader (Plant as Code, JavaScript) as numbers.
 _YAML12_NON_STRING = re.compile(
-    r"""^(?:~|null|Null|NULL|true|True|TRUE|false|False|FALSE
+    r"""^(?:~|null|Null|NULL|true|True|TRUE|false|False|FALSE|y|Y|n|N
     |[-+]?[0-9]+|0o[0-7]+|0x[0-9a-fA-F]+
     |[-+]?(?:\.[0-9]+|[0-9]+(?:\.[0-9]*)?)(?:[eE][-+]?[0-9]+)?
     |[-+]?\.(?:inf|Inf|INF)|\.nan|\.NaN|\.NAN)$""",

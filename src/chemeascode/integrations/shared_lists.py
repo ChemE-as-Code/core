@@ -82,6 +82,9 @@ class Read:
 
     data: dict[str, dict[str, Any]] = field(default_factory=dict)
     problems: list[Problem] = field(default_factory=list)
+    #: each kind's entries as the shared fields say them, without their x-cheme values (for an
+    #: entry whose x-cheme values do not make a valid item)
+    plain: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
 
 
 def format_of(kind: str) -> str:
@@ -217,6 +220,7 @@ class _Reader:
         self.data = data
         self.resolve = resolve
         self.problems: list[Problem] = []
+        self.plain: dict[str, list[dict[str, Any]]] = {}
         self.tags: dict[str, str] = {}  # every shared id -> the tag or line number it stands for
         self.kind_tags: dict[str, dict[str, str]] = {}  # by kind: tag -> id
         for kind, document in {**(also or {}), **data}.items():
@@ -304,6 +308,8 @@ class _Reader:
                 )
                 return ""
             boundary, description = value.get("boundary"), value.get("description")
+            if boundary == "utility_header" and not description:
+                return "utility header"  # as a bare utility_header reads
             if description:
                 if boundary not in (None, "utility_header"):
                     self.unread(
@@ -320,6 +326,14 @@ class _Reader:
             return _BOUNDARY_WORD[text]
         if text == "utility_header":
             return "utility header"
+        if text in self.kind_tags.get("instruments", {}).values():
+            self.problem(
+                kind,
+                where,
+                f"{text!r} is an instrument: a line end names an item, a line or a special item",
+                "name what the line connects to",
+            )
+            return self.tags[text]
         if text in self.tags:
             return self.tags[text]
         self.problem(
@@ -376,9 +390,19 @@ class _Reader:
                 "not read: cheme-as-code keeps one design temperature, the upper limit here",
                 "give the minimum design temperature in the note too",
             )
-        out["design_temperature_degc"] = self.number(
-            "equipment", (*where, field_name), item.get(field_name), "degC"
-        )
+        temperature = self.number("equipment", (*where, field_name), item.get(field_name), "degC")
+        if upper is None and temperature is not None and temperature >= 0:
+            # a lower limit is cheme-as-code's design temperature only below 0 C (a cryogenic
+            # item's minimum, as the migration writes it); at or above it, it is no maximum
+            self.problem(
+                "equipment",
+                (*where, "LowerLimitDesignTemperature"),
+                f"not read: a minimum design temperature of {temperature:g} degC is no design "
+                "maximum, which cheme-as-code keeps",
+                "give the UpperLimitDesignTemperature",
+            )
+            temperature = None
+        out["design_temperature_degc"] = temperature
         out["dimensions"] = self.dimensions(item.get("dimensions"), (*where, "dimensions"))
         self.others("equipment", where, item, _READ_KEYS["equipment"])
         return out
@@ -480,11 +504,20 @@ class _Reader:
     def special_item(self, item: Mapping[str, Any], i: int) -> dict[str, Any]:
         where = ("special_items", i)
         line = self.text("piping_items", (*where, "line"), item.get("line"))
+        if line is not None and line not in self.kind_tags.get("lines", {}).values():
+            self.problem(
+                "piping_items",
+                (*where, "line"),
+                f"{line!r} is no id of the plant's line list",
+                "name the line by its id (ln_...)",
+            )
         self.others("piping_items", where, item, _READ_KEYS["piping_items"])
         return {
             "tag": self.text("piping_items", (*where, "TagName"), item.get("TagName")),
             "type": self.text("piping_items", (*where, "type"), item.get("type")) or "",
-            "line": self.tags.get(line, line) if line is not None else None,
+            "line": self.tags.get(line)
+            if line in self.kind_tags.get("lines", {}).values()
+            else None,
             "sheet": self.text("piping_items", (*where, "sheet"), item.get("sheet")),
             "set_pressure_barg": self.number(
                 "piping_items", (*where, "set pressure"), item.get("set pressure"), "barg"
@@ -503,11 +536,14 @@ class _Reader:
             "piping_items": self.special_item,
         }[kind]
         items = []
+        plain = self.plain.setdefault(kind, [])
         for i, item in enumerate(document.get(entries_key(kind)) or []):
             if not isinstance(item, Mapping):
                 continue
             where = (entries_key(kind), i, TOOL_KEY)
-            items.append(self.apply(kind, where, convert(item, i), item.get(TOOL_KEY)))
+            read = convert(item, i)
+            plain.append(_drop_none(copy.deepcopy(read)))
+            items.append(self.apply(kind, where, read, item.get(TOOL_KEY)))
         cheme_key = "piping_items" if kind == "piping_items" else entries_key(kind)
         return {cheme_key: items}
 
@@ -611,6 +647,7 @@ def cheme_lists(
         if found is not None:
             read.data[kind] = found
     read.problems = reader.problems
+    read.plain = reader.plain
     return read
 
 
@@ -906,6 +943,8 @@ def tool_data(
     tags = {shared_id: tag for k in ids for tag, shared_id in ids[k].items()}
     reader = _Reader({kind: data[kind]}, lambda text: {"ref": text})
     reader.tags.update(tags)
+    for other, found in ids.items():
+        reader.kind_tags.setdefault(other, {}).update(found)
     back = reader.read(kind)
     cheme_key = "piping_items" if kind == "piping_items" else key
     back_entry = (back or {}).get(cheme_key, [{}])[0]
