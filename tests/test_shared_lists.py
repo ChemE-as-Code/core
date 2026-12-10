@@ -686,8 +686,7 @@ def test_what_cheme_has_no_place_for_is_reported():
     assert found == {
         (UNREAD_RULE, "equipment.0.LowerLimitDesignTemperature"),
         (UNREAD_RULE, "equipment.0.dimensions.support type"),
-        (UNREAD_RULE, "lines.0.from"),
-    }
+    }  # a described boundary reads as its description: no finding
     item = reads["equipment"].model.equipment[0]
     assert item.design_temperature_degc == 120 and item.dimensions.diameter == 1
     assert reads["lines"].model.lines[0].from_ == "from the tank farm"
@@ -827,12 +826,91 @@ def test_an_x_cheme_end_stays_read_once_its_item_is_listed(lists: Path):
         ("E-999 N1", None),  # an unlisted item's nozzle: under x-cheme
         ("CW", {"boundary": "utility_header", "description": "CW"}),
         ("flare", {"boundary": "utility_header", "description": "flare"}),
+        ("BL (trains)", {"boundary": "battery_limit", "description": "BL (trains)"}),
     ],
 )
 def test_the_shared_form_of_a_line_end(end, shared):
     from chemeascode.integrations.shared_lists import _end_value
 
     assert _end_value(end, {}) == shared
+
+
+@pytest.mark.parametrize(
+    ("end", "boundary"),
+    [
+        # utility words
+        ("CW return", "utility_header"),
+        ("cooling water header", "utility_header"),
+        ("LP steam users", "utility_header"),
+        ("LS", "utility_header"),
+        ("BFW", "utility_header"),
+        ("LCR", "utility_header"),
+        ("BL (site N2)", "utility_header"),
+        ("nitrogen users", "utility_header"),
+        ("BL (site instrument air)", "utility_header"),
+        ("IA", "utility_header"),
+        ("BL (fuel gas)", "utility_header"),
+        ("flare", "utility_header"),
+        ("fire water ring", "utility_header"),
+        ("battery limit (demineralised water)", "utility_header"),
+        # where the line ends
+        ("atmosphere (roof) / N2 hose", "atmosphere"),
+        ("ATM (safe location)", "atmosphere"),
+        ("LPS silencer", "atmosphere"),
+        ("BL (jetty drain)", "drain"),
+        ("condensate to sewer", "drain"),
+        ("OWS", "drain"),
+        ("CDS", "drain"),
+        ("BL (oily water)", "drain"),
+        ("LIN tanker", "road_tanker"),
+        ("truck loading", "road_tanker"),
+        # anything else
+        ("BL (trains)", "battery_limit"),
+        ("carrier manifold", "battery_limit"),
+        ("battery limit (CO product)", "battery_limit"),
+        ("SAMPLE", "battery_limit"),
+        ("instrument users", "utility_header"),  # 'users': a header's users
+        ("CWX feed", "battery_limit"),  # whole words only: no 'cw' in 'CWX'
+    ],
+)
+def test_a_described_line_end_is_classified_by_its_words(end, boundary):
+    from chemeascode.integrations.shared_lists import end_boundary
+
+    assert end_boundary(end) == boundary
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        "CW return",
+        "atmosphere (roof) / N2 hose",
+        "BL (jetty drain)",
+        "LIN tanker",
+        "BL (trains)",
+        "carrier vapour manifold",
+    ],
+)
+def test_a_described_line_end_reads_back_as_written(tmp_path: Path, end: str):
+    from chemeascode.integrations.shared_lists import end_boundary
+
+    root = tmp_path / "plant"
+    write(root, "plant.yaml", "name: Ends plant\n")
+    write(root, "equipment/equipment-list.yaml", "equipment:\n  - {tag: V-101, type: Tank}\n")
+    write(
+        root,
+        "piping/line-list.yaml",
+        f"lines:\n  - {{number: L-1, from: {json.dumps(end)}, to: V-101}}\n"
+        f"  - {{number: L-2, from: V-101, to: {json.dumps(end)}}}\n",
+    )
+    before = _dumps(root)
+    assert not _migrate(root)
+    shared = yaml.safe_load((root / "piping/line-list.yaml").read_text())["lines"]
+    described = {"boundary": end_boundary(end), "description": end}
+    assert shared[0]["from"] == shared[1]["to"] == described
+    assert "x-cheme" not in shared[0] and "x-cheme" not in shared[1]
+    reads = Workspace(root).read_lists(("equipment", "lines"))
+    assert not [f for r in reads.values() for f in r.findings]
+    assert _dumps(root) == before
 
 
 def test_a_gap_in_the_mapping_refuses_the_migration(lists: Path, monkeypatch):
@@ -1142,6 +1220,28 @@ def test_an_x_cheme_that_no_longer_fits_loses_the_item_s_values_not_the_list(lis
     assert [(f.rule, f.level, f.key) for f in findings] == [
         (VALUE_RULE, "warning", "equipment.1.x-cheme")
     ]
+
+
+@pytest.mark.parametrize(
+    "boundary", ["battery_limit", "atmosphere", "drain", "road_tanker", "utility_header"]
+)
+def test_a_described_boundary_reads_as_its_description(boundary):
+    lines = (
+        "schema: pac/line-list/0.2\nlines:\n"
+        f"  - {{id: ln_1, LineNumber: L-1, from: {{boundary: {boundary}, description: BL (trains)}},"
+        f" to: {{boundary: {boundary}}}}}\n"
+    )
+    read = read_lists({"lines": ("piping/line-list.yaml", lines)})["lines"]
+    (line,) = read.model.lines
+    bare = {
+        "battery_limit": "BL",
+        "atmosphere": "ATM",
+        "drain": "DRAIN",
+        "road_tanker": "TANKER",
+        "utility_header": "utility header",
+    }
+    assert (line.from_, line.to) == ("BL (trains)", bare[boundary])
+    assert not read.findings
 
 
 def test_utility_header_reads_one_way_and_an_instrument_end_is_reported():

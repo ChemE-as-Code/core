@@ -52,6 +52,31 @@ _BOUNDARY_WORD = {
     "drain": "DRAIN",
     "road_tanker": "TANKER",
 }
+#: The shared boundaries: a described one reads as its description.
+_BOUNDARIES = {*_BOUNDARY_WORD, "utility_header"}
+#: The words of a described line end -> its shared boundary, in this order: where a line ends
+#: comes before what it carries (a steam silencer vents to the atmosphere, a condensate drain is a
+#: drain, an N2 tanker a tanker), and an end no word names is at the battery limit. Each entry is
+#: matched as whole words, any case, the end's punctuation as spaces (``BL (site N2)``).
+END_WORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("atmosphere", ("atmosphere", "atm", "vent to atmosphere", "silencer")),
+    ("drain", ("drain", "drains", "sewer", "ows", "cds", "oily water")),
+    ("road_tanker", ("tanker", "truck")),
+    (
+        "utility_header",
+        (
+            # cooling water, steam and condensate
+            "cw", "cws", "cwr", "cooling water", "steam", "lps", "mps", "hps", "ls", "ms",
+            "bfw", "boiler feed water", "condensate", "lcr", "mcr",
+            # gases, air, flare
+            "n2", "nitrogen", "instrument air", "plant air", "ia", "pa", "fuel gas", "flare",
+            # water
+            "fire water", "demin", "demineralised", "demineralized", "dmw", "pw",
+            # a header and its users
+            "header", "users",
+        ),
+    ),
+)  # fmt: skip
 #: cheme-as-code's support words that the shared ``support type`` spells otherwise.
 _SUPPORT = {"base_plate": "baseplate"}
 _SUPPORT_BACK = {v: k for k, v in _SUPPORT.items()}
@@ -59,7 +84,7 @@ _SUPPORT_BACK = {v: k for k, v in _SUPPORT.items()}
 _CHEME_SUPPORTS = {"skirt", "legs", "saddles", "base_plate", "none"}
 #: A standard atmosphere, bar: an absolute pressure is read as gauge by subtracting it.
 ATMOSPHERE_BAR = 1.01325
-#: A line end that reads as a tag (an unlisted item) rather than words (a utility header).
+#: A line end that reads as a tag (an unlisted item) rather than words (a described boundary).
 _TAG_LIKE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9]*(?:[-/.][A-Za-z0-9]+)*$")
 
 
@@ -311,7 +336,7 @@ class _Reader:
             if boundary == "utility_header" and not description:
                 return "utility header"  # as a bare utility_header reads
             if description:
-                if boundary not in (None, "utility_header"):
+                if boundary is not None and boundary not in _BOUNDARIES:
                     self.unread(
                         kind,
                         where,
@@ -711,8 +736,8 @@ def _plain(value: Any) -> Any:
 
 def _end_value(text: str, ids: Mapping[str, str]) -> Any:
     """A cheme-as-code line end in its shared form: an id (also of a nozzle's item: ``P-101 N2``
-    is ``P-101``'s, the nozzle kept under ``x-cheme``), a boundary, a described utility header;
-    None when it reads as an unlisted tag (kept under ``x-cheme``)."""
+    is ``P-101``'s, the nozzle kept under ``x-cheme``), a boundary, a described boundary
+    (:func:`end_boundary`); None when it reads as an unlisted tag (kept under ``x-cheme``)."""
     stripped = text.strip()
     boundary = _boundary(stripped)
     if boundary is not None:
@@ -724,7 +749,19 @@ def _end_value(text: str, ids: Mapping[str, str]) -> Any:
         return ids[words[0]]
     if not stripped or _is_tag(words[0]):
         return None  # an unlisted item, or its nozzle (E-999 N1): kept under x-cheme
-    return {"boundary": "utility_header", "description": stripped}
+    return {"boundary": end_boundary(stripped), "description": stripped}
+
+
+def end_boundary(text: str) -> str:
+    """The shared boundary of a described line end, by its words (:data:`END_WORDS`):
+    ``CW return`` is a ``utility_header``, ``atmosphere (roof)`` the ``atmosphere``, ``BL (jetty
+    drain)`` a ``drain``, ``LIN tanker`` a ``road_tanker``, anything else (``BL (trains)``,
+    ``carrier manifold``) the ``battery_limit``."""
+    words = f" {' '.join(re.sub(r'[^a-z0-9]+', ' ', text.lower()).split())} "
+    for boundary, names in END_WORDS:
+        if any(f" {name} " in words for name in names):
+            return boundary
+    return "battery_limit"
 
 
 def _boundary(text: str) -> str | None:
