@@ -1293,3 +1293,78 @@ def test_a_hand_comment_or_a_doubled_key_in_a_derived_copy_is_an_edit(lists: Pat
     migration = plan_migration(lists)
     (error,) = [f for f in migration.findings if f.file == "pac/equipment-list.yaml"]
     assert error.level == "error" and found in error.message, error.message
+
+
+# ---- round 5 ------------------------------------------------------------------------------------
+
+
+def test_a_comment_above_the_key_after_an_indentless_list_stays_there(tmp_path: Path):
+    """PyYAML's own style: a list's items at its key's column."""
+    text = _migrated(
+        tmp_path,
+        "piping/line-list.yaml",
+        "lines:\n- number: L-1\n  from: BL\n  segments:\n  - {number: S1, nominal_diameter: DN50}\n"
+        "  # to: rerouted to the flare\n  to: ATM\n",
+    )
+    assert "    # to: rerouted to the flare\n    to: atmosphere\n" in text
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "equipment:\n  - {tag: V-1, type: &t Tank}\n  - tag: V-2\n    type: *t  # the same type\n",
+        "equipment:\n  - tag: V-1\n    type: Tank\n    dimensions: &d {diameter: 1, height: 2}  # first\n"
+        "  - tag: V-2\n    type: Tank\n    dimensions: *d  # the same size\n",
+    ],
+)
+def test_a_comment_after_an_alias_is_kept_once(tmp_path: Path, source):
+    text = _migrated(tmp_path, "equipment/equipment-list.yaml", source)
+    assert _all_comments(text) == _all_comments(source)
+
+
+def test_a_block_scalar_in_a_block_segment_keeps_its_comment_alone(tmp_path: Path):
+    source = (
+        "lines:\n  - number: L-1\n    from: BL\n    to: BL\n    segments:\n      - number: S1\n"
+        "        notes: |  # on the indicator\n          text\n        nominal_diameter: DN25  # the size\n"
+    )
+    text = _migrated(tmp_path, "piping/line-list.yaml", source)
+    assert _all_comments(text) == collections.Counter(
+        {"notes: on the indicator": 1, "nominal_diameter: the size": 1}
+    )
+
+
+@pytest.mark.parametrize("prefix", ["!!str ", "&n "])
+def test_an_indentation_indicator_after_a_tag_or_anchor_is_honoured(tmp_path: Path, prefix):
+    text = _migrated(
+        tmp_path,
+        "control/instrument-list.yaml",
+        f"instruments:\n  - tag: PI-1\n    notes: {prefix}|2\n        deep\n      # text\n",
+    )
+    assert _all_comments(text) == collections.Counter()
+
+
+def test_a_comment_on_the_document_start_line_is_kept(tmp_path: Path):
+    text = _migrated(
+        tmp_path,
+        "control/instrument-list.yaml",
+        "--- # the header\ninstruments:\n  - {tag: PI-1}\n",
+    )
+    assert text.startswith("# the header\n")
+
+
+def test_a_derived_copy_whose_comments_moved_is_an_edit(lists: Path):
+    from chemeascode.project.pac_migration.adr0080 import equipment_document
+
+    write(
+        lists,
+        "equipment/equipment-list.yaml",
+        EQUIPMENT.replace("  - {tag: C-201", "  # the columns\n  - {tag: C-201", 1),
+    )
+    text = equipment_document(lists)[0]
+    swapped = text.replace("# ---- the vessels", "# @@").replace(
+        "# the columns", "# ---- the vessels"
+    )
+    write(lists, "pac/equipment-list.yaml", swapped.replace("# @@", "# the columns"))
+    migration = plan_migration(lists)
+    (error,) = [f for f in migration.findings if f.file == "pac/equipment-list.yaml"]
+    assert error.level == "error" and "(moved)" in error.message, error.message

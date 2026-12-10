@@ -105,15 +105,16 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
    `schema:`, those of a line's segments), a value's line comment on its new line, one no
    shared field takes on a line of its own (`# <key>: <comment>`, so a block-style segment's
    comments go above its one-line form); a comment on a key's line (a mapping's or list's,
-   the entries' key, `schema:`, a block scalar's indicator), after a value over several lines,
-   above a nested mapping's first key or after its last, indented into an entry after a block
-   scalar, after a `---` document start, or below the `schema:` of a list without entries is
-   kept; no `#` inside a value is a comment (a block scalar's explicit indentation indicator
+   the entries' key, `schema:`, a block scalar's indicator, an alias's), after a value over
+   several lines, above a nested mapping's first key or after its last (deeper than its key: an
+   indentless list has no comment of its own after its last item), indented into an entry after
+   a block scalar, on or after a `---` document start, or below the `schema:` of a list without
+   entries is kept; no `#` inside a value is a comment (a block scalar's explicit indentation indicator
    honoured). A byte order mark is ignored on reading and not written back. A comment safety
    net counts the source's comments (outside quotes, block scalars and multi-line values)
    against the planned text and refuses, on the comment's line, one that would be lost or
-   added: today a comment between a key and its value, on an item's dash, inside a flow list
-   over several lines, or after an alias. It counts comments, not their places: within an
+   added: today a comment between a key and its value, on an item's dash, or inside a flow
+   list over several lines. It counts comments, not their places: within an
    entry the shared fields' order decides where a comment lands (a `note:` comes before the
    `dimensions`, so their comments do too). It is all or nothing: a list that does not read as cheme's, or that lists a
    tag twice (plant-formats takes each tag once; cheme validate only warns), leaves every list
@@ -124,7 +125,7 @@ file by file, and (a) can follow consumer by consumer where the pac models serve
    mapping cannot write a plant silently. A plant migrated by ADR 0080 moves forward: the derived copies in `pac/` (with their
    `# cheme-derived-from:` header) are removed and the manifest repointed. A copy whose recorded
    source has not changed is compared, as a whole document (its own keys, nested values, ids,
-   its comments, a key given twice), with what ADR 0080's derivation writes from the list now
+   its comments in their order, a key given twice), with what ADR 0080's derivation writes from the list now
    (`pac_migration/adr0080.py`, that derivation kept for this only; the format version aside);
    any difference is a hand edit, which keeps the copy and refuses the migration on it. A copy whose source changed since is removed with a warning. The plan says what else the new text affects (`cheme.migrate-note`):
    check commands and plant scripts that read a list as text or name cheme-as-code's list

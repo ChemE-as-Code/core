@@ -390,7 +390,10 @@ def leading_comments(text: str) -> list[str]:
     for line in text.splitlines():
         if line.startswith("#"):
             lines.append(line)
-        elif line.strip() and line.rstrip() != "---":
+        elif line.rstrip() == "---" or line.startswith("--- #"):
+            if "#" in line:
+                lines.append(line[line.index("#") :])  # ``--- # header``: the comment
+        elif line.strip():
             break
     return lines
 
@@ -416,7 +419,8 @@ def _block_scalar_end(node: yaml.ScalarNode) -> int:
     start, end = node.start_mark.index, node.end_mark.index
     lines = text[start:end].split("\n")
     indent = None  # the indentation of the block's text
-    indicator = re.match(r"[|>][+-]?([1-9])|[|>]([1-9])[+-]?", lines[0])
+    # the indicator, after a tag or an anchor too (``!!str |2``, ``&n |2``)
+    indicator = re.search(r"(?:^|\s)(?:[|>][+-]?([1-9])|[|>]([1-9])[+-]?)", lines[0])
     if indicator:
         # an explicit indentation indicator: the text is that much deeper than its parent's
         # line, whatever its first line starts with

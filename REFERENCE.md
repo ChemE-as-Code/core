@@ -2740,7 +2740,8 @@ rules. A plant without such files is checked exactly as before.
 
 The equipment, line, instrument and special-item lists may be written in the shared format at
 their own paths (ADR 0095): `schema: pac/equipment-list/...`, `pac/line-list/...`,
-`pac/instrument-list/...`, `pac/special-item-list/...` (`cheme init` writes them so). Such a list
+`pac/instrument-list/...`, `pac/special-item-list/...` (`cheme init` writes its equipment, line
+and instrument lists so; it writes no special-item list). Such a list
 is the source every tool reads, through one loader, as cheme-as-code's list: its fields map to
 cheme-as-code's (`TagName` is `tag`, `UpperLimitDesignPressure` in any pressure unit is
 `design_pressure_barg`, ids name the items a line connects), and `x-cheme:` holds what the shared

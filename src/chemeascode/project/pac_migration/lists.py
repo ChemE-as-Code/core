@@ -96,6 +96,7 @@ class _Entry:
         self.comments: dict[str, list[str]] = {}  # source key -> comment lines above it
         self.trailing: dict[str, str] = {}  # source key -> the comment on its line
         self.tails: dict[str, list[str]] = {}  # a mapping's or list's comments after its last
+        self.seen_lines: set[int] = set()  # the lines whose comment is taken
         self._read(node, "")
 
     def _read(self, node: yaml.Node, prefix: str, start: int | None = None) -> None:
@@ -104,8 +105,9 @@ class _Entry:
         if not isinstance(node, yaml.MappingNode):
             return
         at = node.start_mark.index if start is None else start
-        seen_lines: set[int] = set()
-        inner: tuple[str, int] | None = None  # the block collection before: its name, column
+        seen_lines = self.seen_lines  # one comment per line, a nested mapping's too
+        # the block collection before: its name, and the column a comment must reach to be its
+        inner: tuple[str, int] | None = None
         for key, key_node, value in mapping_items(node):
             name = f"{prefix}{key}"
             above = (
@@ -123,23 +125,20 @@ class _Entry:
             above = [line.strip() for line in above]
             if above:
                 self.comments[name] = above
+            if value.start_mark.index < key_node.start_mark.index:
+                # an alias (``*anchor``): its node is the anchor's, earlier in the file; the
+                # comment on the alias's own line is this key's, nothing of the anchor's is
+                comment = _after_key(self.text, key_node)
+                if comment and key_node.start_mark.line not in seen_lines:
+                    self.trailing[name] = comment
+                    seen_lines.add(key_node.start_mark.line)
+                inner = None
+                at = line_end(self.text, key_node.end_mark.index)
+                continue
             if isinstance(value, yaml.ScalarNode):
                 self.texts[name] = self.text[value.start_mark.index : value.end_mark.index]
-                if value.style in ("|", ">"):
-                    # a block scalar: the comment on its indicator's line (``notes: |+  # c``)
-                    line = value.start_mark.line
-                    rest = self.text[
-                        value.start_mark.index : line_end(self.text, value.start_mark.index)
-                    ]
-                    at = comment_start(rest, after_value=True)
-                    comment = rest[at + 1 :].strip() if at >= 0 else ""
-                else:
-                    # the comment after the value, on its last line (a plain or quoted value
-                    # over several lines too)
-                    line = value.end_mark.line
-                    comment = line_comment(self.text, value)
-                alias = value.start_mark.index < key_node.start_mark.index  # *anchor: its node
-                if comment and line not in seen_lines and not alias:
+                line, comment = _value_comment(self.text, value)
+                if comment and line not in seen_lines:
                     self.trailing[name] = comment
                     seen_lines.add(line)
             else:
@@ -154,7 +153,10 @@ class _Entry:
                 elif isinstance(value, yaml.SequenceNode) and prefix == "":
                     self._items(value, name, key_node)
             block = isinstance(value, yaml.CollectionNode) and not value.flow_style and value.value
-            inner = (name, value.start_mark.column) if block else None
+            # deeper than the key: the items' column when they are deeper (an indentless list,
+            # ``- ...`` at the key's own column, has no comment of its own after its last item)
+            column = max(value.start_mark.column, key_node.start_mark.column + 1)
+            inner = (name, column) if block else None
             at = line_end(self.text, content_end(value))
 
     def _items(self, node: yaml.SequenceNode, name: str, key_node: yaml.Node) -> None:
@@ -169,9 +171,10 @@ class _Entry:
                 # ``# <key>: <comment>`` (the item is written on one line)
                 found += _comments(self.text, item.start_mark.index, end)
                 for inner, _, value in mapping_items(item):
-                    comment = line_comment(self.text, value)
-                    if comment and isinstance(value, yaml.ScalarNode):
-                        found.append(f"# {inner}: {comment}")
+                    if isinstance(value, yaml.ScalarNode):
+                        comment = _value_comment(self.text, value)[1]
+                        if comment:
+                            found.append(f"# {inner}: {comment}")
             elif not node.flow_style:
                 comment = line_comment(self.text, item)
                 if comment:
@@ -391,6 +394,24 @@ def _comments(text: str, start: int, end: int, stripped: bool = True) -> list[st
             continue
         found.append(line.strip() if stripped else line)
     return found
+
+
+def _value_comment(text: str, value: yaml.ScalarNode) -> tuple[int, str]:
+    """``(line, comment)`` of a scalar value: a block scalar's on its indicator's line
+    (``notes: |+  # c``), any other's after it on its last line (a plain or quoted value over
+    several lines too)."""
+    if value.style in ("|", ">"):
+        rest = text[value.start_mark.index : line_end(text, value.start_mark.index)]
+        at = comment_start(rest, after_value=True)
+        return value.start_mark.line, rest[at + 1 :].strip() if at >= 0 else ""
+    return value.end_mark.line, line_comment(text, value)
+
+
+def _after_key(text: str, key_node: yaml.Node) -> str:
+    """The comment on *key_node*'s line, after the key and whatever value follows it there."""
+    rest = text[key_node.end_mark.index : line_end(text, key_node.end_mark.index)]
+    at = comment_start(rest, after_value=True)
+    return rest[at + 1 :].strip() if at >= 0 else ""
 
 
 def _key_line_comment(text: str, key_node: yaml.Node, value: yaml.Node) -> str:
@@ -635,13 +656,18 @@ def _copy_state(root: Path, kind: str, copy_text: str) -> tuple[bool, list[str]]
     theirs.pop("schema", None)
     edited = [f"line {line}: {key} given twice" for line, key in _duplicate_keys(copy_text)]
     edited += _differences(ours, theirs, "")
-    # a comment the derivation does not write is a hand note too (the format version aside)
-    derived_comments = collections.Counter(_unversioned(c) for _, c in comment_lines(derived or ""))
+    # the comments too, in their order: one the derivation does not write, or writes elsewhere,
+    # is a hand edit (the format version aside)
+    # (a derived comment left out loses nothing; one added or moved would be lost)
+    theirs_comments = [_unversioned(c) for _, c in comment_lines(derived or "")]
+    at = 0
     for line, comment in comment_lines(copy_text):
-        if derived_comments[_unversioned(comment)] > 0:
-            derived_comments[_unversioned(comment)] -= 1
-        else:
-            edited.append(f"line {line}: the comment {comment!r} (not derived)")
+        try:
+            at = theirs_comments.index(_unversioned(comment), at) + 1
+        except ValueError:
+            where = "moved" if _unversioned(comment) in theirs_comments else "not derived"
+            edited.append(f"line {line}: the comment {comment!r} ({where})")
+            break
     return False, edited
 
 
