@@ -97,4 +97,5 @@ protection layers are independent or that a plant is safe.
 - CCPS, *Guidelines for Engineering Design for Process Safety* (AIChE), chapter 9: 9.3.2, 9.3.2.1,
   9.3.2.3, 9.6.8.1, 9.6.8.2. Moran 2015, chapter 15. Statements are re-expressed from these; the
   hundredfold figure and integrity-level conditions need review before operational use.
-- Skills `process-safety`, `hazop-study`, `hazop-assessment`, `hazop-review`, `relief-scenarios`.
+- Skills `process-safety`, `hazop-study`, `hazop-assessment`, `hazop-review`, `relief-scenarios`,
+  `safeguard-defeat-review` (whether the layer's path can be closed, bypassed or inhibited).
