@@ -940,6 +940,18 @@
       "Block": {
         "additionalProperties": false,
         "properties": {
+          "fermenter": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Fermenter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "An aerobic batch or fed-batch fermenter: black-box stoichiometry, OUR, required kLa, air, gassed power, metabolic heat (cheme process fermenter)."
+          },
           "column": {
             "anyOf": [
               {
@@ -2259,6 +2271,37 @@
         "title": "Declared",
         "type": "object"
       },
+      "DeclaredRate": {
+        "additionalProperties": false,
+        "description": "A declared figure with its source (a kLa, a UA).",
+        "properties": {
+          "value": {
+            "exclusiveMinimum": 0,
+            "title": "Value",
+            "type": "number"
+          },
+          "provenance": {
+            "enum": [
+              "given",
+              "assumed",
+              "calculated"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "provenance"
+        ],
+        "title": "DeclaredRate",
+        "type": "object"
+      },
       "Decomposition": {
         "additionalProperties": false,
         "description": "Measured decomposition kinetics of the reaction mass (DSC, ARC; ADR 0088), from which\n``cheme process reactor-hazards`` calculates TMRad(T) = cp R T^2 / (q(T) Ea) and TD24\n(Townsend and Tou 1980; Stoessel 2008): adiabatic, zero order, the heat release rate\n``q(T) = w dH_d A exp(-Ea/(R T))`` or ``w q_ref exp(-Ea/R (1/T - 1/T_ref))``.",
@@ -3116,6 +3159,596 @@
           "provenance"
         ],
         "title": "Evaporation",
+        "type": "object"
+      },
+      "Fermenter": {
+        "additionalProperties": false,
+        "description": "An aerobic fermenter at concept level (:mod:`.fermenter`, ADR 0082): the black-box\nstoichiometry from yields and maintenance (Pirt 1965) closed by element balance, the O2\nuptake, CO2 evolution and RQ, the required kLa against a declared one, the air rate,\nthe gassed power, the metabolic heat (Cooney et al. 1969) against the cooling, the vent's\nwater and the electricity per batch. A design check beside the step's balance: it does not\nwrite streams.",
+        "properties": {
+          "organism": {
+            "default": "",
+            "title": "Organism",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "batch",
+              "fed-batch"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "duration": {
+            "description": "h from inoculation to harvest.",
+            "exclusiveMinimum": 0,
+            "title": "Duration",
+            "type": "number"
+          },
+          "volume": {
+            "$ref": "#/$defs/FermenterVolume"
+          },
+          "temperature": {
+            "description": "K of the broth.",
+            "exclusiveMinimum": 0,
+            "title": "Temperature",
+            "type": "number"
+          },
+          "pressure": {
+            "description": "kPa(a) of the head space.",
+            "exclusiveMinimum": 0,
+            "title": "Pressure",
+            "type": "number"
+          },
+          "components": {
+            "$ref": "#/$defs/FermenterComponents"
+          },
+          "biomass": {
+            "$ref": "#/$defs/FermenterBiomass"
+          },
+          "titre": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "kg product per m3 of final broth (with a product).",
+            "title": "Titre"
+          },
+          "yields": {
+            "$ref": "#/$defs/FermenterYields"
+          },
+          "profile": {
+            "description": "(h, share of the growth and product formation) segments one after the other over the duration, each at a constant rate; default: one segment (constant rate, linear growth).",
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Profile",
+            "type": "array"
+          },
+          "trace_elements": {
+            "description": "Elements of the product or biomass formula the medium's salts supply (Co, P, S): left out of the element balance and reported.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Trace Elements",
+            "type": "array"
+          },
+          "oxygen": {
+            "$ref": "#/$defs/FermenterOxygen"
+          },
+          "kla": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/DeclaredRate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "1/h: the kLa the vessel achieves, with its source."
+          },
+          "air": {
+            "$ref": "#/$defs/FermenterAir"
+          },
+          "agitation": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FermenterAgitation"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "cooling": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/FermenterCooling"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "provenance": {
+            "enum": [
+              "given",
+              "assumed",
+              "calculated"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "duration",
+          "volume",
+          "temperature",
+          "pressure",
+          "components",
+          "biomass",
+          "yields",
+          "oxygen",
+          "air",
+          "provenance"
+        ],
+        "title": "Fermenter",
+        "type": "object"
+      },
+      "FermenterAgitation": {
+        "additionalProperties": false,
+        "description": "The gassed agitator power (shaft) that ends as heat in the broth: a given kW, or kW per\nm3 of final broth.",
+        "properties": {
+          "power": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "kW, gassed, at the shaft.",
+            "title": "Power"
+          },
+          "power_per_volume": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "kW/m3 of final broth, gassed (instead of power).",
+            "title": "Power Per Volume"
+          },
+          "drive_efficiency": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Shaft power over electric power (motor and gearbox); None: the electricity is reported at the shaft.",
+            "title": "Drive Efficiency"
+          },
+          "provenance": {
+            "enum": [
+              "given",
+              "assumed",
+              "calculated"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provenance"
+        ],
+        "title": "FermenterAgitation",
+        "type": "object"
+      },
+      "FermenterAir": {
+        "additionalProperties": false,
+        "description": "The aeration: a given air rate (vvm) or one derived from the O2 uptake at a stated\ntransfer efficiency; the compressor that delivers it.",
+        "properties": {
+          "vvm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Normal m3 (0 degC, 101.325 kPa) of inlet gas per m3 of final broth per minute, constant over the run.",
+            "title": "Vvm"
+          },
+          "transfer_efficiency": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Instead of vvm: the share of the O2 fed that the broth takes up; the air rate follows from the O2 uptake.",
+            "title": "Transfer Efficiency"
+          },
+          "discharge_pressure": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "kPa(a) at the compressor's outlet (head space plus liquid head, sparger and filters); with efficiency, the compressor's electricity.",
+            "title": "Discharge Pressure"
+          },
+          "efficiency": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The compressor's isentropic efficiency.",
+            "title": "Efficiency"
+          },
+          "suction_pressure": {
+            "default": 101.325,
+            "description": "kPa(a)",
+            "exclusiveMinimum": 0,
+            "title": "Suction Pressure",
+            "type": "number"
+          },
+          "suction_temperature": {
+            "default": 293.15,
+            "description": "K",
+            "exclusiveMinimum": 0,
+            "title": "Suction Temperature",
+            "type": "number"
+          },
+          "provenance": {
+            "default": "given",
+            "enum": [
+              "given",
+              "assumed",
+              "calculated"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "title": "FermenterAir",
+        "type": "object"
+      },
+      "FermenterBiomass": {
+        "additionalProperties": false,
+        "properties": {
+          "initial": {
+            "default": 0.0,
+            "description": "kg dry cells/m3 after inoculation.",
+            "minimum": 0,
+            "title": "Initial",
+            "type": "number"
+          },
+          "final": {
+            "description": "kg dry cells/m3 at harvest.",
+            "exclusiveMinimum": 0,
+            "title": "Final",
+            "type": "number"
+          }
+        },
+        "required": [
+          "final"
+        ],
+        "title": "FermenterBiomass",
+        "type": "object"
+      },
+      "FermenterComponents": {
+        "additionalProperties": false,
+        "description": "The component ids (process/materials.yaml) the fermenter's black-box balance reads.",
+        "properties": {
+          "substrate": {
+            "description": "The carbon and energy source (glucose, sucrose).",
+            "title": "Substrate",
+            "type": "string"
+          },
+          "biomass": {
+            "description": "The cell mass: a lump with a per-C-mol formula (ADR 0081).",
+            "title": "Biomass",
+            "type": "string"
+          },
+          "nitrogen": {
+            "description": "The nitrogen source (NH3, urea).",
+            "title": "Nitrogen",
+            "type": "string"
+          },
+          "oxygen": {
+            "default": "O2",
+            "title": "Oxygen",
+            "type": "string"
+          },
+          "carbon_dioxide": {
+            "default": "CO2",
+            "title": "Carbon Dioxide",
+            "type": "string"
+          },
+          "water": {
+            "default": "H2O",
+            "title": "Water",
+            "type": "string"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The product, if any is formed.",
+            "title": "Product"
+          }
+        },
+        "required": [
+          "substrate",
+          "biomass",
+          "nitrogen"
+        ],
+        "title": "FermenterComponents",
+        "type": "object"
+      },
+      "FermenterCooling": {
+        "additionalProperties": false,
+        "description": "The jacket or coil's capacity: UA (kW/K) times the mean temperature difference between\nbroth and coolant (K).",
+        "properties": {
+          "ua": {
+            "description": "kW/K",
+            "exclusiveMinimum": 0,
+            "title": "Ua",
+            "type": "number"
+          },
+          "delta_t": {
+            "description": "K, broth minus the coolant's mean.",
+            "exclusiveMinimum": 0,
+            "title": "Delta T",
+            "type": "number"
+          },
+          "provenance": {
+            "enum": [
+              "given",
+              "assumed",
+              "calculated"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ua",
+          "delta_t",
+          "provenance"
+        ],
+        "title": "FermenterCooling",
+        "type": "object"
+      },
+      "FermenterOxygen": {
+        "additionalProperties": false,
+        "description": "The dissolved oxygen the culture is held at, and the gas it is aerated with.",
+        "properties": {
+          "critical": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "mol/m3 (mmol/L): the dissolved O2 the culture must not fall below.",
+            "title": "Critical"
+          },
+          "saturation": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1,
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Instead of critical: the DO set point as a fraction of the air saturation at the vessel's head-space pressure and temperature (0.2 for 20 % DO).",
+            "title": "Saturation"
+          },
+          "fraction": {
+            "default": 0.2095,
+            "description": "Mole fraction of O2 in the dry inlet gas (default: dry air, 0.209476 in the U.S. Standard Atmosphere 1976).",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "title": "Fraction",
+            "type": "number"
+          },
+          "solubility_factor": {
+            "default": 1.0,
+            "description": "C* of the broth over that of pure water (salting out by the medium); 1: pure water, ASSUMED unless measured.",
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "title": "Solubility Factor",
+            "type": "number"
+          },
+          "provenance": {
+            "default": "given",
+            "enum": [
+              "given",
+              "assumed",
+              "calculated"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "title": "FermenterOxygen",
+        "type": "object"
+      },
+      "FermenterVolume": {
+        "additionalProperties": false,
+        "properties": {
+          "initial": {
+            "description": "m3 of broth after inoculation.",
+            "exclusiveMinimum": 0,
+            "title": "Initial",
+            "type": "number"
+          },
+          "final": {
+            "description": "m3 of broth at harvest.",
+            "exclusiveMinimum": 0,
+            "title": "Final",
+            "type": "number"
+          }
+        },
+        "required": [
+          "initial",
+          "final"
+        ],
+        "title": "FermenterVolume",
+        "type": "object"
+      },
+      "FermenterYields": {
+        "additionalProperties": false,
+        "description": "Black-box yields on the substrate (Pirt 1965): with ``maintenance`` the biomass yield is\nthe true (growth) yield; without it, the observed overall one.",
+        "properties": {
+          "biomass": {
+            "description": "Y_x/s: kg dry cells (with ash) per kg substrate.",
+            "exclusiveMinimum": 0,
+            "title": "Biomass",
+            "type": "number"
+          },
+          "product": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Y_p/s: kg product per kg substrate (with product).",
+            "title": "Product"
+          },
+          "maintenance": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "m_s: kg substrate per (kg dry cells h), oxidised to CO2 and water.",
+            "title": "Maintenance"
+          },
+          "provenance": {
+            "enum": [
+              "given",
+              "assumed",
+              "calculated"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "biomass",
+          "provenance"
+        ],
+        "title": "FermenterYields",
         "type": "object"
       },
       "Filtration": {
@@ -5243,6 +5876,18 @@
       "Step": {
         "additionalProperties": false,
         "properties": {
+          "fermenter": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Fermenter"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "An aerobic batch or fed-batch fermenter: black-box stoichiometry, OUR, required kLa, air, gassed power, metabolic heat (cheme process fermenter)."
+          },
           "column": {
             "anyOf": [
               {

@@ -172,6 +172,19 @@
   `cheme.metrics-*`. New optional component field `pmi_class: reagent | solvent | water` in
   `process/materials.yaml`; without it, H2O is water and a reactant a reagent, anything else a
   finding. Skill `pharma-green-metrics` (domains/assessment).
+- **`cheme process fermenter [NODE] [--json]`** (core#449, ADR 0082,
+  `domains/process/fermenter.py`): an optional `fermenter:` on a block or step checks an aerobic
+  batch or fed-batch fermenter per batch: black-box stoichiometry from Y_x/s, Y_p/s and
+  maintenance (Pirt 1965) closed by a C, H, O, N balance with the biomass lump (substrate,
+  nitrogen source, O2, CO2, water; refused when it cannot close), peak and mean OUR, CER and RQ
+  over a growth profile, C* from the Henry constant of O2 (Sander 2023; refused outside 274-328
+  K) and the required kLa against a declared one, the air rate (vvm or a transfer efficiency),
+  vent water, gassed P/V, metabolic heat (460 kJ/mol O2, Cooney et al. 1969) plus agitation
+  against the cooling's UA dT, and the electricity per batch and per kg product. Findings
+  `cheme.process-fermenter-*` when O2 transfer or heat removal limit. Reaction evidence
+  observations take an optional `bio:` (organism, mode, titre, productivity, yields, duration,
+  scale, medium). Worked example `examples/process-fermenter` (FIXTURE yields); skill
+  `tech-bioprocessing` deepened.
 
 ### Changed
 

@@ -121,6 +121,7 @@ cheme process reactors                        # per reactor: extents, heats of r
 cheme process crystallizers                   # per crystallizer/filter/dryer: basis, crystals, recovery, dry solid, moisture, duty
 cheme process stills                          # per batch still/solvent swap/column: cuts, residue, purity, recovery, reflux, boil-up time, duty per batch
 cheme process columns                         # per chromatography/ion-exchange column: buffers, eluate, CV, cycle and step time, bed and resin per batch
+cheme process fermenter [NODE]                # per aerobic fermenter and batch: black-box balance, OUR/CER/RQ, required kLa, air, P/V, heat, electricity
 cheme process energy                          # energy balances, simulation energy audit, boundary gaps
 cheme process pinch --dt-min 10               # pinch targets of the recorded simulation run
 cheme process furnace [K-101]                 # lime kiln: elements, off-gas, furnace energy closure (extra cantera)
@@ -1868,6 +1869,30 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   - A recipe operation `kind: column` takes `from:` the column its step time (cycles x cycle).
     An LCA consumable with `column: <step>` (a mass unit) takes the resin used up, the bed
     loaded over the lifetime times the bulk density, with its `disposal:`.
+- **Aerobic fermenters** (ADR 0082, `domains/process/fermenter.py`): a step (or block) with
+  `fermenter:` is checked per batch, beside its own balance (it writes no streams). It gives
+  `mode` (batch, fed-batch), `duration` (h), `volume` (initial, final m3), `temperature` (K),
+  `pressure` (head space, kPa(a)), `components` (substrate, biomass lump, nitrogen source,
+  optional product; O2, CO2, H2O), `biomass` (initial, final kg dry cells/m3), `titre`,
+  `yields` (Y_x/s, Y_p/s, maintenance m_s), an optional growth `profile` of (h, share)
+  segments, `trace_elements` (Co, P supplied by the medium, left out of the balance),
+  `oxygen` (DO limit: `critical` mol/m3 or `saturation` share; inlet `fraction`,
+  `solubility_factor`), a declared `kla` with source, `air` (`vvm` or `transfer_efficiency`,
+  compressor `discharge_pressure` and `efficiency`), `agitation` (gassed shaft `power` or
+  `power_per_volume`, `drive_efficiency`) and `cooling` (`ua` kW/K, `delta_t` K). Substrate =
+  G / Y_x/s + P / Y_p/s + m_s integral(X V dt) (Pirt 1965); C, H, O, N balances give the
+  nitrogen source, O2, CO2 and water (refused when they cannot close). C* from the Henry
+  constant of O2 (Sander 2023; 274-328 K, refused outside) at the outlet gas's O2 fraction;
+  required kLa = OUR / (C* - C_min), the largest over both ends of every profile segment. Heat 460 kJ/mol O2 (Cooney et al. 1969) plus
+  agitation. No kinetics and no kLa correlation (inputs with their source).
+  - **`cheme process fermenter [NODE] [--json]`** reports substrate, nitrogen source, O2, CO2,
+    water and the carbon split, peak and mean OUR, CER, RQ, C*, the required and declared kLa,
+    the air (Nm3 per batch, vvm, transfer efficiency), vent water, P/V, the heat per batch and
+    the peak duty against UA dT, and the electricity per batch and per kg product
+    (`cheme.process-fermenter-unsolved`, `-range`, `-oxygen`, `-heat`, `-note`; exit 1 on an
+    error).
+  - Reaction evidence observations take `bio:` (organism, mode, titre, productivity,
+    `yield_xs`, `yield_ps`, duration, scale, medium).
 - **Model duties on energy streams** (ADR 0059, `domains/process/duties.py`): an isothermal
   `reactor: batch` or `semibatch`, a `still:`, a `crystallizer:` with `energy:` and a
   conversion step (`reactions:` with conversions or a `selectivity:`) give the heat they
