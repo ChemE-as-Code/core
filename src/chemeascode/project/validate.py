@@ -1366,6 +1366,38 @@ def _cross_check_equipment(
 # ---------------------------------------------------------------------------
 
 
+def _sheets_listed_twice(config: Any, plant_yaml: Any) -> list[Finding]:
+    """``cheme.sheet-notation-twice``: two sheets of ``plant.yaml`` with the same stem in one
+    folder (``pid/P-01.xml`` and ``pid/P-01.dexpi.yaml``). Keys, findings and the layout's routes
+    are named after the stem (``dexpi_io.sheet_stem``), so the two would mix (#484)."""
+    import posixpath
+
+    from chemeascode.domains.piping.dexpi_io import sheet_stem
+
+    seen: dict[tuple[str, str], str] = {}
+    found = []
+    for position, entry in enumerate(config.sheets):
+        file = posixpath.normpath(entry.file.replace("\\", "/"))
+        key = (posixpath.dirname(file), sheet_stem(file))
+        first = seen.setdefault(key, file)
+        if first == file:
+            continue
+        found.append(
+            Finding(
+                "plant.yaml",
+                "error",
+                "cheme.sheet-notation-twice",
+                f"sheets {first} and {file} have the same name {key[1]}: findings, keys and "
+                "the layout's routes are named after it and would mix",
+                line=_yaml_line(plant_yaml, ["sheets", position]),
+                ids=[entry.id],
+                hint="list the sheet once, in the notation that is the sheet (cheme pid yaml "
+                "export --replace converts it)",
+            )
+        )
+    return found
+
+
 def validate_workspace(
     workspace: Workspace, only: Iterable[Path] | None = None, *, generators: bool = False
 ) -> Report:
@@ -1430,12 +1462,15 @@ def validate_workspace(
                     hint="list sheets by a path relative to the repository root, without '..'",
                 )
             )
+        report.findings += _sheets_listed_twice(config, plant_yaml)
     for path in workspace.pid_files():
         if targets is not None and path.resolve() not in targets:
             continue
         name = workspace.relative(path)
         position, entry = entries.get(path.resolve(), (None, None))
-        sheet_id = entry.id if entry is not None else path.stem
+        from chemeascode.domains.piping.dexpi_io import sheet_stem
+
+        sheet_id = entry.id if entry is not None else sheet_stem(path)
         where = _yaml_line(plant_yaml, ["sheets", position]) if position is not None else None
         if not path.is_file():
             if entry is not None and entry.status == "planned":

@@ -562,9 +562,10 @@ def new_sheet(
 
 def template_findings(name: str, block: TitleBlock) -> list[Any]:
     """``cheme.template-metadata``: template defaults still in the title block."""
+    from chemeascode.domains.piping.dexpi_io import sheet_stem
     from chemeascode.foundation.findings import Finding
 
-    sheet = Path(name).stem
+    sheet = sheet_stem(name)
     findings = []
 
     def warn(what: str, value: str, line: int | None, key: str) -> None:
@@ -656,7 +657,9 @@ def titleblock_findings(
     from chemeascode.foundation.findings import Finding
 
     findings: list[Finding] = []
-    stem = sheet.id if sheet is not None else Path(name).stem
+    from chemeascode.domains.piping.dexpi_io import sheet_stem
+
+    stem = sheet.id if sheet is not None else sheet_stem(name)
     try:
         stage = workspace.config().stage
     except Exception:  # noqa: BLE001 - plant.yaml errors are reported elsewhere

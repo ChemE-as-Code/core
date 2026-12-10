@@ -234,4 +234,5 @@ nav:
       - "0091 Antisolvent solubility tables and hydrate water": adr/0091-antisolvent-solubility-tables-and-hydrate-water.md
       - "0092 Estimated properties and a dilute-aqueous package": adr/0092-estimated-properties-and-a-dilute-aqueous-package.md
       - "0093 GMP facility utilities": adr/0093-gmp-facility-utilities.md
+      - "0094 Converting a sheet's notation changes no result": adr/0094-converting-a-sheets-notation-changes-no-result.md
       - Template: adr/template.md

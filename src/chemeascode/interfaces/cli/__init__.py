@@ -335,6 +335,18 @@ def render(
         if rev is not None:
             sheet = workspace.relative(path)  # type: ignore[union-attr]
             content = git_show(workspace.root, commit, sheet)  # type: ignore[union-attr,arg-type]
+            at_rev = path
+            if content is None:
+                # the sheet in its other notation then: converted since (#484)
+                other = path.with_name(
+                    stem + (".xml" if dexpi_io.is_yaml(path) else dexpi_io.YAML_SUFFIX)
+                )
+                content = git_show(
+                    workspace.root,  # type: ignore[union-attr]
+                    commit,  # type: ignore[arg-type]
+                    workspace.relative(other),  # type: ignore[union-attr]
+                )
+                at_rev = other if content is not None else path
             if content is None and path.resolve() in planned:
                 continue
             if content is None:
@@ -342,17 +354,17 @@ def render(
                 failed = True
                 continue
             source = content
-            if dexpi_io.is_yaml(path):
+            if dexpi_io.is_yaml(at_rev):
                 # The model and its drawing file, both from that revision, side by side.
                 import tempfile
 
                 drawing = git_show(
                     workspace.root,  # type: ignore[union-attr]
                     commit,  # type: ignore[arg-type]
-                    workspace.relative(dexpi_io.drawing_of(path)),  # type: ignore[union-attr]
+                    workspace.relative(dexpi_io.drawing_of(at_rev)),  # type: ignore[union-attr]
                 )
                 folder = Path(scratch.enter_context(tempfile.TemporaryDirectory()))
-                source = folder / path.name
+                source = folder / at_rev.name
                 source.write_bytes(content)
                 if drawing is not None:
                     dexpi_io.drawing_of(source).write_bytes(drawing)
@@ -578,6 +590,18 @@ def diff(
             new = path.read_bytes() if path.exists() else None
         else:
             new = git_show(workspace.root, new_commit, sheet)
+        if old is not None and new is None:
+            # converted to pyDEXPI's YAML notation since (#484), not removed
+            twin = sheet[: -len(".xml")] + ".dexpi.yaml"
+            moved = (
+                (workspace.root / twin).is_file()
+                if new_commit is None
+                else git_show(workspace.root, new_commit, twin) is not None
+            )
+            if moved:
+                typer.echo(f"{sheet}: now {twin}; not compared: {YAML_NOT_COMPARED}", err=True)
+                failed = failed or bool(paths)
+                continue
         # XML line endings are not an engineering change (Git may normalize them).
         if old == new or (
             old is not None

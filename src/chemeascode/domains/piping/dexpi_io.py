@@ -70,6 +70,13 @@ def yaml_stem(path: Path) -> Path:
     return path
 
 
+def sheet_stem(path: Path | str) -> str:
+    """The name a sheet file stands for, in either notation: ``pid/P-01.xml`` and
+    ``pid/P-01.dexpi.yaml`` are both ``P-01``. Keys, findings and default sheet ids are built from
+    it, so that converting a sheet's notation changes none of them (#484)."""
+    return yaml_stem(Path(str(path).replace("\\", "/"))).name
+
+
 def load_yaml(
     model: bytes | str,
     drawing: bytes | str | None = None,

@@ -488,8 +488,12 @@ def generator_findings(
     except Exception:  # noqa: BLE001 - plant.yaml errors are reported elsewhere
         return findings
     if not entries:
-        # No sheets listed: every pid/*.xml is a sheet, named after its file.
-        entries = [SheetEntry(id=p.stem, file=workspace.relative(p)) for p in workspace.pid_files()]
+        # No sheets listed: every P&ID file is a sheet, named after its file.
+        from chemeascode.domains.piping.dexpi_io import sheet_stem
+
+        entries = [
+            SheetEntry(id=sheet_stem(p), file=workspace.relative(p)) for p in workspace.pid_files()
+        ]
     for entry in entries:
         path = workspace.sheet_path(entry.file)
         if path is None or (targets is not None and path.resolve() not in targets):

@@ -306,6 +306,23 @@ def test_missing_current_outdated_edited_and_version(layout_plant: Path):
     assert rules(workspace) == ["cheme.layout-model-edited"]
 
 
+def test_a_yaml_sheet_records_its_drawing_as_an_input(layout_plant: Path):
+    """The drawing places the nozzles: a change to it alone makes the model outdated (#484)."""
+    xml = layout_plant / "pid" / "P-01.xml"
+    dexpi_io.export_yaml(xml.read_bytes(), xml.with_name("P-01"))
+    xml.unlink()
+    workspace = Workspace(layout_plant)
+    write_model(workspace, build_model(workspace))
+    sources = read((layout_plant / "layout" / "plant-model.yaml").read_text())["provenance"]
+    assert {"pid/P-01.dexpi.yaml", "pid/P-01.drawing.dexpi.yaml"} <= set(sources["sources"])
+    assert rules(workspace) == []
+    drawing = layout_plant / "pid" / "P-01.drawing.dexpi.yaml"
+    drawing.write_text(drawing.read_text() + "# moved\n")
+    (outdated,) = model_findings(workspace)
+    assert outdated.rule == "cheme.layout-model-outdated"
+    assert "pid/P-01.drawing.dexpi.yaml changed" in outdated.message
+
+
 def test_validate_reports_the_model_findings(layout_plant: Path):
     workspace = Workspace(layout_plant)
     report = validate_workspace(workspace)
