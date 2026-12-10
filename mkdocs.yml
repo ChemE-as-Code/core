@@ -100,6 +100,8 @@ nav:
       - "Furnace energy basis (lime calcination)": framework/furnace.md
       - Petroleum assays and pseudocomponents: framework/assay.md
       - "IDAES simulation backend": framework/idaes.md
+      - "Aspen Plus and Aspen Dynamics (experimental)": framework/aspen.md
+      - "Aspen verify-live checklist": framework/aspen-verify-live.md
       - 3D layout: guides/layout.md
       - Layout model: framework/layout-model.md
       - Electrical and cable trays: framework/electrical.md
@@ -237,4 +239,5 @@ nav:
       - "0094 Converting a sheet's notation changes no result": adr/0094-converting-a-sheets-notation-changes-no-result.md
       - "0095 The shared lists are the source": adr/0095-shared-lists-are-the-source.md
       - "0096 UCUM units and the shared provenance words": adr/0096-ucum-units-and-the-shared-provenance-words.md
+      - "0097 Aspen Plus and Aspen Dynamics as project-worker adapters": adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md
       - Template: adr/template.md

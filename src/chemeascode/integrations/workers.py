@@ -69,6 +69,64 @@ def evidence_files(evidence: Path) -> None:
         raise ValueError("Worker evidence contains a link or special file")
 
 
+def stage_inputs(root: Path, request: WorkerRequest, stage: Path, *, archive: bool = True):
+    """Copy the declared files into *stage*, checking each against its fingerprint, and record
+    them in the evidence before a worker can edit the staging copy: as copies under
+    ``cheme-inputs/`` (ADR 0072), or, with *archive* False, as ``cheme-inputs.json`` with the
+    size and sha256 of each (ADR 0097: a native model may be licensed Software). Returns the
+    name -> ``sha256:`` digest of each staged file."""
+    evidence = Path(request.evidence)
+    digests = {}
+    for name in request.files:
+        source = local_path(root, name)
+        if not source.is_file():
+            raise ValueError(f"Missing worker input: {name}")
+        target = stage / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, target)
+        digest = "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest()
+        expected = request.fingerprints.get(name)
+        if expected and expected != digest:
+            raise ValueError(f"Model input changed while staging: {name}")
+        digests[name] = digest
+    if archive:
+        shutil.copytree(stage, evidence / "cheme-inputs")
+    else:
+        (evidence / "cheme-inputs.json").write_text(
+            json.dumps(
+                {
+                    name: {"sha256": digest, "size": (stage / name).stat().st_size}
+                    for name, digest in sorted(digests.items())
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+            newline="\n",
+        )
+    return digests
+
+
+def limited_environment(temp: Path) -> dict[str, str]:
+    """The environment a worker gets: no secrets of the parent environment (ADR 0072)."""
+    allowed = (
+        "PATH",
+        "SYSTEMROOT",
+        "WINDIR",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "HOME",
+        "USERPROFILE",
+        "LOCALAPPDATA",
+        "APPDATA",
+        "LANG",
+        "LC_ALL",
+    )
+    env = {key: os.environ[key] for key in allowed if key in os.environ}
+    env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MPLCONFIGDIR=str(temp / "mpl"))
+    return env
+
+
 @dataclass(frozen=True)
 class LocalPythonTransport:
     python: Path
@@ -90,43 +148,13 @@ class LocalPythonTransport:
                 temp = Path(temporary)
                 stage = temp / "project"
                 stage.mkdir()
-                for name in request.files:
-                    source = local_path(root, name)
-                    if not source.is_file():
-                        raise ValueError(f"Missing worker input: {name}")
-                    target = stage / name
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(source, target)
-                    expected = request.fingerprints.get(name)
-                    if (
-                        expected
-                        and expected != "sha256:" + hashlib.sha256(target.read_bytes()).hexdigest()
-                    ):
-                        raise ValueError(f"Model input changed while staging: {name}")
                 req, response = temp / "request.json", temp / "response.json"
+                # Record exact inputs before the worker can edit its disposable staging copy.
+                stage_inputs(root, request, stage, archive=True)
                 req.write_text(
                     request.model_dump_json(by_alias=True), encoding="utf-8", newline="\n"
                 )
-                # Record exact inputs before the worker can edit its disposable staging copy.
-                shutil.copytree(stage, evidence / "cheme-inputs")
-                allowed = (
-                    "PATH",
-                    "SYSTEMROOT",
-                    "WINDIR",
-                    "TEMP",
-                    "TMP",
-                    "TMPDIR",
-                    "HOME",
-                    "USERPROFILE",
-                    "LOCALAPPDATA",
-                    "APPDATA",
-                    "LANG",
-                    "LC_ALL",
-                )
-                env = {key: os.environ[key] for key in allowed if key in os.environ}
-                env.update(
-                    OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MPLCONFIGDIR=str(temp / "mpl")
-                )
+                env = limited_environment(temp)
                 cmd = [
                     str(self.python),
                     "-E",

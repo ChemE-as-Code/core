@@ -2,7 +2,10 @@
 
 The shared path implements [ADR 0072](../adr/0072-shared-project-worker-execution-and-results.md)
 and [core#290](https://github.com/ChemE-as-Code/core/issues/290). QSDsan is its first production
-adapter. Aspen Plus, HYSYS and Dymola are design targets, not implemented backends.
+adapter. Aspen Plus is implemented after
+[ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) but is
+experimental: it has not yet run against Aspen ([guide](aspen.md)). Aspen Dynamics is designed
+there; HYSYS and Dymola are design targets and not implemented.
 
 ## Adding an adapter
 
@@ -30,6 +33,29 @@ adapter. Aspen Plus, HYSYS and Dymola are design targets, not implemented backen
    version/method. It must not claim completion, convergence or steady state from exit code zero.
    Keep numerical diagnostics and native output inside the assigned evidence folder. Symlinks,
    junctions, traversal and special files are refused.
+
+### Adapter hooks (designed in ADR 0097, which amends ADR 0072)
+
+[ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) adds four
+optional `ProjectAdapter` hooks. Their defaults keep the behaviour described above.
+
+| Hook | Default | What it is for |
+| --- | --- | --- |
+| `request_mode(config, case)` | `config.mode` | a mode per case |
+| `request_configuration(config, process, case, sim_doc=None)` | `config.options` | a resolved plan in the request's `configuration` |
+| `finding_rule(rule)` | `cheme.process-worker` | the adapter's own rule ids for the findings its worker reports |
+| `static_findings(config, process, sim_doc, case)` | none | mapping findings with lines: `worker_run.run` refuses the run's case on an error before any transport starts, and `cheme validate` checks every case (`case=None`) |
+| `located_findings` (attribute) | `False` | `True` when the worker's findings carry lines of `process/simulation.yaml` that the adapter's own plan keyed; otherwise a worker's `line` is ignored |
+
+The same ADR splits the backend's `molecular` flag in two:
+
+- `translates`: the backend runs cheme's own translation path (DWSIM, IDAES);
+- `molecular`: the backend publishes molecular values. For a project worker this follows from
+  `publication: molecular`.
+
+ADR 0097 also factors `stage_inputs` and `limited_environment` out of `LocalPythonTransport`.
+A transport may then archive only the hashes of native inputs (`cheme-inputs.json`) instead of
+copies of them.
 
 The standard-library-only `examples/process-qsdsan/demo_worker.py` illustrates the exchange.
 `tests/test_process_workers.py` is the simulator-neutral dynamic and molecular example; its
@@ -130,7 +156,7 @@ links to saved evidence; plotting and live operation remain outside this interfa
 
 | Simulator | Adapter and transport work still needed |
 |---|---|
-| Aspen Plus | Native assets, explicit variable/unit mappings, installed licensed environment, steady-state solve diagnostics; a session transport must close/release resources. |
+| Aspen Plus, Aspen Dynamics | Designed in [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md): a reviewed model file, an `aspen:` mapping whose writes, outputs and units are verified, and a Windows COM session transport that owns the licence and kills Aspen's processes on timeout. The first release covers Aspen Plus with `.bkp` files; Aspen Dynamics follows. |
 | Aspen HYSYS | Native assets, session lifecycle, capabilities declared separately for steady-state/dynamic modes and actual integration/solver diagnostics. |
 | Dymola | Modelica/native assets, initialization and bounded solver options, dynamic time/event data and final snapshot mapping; optional native outputs retained. |
 

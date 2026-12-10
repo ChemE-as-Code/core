@@ -55,6 +55,13 @@ LAZY_ONLY = {
     # the IDAES worker's (integrations/idaes_worker.py), which runs in its own Python (ADR 0039)
     "idaes",
     "pyomo",
+    # the Aspen worker's (integrations/aspen_worker.py), which runs in its own Windows Python
+    # (ADR 0097)
+    "win32com",
+    "pythoncom",
+    "pywintypes",
+    "win32api",
+    "winreg",
     # a plant without shared-format files never loads it (ADR 0080)
     "plant_formats",
 }

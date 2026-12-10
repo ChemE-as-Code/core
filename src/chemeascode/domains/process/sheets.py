@@ -39,6 +39,16 @@ def _simulation_findings(
     sim, doc, found = load(workspace.root)
     if sim is None or process is None:
         return found
+    from chemeascode.domains.process.simulation.backends import BACKENDS
+    from chemeascode.domains.process.simulation.worker_run import _unique
+
+    backend = BACKENDS[sim.simulator]
+    if backend.worker is not None:
+        # A project worker's configuration against the flowsheet, every case at once
+        # (ADR 0097); the same check runs again before a run starts.
+        found = found + _unique(
+            backend.adapter.static_findings(backend.config(sim), process, doc, None)
+        )
     fs = process.flowsheet
     simulated = {n.id for n in [*fs.steps, *(b for b in fs.blocks if not process.inside(b.id))]}
     refined = {b.id for b in fs.blocks if process.inside(b.id)}
@@ -165,7 +175,7 @@ def _run_stale_findings(
             model = translate(process, sim, doc, case)
         except Exception:  # noqa: BLE001 - a model that does not translate is simulate's to report
             continue
-        if model.model is not None or not BACKENDS[sim.simulator].molecular:
+        if model.model is not None or not BACKENDS[sim.simulator].translates:
             findings += _record_check(workspace.root, case, model.fingerprint)
     return findings
 

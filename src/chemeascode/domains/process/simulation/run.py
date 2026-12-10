@@ -120,7 +120,7 @@ def run(
 
     worker = BACKENDS[sim.simulator].worker
     if worker is not None:
-        return worker(workspace.root, case, sim, write=write, save=save)
+        return worker(workspace.root, case, sim, write=write, save=save, sim_doc=sim_doc)
     found_model = translate(process, sim, sim_doc, case)
     result.findings += found_model.findings
     model = found_model.model

@@ -1195,7 +1195,9 @@ def model_bases(
     for key, index, node in _units(process):
         # This classifier describes molecular simulation models. Wastewater evidence is separate.
         simulated = (
-            sim is not None and BACKENDS[sim.simulator].molecular and node.id not in excluded
+            # A project worker's steps are not classified: the basis would come from cheme's unit
+            # kind, not from the native block that ran (ADR 0097).
+            sim is not None and BACKENDS[sim.simulator].translates and node.id not in excluded
         )
         reacting = bool(getattr(node, "reactions", None)) or getattr(node, "reactor", None)
         if cells and node.id in cells:

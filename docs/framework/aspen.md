@@ -1,0 +1,326 @@
+# Aspen Plus and Aspen Dynamics (experimental)
+
+!!! warning "Experimental: not yet run against Aspen"
+    `simulator: aspen-plus` is implemented after
+    [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md), which is
+    Proposed, but it has never run against Aspen Plus. CI tests it against a fake COM tree.
+
+    - It covers Aspen Plus with `.bkp` files. `simulator: aspen-dynamics` and `.apw` files are
+      still refused; Aspen Dynamics below is design only.
+    - Paths, ProgIDs, status codes and other constants below are expected values. The
+      [verify-live checklist](aspen-verify-live.md) confirms them on a licensed V14 machine;
+      until then do not rely on a published value.
+
+cheme-as-code runs an Aspen Plus model that your engineers built and reviewed. It does not
+build the Aspen flowsheet for you. You commit the model file, and `process/simulation.yaml`
+declares four things, each with a unit:
+
+- which cheme values are written into which Aspen variables;
+- which Aspen results come back into `process/flowsheet.yaml`;
+- which authored values are only compared;
+- the unit of each of them.
+
+The run goes through the shared project-worker path
+([ADR 0072](../adr/0072-shared-project-worker-execution-and-results.md)). It gets the same
+fingerprints, staleness, run record and `cheme/adapter-result/v2` outcome as any other worker.
+
+## Before you start: the licence
+
+AspenTech's licence terms are understood to treat simulation files and databanks as Software,
+and performance results as proprietary information. Core has not checked this against your
+licence version, so check it yourself before you commit any of these to a repository that
+others can read:
+
+- a `.bkp` file;
+- results;
+- comparisons of Aspen results with other values. A `compare` entry puts Aspen numbers next
+  to yours.
+
+Core ships no Aspen file, databank or result. Its tests use synthetic data only. The
+process-library cases do not include Aspen models.
+
+The run's evidence holds the hash of your `.bkp`, not a copy of it. It records your licence
+server's host name only if the machine sets `CHEME_ASPEN_RECORD_LICENCE=1`.
+
+## Installing on Windows
+
+Core never imports pywin32. The Aspen worker (`src/chemeascode/integrations/aspen_worker.py`,
+standard library and pywin32 only) runs in a separate Windows Python, on the machine that
+holds the licence:
+
+```bat
+py -3.12 -m venv C:\aspen-env
+C:\aspen-env\Scripts\pip install pywin32
+set CHEME_ASPEN_PYTHON=C:\aspen-env\Scripts\python.exe
+cheme process simulate --fill
+```
+
+- `CHEME_ASPEN_PYTHON` is the path of one executable. It is passed as one argument, never
+  split and never run through a shell, so spaces and backslashes in the path are safe. There
+  is no command-string variable.
+- Without `CHEME_ASPEN_PYTHON` or the generic `CHEME_WORKER_PYTHON`, the run stops with
+  `cheme.process-worker`.
+- Only one Aspen run may run at a time on a machine. A machine-wide lock
+  (`%ProgramData%\cheme\aspen.lock`) enforces this, so cheme knows which Aspen processes
+  belong to the run.
+- When a run exceeds `timeout_s` (default 900 s, at most 3600 s), cheme kills that run's own
+  Aspen processes, and then the worker. It identifies those processes by pid, image, start time
+  and Windows session. It never touches an Aspen window you opened yourself. If it cannot tell
+  which new Aspen process is its own, it kills none of them and names the candidates in a
+  `cheme.aspen-session` finding.
+- Before opening your model, the worker must identify the one Aspen process that its own COM
+  call started. If it cannot (another Aspen started at the same moment, or the process list
+  cannot be read), it stops with `cheme.aspen-session` and does not open, run or close Aspen.
+- `timeout_s` is at least 60 s.
+- If another Windows user created the lock file and you cannot open it, the run is refused.
+  Ask an administrator to give the `Users` group modify access to `%ProgramData%\cheme`.
+
+### pywin32 troubleshooting
+
+The worker starts Aspen with pure late binding (`dynamic.Dispatch` on `CoCreateInstanceEx`). It
+neither reads nor writes a `gen_py` cache. The steps below are the known pywin32 failure modes
+of other tools, from the group's notes.
+
+- **`AttributeError: ... CLSIDToClassMap`** when another script uses `gencache` or
+  `EnsureDispatch`: the `gen_py` cache is stale.
+  - Delete the `gen_py` folder in `%TEMP%` and rerun.
+  - `python -c "import win32com; print(win32com.__gen_path__)"` prints the folder's path.
+- **Early binding wanted by another tool**:
+  - Run makepy (`python -m win32com.client.makepy`).
+  - Select "Aspen Plus GUI ... Type Library" for your release.
+  - cheme's worker does not need this.
+- **`pywintypes.com_error: (-2147352567, 'Exception occurred.' ...)`** from `AspenModeler`,
+  with "A string value was expected":
+  - This comes from Aspen Dynamics under late binding.
+  - The group's fix was to add the code to `ERRORS_BAD_CONTEXT` in
+    `win32com/client/dynamic.py`. Do not edit site-packages.
+  - If the live checks show that it is needed, cheme's worker makes the same addition at run
+    time.
+
+## Declaring the model
+
+```yaml
+schema: cheme/simulation/v1
+kind: simulation
+simulator: aspen-plus
+aspen:
+  release: V14                          # resolves the ProgID Apwn.Document.40.0
+  model: hda-1 Aspen Plus PR            # shown with every calculated value
+  input: process/aspen/hda-1.bkp
+  files: [process/aspen/hda-1.bkp]
+  components: {H2: H2, CH4: CH4, TOL: TOLUENE, BZ: BENZENE, BIPH: BIPHENYL}
+  writes:
+    - path: \Data\Streams\S1\Input\TOTFLOW\MIXED
+      unit: kg/hr
+      require: [{path: \Data\Streams\S1\Input\FLOWBASE\MIXED, token: MASS}]
+      from: {stream: S1, quantity: flow}
+    - path: \Data\Streams\S1\Input\FLOW\MIXED\{component}
+      basis: mole_fraction
+      require: [{path: \Data\Streams\S1\Input\BASIS\MIXED, token: MOLE-FRAC}]
+      from: {stream: S1, quantity: composition}
+  outputs:
+    - {path: \Data\Streams\S12\Output\RES_TEMP, unit: K, to: {stream: S12, quantity: temperature}}
+    - {path: \Data\Streams\S12\Output\RES_MASSFLOW, unit: kg/hr, to: {stream: S12, quantity: flow}}
+    - path: \Data\Streams\S12\Output\MOLEFRAC\MIXED\{component}  # block style: { } in a path
+      basis: mole_fraction
+      to: {stream: S12, quantity: composition}
+    - {path: \Data\Blocks\E102\Output\QCALC, unit: kW, sign: -1, to: {stream: Q4, quantity: duty}}
+  compare:
+    - {path: \Data\Streams\S12\Output\RES_PRES, unit: kPa, tolerance: {absolute: 1},
+       against: {stream: S12, quantity: pressure}}
+```
+
+### The `aspen:` section
+
+The section sits in `simulation.yaml`, not in a file of its own. It is therefore part of the
+fingerprint of every value it produces, and it is validated with line numbers. The full key
+list is in the ADR.
+
+`cheme validate` checks the mapping against the flowsheet for every case, and
+`cheme process simulate` checks it again for the run's case before it starts Aspen. A mapping
+error refuses the run without opening Aspen.
+
+### Units
+
+- Every write, output and compare entry declares an Aspen unit, in Aspen's spelling (`kg/hr`,
+  `N/sqm`, `Watt`, `C`). Mole and mass fractions have no unit.
+- Core converts between the Aspen unit and the flowsheet's unit through a fixed alias table.
+  The first table holds SI units and `C`, `hr`, `bar` and `atm`. Other units join it once
+  their factors are checked against Aspen's own unit table.
+- An unknown unit, a gauge pressure unit, or a gauge pressure unit in your flowsheet is refused
+  at validation (`cheme.aspen-unit-unknown`).
+- Only node kinds that are known to report their unit truthfully can be mapped. The first
+  release accepts:
+  - feed `TEMP`, `PRES`, `TOTFLOW` and `FLOW`;
+  - stream `RES_TEMP`, `RES_PRES`, `RES_MASSFLOW`, `RES_MOLEFLOW`, `MOLEFRAC` and `MASSFRAC`;
+  - block `QCALC`, `BRAKE_POWER`, `REB_DUTY` and `COND_DUTY`.
+
+### Writes
+
+A write puts a value of the run's case (`from:`), or a literal with `provenance` and `source`,
+into the reviewed model. Each write is proven four times, by the worker before the run and by
+core from what the worker read after it:
+
+1. **Guards.** Each `require:` guard is read, never written. If the model's flow basis,
+   composition basis or another keyword differs from the token, the run is refused. Tokens are
+   compared after trimming whitespace, ignoring case.
+2. **Read-back.** The value is written in the declared unit and read back. If Aspen changed
+   the value or the unit, the run is refused (`cheme.aspen-write-adjusted`,
+   `cheme.aspen-unit-mismatch`).
+3. **Re-read.** After the run every written path is read again, because a design spec or
+   Calculator may have changed it.
+4. **Use.** The value Aspen actually used is read from a result node (`used:`). For example,
+   a feed's `TEMP` is checked against its `RES_TEMP`, which catches a temperature written to a
+   stream specified by pressure and vapour fraction. Feed specifications have defaults (a
+   `TOTFLOW` write is checked against `RES_MASSFLOW` or `RES_MOLEFLOW`, following its
+   `FLOWBASE` guard, which it therefore needs); other writes must name their `used:` node.
+
+A `TOTFLOW` write needs a `require:` guard on `FLOWBASE` (`MASS` or `MOLE`), and a composition
+write one on `BASIS` with the token of its basis (`MOLE-FRAC` or `MASS-FRAC`). The guard must
+name the node of the stream the write sets (`{stream}` in a guard's path expands like the
+write's); a guard on another stream's node does not count.
+
+The model's component list must equal `components:`. A composition write sets every component,
+writing zero for those your case lacks. The write's `basis:` must match your case's composition
+basis.
+
+### Outputs
+
+- The declared unit must be the unit that Aspen reports for that node: the unit set of the
+  model. A different unit is `cheme.aspen-unit-mismatch`.
+- `sign: -1` is for a duty only: it turns a heat Aspen reports as removed into the duty of
+  your energy stream.
+- Either every mapped output is published, or none is. A missing or empty value is
+  `cheme.aspen-output-missing` and stops the run.
+- Outputs are published only into cells that are not given, assumed or another producer's.
+  Mapping into such a cell is refused at validation
+  (`cheme.aspen-mapping-target-protected`). The finding lists the cells; for example, after a
+  DWSIM run, clear DWSIM's calculated cells. cheme never clears them for you.
+
+### Compare
+
+A `compare` entry reads an Aspen value and checks it against an authored value: a design
+pressure, or a reviewed specification with `expect:`. It allows a tolerance and never
+publishes. A miss is `cheme.aspen-deviation` (warning).
+
+### Several streams at once
+
+- One entry can cover several streams: `streams: [S12, S14]` with `{stream}` in the path
+  expands to one entry per stream.
+- `{component}` expands to the Aspen id of each entry in `components:`.
+- `mappings:` renames Aspen ids that differ from cheme's, as for any project worker, and
+  `{stream}` expands to the Aspen id.
+
+### Convergence
+
+Convergence is decided only from status codes and iteration counts, never from message text,
+which comes in Aspen's installed language:
+
+- every block must report a known, successful status code. Blocks inside hierarchies count, as
+  do design specs, Calculators and convergence blocks. A block that finished with warnings
+  counts only if it has results;
+- every convergence block must report success and, where its counts can be read, stop below
+  its iteration limit.
+
+Define the model's tear convergence blocks explicitly. cheme finds the loops of your flowsheet
+from `process/flowsheet.yaml`; a run of a flowsheet with a loop that shows no convergence block,
+or a convergence block whose iteration count cannot be read, fails
+(`cheme.aspen-not-converged`). So does a run from which no block could be read.
+
+Only the loops of cheme's own flowsheet are seen. A loop that exists only inside the Aspen model
+(a pumparound drawn as separate blocks where cheme has one step, say) is not detected until the
+live checks show how Aspen's own tear list can be read (verify-live item 9), so define its
+convergence block explicitly, too.
+
+The engine is reinitialised before each run (`keep_estimates: true` is refused until the live
+checks show a run re-executes every block). An unconverged run is recorded in
+`process/simulation-attempts/` and publishes nothing.
+
+## Aspen Dynamics (later release)
+
+`simulator: aspen-dynamics` will take a pressure-driven `.dynf` that the engineer has
+initialised and reviewed. Each dynamic scenario is a flowsheet case:
+
+```yaml
+simulator: aspen-dynamics
+aspen:
+  release: V14
+  model: hda-1 Aspen Dynamics
+  input: process/aspen/hda-1.dynf
+  files: [process/aspen/hda-1.dynf]
+  dynamics:
+    time_unit: h                         # must equal the model's own time unit
+    record:
+      - {path: Streams("S12").T, unit: C, reference: {kind: stream, id: S12, quantity: temperature}}
+      - {path: Blocks("V101").Level, unit: m, reference: {kind: instrument, id: LIC-202}}
+    cases:
+      turndown:                          # a case of flowsheet.yaml
+        run: dynamic                     # or steady-state
+        end_time: 4
+        interval: 0.01
+        timeout_s: 1800                  # optional; at most 3600
+        events:
+          - at: 0.5
+            path: Blocks("FIC103").SP    # must be a Fixed variable
+            unit: kg/hr
+            from: {case: turndown, stream: S1, quantity: flow}
+```
+
+hda-1 has only the `design` case today; `turndown` illustrates a second case.
+
+1. The worker writes the `writes:` entries, then runs `Initialization`.
+2. It runs the case's run mode to `end_time`. At each event it writes a `before` row, sets the
+   value and writes an `after` row.
+3. It samples every recorded variable from its `History`.
+
+Write and event targets must be Fixed variables. Core converts every column into the
+flowsheet's units, then writes and hashes the `cheme/trajectory/v1` CSV. The last row is the
+final snapshot that is published to the case's stream state.
+
+## Evidence and findings
+
+Each run's evidence folder holds:
+
+- `cheme-inputs.json`: the hashes of the model files;
+- `aspen-reads.json`: the values read back, published and compared;
+- `aspen-session.json`, which records:
+  - the release, server file version and build, ProgID and CLSID;
+  - the Windows and Aspen languages;
+  - whether a licence was obtained;
+  - the identities of Aspen's processes and how the session ended.
+
+No Aspen property method is benchmarked by core. Every run therefore reports
+`cheme.process-sim-method-unbenchmarked` (info), and `cheme project maturity` reports the
+predictive property requirements as `unsupported`, naming Aspen's method.
+
+| Rule id | When |
+| --- | --- |
+| `cheme.aspen-mapping-invalid` | A path, component, stream, case or instrument in `aspen:` does not resolve. A path kind is not yet verified. The model's component list differs. A flowsheeting option writes a mapped path. An output reads from a deactivated block. |
+| `cheme.aspen-mapping-target-protected` | An output would overwrite a given, assumed or other producer's value. The finding names the cells. |
+| `cheme.aspen-unit-unknown` | An Aspen unit is not in the alias table, or a pressure unit is gauge. |
+| `cheme.aspen-session` | The ProgID or release is wrong or missing, Aspen processes cannot be attributed, or a process leaked. |
+| `cheme.aspen-licence-unavailable` | No licence could be checked out (once the live checks pin its COM error; until then such a failure is `cheme.aspen-session`). |
+| `cheme.aspen-unit-mismatch` | A node reports a unit other than the declared one. |
+| `cheme.aspen-write-adjusted` | A guard differs, a written value was changed (before or during the run), or the used value differs. |
+| `cheme.aspen-output-missing` | A mapped output has no value. Nothing is published. |
+| `cheme.aspen-not-converged` | A status code is unknown or failed, a convergence block reached its limit or its count cannot be read, or the run passed its time limit. Nothing is published. |
+| `cheme.aspen-block-warning` | A block finished with warnings (its message text is attached), or a block is deactivated. |
+| `cheme.aspen-deviation` | A compare entry is outside its tolerance. |
+
+Execution failures, such as a timeout (`timed-out`), a missing Python or a worker crash, remain
+`cheme.process-worker`.
+
+## Running the live tests
+
+CI runs everything against a fake COM tree. The live tests come with the first session on a
+licensed machine (the ADR's verify-live list); they will run as:
+
+```bat
+set CHEME_ASPEN_TESTS=1
+set CHEME_ASPEN_PYTHON=C:\aspen-env\Scripts\python.exe
+uv run pytest tests/test_process_aspen_live.py
+```
+
+The live tests open Aspen's own example files and write `cheme/aspen-capture/v1` captures to a
+temporary folder. They compare the structure and constants of each capture with the fake. Do
+not commit captures of a proprietary model.
