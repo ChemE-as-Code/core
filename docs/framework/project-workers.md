@@ -2,7 +2,9 @@
 
 The shared path implements [ADR 0072](../adr/0072-shared-project-worker-execution-and-results.md)
 and [core#290](https://github.com/ChemE-as-Code/core/issues/290). QSDsan is its first production
-adapter. Aspen Plus, HYSYS and Dymola are design targets, not implemented backends.
+adapter. Aspen Plus and Aspen Dynamics are designed in
+[ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md)
+([draft guide](aspen.md)); HYSYS and Dymola are design targets. None of them is implemented yet.
 
 ## Adding an adapter
 
@@ -130,7 +132,7 @@ links to saved evidence; plotting and live operation remain outside this interfa
 
 | Simulator | Adapter and transport work still needed |
 |---|---|
-| Aspen Plus | Native assets, explicit variable/unit mappings, installed licensed environment, steady-state solve diagnostics; a session transport must close/release resources. |
+| Aspen Plus, Aspen Dynamics | Designed in [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md): a reviewed model file, an `aspen:` mapping with explicit units, a Windows COM session transport that owns the licence and kills Aspen's processes on timeout. |
 | Aspen HYSYS | Native assets, session lifecycle, capabilities declared separately for steady-state/dynamic modes and actual integration/solver diagnostics. |
 | Dymola | Modelica/native assets, initialization and bounded solver options, dynamic time/event data and final snapshot mapping; optional native outputs retained. |
 

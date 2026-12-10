@@ -144,3 +144,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0094](0094-converting-a-sheets-notation-changes-no-result.md) | Converting a sheet's notation changes no result: one stem, and `pid yaml export --replace` | Accepted | 2026-12-10 |
 | [0095](0095-shared-lists-are-the-source.md) | The shared lists are the source: one loader for every list reader | Accepted | 2026-12-10 |
 | [0096](0096-ucum-units-and-the-shared-provenance-words.md) | cheme reads UCUM units and the shared provenance words (`specified`; `estimated` as assumed) | Accepted | 2026-12-10 |
+| [0097](0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) | Aspen Plus and Aspen Dynamics as project-worker adapters on a reviewed, mapped model file | Proposed | 2026-12-10 |
