@@ -392,6 +392,6 @@ def write_report(
     out = build / REPORT_DIR
     out.mkdir(parents=True, exist_ok=True)
     md, page = out / f"{name}.md", out / f"{name}.html"
-    md.write_text(to_markdown(blocks), encoding="utf-8")
-    page.write_text(to_html(blocks, f"HAZOP {name}"), encoding="utf-8")
+    md.write_text(to_markdown(blocks), encoding="utf-8", newline="\n")
+    page.write_text(to_html(blocks, f"HAZOP {name}"), encoding="utf-8", newline="\n")
     return [md, page]

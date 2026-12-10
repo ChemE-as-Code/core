@@ -1020,7 +1020,7 @@ def fill_datasheets(
             continue
         result.texts[name] = new
         if write:
-            path.write_text(new, encoding="utf-8")
+            path.write_text(new, encoding="utf-8", newline="\n")
         result.written.append(name)
     for tag in tags or []:
         if tag not in seen:

@@ -1769,7 +1769,7 @@ def _write_inline(path: Any, inline: list[tuple[int, int, int, int, str]]) -> No
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
     for _, line, start, end, text in sorted(inline, key=lambda e: (e[1], e[2]), reverse=True):
         lines[line] = lines[line][:start] + text + lines[line][end:]
-    path.write_text("".join(lines), encoding="utf-8")
+    path.write_text("".join(lines), encoding="utf-8", newline="\n")
 
 
 def _write(path: Any, doc: Any, case: str, edits: dict[int, dict[str, Any]]) -> None:
@@ -1814,4 +1814,4 @@ def _write(path: Any, doc: Any, case: str, edits: dict[int, dict[str, Any]]) -> 
                 changes.append((found[0].start_mark.line, _last_line(found[1]) + 1, text))
     for start, end, text in sorted(changes, key=lambda c: (c[0], c[1]), reverse=True):
         lines[start:end] = text
-    path.write_text("".join(lines), encoding="utf-8")
+    path.write_text("".join(lines), encoding="utf-8", newline="\n")

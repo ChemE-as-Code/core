@@ -72,7 +72,7 @@ def init(
         raise typer.Exit(2)
     text = new_study(workspace, study, title, input_ or [], matrix)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     typer.echo(workspace.relative(path))
     if matrix is None:
         typer.echo(
@@ -300,5 +300,5 @@ def review(
         typer.echo(f"{workspace.relative(path)} exists", err=True)
         raise typer.Exit(2)
     path.parent.mkdir(exist_ok=True)
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     typer.echo(workspace.relative(path))

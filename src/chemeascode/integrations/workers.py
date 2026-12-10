@@ -101,6 +101,7 @@ def stage_inputs(root: Path, request: WorkerRequest, stage: Path, *, archive: bo
                 indent=2,
             ),
             encoding="utf-8",
+            newline="\n",
         )
     return digests
 
@@ -150,7 +151,9 @@ class LocalPythonTransport:
                 req, response = temp / "request.json", temp / "response.json"
                 # Record exact inputs before the worker can edit its disposable staging copy.
                 stage_inputs(root, request, stage, archive=True)
-                req.write_text(request.model_dump_json(by_alias=True), encoding="utf-8")
+                req.write_text(
+                    request.model_dump_json(by_alias=True), encoding="utf-8", newline="\n"
+                )
                 env = limited_environment(temp)
                 cmd = [
                     str(self.python),

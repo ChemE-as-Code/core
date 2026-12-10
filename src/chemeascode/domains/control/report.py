@@ -502,12 +502,16 @@ def write_report(
     kinds = {f["kind"] for f in report.files}
     if "loops" in kinds:
         path = folder / "control-loops.html"
-        path.write_text(loops_html(report, f"Control loops: {name}"), encoding="utf-8")
+        path.write_text(
+            loops_html(report, f"Control loops: {name}"), encoding="utf-8", newline="\n"
+        )
         csv_path = folder / "control-loops.csv"
-        csv_path.write_text(loops_csv(report), encoding="utf-8")
+        csv_path.write_text(loops_csv(report), encoding="utf-8", newline="\n")
         written += [path, csv_path]
     if "sequences" in kinds:
         path = folder / "control-sequences.html"
-        path.write_text(sequences_html(report, f"Operating sequences: {name}"), encoding="utf-8")
+        path.write_text(
+            sequences_html(report, f"Operating sequences: {name}"), encoding="utf-8", newline="\n"
+        )
         written.append(path)
     return written

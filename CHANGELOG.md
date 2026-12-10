@@ -25,6 +25,17 @@
   `Backend.molecular` is split from `translates`. The publication lock lives in
   `foundation/locks.py`.
 
+### Fixed
+
+- Every file cheme writes is LF on every platform (#493). The writers opened their outputs in
+  text mode with the platform newline, so on Windows `cheme assess lca --write`,
+  `cheme assess metrics --write` and the other writing commands produced CRLF files (`lca/*.csv`,
+  `lca/*.md`, `lca/dataset.yaml`, `lca/manifest.json`, `checks/metrics.*` and more). Each text
+  write now passes `newline="\n"`; the content is unchanged, and a test keeps new writes from
+  omitting it. The layout model (`cheme layout build`) follows with the next change of its
+  generator: its writer is part of the generator fingerprint, so changing it now would mark
+  every plant's model as outdated.
+
 ## 1.14.0 (2026-12-10)
 
 Minor release for the shared plant formats. The shared lists are the source: one loader reads a

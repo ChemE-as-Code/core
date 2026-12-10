@@ -336,7 +336,7 @@ def recipe(
         typer.echo("no process/recipe.yaml", err=True)
         raise typer.Exit(2)
     if svg is not None and result.steps:
-        svg.write_text(gantt_svg(result))
+        svg.write_text(gantt_svg(result), encoding="utf-8", newline="\n")
     typer.echo(json.dumps(result.as_dict(), indent=2) if as_json else recipe_text(result))
     if any(f.level in ("warning", "error") for f in result.findings):
         raise typer.Exit(1)
@@ -411,10 +411,10 @@ def reactor_choice(
         raise typer.Exit(2) from failure
     if svg is not None:
         svg.parent.mkdir(parents=True, exist_ok=True)
-        svg.write_text(choice_svg(choice), encoding="utf-8")
+        svg.write_text(choice_svg(choice), encoding="utf-8", newline="\n")
     if region_svg is not None and found is not None:
         region_svg.parent.mkdir(parents=True, exist_ok=True)
-        region_svg.write_text(draw(found), encoding="utf-8")
+        region_svg.write_text(draw(found), encoding="utf-8", newline="\n")
     if as_json:
         document = choice.as_dict()
         if found is not None:
@@ -661,7 +661,7 @@ def _duty_plots(report, directory: Path, as_json: bool) -> None:
 
     directory.mkdir(parents=True, exist_ok=True)
     for name, svg in duty_plots(report).items():
-        (directory / name).write_text(svg, encoding="utf-8")
+        (directory / name).write_text(svg, encoding="utf-8", newline="\n")
         if not as_json:
             typer.echo(f"wrote {directory / name}")
 

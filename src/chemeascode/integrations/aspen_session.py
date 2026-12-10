@@ -294,7 +294,7 @@ class AspenSessionTransport:
             temp / "response.json",
             temp / "session.json",
         )
-        req.write_text(request.model_dump_json(by_alias=True), encoding="utf-8")
+        req.write_text(request.model_dump_json(by_alias=True), encoding="utf-8", newline="\n")
         env = limited_environment(temp)
         if os.environ.get("CHEME_ASPEN_RECORD_LICENCE") == "1":
             env["CHEME_ASPEN_RECORD_LICENCE"] = "1"
@@ -419,7 +419,7 @@ class AspenSessionTransport:
             )
         session.update(killed=record.killed, leaked=record.leaked, previous=record.previous)
         (evidence / "aspen-session.json").write_text(
-            json.dumps(session, indent=2, ensure_ascii=False), encoding="utf-8"
+            json.dumps(session, indent=2, ensure_ascii=False), encoding="utf-8", newline="\n"
         )
 
 

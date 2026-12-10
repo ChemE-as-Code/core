@@ -503,5 +503,5 @@ def pin_layout(workspace: Any, process: Process, view: str, ids: list[str] | Non
         text = text[: found.start()] + block + text[found.end() :]
     else:
         text = text.rstrip("\n") + "\n\n" + block
-    path.write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8", newline="\n")
     return f"{FLOWSHEET_FILE}: pinned {count} object(s) in layout.{view}"

@@ -114,7 +114,7 @@ def sample(
         typer.echo(str(failure), err=True)
         raise typer.Exit(1) from failure
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(data_yaml(data), encoding="utf-8")
+    out.write_text(data_yaml(data), encoding="utf-8", newline="\n")
     typer.echo(f"{out}: {len(data.points)} points")
 
 
@@ -156,7 +156,7 @@ def electrochem(
     if plot is not None:
         plot.mkdir(parents=True, exist_ok=True)
         for name, svg in measurement_plots(report).items():
-            (plot / name).write_text(svg, encoding="utf-8")
+            (plot / name).write_text(svg, encoding="utf-8", newline="\n")
             if not as_json:
                 typer.echo(f"wrote {plot / name}")
     if report.errors:

@@ -180,7 +180,7 @@ def _scratch_errors(
             target = copy / each
             target.parent.mkdir(parents=True, exist_ok=True)
             if each == name and text is not None:
-                target.write_text(text, encoding="utf-8")
+                target.write_text(text, encoding="utf-8", newline="\n")
                 continue
             # by the name the plant gives it: a symlink in the repository is copied as what it
             # names, at its own name

@@ -1859,7 +1859,7 @@ def write_report(root: Path, report: MaturityReport) -> Path:
     """Write *report* to :data:`MATURITY_FILE` (the only file this module writes)."""
     path = root / MATURITY_FILE
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(report.to_json() + "\n", encoding="utf-8")
+    path.write_text(report.to_json() + "\n", encoding="utf-8", newline="\n")
     return path
 
 

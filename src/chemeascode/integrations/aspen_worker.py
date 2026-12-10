@@ -67,7 +67,9 @@ class SessionFile:
 
     def save(self) -> None:
         temp = self.path.with_suffix(".tmp")
-        temp.write_text(json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8")
+        temp.write_text(
+            json.dumps(self.data, indent=2, ensure_ascii=False), encoding="utf-8", newline="\n"
+        )
         os.replace(temp, self.path)
 
 
@@ -289,7 +291,9 @@ def run(
     finally:
         session.update(ended=_close(app, host, session))
     (evidence / "aspen-reads.json").write_text(
-        json.dumps(reads, indent=2, ensure_ascii=False, allow_nan=False), encoding="utf-8"
+        json.dumps(reads, indent=2, ensure_ascii=False, allow_nan=False),
+        encoding="utf-8",
+        newline="\n",
     )
     failed = reads["stage"] != "complete"
     return {
@@ -649,7 +653,7 @@ def main(argv: list[str] | None = None) -> int:
         evidence=Path(request["evidence"]),
         deadline=start + float(budget),
     )
-    Path(response_path).write_text(json.dumps(result), encoding="utf-8")
+    Path(response_path).write_text(json.dumps(result), encoding="utf-8", newline="\n")
     return 0
 
 
