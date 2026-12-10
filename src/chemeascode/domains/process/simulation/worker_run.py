@@ -116,7 +116,7 @@ def _worker_findings(response, adapter):
                 chosen,
                 _prefix(adapter, rule, chosen)
                 + str(finding.get("message") or "finding without a message"),
-                line=line if type(line) is int and line > 0 else None,
+                line=line if adapter.located_findings and type(line) is int and line > 0 else None,
                 ids=[x for x in ids if isinstance(x, str)] if isinstance(ids, list) else [],
                 hint=str(finding.get("hint") or f"Reported by the {adapter.title} worker."),
                 key=f"worker-{i}",

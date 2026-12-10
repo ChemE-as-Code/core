@@ -135,6 +135,14 @@ TREE: dict[str, Any] = {
     "active_attribute": None,
 }
 
+#: Whether a run without reinitialising re-executes every block (verify-live item 18); until
+#: then ``keep_estimates: true`` is refused, so no result is left over from the stored file.
+KEEP_ESTIMATES_VERIFIED = False
+
+#: Composition basis -> the ``BASIS\MIXED`` keyword a composition write requires
+#: (PROVISIONAL, verify-live item 16).
+BASIS_TOKENS = {"mole_fraction": "MOLE-FRAC", "mass_fraction": "MASS-FRAC"}
+
 #: A status code alone is never enough for a convergence block whose counts cannot be read,
 #: until verify-live item 9 shows the code tells a loop stopped at its cap.
 STATUS_ONLY_CONVERGENCE = False
@@ -324,6 +332,55 @@ def _dimension_ok(aspen: str, target: str) -> bool:
     return True
 
 
+def _deepest(process, end) -> str:
+    """The step (or innermost block) a stream end reaches through block port delegation."""
+    for _ in range(len(process.kinds) + 1):
+        if process.kinds.get(end.node) != "block":
+            break
+        inner = next(
+            (
+                type(end)(child.id, port.id)
+                for child in process.children(end.node)
+                for port in child.ports
+                if port.delegates == end.port
+            ),
+            None,
+        )
+        if inner is None:
+            break
+        end = inner
+    return end.node
+
+
+def recycle(process) -> list[str]:
+    """The material streams that lie on a loop of the flowsheet: a model that has one needs a
+    tear convergence block Aspen can show (ADR 0097)."""
+    edges: list[tuple[str, str, str]] = []
+    for stream in process.flowsheet.streams:
+        if getattr(stream, "kind", "material") != "material":
+            continue
+        a, b = process.ends(stream)
+        if a is None or b is None:
+            continue
+        edges.append((stream.id, _deepest(process, a), _deepest(process, b)))
+    after: dict[str, set[str]] = {}
+    for _, a, b in edges:
+        after.setdefault(a, set()).add(b)
+
+    def reaches(start: str, goal: str) -> bool:
+        seen, todo = {start}, [start]
+        while todo:
+            for nxt in after.get(todo.pop(), ()):
+                if nxt == goal:
+                    return True
+                if nxt not in seen:
+                    seen.add(nxt)
+                    todo.append(nxt)
+        return False
+
+    return sorted({sid for sid, a, b in edges if a == b or reaches(b, a)})
+
+
 # -- the adapter --------------------------------------------------------------------------------
 
 
@@ -333,6 +390,7 @@ class AspenAdapter(ProjectAdapter):
     publication: Literal["measured", "molecular"] = "molecular"
     configuration_name: str = "aspen"
     interpreter_variable: str = "CHEME_ASPEN_PYTHON"
+    located_findings: bool = True
 
     def validate_configuration(self, config) -> None:
         if "mode" in config.model_fields_set:
@@ -342,6 +400,11 @@ class AspenAdapter(ProjectAdapter):
             raise ValueError(f"{self.title} does not support mode {config.mode}")
         if config.options:
             raise ValueError(f"{self.title} takes no options")
+        if config.keep_estimates and not KEEP_ESTIMATES_VERIFIED:
+            raise ValueError(
+                "aspen.keep_estimates: not yet allowed (ADR 0097: only once a live session shows "
+                "that a run re-executes every block, verify-live item 18)"
+            )
         if config.release not in RELEASES:
             raise ValueError(
                 f"aspen.release: unknown release {config.release}; known: {', '.join(RELEASES)}"
@@ -487,6 +550,8 @@ def _entry_findings(entry, config, units, streams, cases, doc, checked) -> list[
         if kind is not None and kind[1] is not None and item.basis not in (None, kind[1]):
             bad(f"{path} holds a {kind[1]}, but basis says {item.basis}")
             return out
+    if getattr(item, "sign", 1) != 1 and quantity not in (None, "duty"):
+        bad("sign: -1 is for a duty only (it is applied before the unit conversion)")
     if expect:
         return out
     if quantity == "composition":
@@ -551,6 +616,13 @@ def _write_findings(entry, config, units, cases, doc, checked, bad) -> list[Find
                 )
     if "\\Input\\TOTFLOW\\" in path and _flowbase(item) is None:
         bad("a TOTFLOW write needs a require: guard on FLOWBASE (MASS or MOLE)")
+    if "\\Input\\FLOW\\MIXED\\" in path and item.basis in BASIS_TOKENS:
+        token = BASIS_TOKENS[item.basis]
+        if not any(
+            g.path.endswith("\\Input\\BASIS\\MIXED") and tokens_equal(g.token, token)
+            for g in item.require
+        ):
+            bad(f"a composition write needs a require: guard on BASIS (token {token})")
     if item.used is None and _default_used(path, item) is None:
         bad("give used: (the result node that shows the value Aspen used)")
     return []
@@ -622,6 +694,7 @@ def build_plan(config, process, case: str, sim_doc: Any = None) -> dict[str, Any
         "results_incompatible_bit": RESULTS_INCOMPATIBLE,
         "licence_hresults": list(LICENCE_HRESULTS),
         "status_only_convergence": STATUS_ONLY_CONVERGENCE,
+        "recycle": recycle(process),
     }
     for entry in entries:
         item = entry.item
@@ -804,6 +877,26 @@ def normalize(result: AdapterResult, request, evidence: Path) -> AdapterResult:
 
 def _convergence(reads, plan, findings, lines) -> bool:
     ok = True
+    if not any(b.get("kind", "block") == "block" for b in reads.get("blocks", [])):
+        ok = False
+        findings.append(
+            _worker_finding(
+                "cheme.aspen-not-converged",
+                "no block was read from the model, so nothing shows the run converged",
+                hint="check the release and the model; report the tree path if it moved",
+            )
+        )
+    if plan.get("recycle") and not reads.get("convergence"):
+        ok = False
+        findings.append(
+            _worker_finding(
+                "cheme.aspen-not-converged",
+                "the flowsheet has a recycle ("
+                + ", ".join(plan["recycle"])
+                + ") but the model shows no convergence block to check",
+                hint="define the tear convergence block explicitly in the reviewed model",
+            )
+        )
     for block in reads.get("blocks", []):
         name = block.get("path") or block.get("id")
         if block.get("active") is False:

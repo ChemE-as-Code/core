@@ -191,6 +191,22 @@ def test_rejected_calls_are_retried(tmp_path, plan):
     assert result["findings"] == [] and reads["engine"] == {"rejected_polls": 2}
 
 
+class Times:
+    def __init__(self, *values):
+        self.values = list(values)
+
+    def __call__(self):
+        return self.values.pop(0) if len(self.values) > 1 else self.values[0]
+
+
+@pytest.mark.parametrize(("first", "polls"), [(84.9, 1), (85.1, 0)])
+def test_the_engine_is_stopped_15_s_before_the_deadline(tmp_path, plan, first, polls):
+    app = FakeAspenPlus(script=Script(hang_run=True))
+    result, *_ = work(tmp_path, plan, app, deadline=100.0, clock=Times(first, 200.0))
+    assert ("Stop",) in app.script.calls and app.script.polls == polls
+    assert aspen_worker.STOP_MARGIN_S == 15
+
+
 def test_a_run_past_the_deadline_is_stopped(tmp_path, plan):
     app = FakeAspenPlus(script=Script(hang_run=True))
     result, reads, session, *_ = work(tmp_path, plan, app, deadline=100.0, clock=Clock(10.0))
@@ -206,7 +222,7 @@ def test_licence_errors_are_named_only_when_their_hresult_is_known(tmp_path, pla
     rule = "cheme.aspen-licence-unavailable" if listed else "cheme.aspen-session"
     assert stopped(result) == [(rule, None)]
     assert "-2147221164" in result["findings"][0]["message"]
-    assert session["ended"] == "error" and "licence" not in session
+    assert session["ended"] == "not-opened" and "licence" not in session
 
 
 def test_an_unregistered_or_other_release_never_connects(tmp_path, plan):
@@ -231,6 +247,8 @@ def test_two_new_servers_are_ambiguous_and_none_is_attributed(tmp_path, plan):
     assert session["server"] == []
     assert len(session["ambiguous"]) == 2
     assert other["pid"] not in {p["pid"] for p in session["ambiguous"]}
+    assert stopped(result) == [("cheme.aspen-session", None)]
+    assert "2 new Aspen server processes" in result["findings"][0]["message"]
 
 
 def test_a_server_in_another_windows_session_is_not_attributed(tmp_path, plan):
@@ -330,3 +348,60 @@ def test_reads_without_a_completed_stage_fail_with_a_reason(tmp_path, plan):
     out, found = _normalize(tmp_path, plan, result, reads)
     assert ("cheme.aspen-session", "error") in found and out.status == "failed"
     assert out.outcome.convergence == "not-converged"
+
+
+def test_no_block_read_is_not_a_converged_run(tmp_path, plan):
+    # probe_blocks.py: a wrong tree path read zero blocks, and zero failures passed
+    data = synthetic()
+    for block in data["blocks"]:
+        block["code_after_run"] = 2105410
+    plan["tree"] = {**plan["tree"], "blocks": "\\Data\\NoSuch"}
+    result, reads, *_ = work(tmp_path, plan, FakeAspenPlus(data))
+    assert reads["blocks"] == []
+    out, found = _normalize(tmp_path, plan, result, reads)
+    assert ("cheme.aspen-not-converged", "error") in found and out.status == "failed"
+    assert any("no block was read" in f["message"] for f in out.findings)
+
+
+@pytest.mark.parametrize(
+    "loops", [[], [{"id": "C-1", "code_after_run": 1, "tot_iter": 4, "maxit": 30}]]
+)
+def test_a_recycle_needs_a_convergence_block_the_model_shows(tmp_path, plan, loops):
+    data = synthetic()
+    data["convergence"] = loops  # [] : the loop is closed by a system block the tree hides
+    plan["recycle"] = ["S5"]
+    result, reads, *_ = work(tmp_path, plan, FakeAspenPlus(data))
+    out, found = _normalize(tmp_path, plan, result, reads)
+    if loops:
+        assert out.status == "converged", out.findings
+    else:
+        assert out.status == "failed" and out.streams == []
+        missing = next(f for f in out.findings if "recycle" in f["message"])
+        assert "define the tear convergence block" in missing["hint"]
+
+
+@pytest.mark.parametrize("keep", [False, True])
+def test_results_left_over_from_the_stored_file(tmp_path, plan, keep):
+    """K1 is skipped by the run: after Reinit it has no status, so the run fails; without
+    Reinit its stored status and results would pass, which is why keep_estimates is refused
+    (verify-live item 18)."""
+    data = synthetic()
+    next(b for b in data["blocks"] if b["id"] == "K1").update(ran=False)
+    plan["keep_estimates"] = keep
+    result, reads, *_ = work(tmp_path, plan, FakeAspenPlus(data))
+    k1 = next(b for b in reads["blocks"] if b["id"] == "K1")
+    out, found = _normalize(tmp_path, plan, result, reads)
+    if keep:
+        assert k1["code"] == 1 and out.status == "converged"
+    else:
+        assert k1["code"] is None and not k1["has_results"]
+        assert out.status == "failed" and ("cheme.aspen-not-converged", "error") in found
+
+
+def test_flowsheeting_options_are_checked_for_results(tmp_path, plan):
+    data = synthetic()
+    data["flowsheeting"] = {"Calculator": {"C-1": {"code_after_run": 8324}}}
+    result, reads, *_ = work(tmp_path, plan, FakeAspenPlus(data))
+    assert reads["blocks"][-1]["has_results"] is False
+    out, found = _normalize(tmp_path, plan, result, reads)
+    assert out.status == "failed"

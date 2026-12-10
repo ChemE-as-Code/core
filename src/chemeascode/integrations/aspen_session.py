@@ -43,6 +43,7 @@ class ProcessIdentity:
         """The same process: a pid reused by another process differs in image or start."""
         return (
             other is not None
+            and bool(self.created)
             and other.pid == self.pid
             and other.image.lower() == self.image.lower()
             and other.created == self.created
@@ -71,6 +72,10 @@ class ProcessControl(Protocol):
 
     def spawn(self, argv: list[str], env: dict[str, str], cwd: Path, log: Any) -> Any: ...
 
+    def session(self) -> int | None:
+        """The Windows session this process runs in."""
+        ...
+
 
 class WindowsProcessControl:
     """``Get-CimInstance Win32_Process`` (wmic no longer exists) and ``taskkill``, always as
@@ -95,6 +100,14 @@ class WindowsProcessControl:
         except ValueError:
             return None
 
+    def session(self) -> int | None:
+        import ctypes
+
+        value = ctypes.c_ulong()
+        windll = ctypes.windll  # type: ignore[attr-defined]
+        ok = windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(value))
+        return int(value.value) if ok else None
+
     def kill_tree(self, pid: int) -> None:
         subprocess.run(
             ["taskkill", "/PID", str(int(pid)), "/T", "/F"], capture_output=True, check=False
@@ -113,6 +126,12 @@ class WindowsProcessControl:
             stderr=subprocess.STDOUT,
             creationflags=flags,
         )
+
+
+#: The images a stale lock's session file may name for a kill: Aspen Plus's COM server and its
+#: engine (PROVISIONAL, verify-live item 3). Anything else it names is left alone.
+ASPEN_IMAGES = frozenset({"aspenplus.exe", "apmain.exe"})
+SESSION_PREFIX = "cheme-aspen-"
 
 
 def default_lock() -> Path:
@@ -197,7 +216,9 @@ class AspenSessionTransport:
                 f"Users group modify access to {lock.parent}",
             ) as fd:
                 self._previous(fd, control, record)
-                with tempfile.TemporaryDirectory(prefix="cheme-aspen-") as temporary:
+                with tempfile.TemporaryDirectory(
+                    prefix=SESSION_PREFIX, ignore_cleanup_errors=True
+                ) as temporary:
                     temp = Path(temporary)
                     os.write(fd, json.dumps({"session": str(temp / "session.json")}).encode())
                     os.fsync(fd)
@@ -241,10 +262,13 @@ class AspenSessionTransport:
             previous = json.loads(content or b"{}").get("session")
         except (ValueError, AttributeError):
             previous = None
-        if not previous:
+        if not previous or not _own_session_file(Path(previous)):
             return
         session = _read_json(Path(previous))
+        own = control.session()
         for identity in [*_identities(session, "server"), *_identities(session, "engine")]:
+            if identity.image.lower() not in ASPEN_IMAGES or identity.session != own:
+                continue  # the lock file is shared: it never makes cheme kill anything else
             if identity.same(control.identity(identity.pid)):
                 control.kill_tree(identity.pid)
                 record.previous.append(asdict(identity))
@@ -372,6 +396,16 @@ class AspenSessionTransport:
                 }
             )
         ambiguous = session.get("ambiguous") or []
+        if "before" in session and not session.get("server") and not ambiguous:
+            record.findings.append(
+                {
+                    "level": "warning",
+                    "rule": "cheme.aspen-session",
+                    "message": "no Aspen process was attributed to this run, so none was "
+                    "checked or killed when it ended",
+                    "hint": "check the machine for an Aspen left running by this run",
+                }
+            )
         if ambiguous:
             record.findings.append(
                 {
@@ -387,6 +421,22 @@ class AspenSessionTransport:
         (evidence / "aspen-session.json").write_text(
             json.dumps(session, indent=2, ensure_ascii=False), encoding="utf-8"
         )
+
+
+def _own_session_file(path: Path) -> bool:
+    """Whether *path* is a session file of this user's cheme run: ``session.json`` in a
+    ``cheme-aspen-*`` folder of this user's temporary directory, not a link."""
+    try:
+        temp = Path(tempfile.gettempdir()).resolve()
+        return (
+            path.name == "session.json"
+            and path.parent.name.startswith(SESSION_PREFIX)
+            and path.parent.parent.resolve() == temp
+            and not path.is_symlink()
+            and not path.parent.is_symlink()
+        )
+    except OSError:
+        return False
 
 
 def worker_digest(path: Path) -> str:

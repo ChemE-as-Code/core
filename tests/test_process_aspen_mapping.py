@@ -400,6 +400,17 @@ STATIC = {
         "cheme.aspen-mapping-invalid",
         "or neither has",
     ),
+    "composition without basis guard": (
+        _write(3, require=[]),
+        "cheme.aspen-mapping-invalid",
+        "guard on BASIS (token MOLE-FRAC)",
+    ),
+    "composition with the other basis guard": (
+        _write(3, require=[{"path": f"{FEED}\\Input\\BASIS\\MIXED", "token": "MASS-FRAC"}]),
+        "cheme.aspen-mapping-invalid",
+        "guard on BASIS",
+    ),
+    "sign on a temperature": (_output(0, sign=-1), "cheme.aspen-mapping-invalid", "duty only"),
 }
 
 
@@ -446,6 +457,8 @@ def _refused(change, text):
         (lambda a: a.update(input="aspen/air.apw", files=["aspen/air.apw"]), r"\.bkp"),
         (lambda a: a.update(worker="mine"), "worker"),
         (lambda a: a.update(timeout_s=7200), "timeout_s"),
+        (lambda a: a.update(timeout_s=15), "timeout_s"),
+        (lambda a: a.update(keep_estimates=True), "verify-live item 18"),
         (lambda a: a.update(outputs=[]), "outputs"),
         (lambda a: a["writes"][0].update(path="Data\\Streams\\FEED"), "Variable Explorer path"),
         (lambda a: a["writes"][0].update(path="\\Data\\\\Streams"), "empty path segment"),
@@ -600,3 +613,45 @@ def test_maturity_names_the_recorded_property_method(plant, aspen_run):
 
     reqs = {r.id: r for r in maturity_report(plant).requirements}
     assert "PENG-ROB" in reqs["predictive.property-regime"].detail
+
+
+def test_the_schema_modules_import_on_their_own():
+    """Each import starts a fresh interpreter: no module may need another imported first."""
+    import subprocess
+
+    for module in ("aspen_schema", "schema", "worker_schema", "aspen", "backends"):
+        name = f"chemeascode.domains.process.simulation.{module}"
+        done = subprocess.run(
+            [sys.executable, "-c", f"import {name}"], capture_output=True, text=True, check=False
+        )
+        assert done.returncode == 0, (name, done.stderr[-2000:])
+
+
+def test_recycle_follows_the_flowsheet_topology():
+    loop = Path(__file__).resolve().parents[1] / "examples/process-purge-loop"
+    process, _ = load(loop)
+    assert aspen.recycle(process) == ["S2", "S3", "S5"]
+    process, _ = load(EXAMPLE)
+    assert aspen.recycle(process) == []
+
+
+def test_worker_lines_are_trusted_only_from_adapters_that_key_them():
+    from types import SimpleNamespace
+
+    from chemeascode.domains.process.simulation.worker_adapters import ProjectAdapter
+    from chemeascode.domains.process.simulation.worker_run import _worker_findings
+
+    response = SimpleNamespace(
+        findings=[{"level": "error", "rule": "x", "message": "m", "line": 5}]
+    )
+    assert _worker_findings(response, ASPEN_PLUS)[0].line == 5
+    assert _worker_findings(response, ProjectAdapter("t", "Test"))[0].line is None
+
+
+def test_the_guide_example_is_a_valid_aspen_section():
+    import re
+
+    guide = Path(__file__).resolve().parents[1] / "docs/framework/aspen.md"
+    block = re.findall(r"```yaml\n(.*?)```", guide.read_text(encoding="utf-8"), re.S)[0]
+    config = Simulation.model_validate(yaml.safe_load(block)).aspen
+    assert config.writes and config.outputs and config.compare

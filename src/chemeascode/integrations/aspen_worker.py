@@ -331,6 +331,21 @@ def _open(request, plan, host, session, reads):
     app = host.connect(progid)
     server = _attribute(host, app, image, before, own, session)
     session.update(server=server)
+    if len(server) != 1:
+        # Never open, run or quit a server this session cannot call its own: it may be one
+        # the user started, and an unattributed one cannot be killed on a timeout.
+        raise Stop(
+            "cheme.aspen-session",
+            (
+                f"{len(session.data.get('ambiguous') or [])} new Aspen server processes; none "
+                "is attributed to this run"
+                if session.data.get("ambiguous")
+                else "no new Aspen server process could be attributed to this run (the process "
+                "list was unreadable, or COM attached to an Aspen already running)"
+            )
+            + "; stopped before opening the model",
+            hint="close other Aspen sessions started by COM on this machine and retry",
+        )
     app.SuppressDialogs = 1
     app.InitFromArchive2(str(Path(request["input"]).resolve()))
     app.Visible = False
@@ -502,7 +517,7 @@ def _read(tree, plan, reads) -> None:
                     "kind": kind,
                     "path": f"{root}\\{name}",
                     "code": _status(found, status),
-                    "has_results": True,
+                    "has_results": _has_results(tree, f"{root}\\{name}\\Output"),
                     "active": None,
                     "messages": [],
                 }
@@ -597,8 +612,10 @@ def _convergence(tree, layout, status: int) -> list[dict[str, Any]]:
 def _close(app, host, session) -> str:
     """Close without saving, then quit; each step on its own, so one failure does not keep
     Aspen open. The transport kills what is left."""
-    if app is None:
-        return "error"
+    if app is None:  # never connected, or connected to a server it could not attribute
+        with contextlib.suppress(Exception):
+            host.release()
+        return "not-opened"
     how = "quit"
     for step in ("Close", "Quit"):
         try:

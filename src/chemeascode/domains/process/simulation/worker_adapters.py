@@ -27,6 +27,9 @@ class ProjectAdapter:
     publication: Literal["measured", "molecular"] = "measured"
     configuration_name: str = "worker"
     interpreter_variable: str = "CHEME_WORKER_PYTHON"
+    #: Whether a worker finding's ``line`` is a line of process/simulation.yaml (the adapter
+    #: keyed it from its own plan, ADR 0097); other workers' lines are not trusted.
+    located_findings: bool = False
 
     def validate_configuration(self, config: WorkerConfiguration) -> None:
         if config.mode not in self.modes:

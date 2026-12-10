@@ -51,6 +51,7 @@ aspen:
       from: {stream: S1, quantity: flow}
     - path: \Data\Streams\FEED\Input\FLOW\MIXED\{component}
       basis: mole_fraction
+      require: [{path: \Data\Streams\FEED\Input\BASIS\MIXED, token: MOLE-FRAC}]
       from: {stream: S1, quantity: composition}
   outputs:
     - path: \Data\Streams\{stream}\Output\RES_TEMP
@@ -131,6 +132,7 @@ def synthetic() -> dict[str, Any]:
             ("PRES\\MIXED", {"value": 1.0, "unit_string": "bar", "unit_row": 20}),
             ("TOTFLOW\\MIXED", {"value": 900.0, "unit_string": "kg/hr", "unit_row": 9}),
             ("FLOWBASE\\MIXED", {"value": "MASS"}),
+            ("BASIS\\MIXED", {"value": "MOLE-FRAC"}),
             *[(f"FLOW\\MIXED\\{c}", {"value": 0.3}) for c in air],
         ],
     )
@@ -178,6 +180,7 @@ class Script:
     overwrite_during_run: dict[str, Any] = field(default_factory=dict)
     unit_override: dict[str, str] = field(default_factory=dict)  # path -> UnitString
     call_rejected_polls: int = 0
+    polls: int = 0
     quit_leaves_server: bool = False
     calls: list[tuple[Any, ...]] = field(default_factory=list)
 
@@ -248,6 +251,7 @@ class FakeEngine:
 
     def Reinit(self, what: int) -> None:
         self._app.script.calls.append(("Reinit", what))
+        self._app.reinit()
 
     def Run2(self, asynchronous: int) -> None:
         self._app.script.calls.append(("Run2", asynchronous))
@@ -257,6 +261,7 @@ class FakeEngine:
     @property
     def IsRunning(self) -> bool:
         script = self._app.script
+        script.polls += 1
         if script.call_rejected_polls:
             script.call_rejected_polls -= 1
             raise ComError(RPC_E_CALL_REJECTED, "Call was rejected by callee.")
@@ -284,6 +289,8 @@ class FakeAspenPlus:
         self.rows: dict[int, list[str]] = {}
         self._after: dict[str, Any] = {}
         self._codes: dict[str, Any] = {}
+        self._coded: list[str] = []
+        self._results: set[str] = set()
         self.SuppressDialogs = 0
         self.visible = True
         self.Tree = self.node("")
@@ -321,24 +328,35 @@ class FakeAspenPlus:
         self.node("\\Data\\Properties\\Specifications\\Input\\GOPSETNAME").value = data.get(
             "property_method"
         )
+        # The stored file holds the results of its last run: a result node starts at its value
+        # after the run, and a block at its code then, until Reinit clears them.
         for spec in data.get("nodes", []):
             made = self.node(spec["path"])
-            made.value = spec.get("value")
+            made.value = spec.get("value", spec.get("after_run"))
             made.unit_string = spec.get("unit_string")
             made.unit_row = spec.get("unit_row")
             if "after_run" in spec:
                 self._after[spec["path"]] = spec["after_run"]
         for block in data.get("blocks", []):
             path = block.get("path") or f"\\Data\\Blocks\\{block['id']}"
-            self.node(path).code = block.get("code")
+            self.node(path).code = block.get("code", block.get("code_after_run"))
+            self._coded.append(path)
+            self._after[self.node(f"{path}\\Output\\BLKMSG").path] = block.get("message")
+            outputs = [c.path for c in self.node(f"{path}\\Output").children]
+            self._results.update(outputs)
+            if block.get("ran") is False:  # the run skips it: whatever it holds is left over
+                for child in outputs:
+                    self._after.pop(child, None)
+                continue
             self._codes[path] = block.get("code_after_run")
             if block.get("no_results"):
-                for child in self.node(f"{path}\\Output").children:
-                    self._after[child.path] = None
-            self._after[self.node(f"{path}\\Output\\BLKMSG").path] = block.get("message")
+                for child in outputs:
+                    self._after[child] = None
+            self._after[f"{path}\\Output\\BLKMSG"] = block.get("message")
         for conv in data.get("convergence", []):
             path = f"\\Data\\Convergence\\Convergence\\{conv['id']}"
-            self.node(path)
+            self.node(path).code = conv.get("code_after_run")
+            self._coded.append(path)
             self._codes[path] = conv.get("code_after_run")
             self._after[self.node(f"{path}\\Output\\TOT_ITER").path] = conv.get("tot_iter")
             self.node(f"{path}\\Input\\MAXIT").value = conv.get("maxit")
@@ -348,10 +366,18 @@ class FakeAspenPlus:
         for kind, entries in data.get("flowsheeting", {}).items():
             for name, entry in entries.items():
                 path = f"\\Data\\Flowsheeting Options\\{kind}\\{name}"
-                self.node(path).code = entry.get("code")
+                self.node(path).code = entry.get("code", entry.get("code_after_run", 1))
+                self._coded.append(path)
                 self._codes[path] = entry.get("code_after_run", 1)
                 for i, target in enumerate(entry.get("targets", [])):
                     self.node(f"{path}\\Input\\TARGETS\\T{i}").value = target
+
+    def reinit(self) -> None:
+        """What ``Engine.Reinit`` is expected to do: forget every result and status."""
+        for path in self._results | set(self._after):
+            self.nodes[path].value = None
+        for path in self._coded:
+            self.nodes[path].code = None
 
     def started(self) -> None:
         if self.world is not None and self.server_pid:
@@ -487,6 +513,9 @@ class FakeControl:
     def identity(self, pid):
         return ProcessIdentity.read(self.world.processes.get(pid))
 
+    def session(self):
+        return 1
+
     def kill_tree(self, pid):
         self.world.killed.append(pid)
         self.world.exit(pid)
@@ -500,15 +529,16 @@ class FakeControl:
         return FakeChild(worker["pid"], code)
 
 
-def in_process_worker(app: FakeAspenPlus, world: World, **host):
+def in_process_worker(app: FakeAspenPlus, world: World, host_class=None, **host):
     """A *behave* for :class:`FakeControl` that runs core's worker on the fake Aspen."""
+    host_class = host_class or FakeHost
 
     def behave(argv, cwd, log):
         request_path, response_path, session_path, budget = argv[-4:]
         request = json.loads(Path(request_path).read_text(encoding="utf-8"))
         result = aspen_worker.run(
             request,
-            host=FakeHost(app, world, **host),
+            host=host_class(app, world, **host),
             session=aspen_worker.SessionFile(Path(session_path)),
             evidence=Path(request["evidence"]),
             deadline=time.monotonic() + float(budget),
@@ -528,6 +558,9 @@ class SubprocessControl:
         self.killed: list[int] = []
 
     def identity(self, pid):
+        return None
+
+    def session(self):
         return None
 
     def kill_tree(self, pid):

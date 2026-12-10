@@ -192,10 +192,11 @@ class AspenConfiguration(WorkerConfiguration):
     )
     timeout_s: float = Field(
         default=900,
-        gt=0,
+        ge=60,
         le=3600,
         allow_inf_nan=False,
-        description="A hung run holds an Aspen licence until it times out.",
+        description="A hung run holds an Aspen licence until it times out. At least 60 s: the "
+        "worker stops the engine 15 s before the limit, and opening Aspen takes time.",
     )
     release: str = Field(description="The Aspen release, e.g. V14 (its COM ProgID).")
     components: dict[str, str] = Field(

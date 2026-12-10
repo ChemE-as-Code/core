@@ -24,6 +24,7 @@ from chemeascode.integrations.aspen_session import (
 from .aspen_fake import (
     FakeAspenPlus,
     FakeControl,
+    FakeHost,
     Script,
     SubprocessControl,
     World,
@@ -167,17 +168,37 @@ def test_timeout_kills_recorded_matching_processes_only(project, tmp_path, plan)
     assert [k["pid"] for k in session_of(request)["killed"]] == [recorded["server"]]
 
 
-def test_a_stale_lock_names_a_dead_run_whose_aspen_is_killed(project, tmp_path, plan):
-    world = World()
-    left = world.start()
-    previous = tmp_path / "old-session.json"
-    previous.write_text(json.dumps({"server": [left], "engine": []}))
+@pytest.fixture
+def stale(tmp_path, monkeypatch):
+    """A dead run's lock: (world, lock, write) where write(records, where=None) puts its
+    session file in this user's temporary directory (or *where*) and names it in the lock."""
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(aspen_session.tempfile, "tempdir", str(temp))
     lock = tmp_path / "lock" / "aspen.lock"
     lock.parent.mkdir()
-    lock.write_text(json.dumps({"session": str(previous)}))
+
+    def write(records, where=None):
+        folder = where or temp / "cheme-aspen-dead"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "session.json").write_text(json.dumps(records))
+        lock.write_text(json.dumps({"session": str(folder / "session.json")}))
+
+    return World(), write
+
+
+def _take_over(world, project, tmp_path, plan):
     control = FakeControl(world, in_process_worker(FakeAspenPlus(), world))
     request = request_for(project, tmp_path, plan)
-    done = transport(control, tmp_path).execute(project, request)
+    return transport(control, tmp_path).execute(project, request), request
+
+
+def test_a_stale_lock_names_a_dead_run_whose_aspen_is_killed(project, tmp_path, plan, stale):
+    world, write = stale
+    left = world.start()
+    engine = world.start("apmain.exe", parent=left["pid"], embedding=False)
+    write({"server": [left], "engine": [engine]})
+    done, request = _take_over(world, project, tmp_path, plan)
     assert done.execution.state == "completed"
     assert left["pid"] in world.killed and left["pid"] not in world.processes
     found = [f for f in done.result.findings if "previous run" in f["message"]]
@@ -185,17 +206,36 @@ def test_a_stale_lock_names_a_dead_run_whose_aspen_is_killed(project, tmp_path, 
     assert [p["pid"] for p in session_of(request)["previous"]] == [left["pid"]]
 
 
-def test_a_stale_lock_whose_process_changed_kills_nothing(project, tmp_path, plan):
-    world = World()
-    left = world.start()
-    previous = tmp_path / "old-session.json"
-    previous.write_text(json.dumps({"server": [{**left, "image": "notepad.exe"}]}))
-    lock = tmp_path / "lock" / "aspen.lock"
-    lock.parent.mkdir()
-    lock.write_text(json.dumps({"session": str(previous)}))
-    control = FakeControl(world, in_process_worker(FakeAspenPlus(), world))
-    done = transport(control, tmp_path).execute(project, request_for(project, tmp_path, plan))
-    assert done.execution.state == "completed" and left["pid"] in world.processes
+@pytest.mark.parametrize("case", ["other image", "other session", "changed", "no start time"])
+def test_a_stale_lock_kills_only_aspen_of_this_windows_session(
+    project, tmp_path, plan, stale, case
+):
+    world, write = stale
+    victim = {
+        "other image": lambda: world.start("svchost.exe", session=1, embedding=False),
+        "other session": lambda: world.start(session=2),
+        "changed": lambda: world.start(),
+        "no start time": lambda: world.start(),
+    }[case]()
+    recorded = dict(victim)
+    if case == "changed":
+        recorded["created"] = "2026-12-01T00:00:00.0000000Z"
+    if case == "no start time":
+        world.processes[victim["pid"]]["created"] = ""
+        recorded["created"] = ""
+    write({"server": [recorded]})
+    done, _ = _take_over(world, project, tmp_path, plan)
+    assert done.execution.state == "completed"
+    assert victim["pid"] in world.processes and victim["pid"] not in world.killed
+
+
+def test_a_stale_lock_naming_a_file_elsewhere_is_ignored(project, tmp_path, plan, stale):
+    # probe_prev.py: any user who can write the shared lock could name a session file
+    world, write = stale
+    victim = world.start()
+    write({"server": [victim]}, where=tmp_path / "planted")
+    done, _ = _take_over(world, project, tmp_path, plan)
+    assert done.execution.state == "completed" and victim["pid"] in world.processes
 
 
 def test_a_held_lock_refuses(project, tmp_path, plan):
@@ -303,9 +343,59 @@ def test_identity_needs_every_field_to_match():
     assert not one.same(ProcessIdentity(7, "AspenPlus.exe", "u", 1))
     assert not one.same(ProcessIdentity(7, "AspenPlus.exe", "t", 2))
     assert not one.same(None)
+    blank = ProcessIdentity(7, "AspenPlus.exe", "", 1)
+    assert not blank.same(ProcessIdentity(7, "AspenPlus.exe", "", 1))
     assert ProcessIdentity.read({"pid": "7"}) is None and ProcessIdentity.read(None) is None
 
 
 def test_the_default_lock_is_machine_wide(monkeypatch, tmp_path):
     monkeypatch.setenv("PROGRAMDATA", str(tmp_path))
     assert aspen_session.default_lock() == tmp_path / "cheme" / "aspen.lock"
+
+
+class BlindHost(FakeHost):
+    """The process list cannot be read (the CIM query failed)."""
+
+    def snapshot(self, image):
+        return []
+
+
+@pytest.mark.parametrize("host", ["blind", "attached"])
+def test_an_unattributed_server_stops_the_session_and_is_reported(project, tmp_path, plan, host):
+    # probe_attr.py: with no server attributed, nothing was killed or reported
+    world, app = World(), FakeAspenPlus(script=Script(quit_leaves_server=True))
+    if host == "blind":
+        behave = in_process_worker(app, world, host_class=BlindHost)
+    else:  # COM attached to an Aspen already running: no new process appears
+        world.start()
+        behave = in_process_worker(app, world, servers=0)
+    request = request_for(project, tmp_path, plan)
+    done = transport(FakeControl(world, behave), tmp_path).execute(project, request)
+    assert done.execution.state == "completed"
+    rules = [(f["rule"], f["level"]) for f in done.result.findings]
+    assert ("cheme.aspen-session", "error") in rules
+    assert any("no Aspen process was attributed" in f["message"] for f in done.result.findings)
+    assert not any(c[0] in ("InitFromArchive2", "Run2", "Quit") for c in app.script.calls)
+    assert session_of(request)["server"] == [] and session_of(request)["ended"] == "not-opened"
+
+
+def test_the_worker_gets_the_time_that_is_left(project, tmp_path, plan, monkeypatch):
+    clock = iter([1000.0, 1012.5] + [1013.0] * 50)
+    monkeypatch.setattr(aspen_session.time, "monotonic", lambda: next(clock))
+    world = World()
+    control = FakeControl(world, in_process_worker(FakeAspenPlus(), world))
+    done = transport(control, tmp_path).execute(
+        project, request_for(project, tmp_path, plan, timeout_s=60)
+    )
+    assert done.execution.state == "completed"
+    assert control.spawned[0][0][-1] == "47.5"
+
+
+def test_no_time_left_fails_before_spawn(project, tmp_path, plan, monkeypatch):
+    clock = iter([1000.0, 1061.0] + [1062.0] * 50)
+    monkeypatch.setattr(aspen_session.time, "monotonic", lambda: next(clock))
+    control = FakeControl(World(), lambda *a: pytest.fail("must not spawn"))
+    done = transport(control, tmp_path).execute(
+        project, request_for(project, tmp_path, plan, timeout_s=60)
+    )
+    assert done.execution.state == "failed" and "No time left" in done.execution.message
