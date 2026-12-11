@@ -4,6 +4,10 @@
 
 ### Added
 
+- A line can end blind: `cheme fragment valve --class BlindFlange` prints a one-node
+  `BlindFlange` (the reference `BLIND_COVER_SHAPE`), and the authoring API's
+  `blind_flange(id, at=...)` ends (or starts) a `line()` route, so a header past its last
+  consumer no longer needs an off-page connector (#151). DEXPI 2.0 has no pipe end cap class.
 - `cheme assess lca --balance --case <id>` (with or without `--json`) balances the dataset of
   that flowsheet case, as `--dataset --case` derives it (ADR 0045; core#212).
 

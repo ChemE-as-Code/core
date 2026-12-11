@@ -39,9 +39,11 @@ from chemeascode.domains.piping.authoring.builders import (
 )
 from chemeascode.domains.piping.authoring.fragment import (
     BRANCH,
+    END_SHAPES,
     VALVE_SHAPES,
     Fragment,
     FragmentError,
+    _end_item,
     _label,
     _pipe,
     _segment,
@@ -117,6 +119,17 @@ class OffPage:
     rotation: float | None = None
 
 
+@dataclass
+class EndItem:
+    """A one-node end item (a blind flange) as the first or last item of a route."""
+
+    id: str
+    at: XY
+    cls: str = "BlindFlange"
+    tag: str | None = None
+    dn: str | float | None = None
+
+
 def valve(
     id: str,  # the XML attribute's name
     cls: str = "GlobeValve",
@@ -148,6 +161,18 @@ def tee(
     if branch is not None and branch not in BRANCH:
         raise AuthoringError(f"tee {id}: branch {branch!r}: one of {', '.join(BRANCH)}")
     return Tee(check_id(id, "tee id"), at, branch, branch_dn, tag)
+
+
+def blind_flange(
+    id: str,
+    *,
+    at: XY,
+    tag: str | None = None,
+    dn: str | float | None = None,
+) -> EndItem:
+    """A blind flange to end (or start) a :func:`line` route, e.g. a header past its last
+    consumer (``fragment valve --class BlindFlange``)."""
+    return EndItem(check_id(id, "blind flange id"), at, "BlindFlange", tag, dn)
 
 
 def offpage(
@@ -1113,9 +1138,10 @@ def line(
 
     *route*: a start (a :class:`Port`, a nozzle id, ``ITEM:NODE``, or an ``offpage("in")``),
     then bends ``(x, y)``, :func:`valve` and :func:`tee` items in flow order, then an end (a
-    port or an ``offpage("out")``). A valve or tee without ``at`` sits mid-leg; one with ``at``
-    must lie on the leg. Each tee ends a segment; the next segment starts at it. The line
-    number and DN labels are placed beside the longest leg, never on the route itself.
+    port, an ``offpage("out")`` or a :func:`blind_flange`). A valve or tee without ``at`` sits
+    mid-leg; one with ``at`` must lie on the leg. Each tee ends a segment; the next segment
+    starts at it. The line number and DN labels are placed beside the longest leg, never on the
+    route itself.
     """
     if len(route) < 2:
         raise AuthoringError(f"line {number}: the route needs a start and an end")
@@ -1124,7 +1150,9 @@ def line(
     assert size is not None
     notes: list[str] = []
 
-    def endpoint(spec: Any, which: str) -> tuple[Port | None, OffPage | None]:
+    def endpoint(spec: Any, which: str) -> tuple[Port | None, OffPage | EndItem | None]:
+        if isinstance(spec, EndItem):
+            return None, spec
         if isinstance(spec, OffPage):
             wanted = "in" if which == "start" else "out"
             if spec.direction != wanted:
@@ -1237,6 +1265,35 @@ def line(
             )
             if stop.kind == "tee":
                 spec.branch = Port(spec.id, f"{spec.id}_N3", sheet.position(f"{spec.id}_N3"))
+        elif isinstance(stop.spec, EndItem):
+            spec = stop.spec
+            if spec.cls not in END_SHAPES:
+                raise AuthoringError(f"line {number}: {spec.id}: end item class {spec.cls!r}")
+            neighbour = stops[1].xy if i == 0 else stops[-2].xy
+            flow = _angle(stop.xy, neighbour) if i == 0 else _angle(neighbour, stop.xy)
+            try:
+                made = _end_item(
+                    spec.id,
+                    spec.cls,
+                    _dn(spec.dn) or size,
+                    standard,
+                    f"{stop.xy[0]!r},{stop.xy[1]!r}",
+                    flow,
+                    spec.tag,
+                    info,
+                )
+            except (FragmentError, ValueError) as failure:
+                raise AuthoringError(f"line {number}: {failure}") from failure
+            parts = sheet._parts(made)
+            for shape in parts.get("SHAPE", []):
+                if shape.get("id") not in sheet.index.by_id:
+                    sheet.add_shape(shape)
+            conceptual, drawing = parts["CONCEPTUAL"][0], parts["DRAWING"][0]
+            sheet.check_new(conceptual, drawing)
+            sheet._index_tree(conceptual)
+            sheet._index_tree(drawing)
+            port = Port(spec.id, f"{spec.id}_N1", stop.xy)
+            built[i] = (conceptual, drawing, port, port)
         elif isinstance(stop.spec, OffPage):
             spec = stop.spec
             neighbour = stops[1].xy if i == 0 else stops[-2].xy
