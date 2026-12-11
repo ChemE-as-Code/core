@@ -512,6 +512,37 @@ def test_equilibrium_converges_over_the_whole_range_and_balances_exactly(ln_k_va
     assert out["N2"] <= 1.0 and out["H2"] <= 3.0
 
 
+def test_reactions_far_on_one_side_beside_reforming_converge():
+    """#420: C2+ hydrogenolysis (ln K 10 to 100) beside RWGS and reforming at 27 bar. The
+    reactants' equilibrium amounts lie far below the rounding of their feed."""
+    reactions = [
+        {"CO2": -1, "H2": -1, "CO": 1, "H2O": 1},
+        {"CH4": -1, "H2O": -1, "CO": 1, "H2": 3},
+        {"C2H6": -1, "H2": -1, "CH4": 2},
+        {"C3H8": -1, "H2": -2, "CH4": 3},
+        {"C4H10": -1, "H2": -3, "CH4": 4},
+        {"C6H14": -1, "H2": -5, "CH4": 6},
+    ]
+    ks = [0.3, 7.0, 10.0, 25.0, 50.0, 100.0]
+    feed = {"H2": 50.0, "CO2": 25.0, "CH4": 9.0, "CO": 8.0, "H2O": 5.0}
+    feed |= {"C2H6": 1.0, "C3H8": 0.8, "C4H10": 0.6, "C6H14": 0.5}
+    out, xi = equilibrate(reactions, ks, feed, 2700.0)
+    for alkane, fed in [("C3H8", 0.8), ("C4H10", 0.6), ("C6H14", 0.5)]:
+        assert out[alkane] < 1e-9 * fed  # n0 + nu xi: zero up to the rounding of the feed
+    # RWGS and reforming are at equilibrium in the outlet
+    total, p = sum(out.values()), 27.0
+    y = {n: v / total for n, v in out.items()}
+    assert math.log(y["CO"] * y["H2O"] / (y["CO2"] * y["H2"])) == pytest.approx(ks[0], abs=1e-6)
+    q = y["CO"] * y["H2"] ** 3 * p**2 / (y["CH4"] * y["H2O"])
+    assert math.log(q) == pytest.approx(ks[1], abs=1e-6)
+    # carbon and hydrogen balance
+    carbon = {"CO2": 1, "CO": 1, "CH4": 1, "C2H6": 2, "C3H8": 3, "C4H10": 4, "C6H14": 6}
+    hydrogen = {"H2": 2, "H2O": 2, "CH4": 4, "C2H6": 6, "C3H8": 8, "C4H10": 10, "C6H14": 14}
+    for atoms in (carbon, hydrogen):
+        fed = sum(c * feed.get(n, 0.0) for n, c in atoms.items())
+        assert sum(c * out[n] for n, c in atoms.items()) == pytest.approx(fed, rel=1e-12)
+
+
 def test_outlet_flow_is_written_even_when_the_composition_cannot_be(tmp_path):
     text = FLOWSHEET.replace(
         "        temperature: {value: 900, provenance: assumed}\n",

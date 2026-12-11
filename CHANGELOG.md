@@ -9,6 +9,10 @@
 
 ### Fixed
 
+- `cheme process propagate`: an equilibrium reactor with a reaction far on one side (C2+
+  hydrogenolysis beside RWGS and reforming at 1173 K) no longer stops with "no convergence in
+  200 Newton steps". The solver carries the amounts with the extents, so a reactant whose
+  equilibrium amount lies below the rounding of its feed keeps its precision (#420).
 - The staleness check of `cheme validate` no longer converges a recycle loop again when its
   tear values are written on the current loop inputs: it sweeps once from them (core#447), so a
   loop through a batch still is integrated once instead of once per iteration. The findings are
