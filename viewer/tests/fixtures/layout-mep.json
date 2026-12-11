@@ -265,7 +265,7 @@
     "provenance": {
       "generator": "cheme layout build",
       "generator_version": "2",
-      "generator_sha256": "7cc6cf4eabf15d1fb759ba103de83e51fdc592526c495dbe53920e1266e86b08",
+      "generator_sha256": "332940907f82b8825be706c82ebc25068beb532cbc8a293f63464c74b0ff9876",
       "sources": {
         "control/instrument-list.yaml": "sha256:b9cdb56012ee7243a1435945ca4794430b43afa08045501de5e5b8bd04adc408",
         "electrical/electrical-list.yaml": "sha256:fb64e97d71ee025320d56ecd84b2b682f77e27b8138bd5292dc9a84b3abbde18",
@@ -8663,7 +8663,7 @@
       "file": "layout/plant-model.yaml",
       "level": "warning",
       "rule": "cheme.layout-free-span",
-      "message": "pipe P-01/Line_50P102_S1 (50-P-102, DN 50) spans 6.0 m between supports (> 3 m for DN 50 liquid, ASSUMED table); proposed support steel: P-01/Line_50P102_S1/SP-6.9 (cheme layout pin <id>)",
+      "message": "pipe P-01/Line_50P102_S1 (50-P-102, DN 50) spans 6.0 m between supports (> 3 m for DN 50 liquid; fluid Water: 'water' in its name, ASSUMED table); proposed support steel: P-01/Line_50P102_S1/SP-6.9 (cheme layout pin <id>)",
       "line": null,
       "ids": [
         "P-01/Line_50P102_S1"

@@ -589,7 +589,10 @@ STUB_MAX = 1.5
 
 
 def support_proposals(
-    document: dict[str, Any], clearance: float = 0.1, stub_max: float = STUB_MAX
+    document: dict[str, Any],
+    clearance: float = 0.1,
+    stub_max: float = STUB_MAX,
+    rules: Any = None,
 ) -> list[dict[str, Any]]:
     """Support steel proposed under the level runs that span farther than their table allows
     (see the module text): ``ModelSupportSteel`` entries without parts, ids
@@ -597,9 +600,14 @@ def support_proposals(
     carry: it moves along its pipe (:data:`POST_SHIFTS`) to the first place clear of them, and
     says so in its reason; with none clear it stays and its reason names the pipe. It is a
     ``stub`` on the steel below only when that steel is at most *stub_max* m below its top and
-    is not the support steel of another line; else a ``t_post`` from grade.
+    is not the support steel of another line; else a ``t_post`` from grade. The span's liquid
+    or gas column follows :func:`~chemeascode.domains.piping.pipe_data.span_phase` with the
+    ``liquid_fluids`` and ``gas_fluids`` of the routing *rules*.
     """
     from chemeascode.domains.piping.pipe_data import is_liquid, max_span
+
+    liquid_fluids = getattr(rules, "liquid_fluids", ()) if rules is not None else ()
+    gas_fluids = getattr(rules, "gas_fluids", ()) if rules is not None else ()
 
     on: dict[str, list[Vec]] = {}
     for support in document.get("supports", []):
@@ -612,7 +620,7 @@ def support_proposals(
         points = [tuple(p) for p in pipe["points"]]
         if len(points) < 2:
             continue
-        liquid = is_liquid(pipe.get("fluid"))
+        liquid = is_liquid(pipe.get("fluid"), liquid_fluids, gas_fluids)
         limit = max_span(pipe.get("dn"), liquid)
         r = pipe["od"] / 2 + pipe.get("insulation_mm", 0.0) / 1000
         arcs, stretches = level_stretches(points)

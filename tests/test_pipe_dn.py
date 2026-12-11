@@ -4,7 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from chemeascode.domains.piping.pipe_data import node_dn, nps_to_dn, outside_diameter, parse_dn
+from chemeascode.domains.piping.pipe_data import (
+    node_dn,
+    nps_to_dn,
+    outside_diameter,
+    parse_dn,
+    standard_dn,
+)
 
 
 @pytest.mark.parametrize(
@@ -80,7 +86,9 @@ def test_nps_to_dn():
     assert nps_to_dn(80) == 2000.0
     assert nps_to_dn(2.25) is None
     assert nps_to_dn(7) is None
-    assert nps_to_dn(50) is None
+    # ASME B16.47 covers every even size from NPS 26 to 60
+    assert nps_to_dn(50) == 1250.0 and nps_to_dn(54) == 1350.0 and nps_to_dn(58) == 1450.0
+    assert nps_to_dn(62) is None and nps_to_dn(66) is None and nps_to_dn(49) is None
 
 
 def test_node_dn():
@@ -117,3 +125,79 @@ def test_improper_inch_fraction_is_not_read(text):
 def test_inch_sizes_give_real_pipe_diameters():
     # a 24" line was read as DN 24 and modelled as a 27 mm pipe
     assert outside_diameter(parse_dn('24"')) == pytest.approx(0.610, abs=0.002)
+
+
+@pytest.mark.parametrize(
+    ("nps", "od"),
+    [(38, 0.9652), (42, 1.0668), (46, 1.1684), (52, 1.3208), (54, 1.3716), (60, 1.524)],
+)
+def test_large_inch_sizes_have_their_own_outside_diameter(nps, od):
+    # these DNs had no row and took the next larger one (NPS 52 as 1422 mm)
+    assert outside_diameter(nps_to_dn(nps)) == pytest.approx(od, abs=1e-4)
+
+
+@pytest.mark.parametrize(
+    ("standard", "dn", "inch"),
+    [
+        ("Iso6708ObjectDn600", 600.0, False),
+        ("Plant/Enumerations.NominalDiameterStandardClassification.Din2448ObjectDn80", 80.0, False),
+        ("Nps24Artefact", 600.0, True),
+        ("Nps1_1_PER_2Artefact", 40.0, True),
+        ("Nps1_PER_2Artefact", 15.0, True),
+        ("Nps3_PER_4Artefact", 20.0, True),
+        ("Plant/Enumerations.NominalDiameterStandardClassification.Nps54Artefact", 1350.0, True),
+        ("Nps7Artefact", None, True),  # not a standard size
+        ("Nps1_1_PER_0Artefact", None, True),
+        ("Iso6708ObjectDn0", None, False),
+        ("Class150LbsArtefact", None, False),
+        ("", None, False),
+        (None, None, False),
+    ],
+)
+def test_standard_dn(standard, dn, inch):
+    assert standard_dn(standard) == (dn, inch)
+
+
+def test_standard_dn_of_the_pydexpi_enumeration():
+    from pydexpi.pydexpi_classes.pydexpi_classes import NominalDiameterStandardClassification
+
+    for member in NominalDiameterStandardClassification:
+        dn, _ = standard_dn(member)
+        assert dn is not None, member  # every DEXPI literal is read
+    assert standard_dn(NominalDiameterStandardClassification.NPS2_1_PER_2ARTEFACT) == (65.0, True)
+
+
+def test_node_dn_with_the_standard():
+    nps24 = "Plant/Enumerations.NominalDiameterStandardClassification.Nps24Artefact"
+    # an inch standard makes a bare value inches, unless the kind says DN
+    assert node_dn(24, None, None, nps24) == 600.0
+    assert node_dn("24", "24", None, nps24) == 600.0
+    assert node_dn(None, "24", None, nps24) == 600.0
+    assert node_dn(600, None, "DN", nps24) == 600.0
+    # a value already written as the DN of an inch standard stays that DN (not NPS 80)
+    assert node_dn(80, None, None, "Nps3Artefact") == 80.0
+    assert node_dn(3, None, None, "Nps3Artefact") == 80.0
+    assert node_dn(None, "80", None, "Nps3Artefact") == 80.0
+    assert node_dn("80", None, "DN80", "Nps3Artefact") == 80.0
+    # a metric standard keeps a bare value a DN
+    assert node_dn(80, None, None, "Iso6708ObjectDn80") == 80.0
+    # the standard is the size when nothing else gives one
+    assert node_dn(None, None, None, nps24) == 600.0
+    assert node_dn(None, "", None, "Din2448ObjectDn50") == 50.0
+    # an explicit inch text still wins; a value that disagrees is read as written
+    assert node_dn(None, '2"', None, "Iso6708ObjectDn80") == 50.0
+    assert node_dn(100, None, "DN", "Iso6708ObjectDn80") == 100.0
+
+
+def test_layout_nozzle_reads_an_inch_standard():
+    from types import SimpleNamespace
+
+    from chemeascode.domains.spatial.pid_nozzles import nozzle_dn
+
+    node = SimpleNamespace(
+        nominalDiameterNumericalValueRepresentation="6",
+        nominalDiameterRepresentation=None,
+        nominalDiameterTypeRepresentation=None,
+        nominalDiameterStandard="Nps6Artefact",
+    )
+    assert nozzle_dn(SimpleNamespace(nodes=[node])) == 150

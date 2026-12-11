@@ -300,6 +300,7 @@ def _object_dns(element: etree._Element) -> list[float]:
             _data_text(holder, "NominalDiameterNumericalValueRepresentation"),
             _data_text(holder, "NominalDiameterRepresentation"),
             _data_text(holder, "NominalDiameterTypeRepresentation"),
+            _data_text(holder, "NominalDiameterStandard"),
         )
         if number is not None:
             found.append(number)
@@ -521,6 +522,7 @@ def _dn(node: Any) -> float | None:
         getattr(node, "nominalDiameterNumericalValueRepresentation", None),
         getattr(node, "nominalDiameterRepresentation", None),
         getattr(node, "nominalDiameterTypeRepresentation", None),
+        getattr(node, "nominalDiameterStandard", None),
     )
 
 

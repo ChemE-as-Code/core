@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from chemeascode.domains.piping.pipe_data import is_liquid, max_span
+from chemeascode.domains.piping.pipe_data import is_liquid, max_span, span_phase
 from chemeascode.domains.spatial.criteria import criteria, spacing_rows
 from chemeascode.domains.spatial.floors import Floor, clear_height, walking_levels
 from chemeascode.domains.spatial.layout_validate import building_footprint, building_heights
@@ -17,11 +17,13 @@ from chemeascode.domains.spatial.model_rules import model_rules
 from chemeascode.domains.spatial.penetrations import crossings
 from chemeascode.domains.spatial.pid_network import End, InlineItem
 from chemeascode.domains.spatial.pins import PinError, pin
+from chemeascode.domains.spatial.piping_detail import support_proposals
 from chemeascode.domains.spatial.routing import route_model
 from chemeascode.domains.spatial.schemas import (
     BuildingList,
     LayoutModelFile,
     Routing,
+    RoutingRules,
     SitePlan,
     StructureList,
     ZoneList,
@@ -444,7 +446,49 @@ def test_span_table():
     assert max_span(125, liquid=True) == 4.3  # the next smaller row
     assert max_span(10, liquid=True) == 1.5 and max_span(None, liquid=False) == 4.0
     assert is_liquid("Cooling water return") and is_liquid("Liquid oxygen")
-    assert not is_liquid("Gaseous nitrogen") and not is_liquid(None)
+    assert not is_liquid("Gaseous nitrogen") and not is_liquid("Instrument air")
+
+
+@pytest.mark.parametrize(
+    ("fluid", "liquid"),
+    [
+        ("Steam condensate", True),  # a liquid word beats a gas word
+        ("Liquid nitrogen", True),
+        ("LP steam", False),
+        ("Water vapour", False),  # a phrase before the single words
+        ("Fuel gas", False),
+        ("Gas oil", True),
+        ("N2", False),
+        ("CWS", True),  # a plant code says nothing: unknown, the shorter span
+        (None, True),
+        ("", True),
+    ],
+)
+def test_span_phase_by_name(fluid, liquid):
+    assert is_liquid(fluid) is liquid
+
+
+def test_span_phase_by_routing_rules():
+    assert span_phase("CWS", liquid_fluids=["cws"])[0] is True
+    assert span_phase("ia", gas_fluids=["IA"]) == (False, "gas_fluids of piping/routing.yaml")
+    # the rules win over the words of the name
+    assert span_phase("Water vapour", liquid_fluids=["water vapour"])[0] is True
+    liquid, why = span_phase("CWS")
+    assert liquid and "liquid_fluids or gas_fluids" in why
+    with pytest.raises(ValueError, match="one phase per fluid"):
+        RoutingRules(liquid_fluids=["CWS"], gas_fluids=[" cws "])
+
+
+def test_free_span_takes_the_phase_from_the_routing_rules():
+    run = a_pipe("P", [[0, 0, 3.05], [20, 0, 3.05]], dn=100, fluid="IA")
+    supports = [support("P", x) for x in (0, 5, 10, 15, 20)]  # 5 m: gas 5.2 ok, liquid 4.3 not
+    (f,) = found(base(pipes=[run], supports=supports), "free-span")
+    assert "4.3 m" in f.message and "phase not known" in f.message
+    routing = Routing.model_validate({"rules": {"gas_fluids": ["ia"]}})
+    assert not found(base(pipes=[run], supports=supports), "free-span", routing=routing)
+    proposals = support_proposals(base(pipes=[run], supports=supports))
+    assert proposals  # read as liquid: 5 m is too long
+    assert not support_proposals(base(pipes=[run], supports=supports), rules=routing.rules)
 
 
 def support(pid, x, y=0.0, z=3.0):

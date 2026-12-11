@@ -401,7 +401,9 @@ def _nozzle_detail(
     return parts, face
 
 
-def _piping_detail(document: dict[str, Any], lines: Any, plan: Any = None) -> None:
+def _piping_detail(
+    document: dict[str, Any], lines: Any, plan: Any = None, rules: Any = None
+) -> None:
     """Valve and instrument parts, pipe supports and jacketing (``piping_detail``)."""
     from chemeascode.domains.spatial.piping_detail import inline_parts, jacket, supports
 
@@ -425,7 +427,7 @@ def _piping_detail(document: dict[str, Any], lines: Any, plan: Any = None) -> No
 
     found = criteria(plan)
     clearance, stub_max = found.support_pipe_clearance_m, found.support_stub_max_m
-    for proposal in support_proposals(document, clearance, stub_max):
+    for proposal in support_proposals(document, clearance, stub_max, rules):
         shape = SimpleNamespace(**{**proposal, "section": None})
         proposal["parts"] = _with_refs(
             support_steel(shape, proposal["base"]), {"lines": proposal["refs"]["lines"]}
@@ -849,7 +851,12 @@ def build_model(
         document["pipes"] = routed.pipes
         document["inline"] = routed.inline
         document["unrouted"] = routed.unrouted
-        _piping_detail(document, lists_lines, plan)
+        _piping_detail(
+            document,
+            lists_lines,
+            plan,
+            layout.routing.rules if layout.routing is not None else None,
+        )
         from chemeascode.domains.spatial.piping_detail import apply_operators
 
         apply_operators(document, layout.routing)

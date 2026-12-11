@@ -94,6 +94,7 @@ def _dn(obj: Any) -> float | None:
         getattr(obj, "nominalDiameterNumericalValueRepresentation", None),
         getattr(obj, "nominalDiameterRepresentation", None),
         getattr(obj, "nominalDiameterTypeRepresentation", None),
+        getattr(obj, "nominalDiameterStandard", None),
     )
 
 
