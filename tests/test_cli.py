@@ -20,8 +20,8 @@ def test_init_gives_a_valid_empty_repository(tmp_path: Path, monkeypatch):
     root = tmp_path / "new-plant"
     assert runner.invoke(app, ["init", str(root), "--name", "Ethanol"]).exit_code == 0
     assert (root / ".claude" / "skills" / "dexpi-xml" / "SKILL.md").is_file()
-    assert (root / ".gitattributes").read_text().strip() == "pid/*.xml diff=dexpi"
-    assert "Ethanol" in (root / "plant.yaml").read_text()
+    assert (root / ".gitattributes").read_text(encoding="utf-8").strip() == "pid/*.xml diff=dexpi"
+    assert "Ethanol" in (root / "plant.yaml").read_text(encoding="utf-8")
     monkeypatch.chdir(root)
     result = runner.invoke(app, ["validate"])
     assert result.exit_code == 0, result.output
@@ -62,7 +62,7 @@ def test_validate_json_and_fmt_check(plant: Path, monkeypatch):
 def test_render_writes_svg_with_object_ids(plant: Path, monkeypatch):
     monkeypatch.chdir(plant)
     assert runner.invoke(app, ["render"]).exit_code == 0
-    svg = (plant / "build" / "P-01.svg").read_text()
+    svg = (plant / "build" / "P-01.svg").read_text(encoding="utf-8")
     assert 'id="Tank1"' in svg
 
 
@@ -75,11 +75,13 @@ def test_diff_highlights_a_changed_valve(plant: Path, monkeypatch):
     text = sheet.read_text(encoding="utf-8")
     # Renumber valve C1 (GlobeValve2) and remove the tank's manhole drawing.
     assert "<String>C1</String>" in text
-    sheet.write_text(text.replace("<String>C1</String>", "<String>C1A</String>", 1))
+    sheet.write_text(
+        text.replace("<String>C1</String>", "<String>C1A</String>", 1), encoding="utf-8"
+    )
     result = runner.invoke(app, ["diff", "HEAD"])
     assert result.exit_code == 0, result.output
     assert "1 modified" in result.output
-    html = (plant / "build" / "diff.html").read_text()
+    html = (plant / "build" / "diff.html").read_text(encoding="utf-8")
     assert '[id="GlobeValve2"]' in html and "GlobeValve2" in html
 
 
@@ -142,12 +144,15 @@ def test_render_png_crop_and_rev(plant: Path, monkeypatch):
 
     result = runner.invoke(app, ["render", "--crop", "300,180,150,50", "-o", "build/c.svg"])
     assert result.exit_code == 0, result.output
-    assert 'viewBox="150 50 150 130"' in (plant / "build" / "c.svg").read_text()
+    assert 'viewBox="150 50 150 130"' in (plant / "build" / "c.svg").read_text(encoding="utf-8")
 
-    sheet.write_text(sheet.read_text().replace('id="Tank1"', 'id="TankRenamed"'))
+    sheet.write_text(
+        sheet.read_text(encoding="utf-8").replace('id="Tank1"', 'id="TankRenamed"'),
+        encoding="utf-8",
+    )
     result = runner.invoke(app, ["render", "--rev", "HEAD"])
     assert result.exit_code == 0, result.output
-    assert 'id="Tank1"' in (plant / "build" / "P-01@HEAD.svg").read_text()
+    assert 'id="Tank1"' in (plant / "build" / "P-01@HEAD.svg").read_text(encoding="utf-8")
     result = runner.invoke(app, ["render", "--rev", "HEAD", "--crop", "0,0,10.5,20"])
     assert Path(result.output.strip()).parts[-2:] == ("build", "P-01@HEAD_crop-0-0-10.5-20.svg")
     assert (plant / "build" / "P-01@HEAD.svg").is_file()
@@ -184,7 +189,11 @@ def test_diff_list_and_json(plant: Path, monkeypatch, eol):
     git(plant, "config", "core.autocrlf", "true")
     sheet = _commit_formatted(plant)
     text = sheet.read_text(encoding="utf-8")
-    sheet.write_text(text.replace("<String>C1</String>", "<String>C1A</String>", 1), newline=eol)
+    sheet.write_text(
+        text.replace("<String>C1</String>", "<String>C1A</String>", 1),
+        newline=eol,
+        encoding="utf-8",
+    )
 
     result = runner.invoke(app, ["diff", "--list"])
     assert result.exit_code == 0, result.output
@@ -256,7 +265,7 @@ def test_diff_reports_a_broken_sheet_and_compares_the_others(plant: Path, monkey
     assert "pid/P-01.xml:" in result.stdout and "C1A" in result.stdout
     result = runner.invoke(app, ["diff", *paths])
     assert result.exit_code == 1, result.output
-    html = (plant / "build" / "diff.html").read_text()
+    html = (plant / "build" / "diff.html").read_text(encoding="utf-8")
     assert "pid/P-03.xml" in html and "does not load" in html and '[id="GlobeValve2"]' in html
 
 
@@ -494,9 +503,9 @@ def test_init_says_settings_need_a_trusted_folder(tmp_path: Path):
 
 def test_template_settings_allow_reading_not_rewriting(tmp_path: Path):
     runner.invoke(app, ["init", str(tmp_path / "p"), "--name", "P"])
-    allow = json.loads((tmp_path / "p" / ".claude" / "settings.json").read_text())["permissions"][
-        "allow"
-    ]
+    allow = json.loads((tmp_path / "p" / ".claude" / "settings.json").read_text(encoding="utf-8"))[
+        "permissions"
+    ]["allow"]
     for wanted in ("ls", "wc", "head", "tail", "sed -n", "cat", "cmp", "git show"):
         assert f"Bash({wanted}:*)" in allow, wanted
     assert not [
@@ -509,7 +518,9 @@ def test_template_settings_allow_reading_not_rewriting(tmp_path: Path):
 def test_template_settings_record_each_session(tmp_path: Path):
     """The hooks leave a run record per interactive session (cheme runs, ADR 0029)."""
     runner.invoke(app, ["init", str(tmp_path / "p"), "--name", "P"])
-    hooks = json.loads((tmp_path / "p" / ".claude" / "settings.json").read_text())["hooks"]
+    hooks = json.loads((tmp_path / "p" / ".claude" / "settings.json").read_text(encoding="utf-8"))[
+        "hooks"
+    ]
     commands = {
         event: [h["command"] for entry in entries for h in entry["hooks"]]
         for event, entries in hooks.items()

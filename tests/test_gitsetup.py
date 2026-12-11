@@ -34,9 +34,14 @@ def test_git_diff_works_without_cheme_on_path(plant: Path):
     assert any(line.startswith("pre-commit hook:") for line in lines)
     hook = Path(git(plant, "rev-parse", "--git-path", "hooks").strip())
     hook = (hook if hook.is_absolute() else plant / hook) / "pre-commit"
-    assert "cheme() {" in hook.read_text()
+    assert "cheme() {" in hook.read_text(encoding="utf-8")
     sheet = plant / "pid" / "P-01.xml"
-    sheet.write_text(sheet.read_text().replace("<String>T4750</String>", "<String>T4751</String>"))
+    sheet.write_text(
+        sheet.read_text(encoding="utf-8").replace(
+            "<String>T4750</String>", "<String>T4751</String>"
+        ),
+        encoding="utf-8",
+    )
     env = {k: v for k, v in os.environ.items() if k not in ("PATH", "VIRTUAL_ENV")}
     env["PATH"] = os.pathsep.join(
         [os.path.dirname(shutil.which("git") or "/usr/bin/git"), "/usr/bin", "/bin"]
@@ -57,7 +62,7 @@ def test_git_diff_works_without_cheme_on_path(plant: Path):
 def _fake_cheme(directory: Path) -> Path:
     directory.mkdir(parents=True)
     script = directory / ("cheme.exe" if os.name == "nt" else "cheme")
-    script.write_text("#!/bin/sh\nexit 0\n")
+    script.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
     script.chmod(0o755)
     return script
 
@@ -76,7 +81,7 @@ def test_setup_wires_the_running_cheme_not_the_one_on_path(plant: Path, monkeypa
         git(plant, "config", "diff.dexpi.textconv").strip()
         == f"{shlex.quote(running.as_posix())} textconv"
     )
-    hook = (plant / ".git" / "hooks" / "pre-commit").read_text()
+    hook = (plant / ".git" / "hooks" / "pre-commit").read_text(encoding="utf-8")
     assert running.as_posix() in hook and decoy.as_posix() not in hook
     # Not started as cheme (pytest, python -m): the one on PATH.
     monkeypatch.setattr(sys, "argv", ["pytest"])
@@ -96,7 +101,7 @@ def test_hook_works_for_a_plant_in_a_subdirectory(plant: Path, tmp_path: Path):
     git(outer, "config", "user.name", "Test")
     format_file(sub / "pid" / "P-01.xml")
     setup(sub, hook=True)
-    hook = (outer / ".git" / "hooks" / "pre-commit").read_text()
+    hook = (outer / ".git" / "hooks" / "pre-commit").read_text(encoding="utf-8")
     assert '"$(git rev-parse --show-toplevel)"/plant' in hook
     git(sub, "add", "-A")
     result = subprocess.run(
@@ -105,7 +110,7 @@ def test_hook_works_for_a_plant_in_a_subdirectory(plant: Path, tmp_path: Path):
     assert result.returncode == 0, result.stdout + result.stderr
     # The hook sees the plant's staged sheets: an unformatted one is refused.
     sheet = sub / "pid" / "P-01.xml"
-    sheet.write_text(sheet.read_text().replace("<", "\n  <", 3))
+    sheet.write_text(sheet.read_text(encoding="utf-8").replace("<", "\n  <", 3), encoding="utf-8")
     git(sub, "add", "-A")
     result = subprocess.run(
         ["git", "commit", "-q", "-m", "unformatted"],

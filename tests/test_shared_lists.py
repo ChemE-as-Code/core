@@ -134,7 +134,7 @@ def test_every_value_reads_back_exactly(lists: Path):
         "control/instrument-list.yaml",
         "piping/special-items.yaml",
     ):
-        assert shared_format((lists / name).read_text()) is not None, name
+        assert shared_format((lists / name).read_text(encoding="utf-8")) is not None, name
     assert _dumps(lists) == before
     reads = Workspace(lists).read_lists(("equipment", "lines", "instruments", "piping_items"))
     assert all(read.shared and not read.findings for read in reads.values())
@@ -142,7 +142,9 @@ def test_every_value_reads_back_exactly(lists: Path):
 
 def test_the_shared_fields_are_the_shared_names(lists: Path):
     _migrate(lists)
-    equipment = yaml.safe_load((lists / "equipment/equipment-list.yaml").read_text())
+    equipment = yaml.safe_load(
+        (lists / "equipment/equipment-list.yaml").read_text(encoding="utf-8")
+    )
     v101, c201, p101 = equipment["equipment"]
     assert v101["id"] == "eq_v101" and v101["TagName"] == "V-101"
     assert v101["UpperLimitDesignPressure"] == {"value": 10.5, "unit": "bar{g}"}
@@ -153,7 +155,7 @@ def test_the_shared_fields_are_the_shared_names(lists: Path):
     assert c201["LowerLimitDesignTemperature"] == {"value": -196, "unit": "Cel"}
     assert c201["x-cheme"] == {"dimensions": {"support": "none"}}
     assert p101["dimensions"]["support type"] == "baseplate"
-    lines = yaml.safe_load((lists / "piping/line-list.yaml").read_text())["lines"]
+    lines = yaml.safe_load((lists / "piping/line-list.yaml").read_text(encoding="utf-8"))["lines"]
     assert lines[0]["from"] == "battery_limit" and lines[0]["to"] == "eq_v101"
     assert lines[0]["x-cheme"] == {"from_area": "tank farm"}
     assert lines[1]["segments"] == [
@@ -164,7 +166,7 @@ def test_the_shared_fields_are_the_shared_names(lists: Path):
     # S-9 is no listed item: kept as cheme-as-code wrote it; no FluidCode guessed from CW-
     assert "to" not in lines[3] and lines[3]["x-cheme"] == {"to": "S-9"}
     assert not any("FluidCode" in line for line in lines)
-    items = yaml.safe_load((lists / "piping/special-items.yaml").read_text())
+    items = yaml.safe_load((lists / "piping/special-items.yaml").read_text(encoding="utf-8"))
     (psv,) = items["special_items"]
     assert psv["line"] == "ln_vnt_1003" and psv["set pressure"] == {"value": 10.5, "unit": "bar{g}"}
     assert psv["x-cheme"] == {"relief_case": "blocked outlet"}
@@ -172,7 +174,7 @@ def test_the_shared_fields_are_the_shared_names(lists: Path):
 
 def test_the_comments_move_with_their_values(lists: Path):
     _migrate(lists)
-    text = (lists / "equipment/equipment-list.yaml").read_text()
+    text = (lists / "equipment/equipment-list.yaml").read_text(encoding="utf-8")
     assert text.startswith("# Equipment list.\nschema: pac/equipment-list/")
     assert "equipment:\n  # ---- the vessels\n  - id: eq_v101" in text
     assert "EquipmentDescription: Flash drum  # the main separator" in text
@@ -280,7 +282,7 @@ def test_a_second_migration_has_nothing_to_do(lists: Path):
     first.write()
     again = plan_migration(lists)
     assert again.changes == []
-    manifest = yaml.safe_load((lists / "plant.pac.yaml").read_text())
+    manifest = yaml.safe_load((lists / "plant.pac.yaml").read_text(encoding="utf-8"))
     assert manifest["documents"]["equipment_list"] == "equipment/equipment-list.yaml"
     assert manifest["documents"]["special_item_list"] == "piping/special-items.yaml"
 
@@ -305,7 +307,7 @@ def test_adr_0080_copies_are_removed_and_the_manifest_repointed(lists: Path):
     migration.write()
     assert not (lists / "pac/equipment-list.yaml").exists()
     assert (lists / "pac/notes.yaml").exists()  # not a derived copy: left alone
-    manifest = yaml.safe_load((lists / "plant.pac.yaml").read_text())
+    manifest = yaml.safe_load((lists / "plant.pac.yaml").read_text(encoding="utf-8"))
     assert manifest["documents"]["equipment_list"] == "equipment/equipment-list.yaml"
 
 
@@ -334,10 +336,10 @@ def test_a_failed_write_restores_the_removed_copies(lists: Path, monkeypatch):
 
 def test_plain_migrate_leaves_a_shared_list_alone(lists: Path):
     _migrate(lists)
-    before = (lists / "piping/line-list.yaml").read_text()
+    before = (lists / "piping/line-list.yaml").read_text(encoding="utf-8")
     result = runner.invoke(app, ["migrate", str(lists), "--write"])
     assert result.exit_code == 0, result.output
-    assert (lists / "piping/line-list.yaml").read_text() == before
+    assert (lists / "piping/line-list.yaml").read_text(encoding="utf-8") == before
 
 
 # ---- the commands -----------------------------------------------------------------------------
@@ -526,7 +528,7 @@ def test_x_cheme_respells_but_never_contradicts(lists: Path):
 def test_identifiers_stay_text(lists: Path):
     before = _dumps(lists)
     _migrate(lists)
-    text = (lists / "piping/line-list.yaml").read_text()
+    text = (lists / "piping/line-list.yaml").read_text(encoding="utf-8")
     assert "LineNumber: '47121'" in text and "NominalDiameterRepresentation: '80'" in text
     assert "SegmentNumber: '1.5'" in text
     data = _shared_data(lists, "piping/line-list.yaml")
@@ -732,7 +734,10 @@ def test_a_derived_copy_edited_by_hand_is_not_removed(lists: Path):
 
 def test_a_derived_copy_as_derived_is_removed_quietly(lists: Path):
     copy = _copy(lists, 0)
-    copy.write_text(copy.read_text().replace("service: 0", "service: Drum pressure"))
+    copy.write_text(
+        copy.read_text(encoding="utf-8").replace("service: 0", "service: Drum pressure"),
+        encoding="utf-8",
+    )
     migration = plan_migration(lists)
     assert not migration.refused
     assert [c.name for c in migration.changes if c.removes] == ["pac/instrument-list.yaml"]
@@ -904,7 +909,7 @@ def test_a_described_line_end_reads_back_as_written(tmp_path: Path, end: str):
     )
     before = _dumps(root)
     assert not _migrate(root)
-    shared = yaml.safe_load((root / "piping/line-list.yaml").read_text())["lines"]
+    shared = yaml.safe_load((root / "piping/line-list.yaml").read_text(encoding="utf-8"))["lines"]
     described = {"boundary": end_boundary(end), "description": end}
     assert shared[0]["from"] == shared[1]["to"] == described
     assert "x-cheme" not in shared[0] and "x-cheme" not in shared[1]
@@ -1274,7 +1279,7 @@ def test_a_quantity_not_written_as_a_plain_decimal_is_written_as_its_value(tmp_p
     assert not _migrate(tmp_path)
     data = _shared_data(tmp_path, "equipment/equipment-list.yaml")
     value = data["equipment"][0]["UpperLimitDesignPressure"]["value"]
-    assert written not in (tmp_path / "equipment/equipment-list.yaml").read_text()
+    assert written not in (tmp_path / "equipment/equipment-list.yaml").read_text(encoding="utf-8")
     assert value == before["equipment"]["equipment"][0]["design_pressure_barg"]
     assert _dumps(tmp_path) == before
 
@@ -1505,7 +1510,7 @@ def test_a_volume_s_diameter_is_no_outside_diameter(tmp_path: Path):
     root = _volume_sized(tmp_path)
     before = _dumps(root)
     assert not _migrate(root)
-    text = (root / "equipment/equipment-list.yaml").read_text()
+    text = (root / "equipment/equipment-list.yaml").read_text(encoding="utf-8")
     t101, v121 = yaml.safe_load(text)["equipment"]
     assert "outside diameter" not in t101["dimensions"]
     assert t101["dimensions"]["height"] == {"value": 1.615, "unit": "m"}
@@ -1536,7 +1541,7 @@ def test_a_list_migrated_with_an_outside_diameter_reads_as_before(tmp_path: Path
     _migrate(root)
     path = root / "equipment/equipment-list.yaml"
     old = (
-        path.read_text()
+        path.read_text(encoding="utf-8")
         .replace(
             "      height: {value: 1.615, unit: m}\n",
             "      outside diameter: {value: 1.077, unit: m}\n      height: {value: 1.615, unit: m}\n",

@@ -93,7 +93,7 @@ def test_schema_lists_the_control_kinds():
 
 
 def test_every_loop_names_measurement_and_element_or_says_what_is_open(sep: Path):
-    data = yaml.safe_load((sep / LOOPS).read_text())
+    data = yaml.safe_load((sep / LOOPS).read_text(encoding="utf-8"))
     for loop in data["loops"]:
         masters = {link["loop"] for other in data["loops"] for link in other.get("links", [])}
         assert loop["measurement"]
@@ -166,7 +166,7 @@ def test_without_a_cause_effect_list_the_interlock_reference_says_so(sep: Path):
 )
 def test_units(sep: Path, old: str, new: str, message: str):
     for path in (LOOPS, SEQUENCES):
-        if old in (sep / path).read_text():
+        if old in (sep / path).read_text(encoding="utf-8"):
             edit(sep / path, old, new)
     found = findings("cheme.control-unit")
     assert len(found) == 1 and message in found[0]["message"], found
@@ -297,8 +297,8 @@ def test_duplicate_ids(sep: Path):
         "      - id: S2\n        title: Level",
         "      - id: S1\n        title: Level",
     )
-    data = (sep / LOOPS).read_text()
-    (sep / LOOPS).write_text(data.replace("  - id: PIC-104", "  - id: FIC-101"))
+    data = (sep / LOOPS).read_text(encoding="utf-8")
+    (sep / LOOPS).write_text(data.replace("  - id: PIC-104", "  - id: FIC-101"), encoding="utf-8")
     found = [f for f in findings() if f["rule"] == "cheme.control-duplicate"]
     assert {f["file"] for f in found} == {"control/loops.yaml", "control/sequences.yaml"}
     assert all(f["level"] == "error" for f in found)
@@ -308,7 +308,8 @@ def test_a_draft_sequence_is_reported_not_refused(sep: Path):
     (sep / SEQUENCES).write_text(
         "sequences:\n  - id: SEQ-X\n    mode: startup\n"
         "    steps: [{id: S1, actions: [{text: open the bypass slowly}],"
-        " complete: {unresolved: vendor to confirm}}]\n"
+        " complete: {unresolved: vendor to confirm}}]\n",
+        encoding="utf-8",
     )
     found = findings()
     messages = [f["message"] for f in found if f["rule"] == "cheme.control-incomplete"]
@@ -353,11 +354,12 @@ def test_an_existing_cause_effect_file_still_loads_and_renders(plant: Path, monk
     monkeypatch.chdir(plant)
     (plant / "control" / "cause-effect.yaml").write_text(
         "interlocks:\n  - id: I-07\n    cause: {tag: PICSA-4712.02, condition: PAHH}\n"
-        "    effects: [{tag: P4712, action: stop}]\n    sheet: P-01\n"
+        "    effects: [{tag: P4712, action: stop}]\n    sheet: P-01\n",
+        encoding="utf-8",
     )
     assert findings("cheme.interlock") == []
     assert runner.invoke(app, ["cause-effect"]).exit_code == 0
-    csv_text = (plant / "build" / "cause-effect.csv").read_text()
+    csv_text = (plant / "build" / "cause-effect.csv").read_text(encoding="utf-8")
     assert csv_text == "id,cause,condition,sheet,sil,P4712\nI-07,PICSA-4712.02,PAHH,P-01,,stop\n"
     interlock = Interlock.model_validate(
         {"id": "I-1", "cause": {"tag": "PT-1"}, "effects": [{"tag": "P-1", "action": "stop"}]}
@@ -371,7 +373,8 @@ def test_interlock_logic_tags_are_checked(plant: Path, monkeypatch):
         "interlocks:\n  - id: I-07\n    cause: {tag: PICSA-4712.02, condition: PAHH}\n"
         "    logic: {vote: {k: 2, of: [{tag: PICSA-4712.02, state: PAHH}, {tag: PT-9, state: PAHH},"
         " {tag: PT-10, state: PAHH}]}}\n"
-        "    effects: [{tag: P4712, action: stop}]\n    latching: true\n    reset: manual\n"
+        "    effects: [{tag: P4712, action: stop}]\n    latching: true\n    reset: manual\n",
+        encoding="utf-8",
     )
     unknown = findings("cheme.interlock-unknown-tag")
     assert sorted(f["ids"][1] for f in unknown) == ["PT-10", "PT-9"]
@@ -431,7 +434,8 @@ def _review(root: Path, kind: str, scope: str) -> None:
         f"---\ntopic: control\nreviewed_commit: {head}\nscope: [{scope}]\n"
         f"reviewer: A. Reviewer\nreviewer_kind: {kind}\n---\n\n# Control review\n\n"
         "## Findings\n\n| id | severity | status | finding |\n|---|---|---|---|\n"
-        f"| 2026-10-24-control-{kind}#1 | minor | open | wording |\n"
+        f"| 2026-10-24-control-{kind}#1 | minor | open | wording |\n",
+        encoding="utf-8",
     )
     git(root, "add", "-A")
     git(root, "commit", "-qm", f"{kind} review")
@@ -462,15 +466,15 @@ def test_report_files_and_json(sep: Path):
     assert result.exit_code == 0, result.output
     assert "build/control-loops.html" in result.output
     assert "control/loops.yaml: drafted" in result.output
-    page = (sep / "build" / "control-loops.html").read_text()
+    page = (sep / "build" / "control-loops.html").read_text(encoding="utf-8")
     assert "FIC-101" in page and "setpoint 3600 kg/h (given: basis of design) [design]" in page
     assert "PROPOSED" in page
-    rows = (sep / "build" / "control-loops.csv").read_text().splitlines()
+    rows = (sep / "build" / "control-loops.csv").read_text(encoding="utf-8").splitlines()
     assert rows[0].startswith("id,title,section,variable,measurement")
     assert rows[1].startswith(
         "FIC-101,Feed flow,FEED,flow,FT-101,FIC-101,reverse,FV-101 fail closed"
     )
-    sequences = (sep / "build" / "control-sequences.html").read_text()
+    sequences = (sep / "build" / "control-sequences.html").read_text(encoding="utf-8")
     assert "Start permissives" in sequences and "LT-102 &gt; 30 % for 30 s" in sequences
     data = json.loads(runner.invoke(app, ["control", "report", "--json"]).output)
     assert data["present"] and [loop["id"] for loop in data["loops"]][:2] == ["FIC-101", "LIC-102"]
@@ -542,7 +546,7 @@ def test_an_invalid_register_or_list_does_not_flood_references(sep: Path):
 
 
 def test_each_draft_gap_has_its_own_id(sep: Path):
-    (sep / LOOPS).write_text("loops:\n  - id: X-1\n    targets: [{value: 5}]\n")
+    (sep / LOOPS).write_text("loops:\n  - id: X-1\n    targets: [{value: 5}]\n", encoding="utf-8")
     found = [f for f in findings() if f["file"] == "control/loops.yaml"]
     keys = [(f["rule"], f["key"]) for f in found]
     assert len(keys) == len(set(keys)) and len(keys) >= 6
@@ -566,11 +570,11 @@ def test_cases_are_compared_on_an_absolute_scale(sep: Path):
     old = "value: 80, unit: °C, provenance: assumed, source: until cheme process simulate fills S5"
     results = []
     for value in ("47, unit: °C", "320.15, unit: K", "45.3, unit: °C", "318.45, unit: K"):
-        text = (sep / LOOPS).read_text()
+        text = (sep / LOOPS).read_text(encoding="utf-8")
         new = f"value: {value}, provenance: assumed, stream: S1, property: temperature"
-        (sep / LOOPS).write_text(text.replace(old, new))
+        (sep / LOOPS).write_text(text.replace(old, new), encoding="utf-8")
         results.append(len(findings("cheme.control-case")))
-        (sep / LOOPS).write_text(text)
+        (sep / LOOPS).write_text(text, encoding="utf-8")
     assert results == [1, 1, 0, 0]
 
 
@@ -672,13 +676,13 @@ def test_two_gauge_pressures_are_compared(sep: Path):
         "{kind: setpoint, unresolved: flash pressure follows from the flash design "
         "(cheme process simulate)}"
     )
-    text = (sep / LOOPS).read_text()
+    text = (sep / LOOPS).read_text(encoding="utf-8")
     for value, expected in (("12", []), ("15", ["warning"])):
         new = (
             f"{{kind: setpoint, value: {value}, unit: bar(g), provenance: assumed, "
             "stream: S1, property: pressure}"
         )
-        (sep / LOOPS).write_text(text.replace(target, new))
+        (sep / LOOPS).write_text(text.replace(target, new), encoding="utf-8")
         assert [f["level"] for f in findings("cheme.control-case")] == expected
 
 
@@ -713,7 +717,8 @@ def test_each_cascade_ring_has_its_own_id(sep: Path):
         "  - {id: A-1, modes: [cascade],\n"
         "     links: [{type: cascade, loop: B-1}, {type: cascade, loop: C-1}]}\n"
         "  - {id: B-1, modes: [cascade], links: [{type: cascade, loop: A-1}]}\n"
-        "  - {id: C-1, modes: [cascade], links: [{type: cascade, loop: A-1}]}\n"
+        "  - {id: C-1, modes: [cascade], links: [{type: cascade, loop: A-1}]}\n",
+        encoding="utf-8",
     )
     found = findings("cheme.control-cycle")
     assert len(found) == 2 and len({f["key"] for f in found}) == 2
