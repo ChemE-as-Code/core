@@ -45,16 +45,16 @@ _FRACTIONS = {"½": " 1/2", "¼": " 1/4", "¾": " 3/4", "⅛": " 1/8", "⅜": " 
 #: A size in a text: ``24"``, ``1 1/2"``, ``1-1/2"``, ``3/4"``, ``1.5 in``, ``NPS 24``, ``80``,
 #: ``100/80`` (a metric reducer), with its inch mark or ``NPS`` prefix when it has one.
 _SIZE = re.compile(
-    r"(?P<nps>\bNPS\s*)?"
+    r"(?P<nps>\bNPS\s*[:\-]?\s*)?"
     r"(?:(?P<whole>\d+)(?:\s*-\s*|\s+)(?P<num>\d+)\s*/\s*(?P<den>\d+)"
     r"|(?P<fnum>\d+)\s*/\s*(?P<fden>\d+)"
-    r"|(?P<plain>\d*[.,]\d+|\d+))"
-    r"(?P<unit>\s*(?:\"|”|“|″|＂|''|inch(?:es)?\b|in\b))?"
+    r"|(?P<plain>\d*\.\d+|\d+))"
+    r"(?P<unit>\s*(?:\"|”|“|″|＂|''|inch(?:es)?\b|in\b|NPS\b))?"
     r"(?P<mm>\s*mm\b)?",
     re.IGNORECASE,
 )
-#: A NominalDiameterTypeRepresentation (or standard) that says the numerical value is in inches.
-_INCH_KIND = re.compile(r"NPS|inch|\bin\b|\"", re.IGNORECASE)
+#: A NominalDiameterTypeRepresentation that says the numerical value is in inches.
+_INCH_KIND = re.compile(r"^\s*(?:NPS|inch(?:es)?|in|\"|NPS\s*inch)\s*$", re.IGNORECASE)
 
 
 def nps_to_dn(nps: float) -> float | None:
@@ -108,17 +108,21 @@ def parse_dn(text: Any) -> float | None:
         whole, num, den = (int(size.group(k)) for k in ("whole", "num", "den"))
         if den == 0:
             return None
-        if inch or (not metric_unit and _inch_fraction(num, den)):
+        if (inch and 0 < num < den) or (not metric_unit and _inch_fraction(num, den)):
             return nps_to_dn(whole + num / den)
+        if inch:
+            return None
         return float(whole) or None
     if size.group("fnum"):
         num, den = int(size.group("fnum")), int(size.group("fden"))
         if den == 0:
             return None
-        if inch or (not metric_unit and _inch_fraction(num, den)):
+        if (inch and 0 < num < den) or (not metric_unit and _inch_fraction(num, den)):
             return nps_to_dn(num / den)
+        if inch:
+            return None
         return float(num) or None
-    number = float(size.group("plain").replace(",", "."))
+    number = float(size.group("plain"))
     if inch:
         return nps_to_dn(number)
     return number if number > 0 else None
@@ -129,7 +133,7 @@ def node_dn(numeric: Any, text: Any = None, kind: Any = None) -> float | None:
     NominalDiameterNumericalValueRepresentation *numeric*, NominalDiameterRepresentation *text*
     and NominalDiameterTypeRepresentation *kind*: a text with an inch size (``24"``) wins; a
     numerical value is in inches when the kind says so (``NPS``, ``inch``), else a DN; the text
-    when there is no numerical value."""
+    when the numerical value gives none."""
     if text is not None and not isinstance(text, bool):
         found = _sizes(str(text))
         if any(_is_inch(m) for m in found):
@@ -137,14 +141,17 @@ def node_dn(numeric: Any, text: Any = None, kind: Any = None) -> float | None:
             if from_text is not None:
                 return from_text
     if numeric is not None and not isinstance(numeric, bool):
-        if kind is not None and _INCH_KIND.search(str(kind)):
+        if kind is not None and _INCH_KIND.match(str(kind)):
             try:
-                return nps_to_dn(float(str(numeric).strip().replace(",", ".")))
+                from_inches = nps_to_dn(float(str(numeric).strip().replace(",", ".")))
             except ValueError:
-                return parse_dn(f'{numeric}"')
-        from_number = parse_dn(numeric)
-        if from_number is not None:
-            return from_number
+                from_inches = parse_dn(f'{numeric}"')
+            if from_inches is not None:
+                return from_inches
+        else:
+            from_number = parse_dn(numeric)
+            if from_number is not None:
+                return from_number
     return parse_dn(text)
 
 

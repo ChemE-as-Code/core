@@ -94,6 +94,24 @@ def test_node_dn():
     assert node_dn(80, None, "DN") == 80.0
     assert node_dn(None, '1 1/2"') == 40.0
     assert node_dn(None, None) is None
+    # an inch type with no standard size falls back to the text
+    assert node_dn(4.5, "DN 115", "NPS") == 115.0
+    assert node_dn("abc", "DN 80", "NPS") == 80.0
+    # the type is matched whole: "DN in mm" is not inches
+    assert node_dn("80", None, "DN in mm") == 80.0
+
+
+@pytest.mark.parametrize(
+    ("text", "dn"),
+    [("24 NPS", 600.0), ("NPS: 24", 600.0), ("NPS-24", 600.0), ("80,50", 80.0)],
+)
+def test_parse_dn_more_forms(text, dn):
+    assert parse_dn(text) == dn
+
+
+@pytest.mark.parametrize("text", ['4/4"', "NPS 100/80"])
+def test_improper_inch_fraction_is_not_read(text):
+    assert parse_dn(text) is None
 
 
 def test_inch_sizes_give_real_pipe_diameters():
