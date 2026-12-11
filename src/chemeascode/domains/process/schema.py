@@ -2677,6 +2677,45 @@ class Energetic(Strict):
     )
 
 
+class MachineEfficiency(Strict):
+    """The efficiency of a compressor or pump (a ``Compressing`` or ``Pumping`` pass-through
+    step, ADR 0102): one of isentropic or polytropic, a fraction in (0, 1]."""
+
+    isentropic: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="The isentropic work over the actual (a pump: v dP over the actual work).",
+    )
+    polytropic: float | None = Field(
+        default=None,
+        gt=0,
+        le=1,
+        description="A compressor: the polytropic (small-stage) efficiency, dh = v dP / eta.",
+    )
+    provenance: Provenance
+    source: str = Field(default="", description="Where it comes from (vendor, a design rule).")
+
+    @model_validator(mode="after")
+    def _one(self) -> MachineEfficiency:
+        if (self.isentropic is None) == (self.polytropic is None):
+            raise ValueError("efficiency: give one of isentropic or polytropic")
+        return self
+
+
+class Machine(Strict):
+    """The efficiency of a compressor or pump (ADR 0102)."""
+
+    efficiency: MachineEfficiency | None = Field(
+        default=None,
+        description="A Compressing or Pumping step with one material stream in and one out: "
+        "cheme process propagate writes its outlet temperature and its shaft power on its "
+        "energy stream (energy_port, else its one energy stream in that is not heat) from the "
+        "inlet and both pressures (ideal gas, or the liquid's molar volume).",
+        exclude_if=lambda value: value is None,  # a node's dump stays as it was
+    )
+
+
 class Recovery(Strict):
     """A component separator's specified split (ADR 0070): the share of each component's inlet
     flow that leaves by each outlet. ``cheme process propagate`` solves the outlets from it."""
@@ -3127,7 +3166,17 @@ class Fermenting(Strict):
     )
 
 
-class Block(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic, Fermenting):
+class Block(
+    Node,
+    Reacting,
+    Solids,
+    Distilling,
+    Energetic,
+    Machine,
+    Separating,
+    Chromatographic,
+    Fermenting,
+):
     class_: str = Field(default="ProcessStep", alias="class", description="DEXPI step class.")
     method: str | None = Field(
         default=None, description="The class's method where DEXPI has one (e.g. Compressing)."
@@ -3147,7 +3196,17 @@ class Block(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatog
     )
 
 
-class Step(Node, Reacting, Solids, Distilling, Energetic, Separating, Chromatographic, Fermenting):
+class Step(
+    Node,
+    Reacting,
+    Solids,
+    Distilling,
+    Energetic,
+    Machine,
+    Separating,
+    Chromatographic,
+    Fermenting,
+):
     block: str
     class_: str = Field(default="ProcessStep", alias="class", description="DEXPI step class.")
     method: str | None = Field(

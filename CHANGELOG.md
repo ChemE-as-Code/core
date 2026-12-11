@@ -6,6 +6,14 @@
 
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
   Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
+- `cheme process propagate` writes the shaft power and the outlet temperature of a
+  `Compressing` or `Pumping` pass-through step that declares `efficiency: {isentropic |
+  polytropic, provenance, source}` (core#411, ADR 0102). A compressor is computed as an ideal
+  gas (`ideal_gas` data, one stage) and a pump as an incompressible liquid
+  (`liquid_molar_volume`). The power goes on its energy stream (`energy_port`, else its one
+  energy stream in that is not heat) as `calculated`. A given value is compared, not
+  overwritten. A compressor or pump with both pressures but no efficiency gets a
+  `cheme.process-duty` info finding; no efficiency is assumed.
 
 ### Changed
 
