@@ -113,6 +113,8 @@ def test_pressure_to_bar(unit: str, expected: float) -> None:
         (1.0, "degC", "kelvin", 274.15),
         (1.0, "bar", "pascal", 1e5),
         (300, "K", "degC", 26.85),
+        (1.0, "lbmol/h", "kmol/h", 0.45359237),  # the pound-mole of US data
+        (1.0, "pound_mole", "mol", 453.59237),
     ],
 )
 def test_target_unit_spellings(value: float, from_unit: str, to_unit: str, expected: float) -> None:

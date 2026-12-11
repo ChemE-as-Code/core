@@ -253,6 +253,22 @@ def test_a_com_error_opening_the_file_is_a_session_finding(tmp_path, plan):
     assert stopped(result) == [("cheme.aspen-session", None)]
 
 
+def test_a_server_left_by_a_failed_activation_is_recorded_for_the_transport(tmp_path, plan):
+    # CO_E_SERVER_EXEC_FAILURE: the server started, but COM never handed it over
+    world = World()
+    other = world.start()  # an Aspen someone else runs, before this session
+    result, _, session, app, _ = work(tmp_path, plan, world=world, activation_hresult=-2146959355)
+    assert stopped(result) == [("cheme.aspen-session", None)]
+    assert "-2146959355" in result["findings"][0]["message"]
+    assert [p["pid"] for p in session["server"]] == [app.server_pid] != [other["pid"]]
+    assert session["ended"] == "not-opened"
+
+
+def test_a_failed_activation_with_two_new_servers_records_neither(tmp_path, plan):
+    _, _, session, *_ = work(tmp_path, plan, servers=2, activation_hresult=-2146959355)
+    assert session["server"] == [] and len(session["ambiguous"]) == 2
+
+
 def test_two_new_servers_are_ambiguous_and_none_is_attributed(tmp_path, plan):
     world = World()
     other = world.start()  # an Aspen someone else runs, before this session

@@ -152,8 +152,9 @@ error refuses the run without opening Aspen.
   `N/sqm`, `Watt`, `C`). Mole and mass fractions have no unit.
 - Core converts between the Aspen unit and the flowsheet's unit through a fixed alias table.
   It holds SI units, `C`, `hr`, `bar` and `atm`, and the units whose factors were checked
-  against Aspen V14's own results: `F`, `psia`, `lb/hr`, `Btu/hr` (the IT Btu) and `tonne/hr`.
-  `lbmol/hr` and the calorie units are not in it.
+  against Aspen V14's own results: `F`, `psia`, `lb/hr`, `Btu/hr` (the IT Btu) and `tonne/hr`,
+  and `lbmol/hr` (the same avoirdupois pound, as cheme's `lbmol/h`). The calorie units are not
+  in it.
 - An unknown unit, a gauge pressure unit, or a gauge pressure unit in your flowsheet is refused
   at validation (`cheme.aspen-unit-unknown`).
 - Only node kinds that are known to report their unit truthfully can be mapped. The first
