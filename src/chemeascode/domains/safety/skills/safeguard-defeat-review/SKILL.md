@@ -55,7 +55,8 @@ the labels a sheet carries. Work safeguard by safeguard:
    physical layer (dike, flame arrester, restriction orifice).
 2. **Trace each path end to end.** `cheme show PSV-201` names the segment it sits on;
    `cheme show <line>` lists the connections nozzle to device and device to header with each
-   valve's DEXPI class; follow an off-page connector to the next sheet (`--sheet`). For a sensor,
+   valve's DEXPI class; at an off-page connector, look up the continuing line on the next sheet
+   (`--sheet` restricts the lookup to one sheet). For a sensor,
    `cheme show PT-201` gives where it senses (`senses: ... at <segment>`); the root valve, manifold
    or equalising valve of the impulse line is often not drawn: ask. For a final element, trace the
    process path it closes or opens, including any valve in series with it. Record per valve on the
@@ -94,19 +95,22 @@ the labels a sheet carries. Work safeguard by safeguard:
    isolation for maintenance or entry (`pid-design-isolation-vents-drains`: valves alone are not
    entry isolation). Against reverse-flow overpressure, API 521 states that a single check valve
    is "not an effective means for preventing overpressure by reverse flow" from a high-pressure
-   source; credit, where the project allows any, is commonly limited to two check valves in series
-   that are inspected and maintained, with a leak still assumed (API 521 gives an orifice of one
-   tenth of the flow area of the largest check valve; read the figure from the edition in force).
+   source; credit, where the project allows any, needs at least two check valves in series
+   that are inspected and maintained, and a leak is still assumed (in public
+   quotations of API 521, an orifice whose diameter is one tenth of the largest check valve's
+   nominal flow diameter, about 1 % of its area; read the figure from the edition in force).
    In LOPA a single check valve, if credited at all, is commonly given no better than a probability
    of failure on demand of 0.1, and only with an inspection programme (CCPS IPL guidance; take the
-   figure from the project's LOPA basis, `process-safety-lopa-and-sil`). Backflow of a gas into a
+   figure from the project's LOPA basis, `process-safety-lopa-and-sil`). A LOPA credit does not
+   remove the reverse-flow relief case: size for the leak regardless. Backflow of a gas into a
    lower-pressure system has killed people where a check valve was the barrier (CSB, ASCO 2005).
 5. **Choose the control, strongest first.** Design the point out (no valve under the device, an
-   interlocked changeover, no bypass, a tight valve for the service); then a mechanical lock or key
-   interlock; then car-seal open or closed (CSO, CSC) or lock open or closed (LO, LC). A car seal
-   shows that a valve was moved; it does not stop anyone moving it, so it is an administrative
-   control and needs a register, a person who may break the seal, and verification at a stated
-   interval. Procedures alone are the weakest; where the study relies only on them, ask whether an
+   interlocked changeover, no bypass, a tight valve for the service); then an engineered
+   interlock (a trapped-key or mechanical interlock that makes the unsafe position impossible);
+   then the administrative positions: lock open or closed (LO, LC, a padlock with key control) or
+   car-seal open or closed (CSO, CSC). A car seal shows that a valve was moved; it does not stop
+   anyone moving it. Both need a register, a person who may remove the lock or break the seal, and
+   verification at a stated interval. Procedures alone are the weakest; where the study relies only on them, ask whether an
    engineered control exists (CSB, Shell Monaca 2025, secondary). Name the control the safeguard
    needs; do not mark it present because the drawing is silent.
 
@@ -196,16 +200,15 @@ person. This skill never certifies that a safeguard is available or that a regis
 - CCPS, *Guidelines for Engineering Design for Process Safety* (AIChE), 14.5.2 (block valves and
   sparing of relief devices). Re-expressed, as in `relief-scenarios`.
 - API Standard 521, *Pressure-relieving and Depressuring Systems*, reverse flow through check
-  valves (4.4.9.3 in recent editions). Secondary: the quoted sentence, the two-in-series credit and
-  the one-tenth leak orifice are taken from public quotations of the standard, not from its text;
-  check against the edition in force.
+  valves (4.4.9.3 in recent editions). Secondary: the quoted sentence, the series credit and the
+  leak orifice (one tenth of the diameter) are taken from public quotations of the standard, not
+  from its text; check against the edition in force.
 - CCPS, *Guidelines for Initiating Events and Independent Protection Layers in Layer of Protection
   Analysis* (AIChE 2015): check valve as an IPL. Secondary for the 0.1 figure; needs review.
 - US CSB, Safety Bulletin 2006-01-B, *Explosion at ASCO: Dangers of Flammable Gas Accumulation*
   (Perth Amboy, 2005): acetylene flowed back past a check valve that did not stop it.
 - US CSB, final report on the 2025 explosion and fire at Shell Polymers Monaca (2026): backflow
-  protection relying largely on administrative controls. Secondary (press accounts of the report).
-- ICI Safety Newsletter 30 (T. Kletz, 1971), a non-return valve failure. Secondary; not verified.
+  protection relying largely on administrative controls (csb.gov).
 - Skills `process-safety`, `safeguard-crediting`, `relief-scenarios`,
   `process-safety-lopa-and-sil`, `hazop-study`, `pid-design-pressure-relief`,
   `pid-design-isolation-vents-drains`, `control-safeguarding-and-interlocks`.

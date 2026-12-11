@@ -94,7 +94,7 @@ e6f00238b92c05c80271febfa678b5260f7fcda61ddc4f2036e48f1c252d3d41  .claude/skills
 0c5182a58bbd2d72c52145cbf59327fd3159c46c1595de3e314dde8e4449c0dc  .claude/skills/review/SKILL.md
 1f1037ac20d85f7e78e31ea3059367b56b5321354a923e54541f279668ede746  .claude/skills/route-selection/SKILL.md
 efa357ad5f8d1901979f646a5f91f1db5458c305d7a1c95c2631215b9f5221da  .claude/skills/safeguard-crediting/SKILL.md
-429ac95365cbcf58c73bce4f302137a82d2057b66ecb94bec2dd26bec426de89  .claude/skills/safeguard-defeat-review/SKILL.md
+5774ba9b7a18885287e4ef55ebaea296b1ea8333e4718024a24155d5ac28e7f3  .claude/skills/safeguard-defeat-review/SKILL.md
 5e3621de18ea20842ce11f2d4b64e17612b5df5b24b52819eea82b272ae7ffa7  .claude/skills/separation-method-selection/SKILL.md
 afd738020a80b901b2180e742ead355acb8861639e18e3b1f322b4ed6c950bfa  .claude/skills/skid-design/SKILL.md
 3252872501da59c82abf04c5aa65a0b55ae1e2bf8d49929e79093d57380d18fc  .claude/skills/structures-access/SKILL.md
