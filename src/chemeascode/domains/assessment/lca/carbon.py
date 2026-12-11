@@ -70,6 +70,7 @@ import numpy as np
 
 from chemeascode.domains.assessment.lca.elementary import identities
 from chemeascode.domains.assessment.lca.methods import normalise_cas
+from chemeascode.domains.assessment.lca.net import net
 from chemeascode.domains.assessment.lca.schemas import (
     CarbonAccounting,
     CarbonContent,
@@ -150,7 +151,7 @@ class CarbonTrace:
     @property
     def residual(self) -> float:
         """Carbon in minus carbon out, kg C per basis."""
-        return self.total("in") - self.total("out")
+        return net((self.total("in"), -self.total("out")))
 
     def flow(self, key: str) -> CarbonFlow | None:
         return next((f for f in self.flows if f.key == key), None)
@@ -761,6 +762,10 @@ def pcf(
     rows = {r.key: r for r in inventory.rows}
     flows = {f.key: f for f in carbon.flows}
     exchanges = {e.key: e for e in inventory.dataset.exchanges}
+    # the signed terms of the climate lines: summed, their cancellation residue 0, at the end
+    terms: dict[str, list[float]] = {
+        k: [] for k in ("fossil", "dluc", "other_biogenic", "biogenic_co2_characterised")
+    }
     for impact in impacts:
         value = impact.value * to_kg
         row = rows.get(impact.key)
@@ -768,12 +773,12 @@ def pcf(
         if row is not None and row.kind == "resource" and cas == CO2_CAS:
             # the uptake of CO2 is a biogenic term: the removal is booked once, through the
             # product's biogenic carbon (the withdrawal), never as a fossil credit
-            found.biogenic_co2_characterised += value
+            terms["biogenic_co2_characterised"].append(value)
             continue
         background = inventory.backgrounds.get(impact.key)
         spec = background.elementary if background is not None else None
         if spec is None:
-            found.fossil += value
+            terms["fossil"].append(value)
             if impact.key not in found.background:
                 found.background.append(impact.key)
             flow = flows.get(impact.key)
@@ -789,13 +794,13 @@ def pcf(
                 found.background_uptake.append(impact.key)
             continue
         if spec.origin == "land-use-change":
-            found.dluc += value
+            terms["dluc"].append(value)
         elif spec.origin == "biogenic" and cas == CO2_CAS:
-            found.biogenic_co2_characterised += value
+            terms["biogenic_co2_characterised"].append(value)
         elif spec.origin == "biogenic":
-            found.other_biogenic += value
+            terms["other_biogenic"].append(value)
         else:
-            found.fossil += value
+            terms["fossil"].append(value)
     for row in inventory.rows:
         if row.phase != "operation":
             continue
@@ -818,7 +823,7 @@ def pcf(
         if accounting.ccs == "technosphere":
             found.stored_biogenic -= biogenic_co2
         else:  # counted as emitted, with its origin
-            found.fossil += co2 - biogenic_co2
+            terms["fossil"] += [co2, -biogenic_co2]
             found.biogenic_co2_emitted += biogenic_co2
     # the uptake of biogenic carbon that leaves as CH4, CO or in a waste or purge output is
     # booked like the product's: its release is no CO2 emission (biogenic CH4 is charged at its
@@ -851,7 +856,7 @@ def pcf(
             per_kg = flow.carbon / reference.amount
             found.product_carbon = per_kg * inventory.amount
             found.biogenic_carbon = found.product_carbon * flow.fraction
-            found.fossil_carbon = found.product_carbon - found.biogenic_carbon
+            found.fossil_carbon = net((found.product_carbon, -found.biogenic_carbon))
     entering = carbon.total("in")
     if entering > 0 and found.product_carbon:
         captured = {e.key: e.co2_source for e in exchanges.values() if e.co2_source is not None}
@@ -866,10 +871,12 @@ def pcf(
             )
             / entering
         )
-    found.excluding = found.fossil + found.dluc + found.other_biogenic
+    for name, values in terms.items():
+        setattr(found, name, net(values))
+    found.excluding = net((found.fossil, found.dluc, found.other_biogenic))
     found.withdrawal = -CO2_PER_C * found.biogenic_carbon
-    found.including = (
-        found.excluding + found.withdrawal + found.withdrawal_other + found.stored_biogenic
+    found.including = net(
+        (found.excluding, found.withdrawal, found.withdrawal_other, found.stored_biogenic)
     )
     if found.excluding < 0 or found.fossil < 0:
         found.problems.append(
