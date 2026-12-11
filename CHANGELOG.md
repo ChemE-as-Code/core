@@ -45,6 +45,9 @@
   streams. It also reports `cheme.upstream-stale` where a stream a datasheet rests on has stale
   calculated values. A re-rated P-301A now names P-301B, the electrical list, the cost basis
   and the equipment estimate.
+- `valve()` and `cheme fragment valve --class` draw a spring-loaded safety valve
+  (`SpringLoadedGlobeSafetyValve`, ISO 10628 X2124 symbol on the pipe, tag in `PositionNumber`;
+  its label is a `SafetyValveOrFittingLabel`) (#132).
 
 ## 1.15.0 (2026-12-10)
 

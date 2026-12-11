@@ -615,3 +615,30 @@ def test_instrument_actuators_face_the_bubble_and_lines_stay_orthogonal(fresh: P
         in ("cheme.line-through-valve", "cheme.line-on-pipe", "cheme.line-not-orthogonal")
     }
     assert drawing == set()
+
+
+# -- #132: valve() draws a spring-loaded safety valve -----------------------------------------
+
+
+def test_valve_draws_a_safety_valve_tagged_by_its_position_number(fresh: Path):
+    from chemeascode.domains.piping.authoring import Sheet, label, valve
+
+    path = fresh / "pid" / "P-01.xml"
+    sheet = Sheet.load(path)
+    psv = valve("PSV101", "SpringLoadedGlobeSafetyValve", at=(130, 100), tag="PSV-101")
+    _two_tanks(sheet, via=psv)
+    label(sheet, "PSV101", "PositionNumber", at=(130, 90))
+    sheet.save()
+
+    sheet = Sheet.load(path)
+    element = sheet.find("PSV101")
+    assert element.get("type") == "Plant/Piping.SpringLoadedGlobeSafetyValve"
+    assert element.findtext("Data[@property='PositionNumber']/String") == "PSV-101"
+    assert element.find("Data[@property='PipingComponentNumber']") is None
+    # the ISO X2124 symbol; its ports lie 2.78 mm below its centre (scale 1), on the pipe
+    (shape, y, *_), *_ = _usages(sheet, "PSV101").values()
+    assert shape == sheet.shapes["SAFETY_VALVE_SPRING_LOADED_SHAPE"]
+    assert y == pytest.approx(100 - 2.78 * 0.4)
+    assert sheet.position("PSV101_N1")[1] == pytest.approx(100)
+    assert 'type="Plant/Diagram.SafetyValveOrFittingLabel"' in path.read_text(encoding="utf-8")
+    assert not _errors("pid/P-01.xml")

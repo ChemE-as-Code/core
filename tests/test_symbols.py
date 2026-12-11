@@ -10,6 +10,7 @@ import pytest
 from lxml import etree
 
 from chemeascode.domains.piping.authoring.fragment import (
+    INLINE_DY,
     INLINE_HALF,
     VALVE_HALF,
     VALVE_SCALE,
@@ -120,8 +121,9 @@ def test_inline_library_symbols_end_where_the_valve_fragment_puts_the_pipe():
             continue
         inlet, outlet = shape.ports
         half = INLINE_HALF.get(cls, VALVE_HALF / VALVE_SCALE)
+        dy = INLINE_DY.get(cls, 0.0)
         assert [inlet.x, inlet.y, outlet.x, outlet.y] == pytest.approx(
-            [-half, 0, half, 0], abs=0.02
+            [-half, dy, half, dy], abs=0.02
         )
 
 

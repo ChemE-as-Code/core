@@ -88,10 +88,22 @@ VALVE_SHAPES = {
     "FlameArrestor": ("FLAME_ARRESTOR_SHAPE", None),
     "RuptureDisc": ("RUPTURE_DISC_SHAPE", None),
     "Silencer": ("SILENCER_SHAPE", None),
+    "SpringLoadedGlobeSafetyValve": ("SAFETY_VALVE_SPRING_LOADED_SHAPE", None),
 }
 #: Half the length of an inline symbol at scale 1 (its ends, the shape's ports): valves are
-#: 10 mm long, the silencer 12 mm, the rupture disc 5 mm and the flame arrestor 4 mm.
-INLINE_HALF = {"Silencer": 6.0, "RuptureDisc": 2.5, "FlameArrestor": 2.0}
+#: 10 mm long, the silencer 12 mm, the rupture disc 5 mm, the flame arrestor 4 mm and the
+#: safety valve 8.88 mm.
+INLINE_HALF = {
+    "Silencer": 6.0,
+    "RuptureDisc": 2.5,
+    "FlameArrestor": 2.0,
+    "SpringLoadedGlobeSafetyValve": 4.44,
+}
+#: How far below the symbol centre (scale 1, Y down) an inline symbol's ports lie: the safety
+#: valve's body sits under its spring, so the pipe meets it 2.78 mm below the centre.
+INLINE_DY = {"SpringLoadedGlobeSafetyValve": 2.78}
+#: The Data property carrying an inline item's tag (a safety valve's is its PositionNumber).
+TAG_PROPERTY = {"SpringLoadedGlobeSafetyValve": "PositionNumber"}
 #: Default scale of an inline symbol other than a valve's 0.4.
 INLINE_SCALE = {"Silencer": 0.5}
 TEE_SHAPE = ("T_TYPE_CONNECTION_SHAPE", "Shape12")
@@ -108,6 +120,7 @@ LABEL_BY_ATTRIBUTE = {
     "TagName": "EquipmentTagNameLabel",
     "PipingComponentNumber": "ValveLabel",
     "PipingComponentName": "ValveLabel",
+    "PositionNumber": "SafetyValveOrFittingLabel",
     "LineNumber": "PipingNetworkSystemLabel",
     "SegmentNumber": "PipingNetworkSegmentLabel",
     "SubTagName": "NozzleStandardLabel",
@@ -404,7 +417,7 @@ def _valve(
     )
     std = _standard(dn, standard, made.notes)
     inlet, outlet = f"{object_id}_N1", f"{object_id}_N2"
-    data = [string("PipingComponentNumber", tag)] if tag else []
+    data = [string(TAG_PROPERTY.get(valve_class, "PipingComponentNumber"), tag)] if tag else []
     valve = obj(
         object_id,
         f"Plant/Piping.{valve_class}",
@@ -419,6 +432,8 @@ def _valve(
     ix, iy = rotate(-half, 0.0, rotation)
     ox, oy = rotate(half, 0.0, rotation)
     inlet_at, outlet_at = (x + ix, y + iy), (x + ox, y + oy)
+    # --at is where the pipe passes; a symbol whose ports are off its centre moves off the pipe.
+    sx, sy = rotate(0.0, -INLINE_DY.get(valve_class, 0.0) * scale, rotation)
     drawing = obj(
         f"{object_id}_Drawing",
         "Core/Diagram.RepresentationGroup",
@@ -431,7 +446,9 @@ def _valve(
                 "Core/Diagram.Static",
                 comps(
                     "Elements",
-                    shape_usage(f"{object_id}_SymbolShape", shape_id, x, y, rotation, scale),
+                    shape_usage(
+                        f"{object_id}_SymbolShape", shape_id, x + sx, y + sy, rotation, scale
+                    ),
                 ),
             ),
         ),
