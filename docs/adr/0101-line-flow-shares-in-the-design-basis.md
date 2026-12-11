@@ -63,28 +63,50 @@ line_flow_shares:
 ```
 
 - `share` is the fraction of the stream's flow each of the listed lines carries while it is in
-  service. The schema refuses a share of 0 or less, above 1, or not a number; an empty `lines`;
-  a missing or too-short `source` (at least 3 characters, as for `line_velocities`); a
-  provenance word other than `specified`, `given`, `assumed` or `calculated`; and unknown keys.
+  service. The schema refuses:
+  - a share of 0 or less, or above 1;
+  - a share that does not read as a number. The reading is pydantic's lax one, as for
+    `line_velocities`' `max_m_s`: a quoted `"0.5"` reads as 0.5, and `true` as 1;
+  - an empty `stream`, an empty `lines`, or an empty line number;
+  - a missing or too-short `source` (at least 3 characters, as for `line_velocities`);
+  - a provenance word other than `specified`, `given`, `assumed` or `calculated`;
+  - unknown keys.
+
   There are no per-case shares. `cheme validate` reports these errors as for any other
   design-basis field.
+- The entry's `provenance`, else the file's top-level `provenance`, says how far the share is
+  known. A share whose provenance is `assumed` is used in the same way, but the finding says
+  `(ASSUMED: <source>)` instead of `(stated: <source>)`.
 - `cheme.line-velocity` takes a stated share over the equal split for that stream and line.
   The message reads `stream S4, 0.333 of it on this line (stated: D-034: one carrier at a time,
   ...)`, quoting the source up to 48 characters, instead of `1/2 of it on each of 2 parallel
-  lines (ASSUMED)`. Lines of the same stream without a share keep the rule of ADR 0098: the
-  whole flow along a chain, an equal split over branches. The branch count includes the lines
-  that have a stated share.
+  lines (ASSUMED)`.
+- A share stated for a line also holds for the lines in series with it (its chain, as ADR 0098
+  defines it) that state none. The message then names the line the entry states: `(stated for
+  PG-1, in series: D-031)`. Lines of one chain that state different shares each keep their
+  own. The later entry gets a `cheme.line-flow-share` warning, and the chain's unstated lines
+  take the first share.
+- A share belongs to one stream. Another stream in the same line keeps its own flow.
+- Lines of the stream with no share, stated or in series, keep the rule of ADR 0098: the whole
+  flow along a chain, an equal split over branches. The branch count includes the chains with a
+  stated share.
+- Only material streams count. Energy and information streams neither link lines for the rule
+  nor take shares.
 - An entry the rule cannot use is `cheme.line-flow-share` (warning), with the entry's line in
   `process/design-basis.yaml` and one finding per stream and line:
   - a stream that is not a material stream of the flowsheet;
   - a line the line list does not have;
   - a line the stream does not link;
-  - a stream and line already stated by an earlier entry (the first entry is used).
+  - a line named twice in one entry;
+  - a stream and line already stated by an earlier entry (the first entry is used);
+  - a line in series with a line of an earlier entry that states a different share.
 
   This is a warning, not an error, because the entry is a statement the rule ignores, not a
   broken file. It also differs from `line_velocities`, whose `lines` are globs that may
   legitimately match nothing: shares name exact streams and lines, so a name that matches
-  nothing is a mistake.
+  nothing is a mistake. The entries are checked only when the flowsheet and the line list
+  load, as the velocity rule itself runs only then. Without them there is nothing to resolve a
+  stream or a line against, and the schema errors of the missing or broken file say why.
 - When no share is stated, the velocity finding's hint shows the entry to add
   (`line_flow_shares: [{stream: S4, lines: [LNG-5011], share: <fraction>, source: <DESIGN.md
   decision>}]`).
@@ -119,8 +141,12 @@ line_flow_shares:
   (`stated_shares`, `velocity_findings`).
 - `tests/test_consistency_rules.py`:
   `test_parallel_lines_split_equally_unless_a_share_is_stated`,
+  `test_the_provenance_of_a_share`, `test_a_share_holds_for_the_lines_in_series`,
+  `test_shares_name_one_stream_and_material_streams_only`,
   `test_a_share_the_rule_cannot_use_is_reported`, `test_an_invalid_share_is_refused`,
-  `test_validate_refuses_a_share_out_of_range`.
+  `test_validate_refuses_a_share_out_of_range`; the unchanged message and id of a plant
+  without shares in `test_line_velocity_against_screening_and_plant_limits`.
+- `docs/framework/contract.md` (references).
 - Generator fingerprints: `GENERATOR_MODULES` and `STALE_FIELD_DATA` in
   `src/chemeascode/domains/process/provenance.py`, `GENERATOR_MODULES` in
   `src/chemeascode/domains/spatial/model.py`.

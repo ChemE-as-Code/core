@@ -1,6 +1,6 @@
 """``process/design-basis.yaml``: what the plant must do. Free-form below the top level."""
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, model_validator
 
@@ -43,10 +43,11 @@ class LineFlowShare(Strict):
     service (``cheme.line-velocity``, ADR 0101): one of three parallel loading arms, 0.333;
     one of two berths that load in turn, each with the whole flow, 1."""
 
-    stream: str = Field(description="A material stream of process/flowsheet.yaml.")
-    lines: list[str] = Field(
+    stream: str = Field(min_length=1, description="A material stream of process/flowsheet.yaml.")
+    lines: list[Annotated[str, Field(min_length=1)]] = Field(
         min_length=1,
-        description="Line numbers of the line list (not globs), each linked by the stream.",
+        description="Line numbers of the line list (not globs), each linked by the stream. A "
+        "share stated for a line holds for the lines in series with it that state none.",
     )
     share: float = Field(
         gt=0,
@@ -55,7 +56,8 @@ class LineFlowShare(Strict):
         "alternatives used in turn need not add up to 1.",
     )
     provenance: Literal["specified", "given", "assumed", "calculated"] | None = Field(
-        default=None, description="None: the file's provenance."
+        default=None,
+        description="None: the file's provenance. assumed: the finding says ASSUMED.",
     )
     source: str = Field(min_length=3, description="Where the share comes from (DESIGN.md).")
 

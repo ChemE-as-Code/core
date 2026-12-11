@@ -619,6 +619,12 @@ def test_line_velocity_against_screening_and_plant_limits(unit: Path):
     (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
     found = run_velocity(unit)
     assert [(f.rule, f.ids) for f in found] == [("cheme.line-velocity", ["PG-1"])]
+    # a plant without line_flow_shares: the message and id of 1.16.0
+    assert found[0].message == (
+        "PG-1 DN 100: 37.0 m/s (gas, stream S49, case design: 60000 kg/h at 54.86 kg/m3; DN 100 "
+        "schedule 40 (ASSUMED), ID 102 mm) above 30 m/s"
+    )
+    assert found[0].id == "piping/line-list.yaml#line-velocity:PG-1/gas"
     speed = float(found[0].message.split(": ")[1].split(" m/s")[0])
     rho = phase_screen.density(load(unit)[0], load(unit)[0].flowsheet.streams[1], "design", "vapor")
     assert speed == pytest.approx(60000 / 3600 / rho / (math.pi * 0.10226**2 / 4), rel=1e-3)
@@ -763,9 +769,9 @@ def test_parallel_lines_split_equally_unless_a_share_is_stated(unit: Path):
         "stream S49, 1 of it on this line (stated: D-031 one flare at a time), case design: "
         "60000 kg/h" in found["PG-1"].message
     )
-    # a long source is cut short in the message
+    # a long source is cut short in the message; an assumed share says so
     assert (
-        "0.333 of it on this line (stated: D-032: three tips, each with a third of the f...)"
+        "0.333 of it on this line (ASSUMED: D-032: three tips, each with a third of the f...)"
         in found["PG-3"].message
     )
     assert "19980 kg/h" in found["PG-3"].message
@@ -824,6 +830,104 @@ def test_a_share_the_rule_cannot_use_is_reported(unit: Path):
     assert [f.ids for f in run_velocity(unit)][:1] == [["S49", "PG-1"]]
 
 
+def test_the_provenance_of_a_share(unit: Path):
+    # the file's provenance holds where the entry states none; the entry's wins
+    _two_flare_lines(
+        unit,
+        "provenance: assumed\n"
+        "line_flow_shares:\n"
+        "  - {stream: S49, lines: [PG-1], share: 0.75, source: D-031}\n"
+        "  - {stream: S49, lines: [PG-3], share: 0.75, provenance: specified, source: D-032}\n",
+    )
+    found = {f.ids[0]: f.message for f in run_velocity(unit)}
+    assert "0.75 of it on this line (ASSUMED: D-031)" in found["PG-1"]
+    assert "0.75 of it on this line (stated: D-032)" in found["PG-3"]
+
+
+def test_a_share_holds_for_the_lines_in_series(unit: Path):
+    # S49 at 60,000 kg/h through PG-1 then PG-2 (in series), and PG-3 beside them; 5 m/s
+    _two_flare_lines(
+        unit, "line_flow_shares:\n  - {stream: S49, lines: [PG-1], share: 0.25, source: D-031}\n"
+    )
+    data = yaml.safe_load((unit / "process" / "flowsheet.yaml").read_text())
+    data["streams"][1]["links"].insert(1, {"target": "line", "ref": "PG-2"})
+    (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    basis = (unit / "process" / "design-basis.yaml").read_text().replace("10, source", "5, source")
+    (unit / "process" / "design-basis.yaml").write_text(basis)
+    found = {f.ids[0]: f for f in run_velocity(unit)}
+    assert "stream S49, 0.25 of it on this line (stated: D-031), case design: 15000 kg/h" in (
+        found["PG-1"].message
+    )
+    assert (
+        "stream S49, 0.25 of it on this line (stated for PG-1, in series: D-031), case design: "
+        "15000 kg/h" in found["PG-2"].message
+    )
+    # PG-3 is the other branch: the equal split over the chain and PG-3
+    assert "1/2 of it on each of 2 parallel lines (ASSUMED)" in found["PG-3"].message
+    assert "<fraction>" not in found["PG-2"].hint
+    # lines in series that state different shares: a warning on the later entry; each stated
+    # line keeps its own
+    (unit / "process" / "design-basis.yaml").write_text(
+        basis
+        + "  - {stream: S49, lines: [PG-2], share: 0.5, source: D-032}\n"
+        + "  - {stream: S49, lines: [PG-3], share: 0.5, source: D-033}\n"
+    )
+    found = run_velocity(unit)
+    (warning,) = [f for f in found if f.rule == "cheme.line-flow-share"]
+    assert (warning.line, warning.ids) == (5, ["S49", "PG-2"])
+    assert "in series with PG-1, whose share 0.25 an earlier entry states" in warning.message
+    velocity = {f.ids[0]: f.message for f in found if f.rule == "cheme.line-velocity"}
+    assert "0.25 of it on this line (stated: D-031)" in velocity["PG-1"]
+    assert "0.5 of it on this line (stated: D-032)" in velocity["PG-2"]
+
+
+def test_shares_name_one_stream_and_material_streams_only(unit: Path):
+    from chemeascode.domains.piping.velocity import stated_shares
+
+    _two_flare_lines(
+        unit,
+        "line_flow_shares:\n"
+        "  - {stream: S49, lines: [PG-1, PG-1], share: 0.5, source: D-031}\n"
+        "  - {stream: I1, lines: [PG-3], share: 0.5, source: D-031}\n",
+    )
+    data = yaml.safe_load((unit / "process" / "flowsheet.yaml").read_text())
+    # S52 shares PG-1 with S49; I1, a signal, links PG-3
+    data["streams"][2]["links"] = [{"target": "line", "ref": "PG-1"}]
+    data["blocks"][0]["ports"].append({"id": "sig", "direction": "out", "kind": "information"})
+    data["blocks"][1]["ports"].append({"id": "sig", "direction": "in", "kind": "information"})
+    data["streams"].append(
+        {
+            "id": "I1",
+            "kind": "information",
+            "from": "V501.sig",
+            "to": "V502.sig",
+            "links": [{"target": "line", "ref": "PG-3"}],
+        }
+    )
+    (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    found = run_velocity(unit)
+    shares = [f for f in found if f.rule == "cheme.line-flow-share"]
+    assert [(f.line, f.ids) for f in shares] == [(4, ["S49", "PG-1"]), (5, ["I1", "PG-3"])]
+    assert "stated twice in this entry" in shares[0].message
+    assert "no material stream" in shares[1].message
+    # the share is S49's alone: S52 in the same line keeps the whole of its flow
+    workspace = Workspace.find(unit)
+    process, _ = load(unit)
+    parsed = workspace.parsed_lists(("lines", "design_basis"))
+    linked = {
+        "PG-1": [process.flowsheet.streams[1], process.flowsheet.streams[2]],
+        "PG-3": [process.flowsheet.streams[1]],
+    }
+    stated, _ = stated_shares(
+        workspace, parsed["design_basis"], process, list(parsed["lines"].lines), linked
+    )
+    assert set(stated) == {("S49", "PG-1")}
+    # the signal adds no branch: S49 still splits over PG-1 and PG-3
+    velocity = {f.ids[0]: f.message for f in found if f.rule == "cheme.line-velocity"}
+    assert "0.5 of it on this line (stated: D-031)" in velocity["PG-1"]
+    assert "1/2 of it on each of 2 parallel lines (ASSUMED)" in velocity["PG-3"]
+
+
 @pytest.mark.parametrize(
     "entry",
     [
@@ -835,6 +939,8 @@ def test_a_share_the_rule_cannot_use_is_reported(unit: Path):
         "{stream: S49, lines: [PG-1], share: 0.5}",
         "{stream: S49, lines: [PG-1], share: 0.5, source: D-031, provenance: guessed}",
         "{stream: S49, lines: [PG-1], share: 0.5, source: D-031, case: design}",
+        "{stream: '', lines: [PG-1], share: 0.5, source: D-031}",
+        "{stream: S49, lines: [''], share: 0.5, source: D-031}",
     ],
 )
 def test_an_invalid_share_is_refused(entry: str):

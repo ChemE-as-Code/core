@@ -130,16 +130,17 @@ def _root(parent: dict[str, str], n: str) -> str:
     return n
 
 
-def parallel_branches(lines: list[Any], linked: dict[str, list[Any]]) -> dict[tuple[str, str], int]:
-    """``(stream id, line number) -> n``: the stream's flow divides over *n* parallel branches
-    at that line (lines of one stream that chain through each other are one branch)."""
+def chains(lines: list[Any], linked: dict[str, list[Any]]) -> dict[tuple[str, str], str]:
+    """``(stream id, line number) -> chain``: the lines of one stream that chain through each
+    other (one's ``to`` is where another's ``from`` starts, or names it) share a chain, named by
+    one of its lines."""
     by_number = {line.number.strip(): line for line in lines}
     per_stream: dict[str, list[str]] = {}
     for number, streams in linked.items():
         if number in by_number:
             for stream in streams:
                 per_stream.setdefault(stream.id, []).append(number)
-    out: dict[tuple[str, str], int] = {}
+    out: dict[tuple[str, str], str] = {}
     for stream_id, numbers in per_stream.items():
         parent = {n: n for n in numbers}
         for a in numbers:
@@ -147,10 +148,19 @@ def parallel_branches(lines: list[Any], linked: dict[str, list[Any]]) -> dict[tu
                 la, lb = by_number[a], by_number[b]
                 if a != b and (_end(la.to) in (_end(lb.from_), b) or _end(lb.from_) == a):
                     parent[_root(parent, a)] = _root(parent, b)
-        n = len({_root(parent, x) for x in numbers})
         for number in numbers:
-            out[(stream_id, number)] = n
+            out[(stream_id, number)] = _root(parent, number)
     return out
+
+
+def parallel_branches(lines: list[Any], linked: dict[str, list[Any]]) -> dict[tuple[str, str], int]:
+    """``(stream id, line number) -> n``: the stream's flow divides over *n* parallel branches
+    at that line (lines of one stream that chain through each other are one branch)."""
+    found = chains(lines, linked)
+    roots: dict[str, set[str]] = {}
+    for (stream_id, _), root in found.items():
+        roots.setdefault(stream_id, set()).add(root)
+    return {key: len(roots[key[0]]) for key in found}
 
 
 def _short(source: str) -> str:
@@ -158,20 +168,41 @@ def _short(source: str) -> str:
     return source if len(source) <= SOURCE_CHARS else source[: SOURCE_CHARS - 3].rstrip() + "..."
 
 
+@dataclass(frozen=True)
+class Share:
+    """A share of a stream's flow the design basis states for a line."""
+
+    share: float
+    source: str
+    #: provenance ``assumed`` (the entry's, else the design basis's): ASSUMED in the finding
+    assumed: bool
+    #: the line of the same chain the entry names, when it names another line than this one
+    via: str | None = None
+
+    def text(self) -> str:
+        label = "ASSUMED" if self.assumed else "stated"
+        series = f" for {self.via}, in series" if self.via else ""
+        return f", {self.share:g} of it on this line ({label}{series}: {_short(self.source)})"
+
+
 def stated_shares(
-    workspace: Workspace, basis: Any, process: Any, numbers: set[str], linked: dict[str, list[Any]]
-) -> tuple[dict[tuple[str, str], Any], list[Finding]]:
-    """``(stream id, line number) -> entry`` of the design basis's ``line_flow_shares``, and a
-    ``cheme.line-flow-share`` warning for each pair the rule cannot use: a stream that is not a
-    material stream of the flowsheet, a line not in the line list or not linked by the stream,
-    a pair stated twice (the first entry counts)."""
+    workspace: Workspace, basis: Any, process: Any, lines: list[Any], linked: dict[str, list[Any]]
+) -> tuple[dict[tuple[str, str], Share], list[Finding]]:
+    """``(stream id, line number) -> share`` from the design basis's ``line_flow_shares``, and a
+    ``cheme.line-flow-share`` warning for each stream and line the rule cannot use: a stream
+    that is not a material stream of the flowsheet, a line not in the line list or not linked
+    by the stream, a line stated twice (the first statement counts). A share stated for a line
+    also holds for the unstated lines in series with it (its chain); lines of one chain that
+    state different shares warn on the later entry, and the unstated lines take the first."""
     entries = list(getattr(basis, SHARES_KEY, None) or [])
     if not entries:
         return {}, []
-    streams = {s.id: s for s in process.flowsheet.streams if s.kind != "energy"}
+    streams = {s.id for s in process.flowsheet.streams if s.kind == "material"}
+    numbers = {line.number.strip() for line in lines}
+    default_assumed = getattr(basis, "provenance", None) == "assumed"
     path = workspace.list_file("design_basis")
     where = _entries(path, SHARES_KEY, len(entries)) if path is not None else []
-    found: dict[tuple[str, str], Any] = {}
+    own: dict[tuple[str, str], tuple[int, Any]] = {}
     findings: list[Finding] = []
 
     def warn(index: int, stream: str, number: str, problem: str, hint: str) -> None:
@@ -191,6 +222,7 @@ def stated_shares(
 
     for index, entry in enumerate(entries):
         stream = entry.stream.strip()
+        seen: set[str] = set()
         for number in (n.strip() for n in entry.lines):
             if stream not in streams:
                 warn(
@@ -217,7 +249,15 @@ def stated_shares(
                     f"link it in process/flowsheet.yaml (stream {stream}: links: [{{target: "
                     f"line, ref: {number}}}]), or drop it from the entry",
                 )
-            elif (stream, number) in found:
+            elif number in seen:
+                warn(
+                    index,
+                    stream,
+                    number,
+                    "stated twice in this entry",
+                    "name each line once",
+                )
+            elif (stream, number) in own:
                 warn(
                     index,
                     stream,
@@ -226,7 +266,35 @@ def stated_shares(
                     "state each stream and line once",
                 )
             else:
-                found[(stream, number)] = entry
+                own[(stream, number)] = (index, entry)
+            seen.add(number)
+
+    def share(entry: Any, via: str | None = None) -> Share:
+        assumed = entry.provenance == "assumed" if entry.provenance else default_assumed
+        return Share(entry.share, entry.source, assumed, via)
+
+    # a chain's share: the first entry's that states one of its lines
+    roots = chains(lines, linked)
+    first: dict[tuple[str, str], tuple[str, Any]] = {}
+    for (stream, number), (index, entry) in own.items():  # in the order of the entries
+        chain = (stream, roots[(stream, number)])
+        if chain not in first:
+            first[chain] = (number, entry)
+        elif first[chain][1].share != entry.share:
+            other, earlier = first[chain]
+            warn(
+                index,
+                stream,
+                number,
+                f"it is in series with {other}, whose share {earlier.share:g} an earlier entry "
+                f"states; the lines of the chain that state none take {earlier.share:g}",
+                f"state one share for lines in series ({other}, {number})",
+            )
+    found = {key: share(entry) for key, (_, entry) in own.items()}
+    for key, root in roots.items():
+        if key not in found and (key[0], root) in first:
+            number, entry = first[(key[0], root)]
+            found[key] = share(entry, number)
     return found, findings
 
 
@@ -239,20 +307,14 @@ def velocity_findings(workspace: Workspace, parsed: dict[str, Any], process: Any
         return []
     linked: dict[str, list[Any]] = {}
     for stream in process.flowsheet.streams:
-        if stream.kind == "energy":
+        if stream.kind != "material":
             continue
         for link in stream.links:
             if link.target == "line":
                 linked.setdefault(str(link.ref).strip(), []).append(stream)
     lines = list(lines_list.lines)
-    #: (stream id, line number) -> the design basis's entry with the share the line carries
-    stated, findings = stated_shares(
-        workspace,
-        parsed.get("design_basis"),
-        process,
-        {line.number.strip() for line in lines},
-        linked,
-    )
+    #: (stream id, line number) -> the share of the stream the line carries, as stated
+    stated, findings = stated_shares(workspace, parsed.get("design_basis"), process, lines, linked)
     if not linked:
         return findings
     equipment = parsed.get("equipment")
@@ -282,10 +344,10 @@ def velocity_findings(workspace: Workspace, parsed: dict[str, Any], process: Any
                 if not rho or state is None:
                     continue
                 key = (stream.id, line.number.strip())
-                entry = stated.get(key)
-                if entry is not None:
-                    fraction = entry.share
-                    share = f", {fraction:g} of it on this line (stated: {_short(entry.source)})"
+                given = stated.get(key)
+                if given is not None:
+                    fraction = given.share
+                    share = given.text()
                 else:
                     split = branches.get(key, 1)
                     fraction = 1.0 / split
