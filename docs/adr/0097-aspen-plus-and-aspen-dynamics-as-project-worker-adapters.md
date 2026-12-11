@@ -4,6 +4,8 @@
   verify-live session amended it on Aspen Plus V14; the Aspen Dynamics part stays gated by
   verify-live items 23–28)
 - **Date:** 2026-12-10
+- **Amended by:** [0103](0103-generated-aspen-plus-input-files.md) (cheme drafts the model as an
+  input file; the reviewed `.bkp` still runs)
 - **Builds on:** [0072](0072-shared-project-worker-execution-and-results.md) (worker contract),
   [0039](0039-idaes-as-an-optional-second-simulation-backend.md) (out-of-process backend chosen
   in `simulation.yaml`), [0014](0014-dwsim-as-an-out-of-process-simulation-worker.md) (claims

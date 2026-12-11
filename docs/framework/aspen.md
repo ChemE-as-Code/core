@@ -12,9 +12,11 @@
       still refused; Aspen Dynamics below is design only and has not run against Aspen.
     - Other Aspen Plus versions and language packs are not verified.
 
-cheme-as-code runs an Aspen Plus model that your engineers built and reviewed. It does not
-build the Aspen flowsheet for you. You commit the model file, and `process/simulation.yaml`
-declares four things, each with a unit:
+cheme-as-code runs an Aspen Plus model that your engineers built and reviewed. It can draft
+that model from the flowsheet as an input file
+([below](#drafting-the-model-from-the-flowsheet), ADR 0103), but only the reviewed model runs.
+You commit the model file, and `process/simulation.yaml` declares four things, each with a
+unit:
 
 - which cheme values are written into which Aspen variables;
 - which Aspen results come back into `process/flowsheet.yaml`;
@@ -248,6 +250,48 @@ The engine is reinitialised before each run. With `keep_estimates: true` the sto
 are kept as initial estimates instead; V14 re-executes every block after a write, starting from
 the stored solution. An unconverged run is recorded in
 `process/simulation-attempts/` and publishes nothing.
+
+## Drafting the model from the flowsheet
+
+`cheme process aspen-input` writes the case's translated model, the one DWSIM gets, as an Aspen
+Plus input file ([ADR 0103](../adr/0103-generated-aspen-plus-input-files.md)):
+
+```console
+$ cheme process aspen-input --case design
+wrote process/aspen/<plant>.inp and process/aspen/<plant>.mapping.yaml (case design, Aspen Plus V14)
+```
+
+- `<plant>.inp` is the model in Aspen's input language: components with databank aliases, the
+  property method and its databanks, feeds, blocks, design specs and the tear convergence. Its
+  header comments carry the translation fingerprint, renamed ids and `REVIEW` notes.
+- `<plant>.mapping.yaml` is a drafted `aspen:` section: feeds as writes, simulated outlets and
+  duties as outputs, in verified units. Cells authored in the case are left out and listed in
+  its header.
+
+The draft is not a run input. Open it in Aspen Plus (or check it first with the batch engine,
+`aspen <plant>.inp` after `aspsetup.bat`, whose `.his` file lists input errors by line), review
+it, and save the reviewed model as `process/aspen/<plant>.bkp`. Then merge the mapping into
+`process/simulation.yaml` with `simulator: aspen-plus`.
+
+| Rule | Level | Meaning |
+|---|---|---|
+| `cheme.aspen-input-unsupported` | error | the input language cannot say what the model says; nothing is written |
+| `cheme.aspen-input-review` | warning | written, but Aspen's meaning differs: check it in Aspen |
+| `cheme.aspen-input-renamed` | info | an id Aspen cannot take was renamed (8 characters, `A-Z0-9-`) |
+
+Forms that differ from the obvious mapping, all observed on V14:
+
+- A two-stream heat exchanger is two `HEATER` blocks joined by a heat stream. On V14, a block
+  on `HEATX`'s cold outlet stops the batch engine without a message.
+- A shortcut column is `DSTWU` with two design specs on its key recoveries. They start from the
+  case's filled column products.
+- Only the tears that a cycle still needs are written: Aspen refuses a redundant tear.
+- The databanks are named (`PURE40`, `AQUEOUS`, `SOLIDS`, `INORGANIC`, `NOASPENPCD`). Without
+  them V14 finds no binary parameters.
+
+Components take their alias from the formula of their CAS number (the `props` extra). Give
+`--alias <component>=<ALIAS>` for isomers. The skills `aspen-plus-input-language` and
+`aspen-plus-com-tree` hold the keyword table and the COM-tree notes.
 
 ## Aspen Dynamics (later release)
 
