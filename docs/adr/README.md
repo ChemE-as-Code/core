@@ -150,3 +150,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0100](0100-split-fractions-as-quantities.md) | Splitter fractions in simulation.yaml are quantities with provenance | Proposed | 2026-12-11 |
 | [0101](0101-line-flow-shares-in-the-design-basis.md) | The design basis may state the share of a stream's flow a line carries | Proposed | 2026-12-11 |
 | [0102](0102-adiabatic-mixer-outlet-temperature-in-propagate.md) | Propagate writes the outlet temperature of an adiabatic mixer | Proposed | 2026-12-11 |
+| [0103](0103-serve-keeps-layout-answers-in-the-user-cache.md) | `cheme serve` keeps layout answers in the user cache directory | Accepted | 2026-12-11 |
