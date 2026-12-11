@@ -2,9 +2,11 @@
 
 ## Unreleased
 
-<<<<<<< HEAD
 ### Added
 
+- `process/simulation.yaml`: a splitter's `split` fractions take a quantity with `provenance` and
+  `source` (unit none, `1` or `%`), as every other spec does; bare numbers still read (#294,
+  ADR 0100).
 - A line can end blind: `cheme fragment valve --class BlindFlange` prints a one-node
   `BlindFlange` (the reference `BLIND_COVER_SHAPE`), and the authoring API's
   `blind_flange(id, at=...)` ends (or starts) a `line()` route, so a header past its last
@@ -14,6 +16,10 @@
 
 ### Fixed
 
+- `cheme assess lca --write` records no longer depend on the platform (#446): `lca/dataset.yaml`
+  and `lca/manifest.json` write floats to 10 significant digits, and every generated number
+  below 1e-12 in magnitude is written as 0, so `--check` passes on macOS and Linux alike.
+  Plants' LCA records need one regeneration.
 - `cheme process propagate`: an equilibrium reactor with a reaction far on one side (C2+
   hydrogenolysis beside RWGS and reforming at 1173 K) no longer stops with "no convergence in
   200 Newton steps". The solver carries the amounts with the extents, so a reactant whose
@@ -33,18 +39,6 @@
 - The packaged `ipcc2021` method characterises SF6 with the published AR6 Table 7.SM.7
   values (GWP100 24300, GWP20 18200) instead of the pre-publication draft (25200, 18300)
   (core#442). LCA results with SF6 emissions change.
-=======
-
-### Added
-
-- `process/simulation.yaml`: a splitter's `split` fractions take a quantity with `provenance` and
-  `source` (unit none, `1` or `%`), as every other spec does; bare numbers still read (#294,
-<<<<<<< HEAD
-  ADR 0099).
->>>>>>> 145a17ed (Simulation: splitter split fractions take quantities with provenance (#294))
-=======
-  ADR 0100).
->>>>>>> 69074706 (ADR 0099 is taken (relief devices): the split-fraction ADR is 0100)
 
 ## 1.16.0 (2026-12-10)
 
@@ -163,10 +157,6 @@ spare duties in asu-1), no error.
 
 ### Fixed
 
-- `cheme assess lca --write` records no longer depend on the platform (#446): `lca/dataset.yaml`
-  and `lca/manifest.json` write floats to 10 significant digits, and every generated number
-  below 1e-12 in magnitude is written as 0, so `--check` passes on macOS and Linux alike.
-  Plants' LCA records need one regeneration.
 
 ## 1.15.0 (2026-12-10)
 
