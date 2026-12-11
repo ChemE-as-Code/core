@@ -13,7 +13,8 @@ basis: "suggested maximum spans, ASME B31.1 Table 121.5 (standard wall steel pip
 # its name ("rich liquid", "water vapour"); a liquid word; a gas word; else the phase is not
 # known and the line takes the liquid (shorter, conservative) column, and the finding says so.
 # A liquid word beats a gas word ("steam condensate", "liquid nitrogen" are liquids).
-liquid_words: [liquid, water, condensate, oil, brine, glycol, amine, caustic, acid, slurry, lox, lin, lar, "rich liquid"]
+liquid_words: [liquid, liquids, liquefied, water, condensate, oil, brine, glycol, amine, caustic,
+  acid, slurry, lox, lin, lar, lpg, lng, ngl, "rich liquid"]
 gas_words: [gas, gases, gaseous, vapour, vapor, vapours, vapors, steam, air, nitrogen, oxygen,
   hydrogen, argon, helium, n2, o2, h2, syngas, offgas, flue, exhaust, flare, vent, "water vapour",
   "water vapor"]

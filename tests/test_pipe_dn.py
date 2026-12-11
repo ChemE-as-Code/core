@@ -189,6 +189,27 @@ def test_node_dn_with_the_standard():
     assert node_dn(100, None, "DN", "Iso6708ObjectDn80") == 100.0
 
 
+@pytest.mark.parametrize(
+    ("numeric", "text", "kind", "standard", "dn"),
+    [
+        # a stale standard left on a copied object never overrides a size written as a DN
+        ("20", "DN 20", "DN", "Iso6708ObjectDn500", 20.0),
+        ("20", "DN 20", "DN", "Nps20Artefact", 20.0),
+        ("32", "DN 32", "DN", "Iso6708ObjectDn800", 32.0),
+        ("8", "DN 8", "DN", "Din2448ObjectDn200", 8.0),
+        # the numerical value comes before a bare text that happens to agree with the standard
+        ("100", "80", "DN", "Iso6708ObjectDn80", 100.0),
+        # with no kind, a value that is not the inch standard's NPS is read as written
+        ("250", None, None, "Nps24Artefact", 250.0),
+        (None, "65", None, "Nps2Artefact", 65.0),
+        ("20", None, None, "Nps4Artefact", 20.0),
+        ("50", None, None, "Nps8Artefact", 50.0),
+    ],
+)
+def test_node_dn_a_disagreeing_standard_is_not_an_override(numeric, text, kind, standard, dn):
+    assert node_dn(numeric, text, kind, standard) == dn
+
+
 def test_layout_nozzle_reads_an_inch_standard():
     from types import SimpleNamespace
 

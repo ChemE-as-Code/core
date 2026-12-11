@@ -459,6 +459,10 @@ def test_span_table():
         ("Fuel gas", False),
         ("Gas oil", True),
         ("N2", False),
+        ("Liquefied petroleum gas", True),  # liquefied gases are liquids
+        ("Liquefied natural gas", True),
+        ("Natural gas liquids", True),
+        ("LPG", True),
         ("CWS", True),  # a plant code says nothing: unknown, the shorter span
         (None, True),
         ("", True),

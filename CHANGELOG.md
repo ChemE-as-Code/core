@@ -58,12 +58,13 @@
   inch size that is not a standard nominal pipe size (`4.5"`, `7"`) is not read, as an unknown
   DN is; a metric reducer `100/80` still reads as its first DN. `cheme fragment --dn` and the
   datasheet nozzle check still take metric DN only.
-- The same readers take a node's NominalDiameterStandard into account. An inch standard
-  (`Nps24Artefact`, `Nps1_1_PER_2Artefact`) makes a bare numerical value or text a nominal pipe
-  size unless the NominalDiameterTypeRepresentation says DN or mm, and a metric standard
-  (`Iso6708ObjectDn600`, `Din2448ObjectDn80`) keeps it a DN. A node that gives no other size has
-  the standard's size. An inch size in the text still wins, and a numerical value that disagrees
-  with the standard is read as written.
+- The same readers take a node's NominalDiameterStandard into account, as a hint and a
+  fallback only. When the NominalDiameterTypeRepresentation says neither inches nor DN, a bare
+  value that is the size of an inch standard read as an NPS (`3` with `Nps3Artefact`) is that
+  NPS; any other value is read as written, a DN, so a stale standard left on a copied and
+  resized object never changes its size. A node that gives no other size has the standard's
+  size (`Iso6708ObjectDn600`, `Din2448ObjectDn80`, `Nps24Artefact`, `Nps1_1_PER_2Artefact`).
+  An inch size in the text still wins, and the numerical value still comes before the text.
 - NPS 50, 54 and 58 (DN 1250, 1350, 1450) are read: ASME B16.47 covers every even size from
   NPS 26 to 60, and DEXPI lists NPS 54. The outside-diameter table has rows for the DNs of the
   inch sizes that had none (NPS 38, 42, 46, 50, 52, 54, 58, 60, 68 and 76, at NPS x 25.4 mm). These
@@ -76,7 +77,9 @@
   name, any case) classify such codes, and are checked first. Then come the phrases and the
   words of the span table: a liquid word beats a gas word, so steam condensate and liquid
   nitrogen are liquids. The table has `gas_words` (gas, vapour, steam, air, nitrogen, oxygen,
-  hydrogen, flare, vent, ...). The message names the fluid and why it took its column.
+  hydrogen, flare, vent, ...), and its `liquid_words` now include liquids, liquefied, LPG, LNG
+  and NGL, so liquefied gases take the liquid column. The message names the fluid and why it
+  took its column.
 - An Aspen Plus server left running by a failed COM activation (`CO_E_SERVER_EXEC_FAILURE`) is
   now attributed to the run and ended by the transport after its identity check. It was left
   running, with a warning to end it by hand.

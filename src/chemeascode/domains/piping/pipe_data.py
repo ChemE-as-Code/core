@@ -174,16 +174,16 @@ def node_dn(numeric: Any, text: Any = None, kind: Any = None, standard: Any = No
     NominalDiameterTypeRepresentation *kind* and NominalDiameterStandard *standard*:
 
     - a text with an inch size (``24"``) wins;
-    - a bare numerical value or text that is the standard's size read as a DN or as an NPS
-      (``80`` or ``3`` with ``Nps3Artefact``) is that size;
-    - else a bare numerical value (or bare text) is in inches when the kind says so (``NPS``,
-      ``inch``), or when the standard is an inch size (``Nps24Artefact``) and the kind does not
-      say DN or mm; otherwise it is a DN;
-    - the text when the numerical value gives none;
+    - then the numerical value, then the text (a bare text such as ``80`` is read like a
+      numerical value): in inches when the kind says so (``NPS``, ``inch``); a DN when the kind
+      says DN or mm; with a kind that says neither, an inch standard whose size the value is as
+      an NPS (``3`` with ``Nps3Artefact``) makes it that NPS, and any other value is a DN as
+      written;
     - the standard's own size when neither gives one.
 
-    The standard is a hint and a fallback, not an override: a numerical value that disagrees
-    with it is still read as written."""
+    The standard is a hint and a fallback, never an override: a value that disagrees with it
+    is read as written (copied objects often keep a stale standard when only the size is
+    edited), and it never turns a kind that says DN into inches."""
     if text is not None and not isinstance(text, bool):
         found = _sizes(str(text))
         if any(_is_inch(m) for m in found):
@@ -192,34 +192,32 @@ def node_dn(numeric: Any, text: Any = None, kind: Any = None, standard: Any = No
                 return from_text
     from_standard, standard_inch = standard_dn(standard)
     kind_text = "" if kind is None or isinstance(kind, bool) else str(kind)
-    inches = bool(_INCH_KIND.match(kind_text)) or (standard_inch and not _DN_KIND.search(kind_text))
-    if from_standard is not None:
-        # a bare value that is the standard's size read either way (80 or 3 with Nps3Artefact)
-        for value in (numeric, text):
-            if value is None or isinstance(value, bool) or not _BARE.match(str(value)):
-                continue
-            number = float(str(value).strip().replace(",", "."))
-            if from_standard in (number, nps_to_dn(number)):
-                return from_standard
-    if numeric is not None and not isinstance(numeric, bool):
-        if inches:
+    kind_inch = bool(_INCH_KIND.match(kind_text))
+    kind_dn = not kind_inch and bool(_DN_KIND.search(kind_text))
+    for value, is_text in ((numeric, False), (text, True)):
+        if value is None or isinstance(value, bool):
+            continue
+        written = str(value).strip().replace(",", ".")
+        bare = bool(_BARE.match(written))
+        if is_text and not bare:
+            dn = parse_dn(value)
+        elif kind_inch:
             try:
-                from_inches = nps_to_dn(float(str(numeric).strip().replace(",", ".")))
+                dn = nps_to_dn(float(written))
             except ValueError:
-                from_inches = parse_dn(f'{numeric}"')
-            if from_inches is not None:
-                return from_inches
+                dn = parse_dn(f'{value}"')
+        elif (
+            bare
+            and not kind_dn
+            and standard_inch
+            and from_standard is not None
+            and nps_to_dn(float(written)) == from_standard
+        ):
+            dn = from_standard
         else:
-            from_number = parse_dn(numeric)
-            if from_number is not None:
-                return from_number
-    if text is not None and not isinstance(text, bool):
-        if inches and _BARE.match(str(text)):
-            from_text = parse_dn(f'{str(text).strip().replace(",", ".")}"')
-        else:
-            from_text = parse_dn(text)
-        if from_text is not None:
-            return from_text
+            dn = parse_dn(value)
+        if dn is not None:
+            return dn
     return from_standard
 
 
