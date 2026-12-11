@@ -9,7 +9,7 @@ is fully determined by their streams, by the DEXPI class:
 - mixers (``Mixing`` and subclasses): the outlet flow is the sum of the inlet mass flows, its
   composition the flow-weighted mix (mole fractions where every molar mass is known); without an
   energy stream, its outlet temperature from the adiabatic balance of its inlets
-  (:mod:`.mixer_temperature`, ADR 0102);
+  (:mod:`.mixer_temperature`, ADR 0104);
 - splitters (``SplittingMaterial``): every outlet keeps the inlet composition; an outlet's flow
   is the inlet flow times its ``split:`` fraction (step key, outlet port -> fraction), else the
   one missing flow is the remainder of the mass balance.
@@ -32,6 +32,10 @@ is fully determined by their streams, by the DEXPI class:
   ``energy:`` and a conversion step write their year-average duty on their energy stream
   (``energy_port:``, else their one heat stream; :mod:`.duties`); a given or assumed duty is
   compared (``cheme.process-duty``), never overwritten.
+
+- compressors and pumps (a ``Compressing`` or ``Pumping`` pass-through with ``efficiency:``,
+  ADR 0102): the outlet temperature and the shaft power on the energy stream that drives it
+  (:mod:`.machines`); one with both pressures but no efficiency is reported.
 
 - component separators (a block or step with ``recovery:``, ADR 0070): each listed outlet takes
   its fraction of every component's inlet flow, the one outlet left out the rest
@@ -798,6 +802,34 @@ def _swept(
         name = _condensate_stream(vent) if vent is not None else None
         return next((s for s, _ in at[node.id][1] if s.id == name), None)
 
+    def discharge(node: Any, a: StreamDef, b: StreamDef) -> bool:
+        """A compressor's or pump's outlet temperature (core#411, ADR 0102): written where the
+        outlet has none, compared with a given or assumed one."""
+        from chemeascode.domains.process.machines import solve as machine
+
+        result = machine(work, node, case, a, b)
+        if result is None or result.temperature is None:
+            return False
+        q = get(b, "temperature")
+        if q is not None and not ours(q):
+            given = to_kelvin(q.value, q.unit or fs.units.temperature)
+            if given is not None and abs(given - result.temperature) > 1.0:
+                entry = (
+                    node.id,
+                    "warning",
+                    f"{node.id} ({result.model}): outlet {b.id} temperature {given:.6g} K "
+                    f"({q.provenance}), the {result.model} gives {result.temperature:.6g} K",
+                    "remove the outlet temperature so cheme process propagate --fill writes it, "
+                    "or correct the efficiency, the pressures or the inlet",
+                    "given",
+                )
+                if entry not in found.duties:
+                    found.duties.append(entry)
+            return False
+        unit = None if fs.units.temperature == "K" else "K"
+        value = Quantity(value=_sig(result.temperature), unit=unit, provenance="calculated")
+        return put(b, "temperature", value, result.model, node.id, [a], result.inputs)
+
     def mixed_temperature(node: Any, ins: list[StreamDef], out: StreamDef, converted) -> bool:
         """The outlet temperature of adiabatic mixer *node* (no energy stream; core#399,
         :mod:`.mixer_temperature`), unless the outlet has one; why not in ``found.mixers``."""
@@ -848,6 +880,7 @@ def _swept(
                     changed |= put(b, name, get(a, name), kind, node.id, [a])
                 elif get(b, name) is not None:
                     changed |= put(a, name, get(b, name), kind, node.id, [b])
+            changed |= discharge(node, a, b)
         elif kind == "mixer" and ins and len(outs) == 1:
             out = outs[0][0]
             flows = [stream_flows(work, s, case) for s in ins]
@@ -1006,6 +1039,7 @@ def _swept(
         for c in _duty(work, node, case, at[node.id], beds, solutions, solved_inputs, found)
     ]
     candidates += _recipe_duties(work, case, found)
+    candidates += _machine_duties(work, case, nodes, kinds, at, found)
     _put_duties(work, candidates, put, found)
     for node in nodes:
         kind = kinds[node.id]
@@ -1234,6 +1268,65 @@ def _recipe_duties(work: Process, case: str, found: Derivation) -> list[_Candida
         goal = duties.Target(heat.stream, heat.port, heat.into, "recipe operation stream")
         candidate = _candidate(
             work, node, case, goal, duty, label, "recipe heat", heat.used, {}, found
+        )
+        if candidate is not None:
+            candidates.append(candidate)
+    return candidates
+
+
+def _machine_duties(
+    work: Process,
+    case: str,
+    nodes: list[Any],
+    kinds: dict[str, str | None],
+    at: dict[str, tuple[list[tuple[StreamDef, str]], list[tuple[StreamDef, str]]]],
+    found: Derivation,
+) -> list[_Candidate]:
+    """The shaft power of each compressor and pump with one material stream in and one out
+    (core#411, ADR 0102) on its energy stream: compared where it has a given or assumed duty,
+    reported where it is not known, else the candidates :func:`_put_duties` writes."""
+    from chemeascode.domains.process import duties, machines
+
+    candidates = []
+    for node in nodes:
+        ins, outs = at[node.id]
+        if kinds[node.id] != "pass-through" or len(ins) != 1 or len(outs) != 1:
+            continue
+        inlet = ins[0][0]
+        result = machines.solve(work, node, case, inlet, outs[0][0])
+        if result is None:
+            continue
+        label = f"{node.id} ({result.model})"
+        if result.power_kW is None:
+            found.duties.append(
+                (
+                    node.id,
+                    "info",
+                    f"{label}: no shaft power or outlet temperature: missing "
+                    + "; ".join(result.missing),
+                    "give the missing data (the step's efficiency: with its provenance and "
+                    "source), or the energy stream's duty and the outlet temperature",
+                    "info",
+                )
+            )
+            continue
+        goal, why = machines.target(work, node)
+        if goal is None:
+            if why:
+                found.duties.append(
+                    (
+                        node.id,
+                        "info",
+                        f"{label}: its shaft power is not written: {why}",
+                        "set energy_port: to the port of the energy stream that drives it",
+                        "info",
+                    )
+                )
+            continue
+        power = result.power_kW
+        duty = duties.ModelDuty(node.id, result.model, power, {"shaft power": power}, result.basis)
+        candidate = _candidate(
+            work, node, case, goal, duty, label, result.model, [inlet], result.inputs, found
         )
         if candidate is not None:
             candidates.append(candidate)

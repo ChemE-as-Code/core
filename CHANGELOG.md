@@ -15,9 +15,17 @@
 
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
   Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
+- `cheme process propagate` writes the shaft power and the outlet temperature of a
+  `Compressing` or `Pumping` pass-through step that declares `efficiency: {isentropic |
+  polytropic, provenance, source}` (core#411, ADR 0102). A compressor is computed as an ideal
+  gas (`ideal_gas` data, one stage) and a pump as an incompressible liquid
+  (`liquid_molar_volume`). The power goes on its energy stream (`energy_port`, else its one
+  energy stream in that is not heat) as `calculated`. A given value is compared, not
+  overwritten. A compressor or pump with both pressures but no efficiency gets a
+  `cheme.process-duty` info finding; no efficiency is assumed.
 - `cheme process propagate` writes the outlet temperature of an adiabatic mixer (a `Mixing`
   step without an energy stream) from its inlets' enthalpy at the components'
-  `liquid_heat_capacity`, or their ideal-gas enthalpy for vapour (ADR 0102, core#399); what it
+  `liquid_heat_capacity`, or their ideal-gas enthalpy for vapour (ADR 0104, core#399); what it
   lacks (a heat capacity, a phase change, an inlet temperature) is the new info finding
   `cheme.process-mixer-temperature`.
 - `cheme process propagate` passes a material stream through an expander (`DrivingByTurbine`)
