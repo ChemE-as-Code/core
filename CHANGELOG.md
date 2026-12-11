@@ -6,6 +6,11 @@
 
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
   Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
+- `cheme process propagate` writes the outlet temperature of an adiabatic mixer (a `Mixing`
+  step without an energy stream) from its inlets' enthalpy at the components'
+  `liquid_heat_capacity`, or their ideal-gas enthalpy for vapour (ADR 0102, core#399); what it
+  lacks (a heat capacity, a phase change, an inlet temperature) is the new info finding
+  `cheme.process-mixer-temperature`.
 
 ### Changed
 
