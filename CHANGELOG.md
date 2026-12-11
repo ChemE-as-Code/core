@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+## 1.17.0 (2026-12-11)
+
+Minor release. The design basis can state the share of a stream's flow that a line carries
+(`line_flow_shares`, ADR 0101), so `cheme.line-velocity` no longer splits a stream equally over
+lines that are used in turn, such as the loading arms of two berths. A splitter's split
+fractions take quantities with provenance (ADR 0100), and a line can end at a blind flange.
+Equilibrium and Gibbs steps write their duty on their heat stream, equilibrium reactions far on
+one side converge, and the stale check no longer reconverges recycle loops. LCA records are
+written to 10 significant digits, so `--check` passes on macOS and Linux alike; the packaged
+`ipcc2021` method uses the published AR6 SF6 values. No BFD/PFD or layout generator changed. On
+the library, `cheme validate` gives the same findings as 1.16.0 in every plant; LCA manifests
+and scenario records need one regeneration (the new version, the rounding, and SF6 where it is
+emitted).
+
 ### Added
 
 - `process/design-basis.yaml`: `line_flow_shares` states the share of a stream's flow that
