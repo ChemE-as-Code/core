@@ -244,4 +244,5 @@ nav:
       - "0099 Relief devices in the P&ID authoring API": adr/0099-relief-device-classes-in-the-pid-authoring-api.md
       - "0100 Splitter fractions as quantities with provenance": adr/0100-split-fractions-as-quantities.md
       - "0101 Stated share of a stream's flow in a line": adr/0101-line-flow-shares-in-the-design-basis.md
+      - "0102 cheme serve keeps layout answers in the user cache": adr/0102-serve-keeps-layout-answers-in-the-user-cache.md
       - Template: adr/template.md

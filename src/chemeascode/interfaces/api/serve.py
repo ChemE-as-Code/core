@@ -672,9 +672,7 @@ def _code_fingerprint() -> str:
     import re
     from importlib.metadata import PackageNotFoundError, requires, version
 
-    import chemeascode
-
-    root = Path(chemeascode.__file__).parent
+    root = Path(__file__).resolve().parents[2]  # the chemeascode package
     digest = hashlib.sha1(usedforsecurity=False)
     for path in sorted(root.rglob("*")):
         if "__pycache__" in path.parts or not path.is_file():
