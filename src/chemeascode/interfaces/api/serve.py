@@ -1382,7 +1382,16 @@ def create_app(
     def _layout_model(snapshot: Snapshot) -> dict[str, Any] | None:
         """The generated ``layout/plant-model.yaml`` at *snapshot*, as data; None without one
         (or when it is not a YAML mapping: validate reports it)."""
-        from chemeascode.domains.spatial.model import read
+
+        def read(text: str) -> dict[str, Any] | None:
+            # As ``spatial.model.read``, with libyaml's loader where installed: a model is
+            # megabytes of YAML, which it reads about four times faster, with the same result.
+            # (Not in ``spatial.model`` itself: that module is fingerprinted as a generator.)
+            try:
+                data = yaml.load(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+            except yaml.YAMLError:
+                return None
+            return data if isinstance(data, dict) else None
 
         try:
             found = _small(snapshot, LAYOUT_MODEL_FILE)

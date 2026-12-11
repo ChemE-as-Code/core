@@ -20,8 +20,9 @@
   large plant. `GET /api/layout` is computed once and kept, per commit, and for the working
   tree until a file it read (or the file listing) changes; `cheme serve` computes it in the
   background as soon as the plant's app is made (in a library, when the plant is first opened).
-  The generated plant model is read with libyaml's loader where installed (about four times
-  faster) and parsed once per content for the layout, the plan and the section drawings.
+  `cheme serve` reads the generated plant model with libyaml's loader where installed (about
+  four times faster) and parses it once per content for the layout, the plan and the section
+  drawings.
 
 ### Fixed
 
