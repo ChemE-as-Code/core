@@ -534,6 +534,45 @@ def converge(
     return plain()
 
 
+def reuse(process: Process, case: str) -> Any | None:
+    """The derivation :func:`converge` would give in *case*, from the tear values written
+    earlier, without iterating (core#447): None unless every tear can be iterated and its
+    iterated flow and composition are written by propagate with the current loop inputs
+    (:func:`loop_inputs`). The iterations are deterministic and start from the declared guess,
+    so with the same inputs they converge to the same rounded tear values; the derivation is
+    then the one rounded sweep from them (:func:`_written`). For the staleness check only:
+    ``cheme process propagate`` always converges. Not with design specifications (ADR 0070)."""
+    from chemeascode.domains.process.propagate import ours
+
+    fs = process.flowsheet
+    if not fs.tears or fs.specs or tear_problems(process, case):
+        return None
+    streams = {s.id: s for s in fs.streams}
+    tears = {t.stream: t for t in fs.tears}
+    inputs = loop_inputs(process, case, list(tears))
+    stored: dict[str, State] = {}
+    for sid in tears:
+        state = streams[sid].state.get(case)
+        fixed = _fixed(streams[sid], case)
+        guess = State()
+        for name in ("flow", "composition"):
+            if name in fixed:
+                continue
+            value = getattr(state, name) if state is not None else None
+            if not ours(value) or value.fingerprint != inputs:
+                return None
+            setattr(guess, name, value)
+        stored[sid] = guess
+    settings = fs.convergence or Convergence()
+    recycle = Recycle(
+        tears=list(tears),
+        method=settings.method,
+        max_iterations=settings.max_iterations,
+        converged=True,
+    )
+    return _written(process, case, recycle, tears, stored)
+
+
 def _moved(old: dict[str, float], new: dict[str, float]) -> bool:
     return any(
         abs(new.get(n, 0.0) - old.get(n, 0.0)) > 1e-12 * max(1.0, abs(old.get(n, 0.0)))

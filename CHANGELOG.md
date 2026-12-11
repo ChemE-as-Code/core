@@ -9,6 +9,10 @@
 
 ### Fixed
 
+- The staleness check of `cheme validate` no longer converges a recycle loop again when its
+  tear values are written on the current loop inputs: it sweeps once from them (core#447), so a
+  loop through a batch still is integrated once instead of once per iteration. The findings are
+  the same; `cheme process propagate` still converges from the declared guess.
 - Units (#92): kg/s, kg/h, t/h, mol/s, kmol/s and kmol/h convert without Pint, so a flow
   setpoint is compared without the `units` extra. A missing extra raises the typed
   `MissingExtra` (a `UnitError` naming `.extra`) that the control register checks instead of
