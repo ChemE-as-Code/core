@@ -42,10 +42,11 @@ export interface Theme {
 
 export type ColorMode = "normal" | "class" | "provenance";
 /**
- * How surfaces look: flat colours; physically based materials with shadows and ambient occlusion;
- * or those under a daylight sky with surface detail, haze and a camera's finish (photo).
+ * How surfaces look: flat colours; physically based materials with shadows and ambient occlusion
+ * (studio); or those under a daylight sky with surface detail, haze and a camera's finish
+ * (realistic, `layoutPhoto.ts`).
  */
-export type Look = "normal" | "realistic" | "photo";
+export type Look = "normal" | "studio" | "realistic";
 /** Which level of detail draws: by camera distance, all of it, or the envelopes only. */
 export type Detail = "auto" | "full" | "envelope";
 export type NavMode = "orbit" | "walk" | "fly";
@@ -140,7 +141,7 @@ const SELECT_COLOR = new THREE.Color("#3d8bfd");
 const FINDING_COLOR = new THREE.Color("#ff8a00");
 const CLASH = new THREE.Color(CLASH_COLOR);
 const DARK_AREA_BOOST = 2;
-/** The area slabs' opacity factor in the dark theme's realistic look (lit by the sun, tone mapped). */
+/** The area slabs' opacity factor in the dark theme's studio look (lit by the sun, tone mapped). */
 export const DARK_REAL_AREA_DAMP = 0.15;
 
 /**
@@ -242,7 +243,7 @@ export function stlBytes(meshes: THREE.Mesh[], { scale, base }: StlOptions): Arr
   return out.buffer;
 }
 
-/** Light of the photo look: sun (intensity, colour), sky (environment intensity) and exposure. */
+/** Light of the realistic look: sun (intensity, colour), sky (environment intensity) and exposure. */
 export const PHOTO_LIGHT = { sun: 3.8, sunColor: "#fff0d8", environment: 0.28, background: 0.6, exposure: 0.85 };
 /** Photo look: how far the model's diagram colours move towards grey (paint, not a legend). */
 export const PHOTO_DESATURATE = 0.25;
@@ -593,7 +594,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  // Counted per frame in draw(): the realistic look renders several passes.
+  // Counted per frame in draw(): the studio and realistic looks render several passes.
   renderer.info.autoReset = false;
   renderer.setSize(width(), height());
   renderer.domElement.className = "layout-canvas";
@@ -627,7 +628,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffffff, 1.4);
   const SUN_DIRECTION = new THREE.Vector3(-0.6, -0.9, 1.4).normalize();
-  /** Towards the sun: the photo look's sun is lower, to match its sky. */
+  /** Towards the sun: the realistic look's sun is lower, to match its sky. */
   const sunDirection = SUN_DIRECTION.clone();
   sun.position.copy(SUN_DIRECTION).multiplyScalar(span);
   scene.add(sun);
@@ -987,7 +988,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     if (colorMode === "class" && m.classColor) return color.set(m.classColor);
     const real = surfaceLook !== "normal" ? REAL_SURFACE[m.material]?.color : undefined;
     color.set(real ?? m.color);
-    if (surfaceLook === "photo") {
+    if (surfaceLook === "realistic") {
       if (m.layer === "areas") return color.lerp(PHOTO_AREA.color, PHOTO_AREA.mix);
       const grey = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
       color.lerp(greyColor.setRGB(grey, grey, grey), PHOTO_DESATURATE);
@@ -1036,7 +1037,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   /** Materials, opacity and shadows of every batch for the look, x-ray and theme. */
   function applyOpacity(list = batches): void {
     const real = surfaceLook !== "normal";
-    const photo = surfaceLook === "photo";
+    const photo = surfaceLook === "realistic";
     for (const batch of list) {
       const mat = batch.mesh.material;
       const surface = real ? REAL_SURFACE[batch.material] : undefined;
@@ -1044,9 +1045,9 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       // Realistic: jacketed insulation and gratings (cut by their alpha pattern) are solid.
       if (surface?.solid) opacity = 1;
       // Dark theme: in the normal look the area slabs are boosted to stay visible on the dark
-      // ground; the realistic look's sun and tone mapping light them up, so there they are
+      // ground; the studio look's sun and tone mapping light them up, so there they are
       // damped to a tint, and the ground still reads as a dark-theme ground.
-      // The photo look is daylight in either theme.
+      // The realistic look is daylight in either theme.
       if (batch.layer === "areas" && photo) opacity *= PHOTO_AREA.opacity;
       if (batch.layer === "areas" && dark && !photo) opacity = real ? opacity * DARK_REAL_AREA_DAMP : Math.min(opacity * DARK_AREA_BOOST, 0.6);
       if (xray && opacity >= 1) opacity = 0.22;
@@ -1210,7 +1211,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   }
 
   // -------------------------------------------------------------------------------------------
-  // Drawing: detail by distance, the sun's shadow frustum, the realistic composer.
+  // Drawing: detail by distance, the sun's shadow frustum, the studio and realistic composers.
   let realism: Realism | null = null;
   let photo: Photo | null = null;
   let detailShown = 0;
@@ -1264,10 +1265,10 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   function draw(): void {
     renderer.info.reset();
     updateDetail();
-    if (surfaceLook === "photo" && photo) {
+    if (surfaceLook === "realistic" && photo) {
       fitShadow();
       photo.render(camera);
-    } else if (surfaceLook === "realistic") {
+    } else if (surfaceLook === "studio") {
       fitShadow();
       realism ??= createRealism(renderer, scene, camera, width(), height());
       scene.environment = realism.environment;
@@ -1280,7 +1281,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     if (next === surfaceLook) return;
     surfaceLook = next;
     const real = surfaceLook !== "normal";
-    const isPhoto = surfaceLook === "photo";
+    const isPhoto = surfaceLook === "realistic";
     renderer.shadowMap.enabled = real;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     renderer.toneMapping = isPhoto ? THREE.ACESFilmicToneMapping : real ? THREE.NeutralToneMapping : THREE.NoToneMapping;
@@ -1575,10 +1576,10 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   const background = new THREE.Color();
   function setTheme(theme: Theme): void {
     background.set(theme.background);
-    if (surfaceLook !== "photo") scene.background = background;
+    if (surfaceLook !== "realistic") scene.background = background;
     groundMaterial.color.set(theme.ground);
     addGrid(theme.grid);
-    if (gridHelper) gridHelper.visible = surfaceLook !== "photo";
+    if (gridHelper) gridHelper.visible = surfaceLook !== "realistic";
     dark = theme.dark;
     applyOpacity();
     requestRender();

@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { mockApi } from "./fixtures";
 
 /**
- * The realistic and photo looks and the level of detail on the ASU fixture, and the frame rate at full
+ * The studio and realistic looks and the level of detail on the ASU fixture, and the frame rate at full
  * detail. `LAYOUT_SHOTS=<dir>` saves screenshots of each look for checking by eye. The frame rate must
  * meet the budget of 30 fps at full detail; on CI (`CI` set: software rendering) it is only reported,
  * and `LAYOUT_FPS_MIN` sets it explicitly.
@@ -51,22 +51,22 @@ async function shot(page: Page, name: string): Promise<void> {
 // frame-rate cap, so the benchmark measures the renderer rather than the display.
 test.use({ launchOptions: { args: ["--ignore-gpu-blocklist", "--enable-gpu", "--disable-gpu-vsync", "--disable-frame-rate-limit", ...(process.platform === "darwin" ? ["--use-angle=metal"] : [])] } });
 
-test.describe("realistic look and detail", () => {
+test.describe("studio look and detail", () => {
   test.describe.configure({ timeout: 120_000 });
   test.beforeEach(async ({ page }) => {
     await mockApi(page);
   });
 
-  test("turns the realistic look and the detail on, kept in the URL", async ({ page }) => {
+  test("turns the studio look and the detail on, kept in the URL", async ({ page }) => {
     await page.goto("/layout");
     await ready(page);
     await shot(page, "iso-normal");
-    const realistic = page.getByRole("button", { name: "Realistic" });
-    await expect(realistic).toHaveAttribute("aria-pressed", "false");
-    await realistic.click();
-    await expect(realistic).toHaveAttribute("aria-pressed", "true");
-    await expect(page).toHaveURL(/look=realistic/);
-    await shot(page, "iso-realistic");
+    const studio = page.getByRole("button", { name: "Studio" });
+    await expect(studio).toHaveAttribute("aria-pressed", "false");
+    await studio.click();
+    await expect(studio).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(/look=studio/);
+    await shot(page, "iso-studio");
 
     await page.getByLabel("Detail", { exact: true }).selectOption("full");
     await expect(page).toHaveURL(/detail=full/);
@@ -79,11 +79,11 @@ test.describe("realistic look and detail", () => {
     // Reloads as it was.
     await page.reload();
     await ready(page);
-    await expect(page.getByRole("button", { name: "Realistic" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Studio" })).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByLabel("Detail", { exact: true })).toHaveValue("envelope");
   });
 
-  test("turns the photo look on and off, kept in the URL, without errors", async ({ page }) => {
+  test("turns the realistic look on and off, kept in the URL, without errors", async ({ page }) => {
     // Console errors and uncaught exceptions; three reports a shader that fails to compile or link
     // with console.error ("THREE.WebGLProgram: Shader Error ...").
     const errors: string[] = [];
@@ -95,35 +95,35 @@ test.describe("realistic look and detail", () => {
 
     await page.goto("/layout");
     await ready(page);
+    const studio = page.getByRole("button", { name: "Studio" });
     const realistic = page.getByRole("button", { name: "Realistic" });
-    const photo = page.getByRole("button", { name: "Photo" });
-    await expect(photo).toHaveAttribute("aria-pressed", "false");
-    await photo.click();
-    await expect(photo).toHaveAttribute("aria-pressed", "true");
     await expect(realistic).toHaveAttribute("aria-pressed", "false");
-    await expect(page).toHaveURL(/look=photo/);
-    await page.evaluate(TWO_FRAMES);
-    await shot(page, "iso-photo");
-
-    // The two looks exclude each other.
     await realistic.click();
     await expect(realistic).toHaveAttribute("aria-pressed", "true");
-    await expect(photo).toHaveAttribute("aria-pressed", "false");
+    await expect(studio).toHaveAttribute("aria-pressed", "false");
     await expect(page).toHaveURL(/look=realistic/);
-    await photo.click();
-    await expect(photo).toHaveAttribute("aria-pressed", "true");
+    await page.evaluate(TWO_FRAMES);
+    await shot(page, "iso-realistic");
+
+    // The two looks exclude each other.
+    await studio.click();
+    await expect(studio).toHaveAttribute("aria-pressed", "true");
     await expect(realistic).toHaveAttribute("aria-pressed", "false");
+    await expect(page).toHaveURL(/look=studio/);
+    await realistic.click();
+    await expect(realistic).toHaveAttribute("aria-pressed", "true");
+    await expect(studio).toHaveAttribute("aria-pressed", "false");
 
     // Pressed again, it returns to the normal look.
-    await photo.click();
-    await expect(photo).toHaveAttribute("aria-pressed", "false");
+    await realistic.click();
+    await expect(realistic).toHaveAttribute("aria-pressed", "false");
     await expect(page).not.toHaveURL(/look=/);
     await page.evaluate(TWO_FRAMES);
 
-    // Reloads in the photo look, at full detail (every material hint's shader).
-    await page.goto("/layout?look=photo&detail=full");
+    // Reloads in the realistic look, at full detail (every material hint's shader).
+    await page.goto("/layout?look=realistic&detail=full");
     await ready(page);
-    await expect(page.getByRole("button", { name: "Photo" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "Realistic" })).toHaveAttribute("aria-pressed", "true");
     await page.evaluate(TWO_FRAMES);
     expect(errors).toEqual([]);
   });
@@ -140,7 +140,7 @@ test.describe("realistic look and detail", () => {
       ["platform", "64,44,16,72,52,11"],
       ["tanks", "110,93,15,124,110,4"],
     ] as const) {
-      for (const look of ["normal", "realistic", "photo"]) {
+      for (const look of ["normal", "studio", "realistic"]) {
         await page.goto(`/layout?cam=${cam}&layers=${LAYERS}${look === "normal" ? "" : `&look=${look}`}`);
         await ready(page);
         await shot(page, `${name}-${look}`);
@@ -186,18 +186,18 @@ test.describe("realistic look and detail", () => {
   });
 
   test("frame rate at full detail on the ASU", async ({ page }, info) => {
-    await page.goto("/layout?look=realistic&detail=full");
+    await page.goto("/layout?look=studio&detail=full");
     await ready(page);
     const real = await page.evaluate(() => (globalThis as unknown as Hook).__layoutRenderer!.benchmark(3000));
     const stats = await page.evaluate(() => (globalThis as unknown as Hook).__layoutRenderer!.stats());
     await page.goto("/layout?detail=full");
     await ready(page);
     const normal = await page.evaluate(() => (globalThis as unknown as Hook).__layoutRenderer!.benchmark(3000));
-    // The photo look (sky, surface noise, bloom, finish) is reported, not held to the budget.
-    await page.goto("/layout?look=photo&detail=full");
+    // The realistic look (sky, surface noise, bloom, finish) is reported, not held to the budget.
+    await page.goto("/layout?look=realistic&detail=full");
     await ready(page);
-    const photo = await page.evaluate(() => (globalThis as unknown as Hook).__layoutRenderer!.benchmark(3000));
-    const report = { realistic: real, photo, normal, batches: stats.batches, instanced: stats.instanced, instances: stats.instances, detail: stats.detail };
+    const realistic = await page.evaluate(() => (globalThis as unknown as Hook).__layoutRenderer!.benchmark(3000));
+    const report = { studio: real, realistic, normal, batches: stats.batches, instanced: stats.instanced, instances: stats.instances, detail: stats.detail };
     console.log(`layout fps: ${JSON.stringify(report)}`);
     info.annotations.push({ type: "fps", description: JSON.stringify(report) });
     expect(real.frames).toBeGreaterThan(1);
