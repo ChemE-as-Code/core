@@ -15,7 +15,6 @@ where the shape's origin lies.
 from __future__ import annotations
 
 import math
-import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -54,26 +53,19 @@ class PidEquipment:
     names: frozenset[str] = field(default_factory=frozenset)
 
 
-def _number(text: Any) -> int | float | None:
-    if text is None:
-        return None
-    found = re.search(r"\d+(?:\.\d+)?", str(text))
-    if found is None:
-        return None
-    value = float(found.group(0))
-    return int(value) if value.is_integer() else value
-
-
 def nozzle_dn(nozzle: Any) -> int | float | None:
-    """The DN of a nozzle, from its first piping node that states one."""
+    """The DN of a nozzle, from its first piping node that states one (an inch size such as
+    ``24"`` as its DN, 600)."""
+    from chemeascode.domains.piping.pipe_data import parse_dn
+
     for node in getattr(nozzle, "nodes", None) or ():
         for name in (
             "nominalDiameterNumericalValueRepresentation",
             "nominalDiameterRepresentation",
         ):
-            value = _number(getattr(node, name, None))
+            value = parse_dn(getattr(node, name, None))
             if value is not None:
-                return value
+                return int(value) if value.is_integer() else value
     return None
 
 

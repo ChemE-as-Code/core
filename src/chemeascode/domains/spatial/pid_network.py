@@ -21,8 +21,6 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from chemeascode.domains.spatial.pid_nozzles import _number
-
 
 @dataclass(frozen=True)
 class End:
@@ -90,10 +88,12 @@ def _tag(obj: Any) -> str | None:
 
 
 def _dn(obj: Any) -> float | None:
+    from chemeascode.domains.piping.pipe_data import parse_dn
+
     for name in ("nominalDiameterNumericalValueRepresentation", "nominalDiameterRepresentation"):
-        value = _number(getattr(obj, name, None))
+        value = parse_dn(getattr(obj, name, None))
         if value is not None:
-            return float(value)
+            return value
     return None
 
 

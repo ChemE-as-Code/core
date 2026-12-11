@@ -21,14 +21,71 @@ def _table() -> dict[str, Any]:
     return yaml.safe_load(DATA.read_text(encoding="utf-8"))
 
 
+#: DN of the nominal pipe sizes below NPS 4 (ISO 6708 / ASME B36.10M); from NPS 4 up, DN = 25 x NPS.
+_NPS_TO_DN = {
+    0.125: 6.0,
+    0.25: 8.0,
+    0.375: 10.0,
+    0.5: 15.0,
+    0.75: 20.0,
+    1.0: 25.0,
+    1.25: 32.0,
+    1.5: 40.0,
+    2.0: 50.0,
+    2.5: 65.0,
+    3.0: 80.0,
+    3.5: 90.0,
+}
+_FRACTIONS = {"½": " 1/2", "¼": " 1/4", "¾": " 3/4", "⅛": " 1/8", "⅜": " 3/8"}
+#: An inch size: ``24"``, ``1 1/2"``, ``1-1/2"``, ``3/4"``, ``1.5 in``, ``24 inch``, ``NPS 24``.
+_INCH = re.compile(
+    r"(?:\bNPS\s*)?"
+    r"(?:(?P<whole>\d+)(?:\s*-\s*|\s+)(?P<num>\d+)\s*/\s*(?P<den>\d+)"
+    r"|(?P<frac_num>\d+)\s*/\s*(?P<frac_den>\d+)"
+    r"|(?P<plain>\d+(?:[.,]\d+)?))"
+    r"\s*(?P<unit>\"|”|″|''|inch(?:es)?\b|in\b)?",
+    re.IGNORECASE,
+)
+
+
+def nps_to_dn(nps: float) -> float | None:
+    """The DN of a nominal pipe size in inches: 24 -> 600, 1.5 -> 40, 0.75 -> 20; None for a
+    size that is not a standard one."""
+    for size, dn in _NPS_TO_DN.items():
+        if abs(size - nps) < 1e-6:
+            return dn
+    if nps >= 4 and float(nps).is_integer():
+        return 25.0 * nps
+    return None
+
+
 def parse_dn(text: Any) -> float | None:
-    """The number of a DN: ``DN80``, ``DN 80``, ``80``, 80 -> 80.0; None when there is none."""
-    if text is None:
+    """The DN of a nominal diameter, mm: ``DN80``, ``DN 80``, ``80``, 80 -> 80.0; an inch size
+    (``24"``, ``1 1/2"``, ``3/4"``, ``1-1/2"``, ``1.5 in``, ``NPS 24``) -> its DN (600, 40,
+    20, 40, 40, 600); None when there is none or the inch size is not a standard one."""
+    if text is None or isinstance(text, bool):
         return None
     if isinstance(text, int | float):
         return float(text) if text > 0 else None
-    found = re.search(r"\d+(?:\.\d+)?", str(text))
-    return float(found.group(0)) if found else None
+    value = str(text).strip()
+    for char, spelled in _FRACTIONS.items():
+        value = value.replace(char, spelled)
+    metric = re.search(r"\bDN\s*(\d+(?:[.,]\d+)?)", value, re.IGNORECASE)
+    if metric:
+        return float(metric.group(1).replace(",", ".")) or None
+    found = _INCH.search(value)
+    if found is None:
+        return None
+    inch = bool(found.group("unit")) or bool(re.match(r"\s*NPS\b", value, re.IGNORECASE))
+    if found.group("num"):
+        nps = int(found.group("whole")) + int(found.group("num")) / max(int(found.group("den")), 1)
+        return nps_to_dn(nps)
+    if found.group("frac_num"):
+        return nps_to_dn(int(found.group("frac_num")) / max(int(found.group("frac_den")), 1))
+    number = float(found.group("plain").replace(",", "."))
+    if inch:
+        return nps_to_dn(number)
+    return number if number > 0 else None
 
 
 def outside_diameter(dn: float | None) -> float:

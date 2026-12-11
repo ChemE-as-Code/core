@@ -286,7 +286,7 @@ def test_line_list_cross_check(plant: Path):
         "    nominal_diameter: DN80\n"
         "    notes: reduced to DN50 at the pump\n"
         "    segments:\n"
-        "      - {number: S2, nominal_diameter: DN80}\n"
+        "      - {number: S2, nominal_diameter: '3\"'}\n"
         "      - {number: S3, nominal_diameter: DN25, notes: after the reducer}\n"
         "      - {number: S99, nominal_diameter: DN25}\n"
         "  - {number: '47126', from: P4712/N2, to: X, nominal_diameter: DN80}\n"
@@ -316,6 +316,7 @@ def test_line_list_cross_check(plant: Path):
     not_listed = by_rule["cheme.line-not-listed"][0]
     assert not_listed.file == "pid/P-01.xml" and not_listed.line
     mismatch = {f.ids[0]: f for f in by_rule["cheme.line-dn-mismatch"]}
+    # S2 is listed as 3" (DN 80) and drawn DN 80: no mismatch
     assert set(mismatch) == {"47124/S3", "47126"}
     assert mismatch["47124/S3"].line == 10
     assert "DN50" in mismatch["47124/S3"].message
@@ -391,7 +392,7 @@ def test_duplicate_list_entries_are_reported_and_each_checked(plant: Path):
         "    nominal_diameter: DN 80\n"
         "    segments:\n"
         "      - {number: S3, nominal_diameter: DN50}\n"
-        "      - {number: S1, nominal_diameter: NPS 3}\n"
+        "      - {number: S1, nominal_diameter: NPS 2}\n"
         "  - {number: '47124', from: a, to: b, nominal_diameter: DN 50}\n",
         encoding="utf-8",
     )
@@ -404,7 +405,8 @@ def test_duplicate_list_entries_are_reported_and_each_checked(plant: Path):
     assert "first on line 3" in duplicate.message
     mismatch = {(f.ids[0], f.line): f.message for f in by_rule["cheme.line-dn-mismatch"]}
     # Each entry is checked, at its own line and with its own DN.
-    assert ("47124/S1", 9) in mismatch and "NPS 3" in mismatch[("47124/S1", 9)]
+    # NPS 2 is DN 50, S1 is drawn DN 80
+    assert ("47124/S1", 9) in mismatch and "NPS 2" in mismatch[("47124/S1", 9)]
     assert ("47124", 10) in mismatch and "DN 50" in mismatch[("47124", 10)]
     assert ("47124", 3) not in mismatch
     [twice] = by_rule["cheme.instrument-duplicate"]

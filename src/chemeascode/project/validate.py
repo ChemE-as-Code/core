@@ -509,14 +509,17 @@ def _segment_end_findings(index: SheetIndex, model: Any, issues: list[Any]) -> l
 
 
 def _dn(node: Any) -> float | None:
-    """The numerical DN of a piping node (or segment, system), when it has one."""
+    """The numerical DN of a piping node (or segment, system), when it has one; an inch size
+    such as ``24"`` or ``1 1/2"`` as its DN (600, 40)."""
+    from chemeascode.domains.piping.pipe_data import parse_dn
+
     if node is None:
         return None
     for value in (
         getattr(node, "nominalDiameterNumericalValueRepresentation", None),
         getattr(node, "nominalDiameterRepresentation", None),
     ):
-        number = _number(value)
+        number = parse_dn(value)
         if number is not None:
             return number
     return None
@@ -1152,7 +1155,9 @@ def _line_dn_findings(
 ) -> list[Finding]:
     """One listed line against the PipingNetworkSystems drawn with its number."""
     findings: list[Finding] = []
-    wanted = _number(line.nominal_diameter)
+    from chemeascode.domains.piping.pipe_data import parse_dn
+
+    wanted = parse_dn(line.nominal_diameter)
     if wanted is not None:
         for index, system in drawn:
             actual = _dn(system)
@@ -1195,7 +1200,7 @@ def _line_dn_findings(
                 line.sheet,
             )
             continue
-        wanted = _number(listed_segment.nominal_diameter)
+        wanted = parse_dn(listed_segment.nominal_diameter)
         for index, segment in found:
             actual = _dn(segment)
             if wanted is None or actual is None or actual == wanted:
