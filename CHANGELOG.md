@@ -128,6 +128,13 @@ spare duties in asu-1), no error.
   `pac.value-invalid`: a standard volume carries a reference state the shared notation has no
   place for. The value stays as given. (2026-12-10-design-r6#3)
 
+### Fixed
+
+- `cheme assess lca --write` records no longer depend on the platform (#446): `lca/dataset.yaml`
+  and `lca/manifest.json` write floats to 10 significant digits, and every generated number
+  below 1e-12 in magnitude is written as 0, so `--check` passes on macOS and Linux alike.
+  Plants' LCA records need one regeneration.
+
 ## 1.15.0 (2026-12-10)
 
 Minor release. Aspen Plus becomes an experimental project-worker adapter (ADR 0097): a reviewed
