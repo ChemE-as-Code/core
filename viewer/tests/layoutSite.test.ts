@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { Layout, XY } from "@/api";
+import type { Box3 } from "@/lib/layoutModel";
 import { buildScene } from "@/lib/layoutScene";
 import { BELT, buildScenery, FENCE, freeStretches, KERB, polylineDistance, random, roadExits, type Slab } from "@/lib/layoutSite";
 import asuJson from "./fixtures/layout-asu.json";
@@ -136,6 +137,58 @@ describe("the ASU's scenery", () => {
     expect(bare.trees).toEqual([]);
     expect(bare.asphalt).toEqual([]);
     expect(bare.kerbs.length).toBeGreaterThan(0);
+  });
+});
+
+describe("other plots", () => {
+  type Ground = Parameters<typeof buildScenery>[0];
+  const plot = (roads: { id: string; points: XY[]; width: number }[], extra: Partial<Ground> = {}): Ground => ({
+    site: { width: 200, depth: 150, name: null },
+    ground: { roads, areas: [] },
+    itemBounds: new Map(),
+    ...extra,
+  });
+  const fenceOn = (s: ReturnType<typeof buildScenery>, road: { points: XY[]; width: number }) =>
+    s.fencePanels.flatMap((panel) => {
+      // Sample along each panel: none of it may stand on the road.
+      const [a, b] = ends(panel);
+      return Array.from({ length: 201 }, (_, i): XY => [a[0] + ((b[0] - a[0]) * i) / 200, a[1] + ((b[1] - a[1]) * i) / 200]);
+    }).filter((p) => polylineDistance(p, road.points) < road.width / 2);
+
+  it("opens the fence for a road that leaves at a shallow angle", () => {
+    const road = { id: "D", points: [[100, 75], [0, 75 - 100 * Math.tan(Math.PI / 6)]] as XY[], width: 8 };
+    const s = buildScenery(plot([road]));
+    expect(fenceOn(s, road)).toEqual([]);
+    expect(s.asphalt).toHaveLength(1); // it ends on the west edge and runs on
+  });
+
+  it("opens the fence for a road that runs through the boundary", () => {
+    const road = { id: "T", points: [[100, 100], [100, -50]] as XY[], width: 6 };
+    expect(fenceOn(buildScenery(plot([road])), road)).toEqual([]);
+  });
+
+  it("counts an end as an exit only on the boundary itself", () => {
+    const exits = roadExits([{ id: "X", points: [[50, 20], [0.3, -40]], width: 6 }], { width: 200, depth: 150 });
+    expect(exits).toEqual([]);
+  });
+
+  it("keeps trees off plant items outside the site too", () => {
+    const box = { min: [-40, 40, 0], max: [-20, 60, 5] } as Box3;
+    const s = buildScenery(plot([], { itemBounds: new Map([["equipment:X", box]]) }));
+    expect(s.trees.filter((t) => t.x > -45 && t.x < -15 && t.y > 35 && t.y < 65)).toEqual([]);
+    expect(s.trees.length).toBeGreaterThan(100);
+  });
+
+  it("stays quick on a large site with many bent roads", () => {
+    const roads = Array.from({ length: 30 }, (_, k) => ({
+      id: `R${k}`,
+      points: Array.from({ length: 20 }, (_, i): XY => (k % 2 ? [k * 33, i * 52 + (i % 2) * 5] : [i * 52 + (i % 2) * 5, k * 33])),
+      width: 7,
+    }));
+    const started = performance.now();
+    const s = buildScenery({ site: { width: 1000, depth: 1000, name: null }, ground: { roads, areas: [{ id: "A", box: [0, 0, 1000, 1000], kind: "process" }] }, itemBounds: new Map() });
+    expect(s.kerbs.length).toBeGreaterThan(100);
+    expect(performance.now() - started).toBeLessThan(4000);
   });
 });
 

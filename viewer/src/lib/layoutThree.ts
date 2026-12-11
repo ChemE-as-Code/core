@@ -1050,7 +1050,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       // ground; the studio look's sun and tone mapping light them up, so there they are
       // damped to a tint, and the ground still reads as a dark-theme ground.
       // The realistic look is daylight in either theme.
-      if (batch.layer === "areas" && photo) opacity *= PHOTO_AREA.opacity;
+      if (batch.layer === "areas" && photo) opacity = PHOTO_AREA.opacity;
       if (batch.layer === "areas" && dark && !photo) opacity = real ? opacity * DARK_REAL_AREA_DAMP : Math.min(opacity * DARK_AREA_BOOST, 0.6);
       if (xray && opacity >= 1) opacity = 0.22;
       const transparent = opacity < 1;
@@ -1303,7 +1303,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       photo.enable(true);
       if (!scenery) {
         scenery = sceneryObject(buildScenery(spec), plantCentre);
-        for (const layer of ["roads", "areas", "site"]) scenery.setLayer(layer, group(layer).visible);
+        for (const layer of ["roads", "areas", "site"]) scenery.setLayer(layer, groups.get(layer)?.visible ?? true);
       }
       scene.add(scenery.group);
     } else {

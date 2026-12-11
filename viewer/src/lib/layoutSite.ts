@@ -130,9 +130,41 @@ interface Road {
   width: number;
 }
 
-/** Whether `p` is on a road other than `self`, widened by `margin`. */
-function onRoad(roads: readonly Road[], p: XY, margin: number, self?: Road): boolean {
-  return roads.some((r) => r !== self && polylineDistance(p, r.points) < r.width / 2 + margin);
+/** The widest margin any test asks of {@link RoadIndex.near}. */
+const MAX_MARGIN = 4;
+const INDEX_CELL = 16;
+
+/**
+ * The road segments bucketed by plan cell, so the test whether a point is on a road looks at the
+ * few segments near it, not at every segment of every road (thousands of samples per road).
+ */
+export class RoadIndex {
+  private cells = new Map<string, { road: Road; a: XY; b: XY }[]>();
+  constructor(roads: readonly Road[]) {
+    for (const road of roads)
+      for (let i = 1; i < road.points.length; i++) {
+        const a = road.points[i - 1]!;
+        const b = road.points[i]!;
+        const reach = road.width / 2 + MAX_MARGIN;
+        const [cx0, cy0] = [Math.floor((Math.min(a[0], b[0]) - reach) / INDEX_CELL), Math.floor((Math.min(a[1], b[1]) - reach) / INDEX_CELL)];
+        const [cx1, cy1] = [Math.floor((Math.max(a[0], b[0]) + reach) / INDEX_CELL), Math.floor((Math.max(a[1], b[1]) + reach) / INDEX_CELL)];
+        for (let cx = cx0; cx <= cx1; cx++)
+          for (let cy = cy0; cy <= cy1; cy++) {
+            // Only the cells the widened segment reaches, so a long diagonal road fills a band.
+            const centre: XY = [(cx + 0.5) * INDEX_CELL, (cy + 0.5) * INDEX_CELL];
+            if (segmentDistance(centre, a, b) > reach + INDEX_CELL * Math.SQRT1_2) continue;
+            const key = `${cx},${cy}`;
+            let list = this.cells.get(key);
+            if (!list) this.cells.set(key, (list = []));
+            list.push({ road, a, b });
+          }
+      }
+  }
+  /** Whether `p` is on a road other than `self`, widened by `margin` (at most 4 m). */
+  near(p: XY, margin: number, self?: Road): boolean {
+    const list = this.cells.get(`${Math.floor(p[0] / INDEX_CELL)},${Math.floor(p[1] / INDEX_CELL)}`);
+    return !!list && list.some((s) => s.road !== self && segmentDistance(p, s.a, s.b) < s.road.width / 2 + Math.min(margin, MAX_MARGIN));
+  }
 }
 
 /**
@@ -141,7 +173,9 @@ function onRoad(roads: readonly Road[], p: XY, margin: number, self?: Road): boo
  */
 export function roadExits(roads: readonly Road[], site: { width: number; depth: number }, tolerance = 0.5): { road: Road; at: XY; direction: XY }[] {
   const out: { road: Road; at: XY; direction: XY }[] = [];
-  const onEdge = ([x, y]: XY) => Math.abs(x) < tolerance || Math.abs(y) < tolerance || Math.abs(x - site.width) < tolerance || Math.abs(y - site.depth) < tolerance;
+  const within = (v: number, max: number) => v > -tolerance && v < max + tolerance;
+  const onEdge = ([x, y]: XY) =>
+    ((Math.abs(x) < tolerance || Math.abs(x - site.width) < tolerance) && within(y, site.depth)) || ((Math.abs(y) < tolerance || Math.abs(y - site.depth) < tolerance) && within(x, site.width));
   for (const road of roads) {
     const n = road.points.length;
     if (n < 2) continue;
@@ -183,6 +217,7 @@ export function buildScenery(spec: Pick<SceneSpec, "site" | "ground" | "itemBoun
     out.asphalt.push(strip(a, b, 0, ROAD_RUN, run.width, ROAD_THICKNESS, -0.01));
   }
   const all = [...roads, ...runs];
+  const index = new RoadIndex(all);
 
   for (const road of all) {
     const top = runs.includes(road) ? ROAD_THICKNESS - 0.01 : ROAD_TOP;
@@ -194,17 +229,17 @@ export function buildScenery(spec: Pick<SceneSpec, "site" | "ground" | "itemBoun
       if (!runs.includes(road))
         for (const edge of [left, right]) {
           const [a, b] = [edge[i - 1]!, edge[i]!];
-          for (const [s0, s1] of freeStretches(a, b, (p) => onRoad(all, p, 0.05, road))) out.kerbs.push(strip(a, b, s0, s1, KERB.width, KERB.height, top));
+          for (const [s0, s1] of freeStretches(a, b, (p) => index.near(p, 0.05, road))) out.kerbs.push(strip(a, b, s0, s1, KERB.width, KERB.height, top));
         }
       // Edge lines, stopped short of the other roads.
       for (const edge of [lines.left, lines.right]) {
         const [a, b] = [edge[i - 1]!, edge[i]!];
-        for (const [s0, s1] of freeStretches(a, b, (p) => onRoad(all, p, 1, road))) out.markings.push(strip(a, b, s0, s1, MARKING.width, 0.01, top));
+        for (const [s0, s1] of freeStretches(a, b, (p) => index.near(p, 1, road))) out.markings.push(strip(a, b, s0, s1, MARKING.width, 0.01, top));
       }
       // The dashed centre line of a two-lane road.
       if (road.width >= TWO_LANES) {
         const [a, b] = [road.points[i - 1]!, road.points[i]!];
-        for (const [s0, s1] of freeStretches(a, b, (p) => onRoad(all, p, 1.5, road)))
+        for (const [s0, s1] of freeStretches(a, b, (p) => index.near(p, 1.5, road)))
           for (let s = s0; s + 0.5 < s1; s += MARKING.dash + MARKING.gap) out.markings.push(strip(a, b, s, Math.min(s + MARKING.dash, s1), MARKING.width, 0.01, top));
       }
     }
@@ -228,7 +263,8 @@ export function buildScenery(spec: Pick<SceneSpec, "site" | "ground" | "itemBoun
     [site.width, site.depth],
     [0, site.depth],
   ];
-  const gate = (p: XY) => exits.some(({ road, at }) => Math.hypot(p[0] - at[0], p[1] - at[1]) < road.width / 2 + 1.5);
+  // Open wherever a road (or its run on) covers the boundary, whatever the angle it crosses at.
+  const gate = (p: XY) => index.near(p, 1.5);
   for (let i = 0; i < 4; i++) {
     const a = corners[i]!;
     const b = corners[(i + 1) % 4]!;
@@ -262,8 +298,8 @@ export function buildScenery(spec: Pick<SceneSpec, "site" | "ground" | "itemBoun
       // Dense next to the fence, thinning out towards the fields; inside, scattered on free ground.
       const keep = d > 0 ? (d < 4 ? 0 : d < 30 ? 0.8 : 0.8 * Math.max(0, 1 - (d - 30) / (BELT - 30))) : d > -5 ? 0 : 0.22;
       if (r1 >= keep) continue;
-      if (onRoad(all, p, 4)) continue;
-      if (d <= 0 && (inArea(p, 4) || plant.some((b) => inBox(p, b, 5)))) continue;
+      if (index.near(p, 4)) continue;
+      if (inArea(p, 4) || plant.some((b) => inBox(p, b, 5))) continue;
       const conifer = r2 < 0.35;
       const height = conifer ? 9 + r3 * 8 : 6 + r3 * 7;
       out.trees.push({ x: p[0], y: p[1], height, crown: height * (conifer ? 0.22 : 0.34), kind: conifer ? "conifer" : "broadleaf", shade: r4 });
