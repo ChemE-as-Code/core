@@ -48,6 +48,15 @@
 
 ### Fixed
 
+- The LCA records no longer write a tiny but real number as 0 (regression of 1.17.0, #446):
+  every generated number below 1e-12 in magnitude was written as 0 in `lca/dataset.yaml`,
+  `manifest.json`, `results.csv`, `results.md` and `gaps.csv`, which dropped e.g. a waste
+  incinerator's dioxin emission of 2.8e-13 kg per kg of waste. The records keep 10 significant
+  digits; the float residue of terms that cancel (a fossil carbon content of `1.11022e-16` kg C
+  where the product's carbon is all biogenic) is now set to 0 where the sum is taken, relative to
+  its terms (below 1e-9 of the sum of their magnitudes): the category totals, the PCF lines
+  (fossil, excluding, including, fossil carbon), the carbon residual and the balance residuals.
+  Plant repositories regenerate their LCA records once (`cheme assess lca --write`).
 - Nominal diameters in inches (`24"`, `1 1/2"`, `1-1/2"`, `3/4"`, `1.5 in`, `NPS 24`) are read
   as their DN (600, 40, 40, 20, 40, 600) by the 3D model's pipe and nozzle diameters, the
   routing, insulation and spans, the material take-off, line velocities, the layout gates and

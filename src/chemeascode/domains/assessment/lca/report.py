@@ -71,6 +71,7 @@ from chemeascode.domains.assessment.lca.inventory import LCA_FILE, Inventory, in
 from chemeascode.domains.assessment.lca.linking import link_findings
 from chemeascode.domains.assessment.lca.mapping_profiles import profile_flows
 from chemeascode.domains.assessment.lca.methods import categories as packaged_methods
+from chemeascode.domains.assessment.lca.net import net
 from chemeascode.domains.assessment.lca.quality import rating, score
 from chemeascode.domains.assessment.lca.schemas import (
     CREDITING_MODELS,
@@ -171,19 +172,18 @@ RESULT_COLUMNS = (
 )
 
 
-#: Significant digits of the floats ``lca/dataset.yaml`` and ``lca/manifest.json`` record, and
-#: the magnitude below which a generated number is written as 0. The solve and the sums differ
-#: in their last digits between platforms (libm, BLAS, summation order); the records must not
-#: (#446), or ``cheme assess lca --check`` fails on the platform that did not write them.
+#: Significant digits of the floats ``lca/dataset.yaml`` and ``lca/manifest.json`` record. The
+#: solve and the sums differ in their last digits between platforms (libm, BLAS, summation
+#: order); the records must not (#446), or ``cheme assess lca --check`` fails on the platform
+#: that did not write them. There is no absolute cutoff: a tiny number can be a real emission
+#: (dioxin at 1e-13 kg/kg). The residue of terms that cancel (``1.11022e-16`` kg C where 0 is
+#: meant) is set to 0 where the sum is taken, relative to its terms (:func:`.net.net`).
 DIGITS = 10
-ZERO = 1e-12
 
 
 def _stable(value: float) -> float:
-    """``value`` to :data:`DIGITS` significant digits, 0 below :data:`ZERO`."""
-    if abs(value) < ZERO:
-        return 0.0
-    return float(f"{value:.{DIGITS}g}")
+    """``value`` to :data:`DIGITS` significant digits (-0.0 as 0.0)."""
+    return float(f"{value:.{DIGITS}g}") + 0.0
 
 
 def _stable_tree(data: Any) -> Any:
@@ -198,7 +198,7 @@ def _stable_tree(data: Any) -> Any:
 
 
 def _g(value: float) -> str:
-    return f"{0.0 if abs(value) < ZERO else value:.6g}"
+    return f"{value + 0.0:.6g}"  # + 0.0: -0.0 is written 0
 
 
 @dataclass
@@ -301,11 +301,11 @@ class LcaReport:
 
     def totals(self, scenario: str = BASELINE, phase: str | None = None) -> dict[str, float]:
         """Total impact per category id, per functional unit, in *scenario* (and *phase*)."""
-        found = {c.id: 0.0 for c in self.categories}
+        terms: dict[str, list[float]] = {c.id: [] for c in self.categories}
         for impact in self.impacts:
             if impact.scenario == scenario and (phase is None or impact.phase == phase):
-                found[impact.category] += impact.value
-        return found
+                terms[impact.category].append(impact.value)
+        return {k: net(v) for k, v in terms.items()}
 
     def comparability(self, scenario: str) -> dict[str, list[str] | None]:
         """Per category of *scenario*: the exchanges the baseline characterises that are gaps
@@ -1613,10 +1613,11 @@ def _comparison(report: LcaReport, scope: LcaFile, run: Any) -> list[dict[str, A
     inv = report.inventory
     fu = scope.functional_unit.product
     current = inv.shares.get(fu, 1.0) if inv.method != "substitution" else 1.0
-    burden = {c.id: 0.0 for c in report.categories}
+    terms: dict[str, list[float]] = {c.id: [] for c in report.categories}
     for impact in report.impacts:
         if impact.scenario == BASELINE and not impact.key.startswith("substitution:"):
-            burden[impact.category] += impact.value
+            terms[impact.category].append(impact.value)
+    burden = {k: net(v) for k, v in terms.items()}
     found = []
     for method, shares, why in inv.comparison:
         entry: dict[str, Any] = {"method": method, "current": method == inv.method}
@@ -1654,10 +1655,11 @@ def _comparison(report: LcaReport, scope: LcaFile, run: Any) -> list[dict[str, A
                     }
                 )
                 continue
-            totals = {k: v / current for k, v in burden.items()}
+            credited = {k: [v / current] for k, v in burden.items()}
             report.credits += impacts
             for impact in impacts:
-                totals[impact.category] += impact.value
+                credited[impact.category].append(impact.value)
+            totals = {k: net(v) for k, v in credited.items()}
         found.append({**entry, "share": share, "totals": totals, "problem": ""})
     return found
 

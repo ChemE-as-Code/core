@@ -53,6 +53,7 @@ from typing import Any
 from chemeascode.domains.assessment.lca.allocation import _released
 from chemeascode.domains.assessment.lca.carbon import CO2_CAS, Load, _stock_change, trace
 from chemeascode.domains.assessment.lca.methods import normalise_cas
+from chemeascode.domains.assessment.lca.net import net
 from chemeascode.domains.assessment.lca.schemas import (
     ASH,
     COMPOSITION_ROUNDING,
@@ -185,8 +186,8 @@ class Closure:
 
     @property
     def residual(self) -> float:
-        """In minus out."""
-        return self.inputs - self.outputs
+        """In minus out (0 when they agree to the float residue)."""
+        return net((self.inputs, -self.outputs))
 
     @property
     def relative(self) -> float:
