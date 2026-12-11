@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- `cheme serve` keeps each plant's layout answer in the user cache directory (`$CHEME_CACHE_DIR`,
+  else e.g. `~/.cache/cheme-as-code`; ADR 0101), so after a restart the layout page opens at once
+  while the plant's files and cheme-as-code are unchanged. Computing it loads each P&ID sheet once
+  instead of twice.
+
 ### Added
 
 - Skill `safeguard-defeat-review` (domains/safety): which valves, blinds, bypasses, inhibits

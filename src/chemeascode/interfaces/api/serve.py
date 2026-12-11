@@ -65,6 +65,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from chemeascode.domains.chemistry.catalysts import CATALYSTS_FILE, Catalysts
@@ -663,6 +664,78 @@ PYDEXPI_MODULES = (
 )
 
 
+@functools.cache
+def _code_fingerprint() -> str:
+    """A digest of cheme-as-code's own files (code and packaged data) and of pyDEXPI's
+    version: an answer kept on disk is only served by the code that computed it."""
+    from importlib.metadata import PackageNotFoundError, version
+
+    import chemeascode
+
+    root = Path(chemeascode.__file__).parent
+    digest = hashlib.sha1(usedforsecurity=False)
+    for path in sorted(root.rglob("*")):
+        if "__pycache__" in path.parts or not path.is_file():
+            continue
+        digest.update(path.relative_to(root).as_posix().encode() + b"\0")
+        digest.update(path.read_bytes())
+    with contextlib.suppress(PackageNotFoundError):
+        digest.update(version("pydexpi").encode())
+    return digest.hexdigest()
+
+
+class _LayoutDisk:
+    """The working tree's ``/api/layout`` answer of one plant, kept in the user cache
+    directory (ADR 0101) with what it was built from (:attr:`Snapshot.seen`) and the code
+    that built it. Only an optimisation: any failure reads as no answer, or is not written."""
+
+    FORMAT = 1
+
+    def __init__(self, root: Path) -> None:
+        from chemeascode.foundation.userdata import user_cache_dir
+
+        self.root = str(root.resolve())
+        name = hashlib.sha1(self.root.encode(), usedforsecurity=False).hexdigest()
+        self.path = user_cache_dir() / "serve" / "layout" / f"{name}.json"
+
+    def load(self) -> tuple[dict[str, str | None], bytes] | None:
+        """``(seen, answer)`` as kept, when it was built by this code from this plant."""
+        try:
+            kept = json.loads(self.path.read_bytes())
+            if (
+                kept.get("format") != self.FORMAT
+                or kept.get("root") != self.root
+                or kept.get("code") != _code_fingerprint()
+            ):
+                return None
+            seen = {str(k): (v if v is None else str(v)) for k, v in kept["seen"].items()}
+            return seen, kept["answer"].encode("utf-8")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return None
+
+    def save(self, seen: dict[str, str | None], answer: bytes) -> None:
+        kept = {
+            "format": self.FORMAT,
+            "root": self.root,
+            "code": _code_fingerprint(),
+            "seen": seen,
+            "answer": answer.decode("utf-8"),
+        }
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            partial = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
+            partial.write_bytes(json.dumps(kept).encode("utf-8"))
+            os.replace(partial, self.path)
+        except OSError:
+            pass
+
+
+#: The endpoints that answer without pyDEXPI (``/api/layout`` waits for it itself when it has to
+#: compute): with ``create_app(pydexpi_in_background=True)`` they answer while it is imported.
+#: ``tests/test_serve.py`` checks that none of them imports it.
+WITHOUT_PYDEXPI = frozenset({"/api/repo", "/api/branches", "/api/layout"})
+
+
 def import_pydexpi() -> None:
     """Import :data:`PYDEXPI_MODULES` in this thread."""
     import importlib
@@ -677,6 +750,8 @@ def create_app(
     allowed_hosts: list[str] | None = None,
     run_checks_allowed: bool = True,
     warm: bool = False,
+    disk_cache: bool = False,
+    pydexpi_in_background: bool = False,
 ) -> FastAPI:
     """The FastAPI app serving the plant repository at (or above) *repo_root*.
 
@@ -687,9 +762,28 @@ def create_app(
     (:func:`serve` turns it off on a non-local bind without ``--allow-remote-checks``).
     *warm*: compute the working tree's layout in a background thread at once, so the layout
     page opens without waiting (:func:`serve` sets it; ``cheme export-static`` does not).
+    *disk_cache*: keep the working tree's layout answer in the user cache directory too
+    (outside the repository; ADR 0101), so a restarted server serves it at once while the
+    files it was built from are unchanged (:func:`serve` sets it).
+    *pydexpi_in_background*: import pyDEXPI (seconds: it builds the schemas of its classes) in
+    one background thread instead of before returning, so the server starts listening at once;
+    a request waits for it unless its endpoint is in :data:`WITHOUT_PYDEXPI` (:func:`serve` sets
+    it for one plant).
     """
     repo = Repo(Workspace.find(repo_root).root)
-    import_pydexpi()
+    pydexpi_ready = threading.Event()
+    if pydexpi_in_background:
+
+        def import_in_background() -> None:
+            try:
+                import_pydexpi()
+            finally:  # a failed import fails the requests that need it, as it would have here
+                pydexpi_ready.set()
+
+        threading.Thread(target=import_in_background, name="import-pydexpi", daemon=True).start()
+    else:
+        import_pydexpi()
+        pydexpi_ready.set()
     ui = ui_dir.resolve() if ui_dir else None
     if ui is not None and not (ui / "index.html").is_file():
         raise FileNotFoundError(f"{ui} has no index.html")
@@ -719,6 +813,14 @@ def create_app(
     hosts = {name.lower() for name in allowed_hosts or LOCAL_HOSTS}
     token = secrets.token_urlsafe(32)
     check_run = threading.Lock()
+
+    @app.middleware("http")
+    async def _after_pydexpi(request: Request, call_next):
+        # Registered first, so it runs after the host check below.
+        path = request.url.path
+        if not pydexpi_ready.is_set() and path.startswith("/api/") and path not in WITHOUT_PYDEXPI:
+            await run_in_threadpool(pydexpi_ready.wait)
+        return await call_next(request)
 
     @app.middleware("http")
     async def _check_host(request: Request, call_next):
@@ -1151,64 +1253,53 @@ def create_app(
         read = _list_read(snapshot, kind)
         return read.model if read is not None else None
 
-    def _drawn_tags(snapshot: Snapshot, files: list[str]) -> set[str]:
-        """The tags drawn on the sheets (not line numbers), cached per file content."""
+    def _sheet_facts(snapshot: Snapshot, path: str) -> tuple[frozenset[str], dict[str, frozenset]]:
+        """The tags drawn on sheet *path* (not line numbers) and the nozzle names of each
+        equipment tag on it, from one load of the sheet, cached per file content; nothing for
+        a sheet that is absent, not served or does not load (validate says why)."""
         from chemeascode.domains.piping.sheet_query import sheet_items
+        from chemeascode.domains.spatial.pid_nozzles import sheet_equipment
 
+        try:
+            found = _small(snapshot, path)
+            if found is None:
+                return frozenset(), {}
+            content, sha = found
+            drawing, sha = _drawing(snapshot, path, sha)
+        except ApiError:
+            return frozenset(), {}
+
+        def compute() -> tuple[frozenset[str], dict[str, frozenset]]:
+            try:
+                model = load_model(content, drawing)
+            except Exception:  # noqa: BLE001 - an unloadable sheet draws nothing here
+                return frozenset(), {}
+            try:
+                items = sheet_items(model, path)
+                tags = frozenset(i.tag.strip() for i in items if i.tag and i.kind != "line")
+            except Exception:  # noqa: BLE001 - as an unloadable sheet
+                tags = frozenset()
+            try:
+                nozzles = {tag: item.names for tag, item in sheet_equipment(model, path).items()}
+            except Exception:  # noqa: BLE001 - as an unloadable sheet
+                nozzles = {}
+            return tags, nozzles
+
+        return tags_cache.get_or_compute(("sheet", path, sha), compute)
+
+    def _drawn_tags(snapshot: Snapshot, files: list[str]) -> set[str]:
+        """The tags drawn on the sheets (not line numbers)."""
         tags: set[str] = set()
         for path in files:
-            try:
-                found = _small(snapshot, path)
-            except ApiError:
-                continue
-            if found is None:
-                continue
-            content, sha = found
-            try:
-                drawing, sha = _drawing(snapshot, path, sha)
-            except ApiError:
-                continue
-
-            def compute(
-                content: bytes = content, path: str = path, drawing: bytes | None = drawing
-            ) -> frozenset[str]:
-                try:
-                    items = sheet_items(load_model(content, drawing), path)
-                except Exception:  # noqa: BLE001 - an unloadable sheet draws nothing here; validate says why
-                    return frozenset()
-                return frozenset(i.tag.strip() for i in items if i.tag and i.kind != "line")
-
-            tags |= tags_cache.get_or_compute((path, sha), compute)
+            tags |= _sheet_facts(snapshot, path)[0]
         return tags
 
     def _nozzle_names(snapshot: Snapshot, files: list[str]) -> dict[str, set[str]]:
-        """The nozzle names of each equipment tag on the sheets, cached per file content."""
-        from chemeascode.domains.spatial.pid_nozzles import sheet_equipment
-
+        """The nozzle names of each equipment tag on the sheets (the first sheet's, for a tag
+        on several)."""
         found: dict[str, set[str]] = {}
         for path in files:
-            try:
-                small = _small(snapshot, path)
-            except ApiError:
-                continue
-            if small is None:
-                continue
-            content, sha = small
-            try:
-                drawing, sha = _drawing(snapshot, path, sha)
-            except ApiError:
-                continue
-
-            def compute(
-                content: bytes = content, path: str = path, drawing: bytes | None = drawing
-            ) -> dict[str, frozenset]:
-                try:
-                    items = sheet_equipment(load_model(content, drawing), path)
-                except Exception:  # noqa: BLE001 - an unloadable sheet draws nothing here; validate says why
-                    return {}
-                return {tag: item.names for tag, item in items.items()}
-
-            for tag, names in tags_cache.get_or_compute(("nozzles", path, sha), compute).items():
+            for tag, names in _sheet_facts(snapshot, path)[1].items():
                 found.setdefault(tag, set(names))
         return found
 
@@ -1225,6 +1316,8 @@ def create_app(
             lock = layout_locks.setdefault(key, threading.Lock())
         with lock:
             cached = layout_cache.get(key)
+            if cached is None and snapshot.commit is None and disk_cache:
+                cached = _LayoutDisk(repo.root).load()
             if cached is not None:
                 seen, answer = cached
                 if snapshot.commit is not None or Snapshot(repo, None).unchanged(seen):
@@ -1232,12 +1325,15 @@ def create_app(
                         if path != _ENTRIES and mark is not None:
                             _record(path)
                     return answer
+            pydexpi_ready.wait()  # computing it loads the P&IDs
             snapshot.seen = {}
             try:
                 answer = JSONResponse(jsonable_encoder(_compute_layout(snapshot))).body
             finally:
                 seen, snapshot.seen = snapshot.seen, None
             layout_cache.put(key, (seen, answer))
+            if snapshot.commit is None and disk_cache:
+                _LayoutDisk(repo.root).save(seen, answer)
             return answer
 
     def _compute_layout(snapshot: Snapshot) -> dict[str, Any]:
@@ -2360,7 +2456,9 @@ def serve(
 
     # Each plant's layout is computed in the background as soon as its app is made (at start,
     # or in a library when the plant is first opened), so its layout page opens without waiting.
-    make: Callable[..., Any] = functools.partial(create_app, warm=True)
+    make: Callable[..., Any] = functools.partial(
+        create_app, warm=True, disk_cache=True, pydexpi_in_background=True
+    )
     if library:
         from chemeascode.interfaces.api.library import create_library_app
 
