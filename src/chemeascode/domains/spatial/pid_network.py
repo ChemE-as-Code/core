@@ -21,8 +21,6 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from chemeascode.domains.spatial.pid_nozzles import _number
-
 
 @dataclass(frozen=True)
 class End:
@@ -90,11 +88,13 @@ def _tag(obj: Any) -> str | None:
 
 
 def _dn(obj: Any) -> float | None:
-    for name in ("nominalDiameterNumericalValueRepresentation", "nominalDiameterRepresentation"):
-        value = _number(getattr(obj, name, None))
-        if value is not None:
-            return float(value)
-    return None
+    from chemeascode.domains.piping.pipe_data import node_dn
+
+    return node_dn(
+        getattr(obj, "nominalDiameterNumericalValueRepresentation", None),
+        getattr(obj, "nominalDiameterRepresentation", None),
+        getattr(obj, "nominalDiameterTypeRepresentation", None),
+    )
 
 
 def sheet_network(model: Any, sheet: str) -> list[Segment]:
