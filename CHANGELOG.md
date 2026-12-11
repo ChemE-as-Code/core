@@ -69,8 +69,9 @@ spare duties in asu-1), no error.
   streams. It also reports `cheme.upstream-stale` where a stream a datasheet rests on has stale
   calculated values. A re-rated P-301A now names P-301B, the electrical list, the cost basis
   and the equipment estimate.
-- Viewer: a photo look for the 3D layout (`/layout?look=photo`, the toolbar's "Photo" beside
-  "Realistic"): the realistic materials under a daylight sky with clouds and a matching
+- Viewer: a realistic look for the 3D layout (`/layout?look=realistic`, the toolbar's "Realistic";
+  the earlier realistic look is now "Studio", `look=studio`, and `look=photo` reads as realistic):
+  the studio materials under a daylight sky with clouds and a matching
   environment light, procedural surface detail by material (colour and roughness variation,
   bumps, grime near the ground, dust on surfaces facing up), a gravel site ground in a landscape
   that fades into the horizon haze, ambient occlusion, a faint bloom, ACES filmic tone mapping and a lens

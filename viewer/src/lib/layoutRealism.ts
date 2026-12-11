@@ -1,5 +1,6 @@
 /**
- * The realistic look of the layout view: physically based surfaces by material hint, an
+ * The studio look of the layout view (`look=studio`; the realistic look builds on its
+ * materials): physically based surfaces by material hint, an
  * environment map (three's `RoomEnvironment`), a soft shadow map from the sun and screen-space
  * ambient occlusion (a GTAO pass) behind an effect composer with multisampling.
  *
@@ -14,7 +15,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 /**
- * Surfaces of the realistic look by material hint: colour (when the material, not the item,
+ * Surfaces of the studio and realistic looks by material hint: colour (when the material, not the item,
  * decides it), roughness, metalness and whether a translucent layer turns solid.
  */
 export const REAL_SURFACE: Record<string, { color?: string; roughness: number; metalness: number; solid?: boolean }> = {
@@ -127,7 +128,7 @@ export interface Realism {
   dispose(): void;
 }
 
-/** The composer, ambient occlusion and environment of the realistic look (made on first use). */
+/** The composer, ambient occlusion and environment of the studio look (made on first use). */
 export function createRealism(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, width: number, height: number): Realism {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = new RoomEnvironment();

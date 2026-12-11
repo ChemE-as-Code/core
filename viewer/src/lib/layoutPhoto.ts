@@ -1,5 +1,6 @@
 /**
- * The photo look of the layout view: the realistic look's materials under an outdoor daylight
+ * The realistic look of the layout view (`look=realistic`; "photo" in the code): the studio
+ * look's materials under an outdoor daylight
  * setting, meant to read as a photograph of the plant rather than as a model.
  *
  * - A physical sky (three's Preetham `Sky` with clouds) as the background, its sun the scene's
@@ -330,7 +331,7 @@ export interface Photo extends Realism {
   enable(on: boolean): void;
 }
 
-/** The sky, its environment, the land and the composer of the photo look (made on first use). */
+/** The sky, its environment, the land and the composer of the realistic look (made on first use). */
 export function createPhoto(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, width: number, height: number, options: PhotoOptions): Photo {
   // The sky, rendered once into a cube map for the background, and below the horizon its haze.
   const sky = new Sky();
