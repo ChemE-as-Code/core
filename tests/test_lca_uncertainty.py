@@ -373,7 +373,8 @@ def test_cas_normalised_and_origin_ranked() -> None:
     assert normalise_cas(" 000124-38-9 ") == "124-38-9"
     assert factor("ipcc2021-gwp100", "000074-82-8", "air", "biogenic") == 27.0
     assert factor("ipcc2021-gwp20", "74-82-8", "air", "biogenic") == 79.7
-    assert factor("ipcc2021-gwp100", "2551-62-4", "air", "fossil") == 25200.0
+    assert factor("ipcc2021-gwp100", "2551-62-4", "air", "fossil") == 24300.0
+    assert factor("ipcc2021-gwp20", "2551-62-4", "air", "fossil") == 18200.0  # core#442
     fossil = ["Carbon dioxide, fossil", "Carbon dioxide (fossil)"]
     biogenic = ["Carbon dioxide, non-fossil", "carbon dioxide (biogenic)"]
     luc = "Carbon dioxide, from soil or biomass stock"  # land-use change
