@@ -4,6 +4,16 @@
 
 ### Added
 
+- Skill `safeguard-defeat-review` (domains/safety): which valves, blinds, bypasses, inhibits
+  and temporary changes can silently defeat a safeguard (block valves under relief devices and on
+  depressuring paths, closed root valves on trip transmitters, bypasses round protective valves,
+  check valves relied on as isolation or as overpressure protection), how to trace each
+  safeguard's path with `cheme show`, what the model cannot record (normal and locked positions),
+  the controls in order of strength (design out, lock or interlock, CSO/CSC/LO/LC with a register
+  and verification, MOC for temporary changes, override registers) and how to write it into a
+  HAZOP study. Listed in the `process-safety` hub and linked from `safeguard-crediting`,
+  `relief-scenarios`, `hazop-study`, `pid-design-pressure-relief` and
+  `pid-design-isolation-vents-drains`.
 - `process/simulation.yaml`: a splitter's `split` fractions take a quantity with `provenance` and
   `source` (unit none, `1` or `%`), as every other spec does; bare numbers still read (#294,
   ADR 0100).

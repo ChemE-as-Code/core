@@ -1,6 +1,6 @@
 ---
 name: process-safety
-description: Hub for process-safety questions about why a protective device or safeguard is there, which cause it answers and what a drawing cannot settle - relief scenarios, crediting safeguards, equipment-specific HAZOP causes, hazardous-area classification and the HAZOP study skills. Use first when the question is about hazards rather than about what is drawn, then follow to the member skill.
+description: Hub for process-safety questions about why a protective device or safeguard is there, which cause it answers and what a drawing cannot settle - relief scenarios, crediting safeguards, what can defeat a safeguard, equipment-specific HAZOP causes, hazardous-area classification and the HAZOP study skills. Use first when the question is about hazards rather than about what is drawn, then follow to the member skill.
 ---
 
 # Process safety (hub)
@@ -31,6 +31,7 @@ reactor-hazards`), core has no calculation for this. Members, by flat name:
 |---|---|
 | `relief-scenarios` | Why a relief device is there, which cause governs its size, when none is required |
 | `safeguard-crediting` | Whether something counts as an independent protection layer against a given cause |
+| `safeguard-defeat-review` | Which valves, blinds, bypasses, inhibits and temporary changes can silently disable a safeguard, check valves relied on as isolation or overpressure protection, and how each is controlled |
 | `process-safety-lopa-and-sil` | Layer of protection analysis of a HAZOP scenario against the project's tolerable frequency, and the SIL a trip then needs |
 | `hazop-equipment-causes` | Which deviations and causes are credible for pumps, compressors, separators, heaters, exchangers, reactors, tanks |
 | `area-classification` | Release sources, zones in `layout/zones.yaml`, purged and pressurised enclosures |
