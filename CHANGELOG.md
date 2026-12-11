@@ -39,8 +39,12 @@
 
 - `process/simulation.yaml`: a splitter's `split` fractions take a quantity with `provenance` and
   `source` (unit none, `1` or `%`), as every other spec does; bare numbers still read (#294,
+<<<<<<< HEAD
   ADR 0099).
 >>>>>>> 145a17ed (Simulation: splitter split fractions take quantities with provenance (#294))
+=======
+  ADR 0100).
+>>>>>>> 69074706 (ADR 0099 is taken (relief devices): the split-fraction ADR is 0100)
 
 ## 1.16.0 (2026-12-10)
 

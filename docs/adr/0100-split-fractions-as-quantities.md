@@ -1,4 +1,4 @@
-# 0099. Splitter fractions in simulation.yaml are quantities with provenance
+# 0100. Splitter fractions in simulation.yaml are quantities with provenance
 
 - **Status:** Proposed
 - **Date:** 2026-12-11
