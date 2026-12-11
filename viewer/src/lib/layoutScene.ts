@@ -195,6 +195,8 @@ export interface SceneSpec {
   routes: Map<string, ItemRoute>;
   /** Generated proposals to review by what they are (`stair`, `ladder`, `penetration`, ...). */
   proposals: Map<string, string[]>;
+  /** Roads and paved areas as declared, for the scenery of the realistic look (`layoutSite.ts`). */
+  ground: { roads: { id: string; points: XY[]; width: number }[]; areas: { id: string; box: [number, number, number, number]; kind: string }[] };
 }
 
 export interface Legend {
@@ -538,8 +540,8 @@ export function offsetPolyline(points: XY[], half: number): { left: XY[]; right:
   return { left, right };
 }
 
-const ROAD_THICKNESS = 0.06;
-const AREA_THICKNESS = 0.12;
+export const ROAD_THICKNESS = 0.06;
+export const AREA_THICKNESS = 0.12;
 
 function item(kind: ItemKind, id: string, fields: Partial<LayoutItem> = {}): LayoutItem {
   return {
@@ -931,6 +933,10 @@ export function buildScene(layout: Layout, options: { sheets?: Sheet[] | undefin
     counts: model?.counts ?? {},
     routes: model?.routes ?? new Map(),
     proposals: model?.proposals ?? new Map(),
+    ground: {
+      roads: (layout.roads ?? []).filter((r) => r.points.length >= 2).map((r) => ({ id: r.id, points: r.points, width: positive(r.width, 6) })),
+      areas: (layout.areas ?? []).map((a) => ({ id: a.id, box: a.box, kind: a.kind ?? "" })),
+    },
   };
 }
 

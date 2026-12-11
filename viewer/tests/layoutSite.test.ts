@@ -1,0 +1,151 @@
+/**
+ * The scenery of the realistic look: kerbs, lines and joints where the plan has roads and paving,
+ * a fence with gates where the roads leave the site, and trees only on free ground.
+ */
+import { describe, expect, it } from "vitest";
+import type { Layout, XY } from "@/api";
+import { buildScene } from "@/lib/layoutScene";
+import { BELT, buildScenery, FENCE, freeStretches, KERB, polylineDistance, random, roadExits, type Slab } from "@/lib/layoutSite";
+import asuJson from "./fixtures/layout-asu.json";
+
+const asu = asuJson as unknown as Layout;
+const spec = buildScene(asu);
+const scenery = buildScenery(spec);
+const roads = spec.ground.roads;
+const site = spec.site!;
+
+/** The two ends of a slab's long axis. */
+function ends(s: Slab): [XY, XY] {
+  const dx = (Math.cos(s.rotationZ) * s.size[0]) / 2;
+  const dy = (Math.sin(s.rotationZ) * s.size[0]) / 2;
+  return [
+    [s.center[0] - dx, s.center[1] - dy],
+    [s.center[0] + dx, s.center[1] + dy],
+  ];
+}
+
+describe("free stretches", () => {
+  it("cuts a segment where it is blocked", () => {
+    const out = freeStretches([0, 0], [10, 0], ([x]) => x > 4 && x < 6);
+    expect(out).toHaveLength(2);
+    expect(out[0]![0]).toBe(0);
+    expect(out[0]![1]).toBeCloseTo(4, 0);
+    expect(out[1]![0]).toBeCloseTo(6, 0);
+    expect(out[1]![1]).toBe(10);
+  });
+
+  it("drops what is too short, and a segment of no length", () => {
+    expect(freeStretches([0, 0], [10, 0], ([x]) => x > 0.3)).toEqual([]);
+    expect(freeStretches([1, 1], [1, 1], () => false)).toEqual([]);
+  });
+});
+
+describe("the ASU's scenery", () => {
+  it("runs the roads on where they meet the boundary, outwards only", () => {
+    const exits = roadExits(roads, site);
+    // R1, R2 and R3 cross the plot from x 0 to x 200; R4 and R5 end on other roads inside.
+    expect(exits.map((e) => `${e.road.id}:${e.direction[0]}`).sort()).toEqual(["R1:-1", "R1:1", "R2:-1", "R2:1", "R3:-1", "R3:1"]);
+    expect(scenery.asphalt).toHaveLength(6);
+    for (const slab of scenery.asphalt) {
+      const [a, b] = ends(slab);
+      // Both ends of a run outside the plot or on its edge.
+      for (const [x] of [a, b]) expect(x <= 0.01 || x >= site.width - 0.01).toBe(true);
+    }
+  });
+
+  it("puts kerbs along the roads, open where another road joins", () => {
+    expect(scenery.kerbs.length).toBeGreaterThan(10);
+    for (const kerb of scenery.kerbs) {
+      const centre: XY = [kerb.center[0], kerb.center[1]];
+      // Every kerb runs beside its road: half a road and half a kerb from the nearest centreline.
+      const nearest = Math.min(...roads.map((r) => polylineDistance(centre, r.points) - r.width / 2));
+      expect(nearest).toBeCloseTo(KERB.width / 2, 2);
+      // Never across another road: both ends are off every other road's carriageway.
+      for (const end of ends(kerb)) {
+        const on = roads.filter((r) => polylineDistance(end, r.points) < r.width / 2 - 0.05);
+        expect(on).toEqual([]);
+      }
+    }
+    // The west road R4 meets R1 at (9, 8): R1's north kerb has a gap there, its south kerb none.
+    const north = scenery.kerbs.filter((k) => Math.abs(k.center[1] - 11.1) < 0.01 && Math.abs(k.rotationZ) < 1e-6);
+    const south = scenery.kerbs.filter((k) => Math.abs(k.center[1] - 4.9) < 0.01 && Math.abs(k.rotationZ) < 1e-6);
+    expect(north.length).toBeGreaterThanOrEqual(2);
+    expect(north.every((k) => ends(k)[1][0] <= 6 || ends(k)[0][0] >= 12)).toBe(true);
+    expect(south.some((k) => ends(k)[0][0] < 9 && ends(k)[1][0] > 9)).toBe(true);
+  });
+
+  it("paints lines only on their own road", () => {
+    expect(scenery.markings.length).toBeGreaterThan(50);
+    for (const line of scenery.markings) {
+      const centre: XY = [line.center[0], line.center[1]];
+      const on = [...roads, ...roadExits(roads, site).map((e) => ({ id: "run", points: [e.at, [e.at[0] + e.direction[0] * 1000, e.at[1]]] as XY[], width: e.road.width }))].filter(
+        (r) => polylineDistance(centre, r.points) < r.width / 2,
+      );
+      expect(on.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it("puts joints in the paved areas only", () => {
+    expect(scenery.joints.length).toBeGreaterThan(20);
+    const paved = spec.ground.areas.filter((a) => a.kind !== "reserved");
+    for (const joint of scenery.joints) {
+      const [x, y] = joint.center;
+      expect(paved.some((a) => x >= a.box[0] && x <= a.box[2] && y >= a.box[1] && y <= a.box[3])).toBe(true);
+    }
+  });
+
+  it("fences the boundary, with a gate where each road leaves", () => {
+    expect(scenery.fencePanels.length).toBeGreaterThan(4);
+    expect(scenery.fencePosts.length).toBeGreaterThan(200);
+    for (const panel of scenery.fencePanels) {
+      const [x, y] = panel.center;
+      // On the boundary.
+      expect(Math.min(Math.abs(x), Math.abs(y), Math.abs(x - site.width), Math.abs(y - site.depth))).toBeLessThan(0.01);
+      expect(panel.size[2]).toBeLessThanOrEqual(FENCE.height);
+      // No panel across a gate.
+      for (const end of ends(panel))
+        for (const { road, at } of roadExits(roads, site)) expect(Math.hypot(end[0] - at[0], end[1] - at[1])).toBeGreaterThanOrEqual(road.width / 2 + 1);
+    }
+  });
+
+  it("plants trees on free ground only, the same ones every time", () => {
+    const trees = scenery.trees;
+    expect(trees.length).toBeGreaterThan(300);
+    const solid = [...spec.itemBounds].filter(([key]) => /^(equipment|structure|building):/.test(key)).map(([, box]) => box);
+    for (const t of trees) {
+      const p: XY = [t.x, t.y];
+      for (const r of roads) expect(polylineDistance(p, r.points)).toBeGreaterThan(r.width / 2 + 3.9);
+      const outside = Math.max(-t.x, -t.y, t.x - site.width, t.y - site.depth);
+      expect(outside).toBeLessThan(BELT + 7);
+      // Clear of the fence on both sides.
+      expect(Math.abs(outside)).toBeGreaterThan(3.9);
+      if (outside < 0) {
+        for (const a of spec.ground.areas) expect(t.x > a.box[0] - 4 && t.x < a.box[2] + 4 && t.y > a.box[1] - 4 && t.y < a.box[3] + 4).toBe(false);
+        expect(solid.some((box) => t.x > box.min[0] - 5 && t.x < box.max[0] + 5 && t.y > box.min[1] - 5 && t.y < box.max[1] + 5)).toBe(false);
+      }
+    }
+    // Some on the open ground inside the plot (north-west of the storage area).
+    expect(trees.some((t) => t.x > 15 && t.x < 100 && t.y > 90 && t.y < 135)).toBe(true);
+    expect(buildScenery(spec).trees).toEqual(trees);
+    expect(buildScenery(spec, 2).trees).not.toEqual(trees);
+  });
+
+  it("has no fence and no trees without a site", () => {
+    const bare = buildScenery({ ...spec, site: null });
+    expect(bare.fencePanels).toEqual([]);
+    expect(bare.trees).toEqual([]);
+    expect(bare.asphalt).toEqual([]);
+    expect(bare.kerbs.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the seeded random", () => {
+  it("repeats for a seed and stays in [0, 1)", () => {
+    const a = random(7);
+    const b = random(7);
+    const values = Array.from({ length: 1000 }, () => a());
+    expect(Array.from({ length: 1000 }, () => b())).toEqual(values);
+    expect(Math.min(...values)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...values)).toBeLessThan(1);
+  });
+});
