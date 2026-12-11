@@ -18,6 +18,13 @@
 - An Aspen Plus server left running by a failed COM activation (`CO_E_SERVER_EXEC_FAILURE`) is
   now attributed to the run and ended by the transport after its identity check. It was left
   running, with a warning to end it by hand.
+- On Windows, git's output is read as UTF-8 (`cheme diff`, `cheme serve`'s diff, `cheme impact`,
+  the git setup and revision lookups), and so is `process/materials.yaml` in the microkinetic
+  report: they were decoded in the Windows code page, so a sheet or file name with `°C` or
+  another non-ASCII character could not be compared. The shared-format migration names files with
+  `/` on Windows too (a script that reads the lists, and the file plant-formats names in a
+  refusal). The tests write their files as UTF-8 and skip only what Windows cannot do (symlinks
+  without the privilege, POSIX file modes).
 
 ## 1.16.0 (2026-12-10)
 

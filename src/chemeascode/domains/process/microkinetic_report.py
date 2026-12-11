@@ -39,7 +39,9 @@ def load_chemistry(root: Path) -> Any:
     path = root / MATERIALS_FILE
     if path.is_file():
         try:
-            materials = Materials.model_validate(yaml.safe_load(path.read_text()) or {})
+            materials = Materials.model_validate(
+                yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+            )
             comps = {c.id: c for c in materials.components}
         except (ValidationError, yaml.YAMLError):
             comps = {}

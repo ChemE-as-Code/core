@@ -42,6 +42,8 @@ def resolve_rev(root: Path, rev: str) -> str | None:
         cwd=root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     return result.stdout.strip() if result.returncode == 0 and result.stdout.strip() else None
@@ -55,6 +57,8 @@ def sheets_at(root: Path, rev: str) -> list[str]:
         cwd=root,
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if result.returncode != 0:
