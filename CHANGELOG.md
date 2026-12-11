@@ -13,6 +13,11 @@
 
 ### Added
 
+- The viewer's realistic look draws the plant's surroundings from the site plan: roads with
+  kerbs and white edge and centre lines that run on beyond the site, jointed concrete in the paved
+  areas, a fence with gates where the roads leave, trees around the site and on its open ground,
+  and fields beyond. It is scenery only: not picked, exported or measured. Its haze and bloom are
+  lighter, so the plant stays crisp at the site's distance.
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
   Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
 - `cheme process propagate` writes the shaft power and the outlet temperature of a

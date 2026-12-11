@@ -31,6 +31,8 @@ import { declutter, distanceFade, labelRange, type ScreenLabel } from "./labelDe
 import { EYE_HEIGHT, frustumCorners, measure, provenanceColor, REVIEW_COLOR, ringBasis, sectionPlanes, snapFloor, stepFloor, type Box3 } from "./layoutModel";
 import { createPhoto, PHOTO_SUN, photoGrain, setGrain, type Photo } from "./layoutPhoto";
 import { createRealism, GRATING_PITCH, gratingTexture, REAL_SURFACE, type Realism } from "./layoutRealism";
+import { sceneryObject, type SceneryObject } from "./layoutScenery";
+import { buildScenery } from "./layoutSite";
 
 export interface Theme {
   background: string;
@@ -247,8 +249,8 @@ export function stlBytes(meshes: THREE.Mesh[], { scale, base }: StlOptions): Arr
 export const PHOTO_LIGHT = { sun: 3.8, sunColor: "#fff0d8", environment: 0.28, background: 0.6, exposure: 0.85 };
 /** Photo look: how far the model's diagram colours move towards grey (paint, not a legend). */
 export const PHOTO_DESATURATE = 0.25;
-/** Photo look: area slabs become paving with a trace of their colour, and fainter. */
-const PHOTO_AREA = { color: new THREE.Color("#a29e94"), mix: 0.75, opacity: 0.6 };
+/** Photo look: area slabs become concrete paving with a trace of their colour. */
+const PHOTO_AREA = { color: new THREE.Color("#b4b0a6"), mix: 0.9, opacity: 1 };
 
 const LOD_NAMES = ["", ":envelope", ":detail"];
 /** Within this distance of the camera (m) the detail (LOD 2) parts draw in `auto` detail. */
@@ -1048,7 +1050,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       // ground; the studio look's sun and tone mapping light them up, so there they are
       // damped to a tint, and the ground still reads as a dark-theme ground.
       // The realistic look is daylight in either theme.
-      if (batch.layer === "areas" && photo) opacity *= PHOTO_AREA.opacity;
+      if (batch.layer === "areas" && photo) opacity = PHOTO_AREA.opacity;
       if (batch.layer === "areas" && dark && !photo) opacity = real ? opacity * DARK_REAL_AREA_DAMP : Math.min(opacity * DARK_AREA_BOOST, 0.6);
       if (xray && opacity >= 1) opacity = 0.22;
       const transparent = opacity < 1;
@@ -1214,6 +1216,8 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
   // Drawing: detail by distance, the sun's shadow frustum, the studio and realistic composers.
   let realism: Realism | null = null;
   let photo: Photo | null = null;
+  /** Kerbs, lines, fence and trees of the realistic look (made on first use). */
+  let scenery: SceneryObject | null = null;
   let detailShown = 0;
   /** The distance a view looks from: the camera's, or for the plan view a perspective one of the same scale. */
   function viewDistance(point: THREE.Vector3): number {
@@ -1297,8 +1301,14 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     if (isPhoto) {
       photo ??= createPhoto(renderer, scene, camera, width(), height(), { ground, centre: plantCentre, span });
       photo.enable(true);
+      if (!scenery) {
+        scenery = sceneryObject(buildScenery(spec), plantCentre);
+        for (const layer of ["roads", "areas", "site"]) scenery.setLayer(layer, groups.get(layer)?.visible ?? true);
+      }
+      scene.add(scenery.group);
     } else {
       photo?.enable(false);
+      scenery?.group.removeFromParent();
       scene.background = background;
     }
     if (gridHelper) gridHelper.visible = !isPhoto;
@@ -1657,6 +1667,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       updateLabels();
     } else {
       group(layer).visible = visible;
+      scenery?.setLayer(layer, visible);
     }
     requestRender();
   }
@@ -1797,6 +1808,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       if (benchFrame) cancelAnimationFrame(benchFrame);
       realism?.dispose();
       photo?.dispose();
+      scenery?.dispose();
       if (frame) cancelAnimationFrame(frame);
       nav = "orbit";
       resize.disconnect();
