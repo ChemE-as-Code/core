@@ -242,4 +242,5 @@ nav:
       - "0097 Aspen Plus and Aspen Dynamics as project-worker adapters": adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md
       - "0098 Consistency rules across layers and recorded dependencies": adr/0098-consistency-rules-across-layers-and-recorded-dependencies.md
       - "0099 Relief devices in the P&ID authoring API": adr/0099-relief-device-classes-in-the-pid-authoring-api.md
+      - "0100 Splitter fractions as quantities with provenance": adr/0100-split-fractions-as-quantities.md
       - Template: adr/template.md
