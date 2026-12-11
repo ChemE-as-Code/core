@@ -63,6 +63,7 @@ def nozzle_dn(nozzle: Any) -> int | float | None:
             getattr(node, "nominalDiameterNumericalValueRepresentation", None),
             getattr(node, "nominalDiameterRepresentation", None),
             getattr(node, "nominalDiameterTypeRepresentation", None),
+            getattr(node, "nominalDiameterStandard", None),
         )
         if value is not None:
             return int(value) if value.is_integer() else value

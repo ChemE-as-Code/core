@@ -80,7 +80,7 @@ e8c89de80aefb49e3f1fd80152105d715c1b642e337d3b01631ade0e3c397af8  .claude/skills
 4794f319064640c9651253d17ad70e60839a6b50dbc042275d23b5387228546d  .claude/skills/pid-edit/SKILL.md
 81d11f6e4145f2318535c9685b6463ac7dc398e5c6a071a52bac8dec467bbfe9  .claude/skills/pid-review-commissioning-readiness/SKILL.md
 e5780d10fd71b90411dc7868207c5dadfee04961520d194c532bdb127cf8ddc5  .claude/skills/pid-review-design-review/SKILL.md
-1a4ccaae67d432572a692e594ddd1fed5cd0b1f107d588e2fbeabdc2ff61862d  .claude/skills/pipe-routing/SKILL.md
+1d983b0c609187e3644b7ec44813bdd96c72a261aef745abc19ab2898b2afaf3  .claude/skills/pipe-routing/SKILL.md
 1aaa5e809f939a41e8bf4fb1334f53597cc898eeb7bc773821efaafd52936ee3  .claude/skills/process-design/SKILL.md
 ed36603db6734e32930ef55c9ba1a2e25ceab1faf1e3fdf34a7d1dd8617f4384  .claude/skills/process-safety-lopa-and-sil/SKILL.md
 92830fba764ac43000ea65a79bd9878b9a54cb54d3b5e623e2826bf3b3d5bb81  .claude/skills/process-safety/SKILL.md

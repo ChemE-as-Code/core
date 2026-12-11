@@ -7,8 +7,17 @@
 schema: cheme/pipe-spans/v1
 status: ASSUMED
 basis: "suggested maximum spans, ASME B31.1 Table 121.5 (standard wall steel pipe); DN 15 and 20 extrapolated (ASSUMED)"
-# a line's fluid counts as liquid when its name contains one of these words (any case)
-liquid_words: [liquid, water, condensate, oil, brine, glycol, amine, caustic, acid, slurry, lox, lin, lar, "rich liquid"]
+# The column a line takes, by its fluid (pipe_data.span_phase), first match wins: the fluid
+# named in liquid_fluids or gas_fluids of the rules in piping/routing.yaml (whole name, any
+# case: the way to classify plant fluid codes such as CWS or IA); a phrase of either list in
+# its name ("rich liquid", "water vapour"); a liquid word; a gas word; else the phase is not
+# known and the line takes the liquid (shorter, conservative) column, and the finding says so.
+# A liquid word beats a gas word ("steam condensate", "liquid nitrogen" are liquids).
+liquid_words: [liquid, liquids, liquefied, water, condensate, oil, brine, glycol, amine, caustic,
+  acid, slurry, lox, lin, lar, lpg, lng, ngl, "rich liquid"]
+gas_words: [gas, gases, gaseous, vapour, vapor, vapours, vapors, steam, air, nitrogen, oxygen,
+  hydrogen, argon, helium, n2, o2, h2, syngas, offgas, flue, exhaust, flare, vent, "water vapour",
+  "water vapor"]
 rows:
   - {dn: 15, liquid: 1.5, gas: 1.8}
   - {dn: 20, liquid: 1.8, gas: 2.1}

@@ -573,6 +573,21 @@ def test_literal_label_checks_inch_data_as_its_dn():
     assert _object_dns(element) == [600.0, 40.0]
 
 
+def test_literal_label_reads_the_nominal_diameter_standard():
+    from lxml import etree
+
+    from chemeascode.project.validate import _object_dns
+
+    element = etree.fromstring(
+        '<Object><Components property="Nodes"><Object>'
+        '<Data property="NominalDiameterNumericalValueRepresentation"><String>3</String></Data>'
+        '<Data property="NominalDiameterStandard"><DataReference data="Plant/Enumerations.'
+        'NominalDiameterStandardClassification.Nps3Artefact"/></Data>'
+        "</Object></Components></Object>"
+    )
+    assert _object_dns(element) == [80.0]
+
+
 def test_literal_label_bare_number_that_is_no_dn_is_not_a_warning():
     found = _literal_levels({"1": "Nozzle3", "1/2": "Nozzle3", "80": "Nozzle3", "50": "Nozzle3"})
     assert "1" not in found and "1/2" not in found  # nozzle number, imperial size
