@@ -580,6 +580,32 @@ def test_splitter_fractions_follow_the_connected_ports(plant):
     assert "negative" in _errors(_model(plant), "sim-spec")[0].message
 
 
+def test_splitter_split_spec_takes_quantities_with_provenance(plant):
+    """#294: a split fraction in simulation.yaml carries provenance and source; bare numbers
+    still read."""
+    given = {"value": 0.04, "provenance": "calculated", "source": "outer purge script"}
+    _edit(plant, "process/simulation.yaml", lambda d: d["specs"].update(X1={"split": {"a": given}}))
+    sim, _, found = load(plant.root)
+    assert not found and sim.specs["X1"].split["a"].source == "outer purge script"
+    x1 = next(u for u in _model(plant).model["units"] if u["id"] == "X1")
+    assert x1["spec"]["fractions"] == [0.04, 0.96]
+
+    percent = {**given, "value": 25, "unit": "%"}
+    _edit(
+        plant, "process/simulation.yaml", lambda d: d["specs"].update(X1={"split": {"a": percent}})
+    )
+    x1 = next(u for u in _model(plant).model["units"] if u["id"] == "X1")
+    assert x1["spec"]["fractions"] == [0.25, 0.75]
+
+    _edit(plant, "process/simulation.yaml", lambda d: d["specs"].update(X1={"split": {"a": 0.3}}))
+    x1 = next(u for u in _model(plant).model["units"] if u["id"] == "X1")
+    assert x1["spec"]["fractions"] == [0.3, 0.7]
+
+    wrong = {**given, "unit": "kg/h"}
+    _edit(plant, "process/simulation.yaml", lambda d: d["specs"].update(X1={"split": {"a": wrong}}))
+    assert "unit kg/h" in _errors(_model(plant), "sim-spec")[0].message
+
+
 def test_unit_shapes_energy_streams_and_cooler_duty(plant):
     def four(d):
         x1 = d["steps"][2]

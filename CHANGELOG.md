@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+<<<<<<< HEAD
 ### Added
 
 - A line can end blind: `cheme fragment valve --class BlindFlange` prints a one-node
@@ -32,6 +33,14 @@
 - The packaged `ipcc2021` method characterises SF6 with the published AR6 Table 7.SM.7
   values (GWP100 24300, GWP20 18200) instead of the pre-publication draft (25200, 18300)
   (core#442). LCA results with SF6 emissions change.
+=======
+
+### Added
+
+- `process/simulation.yaml`: a splitter's `split` fractions take a quantity with `provenance` and
+  `source` (unit none, `1` or `%`), as every other spec does; bare numbers still read (#294,
+  ADR 0099).
+>>>>>>> 145a17ed (Simulation: splitter split fractions take quantities with provenance (#294))
 
 ## 1.16.0 (2026-12-10)
 

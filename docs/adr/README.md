@@ -147,3 +147,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0097](0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) | Aspen Plus and Aspen Dynamics as project-worker adapters on a reviewed, mapped model file | Proposed | 2026-12-10 |
 | [0098](0098-consistency-rules-across-layers-and-recorded-dependencies.md) | Consistency rules across layers, and dependencies read from the plant's own statements | Proposed | 2026-12-10 |
 | [0099](0099-relief-device-classes-in-the-pid-authoring-api.md) | Relief devices in the P&ID authoring API: the DEXPI safety-valve and breather-valve classes | Accepted | 2026-12-10 |
+| [0100](0100-split-fractions-as-quantities.md) | Splitter fractions in simulation.yaml are quantities with provenance | Proposed | 2026-12-11 |
