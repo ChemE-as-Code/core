@@ -12,6 +12,10 @@
 - ADR 0097 (Aspen Plus and Aspen Dynamics as project-worker adapters) is Accepted, with the
   convergence rule the verify-live session amended; the Aspen Dynamics part stays gated by its
   own verify-live items.
+- The packaged `ipcc2021` method's notes (`lca/data/methods.yaml`) record which AR6 edition it
+  follows: Chapter 7 as published, without the IPCC AR6 WGI Errata v7 (October 2025), and
+  where the SF6 GWP-100 of 24300 was checked. No factor changes, so no record or manifest
+  changes (core#442 stays open for the errata).
 
 ### Fixed
 

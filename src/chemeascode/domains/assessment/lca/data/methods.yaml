@@ -26,7 +26,12 @@ ipcc2021:
     - {cas: "74-82-8", name: methane, origin: biogenic, compartment: air, gwp100: 27.0, gwp20: 79.7}
     - {cas: "10024-97-2", name: dinitrogen monoxide, compartment: air, gwp100: 273.0, gwp20: 273.0}
     # SF6 as published Table 7.SM.7 prints it (GWP-20 18200, GWP-100 24300); 25200/18300 were
-    # the pre-publication draft values (core#442). Errata v7 (Oct 2025) is not applied yet.
+    # the pre-publication draft values (Final Government Distribution 7.SM.7, p. 7SM-24 ff., and
+    # IPCC-WG1/Chapter-7 data_output/7sm/metrics_supplement_cleaned.csv). GWP-100 24300 checked
+    # against the GHG Protocol "IPCC Global Warming Potential Values" v2.0 (2024-08-07, AR6
+    # column) and the UBA GWP table (2026-12); GWP-20 18200 not yet checked against a copy of
+    # the published table (ipcc.ch refuses automated reads). Edition: AR6 WGI as published
+    # (2021/2022); the IPCC AR6 WGI Errata v7 (Oct 2025) are NOT applied to any row (core#442).
     - {cas: "2551-62-4", name: sulfur hexafluoride, compartment: air, gwp100: 24300.0, gwp20: 18200.0}
     # Fluorinated gases (core#421), GWP-100 and GWP-20 as Table 7.SM.7 prints them (columns
     # GWP-20, GWP-100), read from IPCC_AR6_WGI_Chapter07_SM.pdf (ipcc.ch, July 2022 file):
