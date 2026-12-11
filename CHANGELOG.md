@@ -4,6 +4,16 @@
 
 ### Added
 
+- `cheme process aspen-input` drafts an Aspen Plus model from the case's translated flowsheet
+  (ADR 0103). It writes an input file `process/aspen/<plant>.inp` and a drafted `aspen:`
+  section, `<plant>.mapping.yaml`, for review in Aspen before the reviewed `.bkp` is committed
+  and run (ADR 0097). Each block form was run on Aspen Plus V14: two heaters joined by a heat
+  stream for a two-stream exchanger, `DSTWU` with design specs on its key recoveries, only the
+  tears a cycle still needs, and named databanks. What the input language cannot say is refused
+  (`cheme.aspen-input-unsupported`), and what Aspen means differently is flagged
+  (`cheme.aspen-input-review`). New skills: `aspen-plus-input-language` (the draft, its
+  keywords and the batch engine's diagnostics) and `aspen-plus-com-tree` (scripted work on the
+  COM tree).
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
   Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
 - `cheme process propagate` writes the outlet temperature of an adiabatic mixer (a `Mixing`

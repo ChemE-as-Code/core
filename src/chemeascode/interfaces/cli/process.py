@@ -1013,6 +1013,79 @@ def simulate(
         raise typer.Exit(3)
 
 
+@process_app.command("aspen-input")
+def aspen_input(
+    case: Annotated[str | None, typer.Option(help="Case id (default: the default case).")] = None,
+    output: Annotated[
+        Path | None,
+        typer.Option(help="The .inp to write (default: process/aspen/<plant>.inp)."),
+    ] = None,
+    release: Annotated[str, typer.Option(help="The Aspen Plus release (its databanks).")] = "V14",
+    alias: Annotated[
+        list[str] | None,
+        typer.Option(help="ID=ALIAS: the Aspen alias of a component (repeatable)."),
+    ] = None,
+) -> None:
+    """Draft an Aspen Plus input file (.inp) from the simulator model of a case (ADR 0103).
+
+    Writes the case's flowsheet, feeds, unit specifications, property method and recycle tears
+    in Aspen Plus input language, and beside it the drafted `aspen:` section of
+    process/simulation.yaml (<name>.mapping.yaml) that maps the model's streams and duties. Open
+    the .inp in Aspen Plus, review it, save it as process/aspen/<plant>.bkp and commit that (ADR
+    0097): the draft is not a run input. Component aliases are the formulas found by CAS (extra
+    `props`) unless --alias gives them. Writes nothing and exits 1 when a unit, a spec or the
+    property package has no verified Aspen form (cheme.aspen-input-unsupported); review warnings
+    (cheme.aspen-input-review) are also written into the file as comments."""
+    import yaml
+
+    from chemeascode.domains.process.simulation.aspen_input import draft
+    from chemeascode.domains.process.simulation.translate import load, translate
+
+    workspace = _workspace()
+    process = _process(workspace)
+    case = case or process.flowsheet.default_case()
+    if case not in {c.id for c in process.flowsheet.cases}:
+        typer.echo(f"unknown case {case!r}", err=True)
+        raise typer.Exit(2)
+    aliases: dict[str, str] = {}
+    for item in alias or []:
+        cid, _, name = item.partition("=")
+        if not cid or not name:
+            typer.echo(f"--alias {item!r}: give ID=ALIAS", err=True)
+            raise typer.Exit(2)
+        aliases[cid] = name
+    sim, sim_doc, found = load(workspace.root)
+    if sim is None:
+        for finding in found:
+            typer.echo(finding.format())
+        typer.echo("no process/simulation.yaml to translate", err=True)
+        raise typer.Exit(1)
+    translation = translate(process, sim, sim_doc, case)
+    plant = workspace.root.name
+    result = draft(process, translation, case=case, plant=plant, release=release, aliases=aliases)
+    for finding in [*translation.findings, *result.findings]:
+        if finding.level != "info":
+            typer.echo(finding.format())
+    if not result.ok:
+        raise typer.Exit(1)
+    target = output or workspace.root / "process" / "aspen" / f"{plant}.inp"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(result.text, encoding="ascii", newline="\n")
+    mapping = target.with_name(f"{target.stem}.mapping.yaml")
+    mapping.write_text(
+        "# The drafted aspen: section of process/simulation.yaml (cheme process aspen-input).\n"
+        "# Review it with the model in Aspen Plus before you use it (ADR 0097, ADR 0103).\n"
+        + "".join(
+            f"# not read back (authored in case {case}): {', '.join(chunk)}\n"
+            for chunk in (result.skipped[i : i + 8] for i in range(0, len(result.skipped), 8))
+        )
+        + yaml.safe_dump({"aspen": result.mapping}, sort_keys=False, width=100),
+        encoding="utf-8",
+        newline="\n",
+    )
+    typer.echo(f"wrote {target} and {mapping} (case {case}, Aspen Plus {release})")
+
+
 @process_app.command("phase")
 def phase(
     components: Annotated[list[str], typer.Argument(help="Component names or CAS numbers.")],
