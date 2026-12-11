@@ -658,6 +658,111 @@ def test_a_snapshot_remembers_a_refused_file_and_a_file_changed_while_read(api_p
     assert not Snapshot(repo, None).unchanged(looked.seen)
 
 
+def test_a_restarted_server_serves_the_layout_it_kept_on_disk(api_plant: Path):
+    pytest.importorskip("fastapi")
+    import json
+
+    from fastapi.testclient import TestClient
+
+    from chemeascode.foundation.userdata import user_cache_dir
+    from chemeascode.interfaces.api.serve import create_app
+
+    def started():
+        app = create_app(api_plant, None, allowed_hosts=["testserver"], disk_cache=True)
+        return TestClient(app)
+
+    first = started().get("/api/layout").json()
+    [kept] = (user_cache_dir() / "serve" / "layout").glob("*.json")
+    # What a new server answers comes from that file while the plant's files are unchanged.
+    record = json.loads(kept.read_text(encoding="utf-8"))
+    record["answer"] = json.dumps({**first, "site": "from the disk"})
+    kept.write_text(json.dumps(record), encoding="utf-8", newline="\n")
+    assert started().get("/api/layout").json()["site"] == "from the disk"
+    # Kept by other code, it is not used.
+    kept.write_text(json.dumps({**record, "code": "other"}), encoding="utf-8", newline="\n")
+    assert started().get("/api/layout").json() == first
+    # Nor once a file it read has changed.
+    record = json.loads(kept.read_text(encoding="utf-8"))
+    record["answer"] = json.dumps({**first, "site": "from the disk"})
+    kept.write_text(json.dumps(record), encoding="utf-8", newline="\n")
+    placement = api_plant / "layout" / "equipment-placement.yaml"
+    placement.write_text(PLACEMENT.replace("[20, 24.5, 0]", "[17, 24.5, 0]"))
+    changed = started().get("/api/layout").json()
+    assert [f["rule"] for f in changed["findings"]] == ["cheme.layout-clash"]
+    # A server without the disk cache neither reads nor writes it.
+    kept.unlink()
+    TestClient(create_app(api_plant, None, allowed_hosts=["testserver"])).get("/api/layout")
+    assert not kept.exists()
+
+
+def test_the_endpoints_without_pydexpi_answer_before_it_is_imported(api_plant: Path):
+    pytest.importorskip("fastapi")
+    import subprocess
+    import sys
+
+    from fastapi.testclient import TestClient
+
+    from chemeascode.interfaces.api.serve import create_app
+
+    # The layout kept on disk by an earlier server, as a restart finds it.
+    app = create_app(api_plant, None, allowed_hosts=["testserver"], disk_cache=True)
+    assert TestClient(app).get("/api/layout").status_code == 200
+    # A new process, whose pyDEXPI import never ends: these still answer, without importing it.
+    script = """
+import sys, threading
+from pathlib import Path
+from fastapi.testclient import TestClient
+from chemeascode.interfaces.api import serve
+serve.import_pydexpi = threading.Event().wait
+app = serve.create_app(
+    Path(sys.argv[1]),
+    None,
+    allowed_hosts=["testserver"],
+    disk_cache=True,
+    pydexpi_in_background=True,
+)
+api = TestClient(app)
+for path in sorted(serve.WITHOUT_PYDEXPI):
+    assert api.get(path).status_code == 200, path
+assert not [m for m in sys.modules if m.split(".")[0] == "pydexpi"]
+print("ok")
+"""
+    done = subprocess.run(
+        [sys.executable, "-c", script, str(api_plant)],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert done.stdout.strip() == "ok", done.stderr
+
+
+def test_a_failed_background_import_of_pydexpi_is_reported(api_plant: Path, monkeypatch):
+    pytest.importorskip("fastapi")
+    import threading
+
+    from fastapi.testclient import TestClient
+
+    from chemeascode.interfaces.api import serve
+
+    def broken() -> None:
+        raise ImportError("no module named pydexpi.broken")
+
+    monkeypatch.setattr(serve, "import_pydexpi", broken)
+    app = serve.create_app(
+        api_plant, None, allowed_hosts=["testserver"], pydexpi_in_background=True
+    )
+    for thread in threading.enumerate():
+        if thread.name == "import-pydexpi":
+            thread.join(timeout=60)
+    api = TestClient(app)
+    assert api.get("/api/repo").status_code == 200  # needs no pyDEXPI
+    for path in ("/api/tree", "/api/layout"):
+        answer = api.get(path)
+        assert answer.status_code == 500
+        assert "pyDEXPI did not import (ImportError: no module named" in answer.json()["error"]
+
+
 def test_a_warm_app_computes_the_layout_in_the_background(api_plant: Path):
     pytest.importorskip("fastapi")
     import threading

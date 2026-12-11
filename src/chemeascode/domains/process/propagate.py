@@ -9,7 +9,7 @@ is fully determined by their streams, by the DEXPI class:
 - mixers (``Mixing`` and subclasses): the outlet flow is the sum of the inlet mass flows, its
   composition the flow-weighted mix (mole fractions where every molar mass is known); without an
   energy stream, its outlet temperature from the adiabatic balance of its inlets
-  (:mod:`.mixer_temperature`, ADR 0103);
+  (:mod:`.mixer_temperature`, ADR 0104);
 - splitters (``SplittingMaterial``): every outlet keeps the inlet composition; an outlet's flow
   is the inlet flow times its ``split:`` fraction (step key, outlet port -> fraction), else the
   one missing flow is the remainder of the mass balance.

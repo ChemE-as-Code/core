@@ -1,4 +1,4 @@
-"""The outlet temperature of an adiabatic mixer (core#399, ADR 0103).
+"""The outlet temperature of an adiabatic mixer (core#399, ADR 0104).
 
 A ``Mixing`` step (or a subclass) with one material outlet and no energy stream exchanges no heat
 and does no work: its outlet's enthalpy is its inlets', ``sum_in H(n_in, T_in) = H(n_out,

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+
+- `cheme serve` keeps each plant's layout answer in the user cache directory (`$CHEME_CACHE_DIR`,
+  else e.g. `~/.cache/cheme-as-code`; ADR 0103), so after a restart the layout page opens at once
+  while the plant's files and cheme-as-code are unchanged. Computing it loads each P&ID sheet once
+  instead of twice. `cheme serve` also imports pyDEXPI in the background, so it starts listening
+  seconds sooner: the overview and the layout answer at once, and the pages that need P&IDs wait
+  for it (an import that fails is reported by those pages).
+
 ### Added
 
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
@@ -16,7 +25,7 @@
   `cheme.process-duty` info finding; no efficiency is assumed.
 - `cheme process propagate` writes the outlet temperature of an adiabatic mixer (a `Mixing`
   step without an energy stream) from its inlets' enthalpy at the components'
-  `liquid_heat_capacity`, or their ideal-gas enthalpy for vapour (ADR 0103, core#399); what it
+  `liquid_heat_capacity`, or their ideal-gas enthalpy for vapour (ADR 0104, core#399); what it
   lacks (a heat capacity, a phase change, an inlet temperature) is the new info finding
   `cheme.process-mixer-temperature`.
 - `cheme process propagate` passes a material stream through an expander (`DrivingByTurbine`)
