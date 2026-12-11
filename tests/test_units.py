@@ -385,9 +385,20 @@ def test_the_convention_needs_no_pint():
         # identical units need no conversion, so no Pint (core#153, core#92)
         "assert convert_units(3600, 'kg/h', 'kg/h') == 3600\n"
         "assert convert_units(2.5, 'm3/d', 'm3/day') == 2.5\n"
+        # the common mass and molar flows are built in (core#92)
+        "assert abs(convert_units(3.6, 't/h', 'kg/s') - 1.0) < 1e-12\n"
+        "assert abs(convert_units(1, 'kmol/h', 'mol/s') - 1 / 3.6) < 1e-12\n"
+        "from chemeascode.foundation.units import MissingExtra\n"
+        "try:\n"
+        "    convert_units(1, 'kg/h', 'kmol/h')\n"
+        "except MissingExtra:\n"
+        "    raise\n"
+        "except UnitError:\n"
+        "    pass\n"
         "try:\n"
         "    convert_units(1, 'psi', 'Pa')\n"
-        "except UnitError as err:\n"
+        "except MissingExtra as err:\n"
+        "    assert err.extra == 'units'\n"
         "    print(err)\n"
     )
     result = subprocess.run(
@@ -395,3 +406,21 @@ def test_the_convention_needs_no_pint():
     )
     assert result.returncode == 0, result.stderr
     assert "cheme-as-code[units]" in result.stdout
+
+
+@pytest.mark.parametrize(
+    ("value", "source", "target"),
+    [
+        (3600.0, "kg/h", "kg/s"),
+        (2.0, "t/h", "kg/h"),
+        (5.0, "kmol/h", "mol/s"),
+        (1.0, "kmol/s", "kmol/h"),
+    ],
+)
+def test_the_built_in_flows_agree_with_pint(value, source, target):
+    """The flows converted without Pint give what Pint gives (core#92)."""
+    from chemeascode.foundation.units import _convert_pint
+
+    assert convert_units(value, source, target) == pytest.approx(
+        _convert_pint(value, source, target), rel=1e-12
+    )

@@ -49,10 +49,10 @@ is rapid opening and closing with the disc striking the seat. Back pressure is s
 - Nothing in the path restricts or delays release: no control valve, and no check valve placed to
   stop forward flow. A pilot valve's own backflow preventer is part of the device.
 - Isolation valves in the path, if the project allows any, are full bore and locked or car-sealed
-  open, which the model cannot record: say it in the description. A conventional or reduced-bore
-  butterfly valve does not suit (Sotoodeh, *A Practical Guide to Piping and Valves for the Oil and
-  Gas Industry*, Elsevier 2021, Ch 2); a certified full-bore one with locking is used on large
-  low-pressure vents where nothing else is practical.
+  open, which the model cannot record: say it in the description (`safeguard-defeat-review`).
+  A conventional or reduced-bore butterfly valve does not suit (Sotoodeh, *A Practical Guide to
+  Piping and Valves for the Oil and Gas Industry*, Elsevier 2021, Ch 2); a certified full-bore one
+  with locking is used on large low-pressure vents where nothing else is practical.
 - The outlet goes to a safe location (flare or vent header, or a safe atmospheric point).
 
 **Rupture discs**: they suit very fast excursions, no-leak fluids, viscous fluids, and services

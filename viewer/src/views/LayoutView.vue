@@ -463,7 +463,7 @@ const sectionBounds = computed<Box3 | null>(() => {
   return { min: [x0, y0, z0], max: [x1, y1, z1] };
 });
 /** Turn a look on, or back to flat when it is on already (the looks exclude each other). */
-function toggleLook(look: "realistic" | "photo"): void {
+function toggleLook(look: "studio" | "realistic"): void {
   state.look = state.look === look ? "normal" : look;
 }
 
@@ -720,8 +720,8 @@ const LAYOUT_FILES = ["layout/site-plan.yaml", "layout/building.yaml", "layout/e
         </select>
       </label>
       <div class="seg" role="group" aria-label="Look">
-        <button type="button" class="btn" :class="{ active: state.look === 'realistic' }" :aria-pressed="state.look === 'realistic'" title="Materials, shadows and ambient occlusion" @click="toggleLook('realistic')">Realistic</button>
-        <button type="button" class="btn" :class="{ active: state.look === 'photo' }" :aria-pressed="state.look === 'photo'" title="Near-photographic: daylight sky, surface detail, haze and a camera's finish" @click="toggleLook('photo')">Photo</button>
+        <button type="button" class="btn" :class="{ active: state.look === 'studio' }" :aria-pressed="state.look === 'studio'" title="Materials, shadows and ambient occlusion in an even studio light" @click="toggleLook('studio')">Studio</button>
+        <button type="button" class="btn" :class="{ active: state.look === 'realistic' }" :aria-pressed="state.look === 'realistic'" title="Near-photographic: daylight sky, surface detail, haze and a camera's finish" @click="toggleLook('realistic')">Realistic</button>
       </div>
       <button type="button" class="btn" :class="{ active: state.xray }" :aria-pressed="state.xray" title="See through solids" @click="state.xray = !state.xray">X-ray</button>
       <button type="button" class="btn" :class="{ active: !!state.section }" :aria-pressed="!!state.section" title="Cut the model with a box" @click="toggleSection">Section box</button>

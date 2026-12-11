@@ -106,4 +106,5 @@ plant behaves.
 - IEC 61882:2016, Hazard and operability studies (HAZOP studies) - Application guide.
 - Skills `hazop-assessment` (ratings and bands), `hazop-review` (review and revisions),
   `review` (review records), `hazop-equipment-causes` (deviations by equipment),
-  `safeguard-crediting` (what may be credited), `relief-scenarios`, `process-safety` (hub).
+  `safeguard-crediting` (what may be credited), `safeguard-defeat-review` (valves, bypasses and
+  inhibits on a safeguard's path), `relief-scenarios`, `process-safety` (hub).

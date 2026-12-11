@@ -111,7 +111,8 @@ class UnitSpec(Strict):
       there (a cooler with a moisture separator, a direct contact cooler's condensed water);
     - valve: ``outlet_pressure`` or ``pressure_drop``;
     - mixer: nothing (the outlet takes the lowest inlet pressure);
-    - splitter: ``split`` here or on the step (outlet port -> fraction of the inlet flow);
+    - splitter: ``split`` here or on the step (outlet port -> fraction of the inlet flow; here
+      each fraction a quantity with its provenance and source, or a bare number);
     - flash: nothing (adiabatic, at the inlet conditions; put a valve before it to flash at a
       lower pressure), or ``temperature`` and/or ``pressure`` (the duty follows); which outlet
       is vapour and which liquid by ``outlets`` or by the port ids;
@@ -181,7 +182,11 @@ class UnitSpec(Strict):
         description="Compressor, pump, expander: motor and gear (or generator), 0 to 1; the "
         "energy stream then carries the electric power, the summary also the shaft power.",
     )
-    split: dict[str, float] = Field(default_factory=dict)
+    split: dict[str, Quantity | float] = Field(
+        default_factory=dict,
+        description="Splitter: outlet port -> fraction of the inlet flow, a quantity with its "
+        "provenance and source (unit none, 1 or %) or a bare number (no provenance).",
+    )
     temperature: Quantity | None = Field(default=None, description="Flash temperature.")
     pressure: Quantity | None = Field(default=None, description="Flash pressure (absolute).")
     outlets: dict[str, OutletRole] = Field(

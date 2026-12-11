@@ -63,6 +63,7 @@ generator module makes every built sheet outdated; a test keeps both the same.
 | Datasheet | equipment list | file name `<TAG>.yaml` and `tag` | `cheme.datasheet-not-listed` |
 | Datasheet `operating` | flowsheet case, streams | `case: <case id>`, `streams: [<stream id>, ...]` (written by `datasheets fill`) | `cheme.contract-ref` (warning; none without a flowsheet) |
 | Design basis feeds, products | flowsheet feeds, products | `terminal: <feed or product id>` | `cheme.contract-ref` (warning; none without a flowsheet) |
+| Design basis `line_flow_shares` | flowsheet streams, line-list numbers | `stream: <material stream id>`, `lines: [<line number>, ...]` (not globs) | `cheme.line-flow-share` (warning; none without a flowsheet and a line list) |
 | Interlocks, electrical, placement | tags | bare tag | `cheme.interlock-unknown-tag`, electrical cross-check, `layout-unknown-tag` |
 | HAZOP study | its safeguards, actions, modes | bare id | `cheme.hazop-unknown-ref` (error) |
 | HAZOP study | tags, sheets, DEXPI objects | `members`/`refs`: `TAG`, `{tag, sheet}`, `{sheet, object}` | `cheme.hazop-unknown-tag` (warning), `-unknown-sheet` (error), `-not-on-sheet` (warning) |

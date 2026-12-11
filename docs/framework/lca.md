@@ -645,7 +645,7 @@ limitation, not assumed absent.
 derives the unallocated foreground without `lca/factors.yaml`, a Brightway project or
 credentials: what a public library publishes. `cheme validate` checks `lci_dataset` files the
 same way. `--case <id>` (with `--dataset`, `--write` or `--check`) gives the dataset of another
-computed flowsheet case. Its id, title and uuid name the case, and `--write` writes it to
+computed flowsheet case, and with `--balance` (and `--json`) that dataset's balance. Its id, title and uuid name the case, and `--write` writes it to
 `lca/datasets/<dataset id>-<case>.yaml`
 ([design case datasets](lci-scenarios.md#a-design-cases-own-dataset), ADR 0045).
 

@@ -1,6 +1,6 @@
 /**
  * The layout view's state in the URL query, so a view can be shared and reloaded: selection,
- * visible layers, colour mode, x-ray, look (realistic or photo), level of detail, camera view or pose,
+ * visible layers, colour mode, x-ray, look (studio or realistic), level of detail, camera view or pose,
  * section box, tab and 2D settings.
  * Defaults are left out of the query.
  */
@@ -18,9 +18,13 @@ export const COLOR_MODES: ColorMode[] = ["normal", "class", "provenance"];
 /** Level of detail: by camera distance, all of it, or the envelopes only. */
 export type DetailMode = "auto" | "full" | "envelope";
 export const DETAIL_MODES: DetailMode[] = ["auto", "full", "envelope"];
-/** How surfaces look: flat, realistic (materials, shadows, ambient occlusion) or photo (daylight sky, surface detail, haze). */
-export type LookMode = "normal" | "realistic" | "photo";
-export const LOOKS: LookMode[] = ["normal", "realistic", "photo"];
+/**
+ * How surfaces look: flat, studio (materials, shadows, ambient occlusion in an indoor studio light)
+ * or realistic (daylight sky, surface detail, haze). `photo`, the realistic look's first name, still
+ * reads as it.
+ */
+export type LookMode = "normal" | "studio" | "realistic";
+export const LOOKS: LookMode[] = ["normal", "studio", "realistic"];
 const VIEW_NAMES: ViewName[] = ["iso", "top", "north", "east", "south", "west", "site"];
 
 export interface LayoutUrlState {
@@ -72,7 +76,7 @@ export function parseLayoutQuery(query: Raw): LayoutUrlState {
     shown,
     mode: oneOf(COLOR_MODES, first(query.mode)) ?? "normal",
     xray: first(query.xray) === "1",
-    look: oneOf(LOOKS, first(query.look)) ?? "normal",
+    look: oneOf(LOOKS, first(query.look) === "photo" ? "realistic" : first(query.look)) ?? "normal",
     detail: oneOf(DETAIL_MODES, first(query.detail)) ?? "auto",
     view: oneOf(VIEW_NAMES, first(query.view)),
     cam: cam ? { position: [cam[0], cam[1], cam[2]], target: [cam[3], cam[4], cam[5]] } : null,

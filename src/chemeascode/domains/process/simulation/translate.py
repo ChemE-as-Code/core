@@ -2026,9 +2026,16 @@ def _spec(
             "pressure_drop_Pa": delta_pa(spec.pressure_drop),
         }
     elif unit == "splitter":
-        split = dict(spec.split or getattr(node, "split", {}) or {})
-        ports = [p.id for p in node.ports if p.direction == "out" and p.kind == "material"]
         hint = "give split: {outlet port: fraction} for all connected outlets but one"
+        split: dict[str, float] = {}
+        for port, given in (spec.split or getattr(node, "split", {}) or {}).items():
+            if not isinstance(given, Quantity):
+                split[port] = given
+            elif given.unit in (None, "", "1", "%"):
+                split[port] = given.value / 100.0 if given.unit == "%" else given.value
+            else:
+                fail(f"split fraction {port} has unit {given.unit}", "give it without unit or in %")
+        ports = [p.id for p in node.ports if p.direction == "out" and p.kind == "material"]
         if set(split) - set(ports):
             fail(f"split names ports {', '.join(sorted(set(split) - set(ports)))} it lacks", hint)
         if any(v < 0 for v in split.values()):

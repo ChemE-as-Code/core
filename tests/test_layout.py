@@ -596,6 +596,84 @@ def test_api_layout_at_a_revision_and_clashes(api_plant: Path):
     assert api.get("/api/layout", params={"rev": "--all"}).status_code == 400
 
 
+def test_api_layout_is_computed_once_until_a_file_it_read_changes(api_plant: Path):
+    api = client(api_plant)
+    first = api.get("/api/layout").json()
+    assert api.get("/api/layout").json() == first
+    # An edit to a file it read is seen at once, in the working tree and not at the commit.
+    placement = api_plant / "layout" / "equipment-placement.yaml"
+    placement.write_text(PLACEMENT.replace("[20, 24.5, 0]", "[17, 24.5, 0]"))
+    assert [f["rule"] for f in api.get("/api/layout").json()["findings"]] == ["cheme.layout-clash"]
+    head = git(api_plant, "rev-parse", "HEAD").strip()
+    assert api.get("/api/layout", params={"rev": head}).json()["findings"] == []
+    placement.write_text(PLACEMENT)
+    assert api.get("/api/layout").json() == first
+
+
+def test_a_snapshot_tells_whether_what_it_saw_is_unchanged(api_plant: Path):
+    pytest.importorskip("fastapi")
+    from chemeascode.interfaces.api.serve import Repo, Snapshot
+
+    repo = Repo(api_plant)
+    looked = Snapshot(repo, None)
+    looked.seen = {}
+    looked.read("layout/site-plan.yaml")
+    looked.read("layout/nothing-here.yaml")  # absent is remembered too
+    looked.size("plant.yaml")
+    looked.entries()
+    seen = looked.seen
+    assert set(seen) >= {"layout/site-plan.yaml", "layout/nothing-here.yaml", "plant.yaml"}
+    assert Snapshot(repo, None).unchanged(seen)
+    (api_plant / "layout" / "nothing-here.yaml").write_text("x: 1\n")
+    assert not Snapshot(repo, None).unchanged(seen)
+    (api_plant / "layout" / "nothing-here.yaml").unlink()
+    assert Snapshot(repo, None).unchanged(seen)
+    (api_plant / "notes.md").write_text("a new file changes the listing\n")
+    assert not Snapshot(repo, None).unchanged(seen)
+
+
+def test_a_snapshot_remembers_a_refused_file_and_a_file_changed_while_read(api_plant: Path):
+    pytest.importorskip("fastapi")
+    from chemeascode.interfaces.api.serve import ApiError, Repo, Snapshot
+
+    repo = Repo(api_plant)
+    odd = api_plant / "layout" / "odd.yaml"
+    odd.mkdir()  # not a file: refused
+    looked = Snapshot(repo, None)
+    looked.seen = {}
+    with pytest.raises(ApiError):
+        looked.read("layout/odd.yaml")
+    seen = dict(looked.seen)
+    assert Snapshot(repo, None).unchanged(seen)  # still refused
+    odd.rmdir()
+    odd.write_text("x: 1\n")
+    assert not Snapshot(repo, None).unchanged(seen)  # now a file: built again
+
+    site = api_plant / "layout" / "site-plan.yaml"
+    looked = Snapshot(repo, None)
+    looked.seen = {}
+    looked.read("layout/site-plan.yaml")
+    site.write_text(site.read_text() + "# saved meanwhile\n")
+    looked.read("layout/site-plan.yaml")  # the answer mixes both: never served again
+    assert not Snapshot(repo, None).unchanged(looked.seen)
+
+
+def test_a_warm_app_computes_the_layout_in_the_background(api_plant: Path):
+    pytest.importorskip("fastapi")
+    import threading
+
+    from fastapi.testclient import TestClient
+
+    from chemeascode.interfaces.api.serve import create_app
+
+    app = create_app(api_plant, None, allowed_hosts=["testserver"], warm=True)
+    for thread in threading.enumerate():
+        if thread.name == "warm-layout":
+            thread.join(timeout=60)
+    data = TestClient(app).get("/api/layout").json()
+    assert {e["tag"] for e in data["equipment"]} == {"P4711", "P4712", "H1007", "H1008", "T4750"}
+
+
 def test_api_layout_404_without_layout_files(plant: Path):
     git(plant, "add", "-A")
     git(plant, "commit", "-q", "-m", "empty")

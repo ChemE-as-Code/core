@@ -109,7 +109,8 @@ every case is removed. Treat each as a claim to verify:
 Block valves in the relief path are not banned. Sparing (parallel devices with full-port or
 three-way isolation, a bleed between block and device, key-lock or car-seal) is the recommended
 way to maintain a device on line (14.5.2); all of it is drawable. What is never acceptable is a
-system left with no assured protection.
+system left with no assured protection. Tracing a device's path for such valves and asking how
+each is held open: `safeguard-defeat-review`.
 
 Common traps: assuming the drawn fail action; forgetting the control-valve bypass; crediting an
 escape path a check or control valve will close; summing cases for one device; assuming every trip
@@ -141,4 +142,5 @@ certifies that protection is adequate.
   statements are retained as general method; the two-thirds figure and all section-cited
   exemptions need review before operational use.
 - Skills `process-safety`, `safeguard-crediting`, `hazop-equipment-causes`,
-  `pid-design-pressure-relief`, `reactions` (thermal screening).
+  `pid-design-pressure-relief`, `safeguard-defeat-review`, `reactions` (thermal
+  screening).

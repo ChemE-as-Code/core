@@ -1,7 +1,7 @@
 /**
  * Level of detail and the new part kinds: torus and frustum primitives (model and geometry),
  * the `lod` of parts through the scene, instancing of repeated detail, the grating texture and
- * the URL state of the looks and the detail mode, and the photo look's pure parts.
+ * the URL state of the looks and the detail mode, and the realistic look's pure parts.
  */
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
@@ -284,7 +284,7 @@ describe("instancing and cells", () => {
   });
 });
 
-describe("realistic look", () => {
+describe("studio look", () => {
   it("makes a grating texture with a full mip chain that closes up with distance", () => {
     const t = gratingTexture(64);
     expect(t.mipmaps).toHaveLength(7);
@@ -308,10 +308,10 @@ describe("realistic look", () => {
   });
 
   it("keeps the look and the detail mode in the URL", () => {
-    const state = parseLayoutQuery({ look: "realistic", detail: "full" });
-    expect(state.look).toBe("realistic");
+    const state = parseLayoutQuery({ look: "studio", detail: "full" });
+    expect(state.look).toBe("studio");
     expect(state.detail).toBe("full");
-    expect(layoutQuery(state)).toMatchObject({ look: "realistic", detail: "full" });
+    expect(layoutQuery(state)).toMatchObject({ look: "studio", detail: "full" });
     const plain = parseLayoutQuery({ detail: "bogus" });
     expect(plain.look).toBe("normal");
     expect(plain.detail).toBe("auto");
@@ -319,12 +319,14 @@ describe("realistic look", () => {
   });
 });
 
-describe("photo look", () => {
-  it("keeps the photo look in the URL; an unknown look is the normal one", () => {
-    const state = parseLayoutQuery({ look: "photo" });
-    expect(state.look).toBe("photo");
-    expect(layoutQuery(state)).toMatchObject({ look: "photo" });
-    expect(parseLayoutQuery(layoutQuery(state)).look).toBe("photo");
+describe("realistic look", () => {
+  it("keeps the realistic look in the URL; an unknown look is the normal one", () => {
+    const state = parseLayoutQuery({ look: "realistic" });
+    expect(state.look).toBe("realistic");
+    expect(layoutQuery(state)).toMatchObject({ look: "realistic" });
+    expect(parseLayoutQuery(layoutQuery(state)).look).toBe("realistic");
+    // Its first name, in links made before the rename.
+    expect(parseLayoutQuery({ look: "photo" }).look).toBe("realistic");
     const bogus = parseLayoutQuery({ look: "cinematic" });
     expect(bogus.look).toBe("normal");
     expect(layoutQuery(bogus).look).toBeUndefined();

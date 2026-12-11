@@ -87,7 +87,8 @@ def same_unit(left: str, right: str) -> bool:
 #: Temperature units of the plant files.
 TEMPERATURE_UNITS = ("K", "°C")
 
-#: Units converted without Pint: dimension, factor and offset to K or kPa.
+#: Units converted without Pint: dimension, factor and offset to K, kPa, kg/s or mol/s. The
+#: common mass and molar flows are here so a flow setpoint compares without the ``units`` extra.
 _LINEAR = {
     "K": ("temperature", 1.0, 0.0),
     "°C": ("temperature", 1.0, 273.15),
@@ -96,6 +97,12 @@ _LINEAR = {
     "kPa": ("pressure", 1.0, 0.0),
     "MPa": ("pressure", 1000.0, 0.0),
     "bar": ("pressure", 100.0, 0.0),
+    "kg/s": ("mass-flow", 1.0, 0.0),
+    "kg/h": ("mass-flow", 1 / 3600, 0.0),
+    "t/h": ("mass-flow", 1000 / 3600, 0.0),
+    "mol/s": ("molar-flow", 1.0, 0.0),
+    "kmol/s": ("molar-flow", 1000.0, 0.0),
+    "kmol/h": ("molar-flow", 1000 / 3600, 0.0),
 }
 _KIND = re.compile(r"^(?P<unit>.+?)\s*\((?P<kind>[ag])\)$")
 
@@ -175,6 +182,15 @@ def gas_volume_to_kg(value: float, unit: str, molar_mass: float) -> float:
 
 class UnitError(ValueError):
     """A unit is unknown, malformed or incompatible with the other one, or Pint is missing."""
+
+
+class MissingExtra(UnitError):
+    """The conversion needs an optional extra that is not installed (:attr:`extra`, e.g.
+    ``units``); an environment problem, not a wrong unit."""
+
+    def __init__(self, message: str, extra: str) -> None:
+        super().__init__(message)
+        self.extra = extra
 
 
 # -- UCUM ---------------------------------------------------------------------------------------
@@ -373,9 +389,11 @@ def registry() -> Any:
     try:
         import pint
     except ImportError as err:
-        raise UnitError(
-            "this unit needs Pint: pip install 'cheme-as-code[units]' (K, °C, Pa, kPa, MPa, bar "
-            "and the (a)/(g) pressure units work without it)"
+        raise MissingExtra(
+            "this unit needs Pint: pip install 'cheme-as-code[units]' (K, °C, Pa, kPa, MPa, bar, "
+            "the (a)/(g) pressure units, kg/s, kg/h, t/h, mol/s, kmol/s and kmol/h work without "
+            "it)",
+            extra="units",
         ) from err
     ureg = pint.UnitRegistry()
     # a dimension of its own: the amount it stands for depends on the plant's normal conditions

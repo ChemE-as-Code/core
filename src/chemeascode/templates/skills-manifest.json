@@ -263,6 +263,7 @@
   },
   "hazop-study": {
    "SKILL.md": [
+    "39970e0b1c2670a9c053a077e1bd8c51724819a738e1a49e30f6a289dc52af16",
     "96f49a3c1a594f9c5c4f47e6f9bdac50c499ca1d5dead203d3c1e48e427b735b",
     "e827e867b6d01fb23cbeb825d331a2afe9e5f123beb0c6cd44711bacac2dae66",
     "c5f76dc55b2af64570711298c479d213ef42344c116b6a88a212395e0e37a9f7"
@@ -514,6 +515,7 @@
   },
   "pid-design-isolation-vents-drains": {
    "SKILL.md": [
+    "c1ddd8e485bc698d1eb55dfd50b3cd39007a7c5ba2e79c5031c436eca478abf0",
     "5010e5922a135fd7d1214a446151a2c47676d5563f403110c0754b57f763a194"
    ]
   },
@@ -524,6 +526,7 @@
   },
   "pid-design-pressure-relief": {
    "SKILL.md": [
+    "05b0885cd9d7abc2dca86c0a0c1d80de27082f7210018e6a02be0614513631c0",
     "8de5309b8652be194f2dbe172c7e92c77865c8147eb09182a5c46018747ab51f"
    ]
   },
@@ -700,6 +703,7 @@
   },
   "process-safety": {
    "SKILL.md": [
+    "92830fba764ac43000ea65a79bd9878b9a54cb54d3b5e623e2826bf3b3d5bb81",
     "771684b58e778357e31557c225ef37dd287d2ae93915546003b2ed14a53b474f",
     "bf967000e0faf6bb6a07be3ecb7ec1bb902bf67703a6fe4eea0478b0057723e2",
     "53c51f4c1d7a1a1107b2c3f04df14979fda3d31a70d039e5d1c78eb1dde55132"
@@ -845,6 +849,7 @@
   },
   "relief-scenarios": {
    "SKILL.md": [
+    "4e8eb339bcf08c25fd7ef26e382e2bf2f97668c9deb0fd55e56cbc65196c9248",
     "7972200fbeb2270f7a0a232cf4487da0a7af378c449ba0fe7577c63adb0a4d45",
     "363ce4bc9cc61d5361fcf628e376f5d7ed1715a47c5f25b86198d8375d5a6854"
    ]
@@ -889,8 +894,16 @@
   },
   "safeguard-crediting": {
    "SKILL.md": [
+    "efa357ad5f8d1901979f646a5f91f1db5458c305d7a1c95c2631215b9f5221da",
     "d9a933a159b9d1b93aaa4075fc0fc1afa70164a6aceb1d0657812bb9afd7c3d6",
     "001191398a2d5ba18b85c422b555927515a22aee538c2e69b9a286eda196779e"
+   ]
+  },
+  "safeguard-defeat-review": {
+   "SKILL.md": [
+    "bac06b1ef616934e56545ffe015327a333a68b6f902a407e06b2c032be0a9fde",
+    "5774ba9b7a18885287e4ef55ebaea296b1ea8333e4718024a24155d5ac28e7f3",
+    "429ac95365cbcf58c73bce4f302137a82d2057b66ecb94bec2dd26bec426de89"
    ]
   },
   "separation-method-selection": {

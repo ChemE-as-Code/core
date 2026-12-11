@@ -26,6 +26,88 @@
   refusal). The tests write their files as UTF-8 and skip only what Windows cannot do (symlinks
   without the privilege, POSIX file modes).
 
+## 1.17.0 (2026-12-11)
+
+Minor release. The design basis can state the share of a stream's flow that a line carries
+(`line_flow_shares`, ADR 0101), so `cheme.line-velocity` no longer splits a stream equally over
+lines that are used in turn, such as the loading arms of two berths. A splitter's split
+fractions take quantities with provenance (ADR 0100), and a line can end at a blind flange.
+Equilibrium and Gibbs steps write their duty on their heat stream, equilibrium reactions far on
+one side converge, and the stale check no longer reconverges recycle loops. LCA records are
+written to 10 significant digits, so `--check` passes on macOS and Linux alike; the packaged
+`ipcc2021` method uses the published AR6 SF6 values. No BFD/PFD or layout generator changed. On
+the library, `cheme validate` gives the same findings as 1.16.0 in every plant; LCA manifests
+and scenario records need one regeneration (the new version, the rounding, and SF6 where it is
+emitted).
+
+### Added
+
+- `process/design-basis.yaml`: `line_flow_shares` states the share of a stream's flow that
+  lines it links carry (`{stream: S4, lines: [LNG-5011, LNG-6011], share: 0.333, source:
+  ...}`, with an optional `provenance`). `cheme.line-velocity` uses it instead of the equal
+  split over parallel lines and quotes the source: `(stated: ...)`, or `(ASSUMED: ...)` when
+  the entry's provenance (else the file's) is `assumed`. A share holds for the unstated lines
+  in series with the stated one. Alternatives used in turn may each state the whole flow, so
+  shares need not add up to 1. An entry the rule cannot use (a stream that is not a material
+  stream, a line not in the list or not linked by the stream, a line stated twice, lines in
+  series with different shares) is `cheme.line-flow-share` (warning); the velocity hint shows
+  the entry to add. Only material streams count for the rule (ADR 0101).
+- Skill `safeguard-defeat-review` (domains/safety): which valves, blinds, bypasses, inhibits
+  and temporary changes can silently defeat a safeguard (block valves under relief devices and on
+  depressuring paths, closed root valves on trip transmitters, bypasses round protective valves,
+  check valves relied on as isolation or as overpressure protection), how to trace each
+  safeguard's path with `cheme show`, what the model cannot record (normal and locked positions),
+  the controls in order of strength (design out, lock or interlock, CSO/CSC/LO/LC with a register
+  and verification, MOC for temporary changes, override registers) and how to write it into a
+  HAZOP study. Listed in the `process-safety` hub and linked from `safeguard-crediting`,
+  `relief-scenarios`, `hazop-study`, `pid-design-pressure-relief` and
+  `pid-design-isolation-vents-drains`.
+- `process/simulation.yaml`: a splitter's `split` fractions take a quantity with `provenance` and
+  `source` (unit none, `1` or `%`), as every other spec does; bare numbers still read (#294,
+  ADR 0100).
+- A line can end blind: `cheme fragment valve --class BlindFlange` prints a one-node
+  `BlindFlange` (the reference `BLIND_COVER_SHAPE`), and the authoring API's
+  `blind_flange(id, at=...)` ends (or starts) a `line()` route, so a header past its last
+  consumer no longer needs an off-page connector (#151). DEXPI 2.0 has no pipe end cap class.
+- `cheme assess lca --balance --case <id>` (with or without `--json`) balances the dataset of
+  that flowsheet case, as `--dataset --case` derives it (ADR 0045; core#212).
+
+### Changed
+
+- `cheme serve`: the layout page opens in under a second instead of one to two minutes on a
+  large plant. `GET /api/layout` is computed once and kept, per commit, and for the working
+  tree until a file it read (or the file listing) changes; `cheme serve` computes it in the
+  background as soon as the plant's app is made (in a library, when the plant is first opened).
+  `cheme serve` reads the generated plant model with libyaml's loader where installed (about
+  four times faster) and parses it once per content for the layout, the plan and the section
+  drawings.
+
+### Fixed
+
+- `cheme assess lca --write` records no longer depend on the platform (#446): `lca/dataset.yaml`
+  and `lca/manifest.json` write floats to 10 significant digits, and every generated number
+  below 1e-12 in magnitude is written as 0, so `--check` passes on macOS and Linux alike.
+  Plants' LCA records need one regeneration.
+- `cheme process propagate`: an equilibrium reactor with a reaction far on one side (C2+
+  hydrogenolysis beside RWGS and reforming at 1173 K) no longer stops with "no convergence in
+  200 Newton steps". The solver carries the amounts with the extents, so a reactant whose
+  equilibrium amount lies below the rounding of its feed keeps its precision (#420).
+- The staleness check of `cheme validate` no longer converges a recycle loop again when its
+  tear values are written on the current loop inputs: it sweeps once from them (core#447), so a
+  loop through a batch still is integrated once instead of once per iteration. The findings are
+  the same; `cheme process propagate` still converges from the declared guess.
+- Units (#92): kg/s, kg/h, t/h, mol/s, kmol/s and kmol/h convert without Pint, so a flow
+  setpoint is compared without the `units` extra. A missing extra raises the typed
+  `MissingExtra` (a `UnitError` naming `.extra`) that the control register checks instead of
+  matching the message text.
+- `cheme process propagate` writes the duty of an equilibrium or Gibbs step (`reactor:
+  equilibrium` or `gibbs`) on its heat stream, as for a gas-phase conversion step (ADR 0059):
+  `H(out) - H(in)` of the ideal gases on the elements basis, less the work of its other energy
+  streams (core#403).
+- The packaged `ipcc2021` method characterises SF6 with the published AR6 Table 7.SM.7
+  values (GWP100 24300, GWP20 18200) instead of the pre-publication draft (25200, 18300)
+  (core#442). LCA results with SF6 emissions change.
+
 ## 1.16.0 (2026-12-10)
 
 Minor release. Consistency rules across layers (ADR 0098) close the gaps the platform paper's
@@ -93,8 +175,9 @@ spare duties in asu-1), no error.
   streams. It also reports `cheme.upstream-stale` where a stream a datasheet rests on has stale
   calculated values. A re-rated P-301A now names P-301B, the electrical list, the cost basis
   and the equipment estimate.
-- Viewer: a photo look for the 3D layout (`/layout?look=photo`, the toolbar's "Photo" beside
-  "Realistic"): the realistic materials under a daylight sky with clouds and a matching
+- Viewer: a realistic look for the 3D layout (`/layout?look=realistic`, the toolbar's "Realistic";
+  the earlier realistic look is now "Studio", `look=studio`, and `look=photo` reads as realistic):
+  the studio materials under a daylight sky with clouds and a matching
   environment light, procedural surface detail by material (colour and roughness variation,
   bumps, grime near the ground, dust on surfaces facing up), a gravel site ground in a landscape
   that fades into the horizon haze, ambient occlusion, a faint bloom, ACES filmic tone mapping and a lens
@@ -140,6 +223,9 @@ spare duties in asu-1), no error.
   `pac.value-invalid`: a standard volume carries a reference state the shared notation has no
   place for. The value stays as given. (2026-12-10-design-r6#3)
 
+### Fixed
+
+
 ## 1.15.0 (2026-12-10)
 
 Minor release. Aspen Plus becomes an experimental project-worker adapter (ADR 0097): a reviewed
@@ -179,9 +265,6 @@ described ends still written as utility headers.
 
 ### Fixed
 
-- The packaged `ipcc2021` method characterises SF6 with the published AR6 Table 7.SM.7
-  values (GWP100 24300, GWP20 18200) instead of the pre-publication draft (25200, 18300)
-  (core#442). LCA results with SF6 emissions change.
 - A described line end in a shared line list gets the boundary its words name (ADR 0095,
   amended): `cheme migrate --to plant-formats` wrote every end that is no id, tag or boundary
   word as a `utility_header`, so battery-limit feeds, product rundowns, carrier manifolds and
