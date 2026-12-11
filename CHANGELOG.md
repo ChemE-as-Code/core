@@ -4,6 +4,16 @@
 
 ### Added
 
+- `process/design-basis.yaml`: `line_flow_shares` states the share of a stream's flow that
+  lines it links carry (`{stream: S4, lines: [LNG-5011, LNG-6011], share: 0.333, source:
+  ...}`, with an optional `provenance`). `cheme.line-velocity` uses it instead of the equal
+  split over parallel lines and quotes the source: `(stated: ...)`, or `(ASSUMED: ...)` when
+  the entry's provenance (else the file's) is `assumed`. A share holds for the unstated lines
+  in series with the stated one. Alternatives used in turn may each state the whole flow, so
+  shares need not add up to 1. An entry the rule cannot use (a stream that is not a material
+  stream, a line not in the list or not linked by the stream, a line stated twice, lines in
+  series with different shares) is `cheme.line-flow-share` (warning); the velocity hint shows
+  the entry to add. Only material streams count for the rule (ADR 0101).
 - Skill `safeguard-defeat-review` (domains/safety): which valves, blinds, bypasses, inhibits
   and temporary changes can silently defeat a safeguard (block valves under relief devices and on
   depressuring paths, closed root valves on trip transmitters, bypasses round protective valves,
