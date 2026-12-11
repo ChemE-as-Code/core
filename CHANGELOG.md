@@ -6,6 +6,9 @@
 
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
   Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
+- `cheme process propagate` passes a material stream through an expander (`DrivingByTurbine`)
+  like a compressor: the outlet keeps the inlet's flow and composition (and the other way
+  round); its shaft stream is left as it is (#407).
 
 ### Changed
 

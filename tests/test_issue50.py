@@ -150,6 +150,54 @@ def test_pass_through_keeps_composition_and_flow(tmp_path):
     )
 
 
+EXPANDER = """\
+schema: cheme/process/v1
+kind: flowsheet
+feeds:
+  - {id: GAS, ports: [{id: a, direction: out}]}
+products:
+  - {id: STACK, ports: [{id: a, direction: in}]}
+  - {id: SHAFT, ports: [{id: q, direction: in, kind: energy}]}
+blocks:
+  - id: X
+    class: DrivingByTurbine
+    ports:
+      - {id: in, direction: in}
+      - {id: out, direction: out}
+      - {id: w, direction: out, kind: energy}
+streams:
+  - id: S1
+    from: GAS.a
+    to: X.in
+    template: air
+  - id: S2
+    from: X.out
+    to: STACK.a
+    template: air
+    state:
+      design:
+        flow: {value: 800, provenance: assumed}
+        composition: {basis: mole_fraction, values: {N2: 0.95, O2: 0.05}, provenance: assumed}
+  - id: W1
+    kind: energy
+    from: X.w
+    to: SHAFT.q
+"""
+
+
+def test_expander_passes_its_material_stream_through(tmp_path):
+    """#407: an expander (DrivingByTurbine) keeps flow and composition, here from its outlet
+    back to its inlet; its shaft stream is not touched."""
+    assert behaviour("DrivingByTurbine") == "pass-through"
+    ws = _plant(tmp_path, EXPANDER)
+    _run(ws)
+    s1 = _state(ws, "S1")
+    assert s1["flow"]["value"] == 800
+    assert s1["composition"]["values"] == {"N2": 0.95, "O2": 0.05}
+    assert s1["flow"]["source"] == "cheme process propagate: pass-through X from S2"
+    assert _state(ws, "W1") == {}
+
+
 def test_mixer_combines_flows_and_compositions(tmp_path):
     ws = _plant(tmp_path)
     _run(ws)
