@@ -1318,10 +1318,15 @@ def _put_duties(work: Process, candidates: list[_Candidate], put: Any, found: De
 
 def derivation(process: Process, case: str) -> Derivation:
     """:func:`derive`, once per loaded *process* and *case* (a staleness check of every stream
-    would otherwise integrate every fixed bed once per stream)."""
+    would otherwise integrate every fixed bed once per stream). Recycle loops whose tear values
+    are written with the current loop inputs are not iterated again (:func:`.recycle.reuse`,
+    core#447)."""
+    from chemeascode.domains.process.recycle import reuse
+
     cache = process.__dict__.setdefault("_derivations", {})
     if case not in cache:
-        cache[case] = derive(process, case)
+        found = reuse(process, case)
+        cache[case] = found if found is not None else derive(process, case)
     return cache[case]
 
 

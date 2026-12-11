@@ -33,6 +33,7 @@ writes a file that is then formatted and validated like a hand edit.
 
 from chemeascode.domains.piping.authoring.sheet import (
     AuthoringError,
+    EndItem,
     Equipment,
     Line,
     Marker,
@@ -42,6 +43,7 @@ from chemeascode.domains.piping.authoring.sheet import (
     Sheet,
     Tee,
     Valve,
+    blind_flange,
     equipment,
     instrument,
     label,
@@ -55,6 +57,7 @@ from chemeascode.domains.piping.authoring.sheet import (
 
 __all__ = [
     "AuthoringError",
+    "EndItem",
     "Equipment",
     "Line",
     "Marker",
@@ -64,6 +67,7 @@ __all__ = [
     "Sheet",
     "Tee",
     "Valve",
+    "blind_flange",
     "equipment",
     "instrument",
     "label",

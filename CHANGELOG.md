@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### Added
+
+- `process/simulation.yaml`: a splitter's `split` fractions take a quantity with `provenance` and
+  `source` (unit none, `1` or `%`), as every other spec does; bare numbers still read (#294,
+  ADR 0100).
+- A line can end blind: `cheme fragment valve --class BlindFlange` prints a one-node
+  `BlindFlange` (the reference `BLIND_COVER_SHAPE`), and the authoring API's
+  `blind_flange(id, at=...)` ends (or starts) a `line()` route, so a header past its last
+  consumer no longer needs an off-page connector (#151). DEXPI 2.0 has no pipe end cap class.
+- `cheme assess lca --balance --case <id>` (with or without `--json`) balances the dataset of
+  that flowsheet case, as `--dataset --case` derives it (ADR 0045; core#212).
+
 ### Changed
 
 - `cheme serve`: the layout page opens in under a second instead of one to two minutes on a
@@ -10,6 +22,32 @@
   background as soon as the plant's app is made (in a library, when the plant is first opened).
   The generated plant model is read with libyaml's loader where installed (about four times
   faster) and parsed once per content for the layout, the plan and the section drawings.
+
+### Fixed
+
+- `cheme assess lca --write` records no longer depend on the platform (#446): `lca/dataset.yaml`
+  and `lca/manifest.json` write floats to 10 significant digits, and every generated number
+  below 1e-12 in magnitude is written as 0, so `--check` passes on macOS and Linux alike.
+  Plants' LCA records need one regeneration.
+- `cheme process propagate`: an equilibrium reactor with a reaction far on one side (C2+
+  hydrogenolysis beside RWGS and reforming at 1173 K) no longer stops with "no convergence in
+  200 Newton steps". The solver carries the amounts with the extents, so a reactant whose
+  equilibrium amount lies below the rounding of its feed keeps its precision (#420).
+- The staleness check of `cheme validate` no longer converges a recycle loop again when its
+  tear values are written on the current loop inputs: it sweeps once from them (core#447), so a
+  loop through a batch still is integrated once instead of once per iteration. The findings are
+  the same; `cheme process propagate` still converges from the declared guess.
+- Units (#92): kg/s, kg/h, t/h, mol/s, kmol/s and kmol/h convert without Pint, so a flow
+  setpoint is compared without the `units` extra. A missing extra raises the typed
+  `MissingExtra` (a `UnitError` naming `.extra`) that the control register checks instead of
+  matching the message text.
+- `cheme process propagate` writes the duty of an equilibrium or Gibbs step (`reactor:
+  equilibrium` or `gibbs`) on its heat stream, as for a gas-phase conversion step (ADR 0059):
+  `H(out) - H(in)` of the ideal gases on the elements basis, less the work of its other energy
+  streams (core#403).
+- The packaged `ipcc2021` method characterises SF6 with the published AR6 Table 7.SM.7
+  values (GWP100 24300, GWP20 18200) instead of the pre-publication draft (25200, 18300)
+  (core#442). LCA results with SF6 emissions change.
 
 ## 1.16.0 (2026-12-10)
 
@@ -126,6 +164,9 @@ spare duties in asu-1), no error.
   `pac.value-invalid`: a standard volume carries a reference state the shared notation has no
   place for. The value stays as given. (2026-12-10-design-r6#3)
 
+### Fixed
+
+
 ## 1.15.0 (2026-12-10)
 
 Minor release. Aspen Plus becomes an experimental project-worker adapter (ADR 0097): a reviewed
@@ -165,9 +206,6 @@ described ends still written as utility headers.
 
 ### Fixed
 
-- The packaged `ipcc2021` method characterises SF6 with the published AR6 Table 7.SM.7
-  values (GWP100 24300, GWP20 18200) instead of the pre-publication draft (25200, 18300)
-  (core#442). LCA results with SF6 emissions change.
 - A described line end in a shared line list gets the boundary its words name (ADR 0095,
   amended): `cheme migrate --to plant-formats` wrote every end that is no id, tag or boundary
   word as a `utility_header`, so battery-limit feeds, product rundowns, carrier manifolds and

@@ -78,13 +78,11 @@ def equilibrate(
     def amounts(xi: list[float]) -> list[float]:
         return [start[i] + sum(nu[i][j] * xi[j] for j in range(m)) for i in range(len(names))]
 
-    def phi(xi: list[float]) -> float:
-        n = amounts(xi)
+    def phi(xi: list[float], n: list[float]) -> float:
         big = sum(n)
         return sum(v * math.log(v / big) for v in n) + sum(xi[j] * shift[j] for j in range(m))
 
-    def gradient(xi: list[float]) -> list[float]:
-        n = amounts(xi)
+    def gradient(n: list[float]) -> list[float]:
         big = sum(n)
         return [
             sum(nu[i][j] * math.log(n[i] / big) for i in range(len(names))) + shift[j]
@@ -94,11 +92,14 @@ def equilibrate(
     def size(g: list[float]) -> float:
         return max((abs(v) for v in g), default=0.0)
 
+    # the amounts are carried along with the extents rather than recomputed as n0 + nu xi: a
+    # reactant whose equilibrium amount is far below the rounding of its feed (a reaction with a
+    # very large K) then keeps its relative precision, so the gradient can reach zero (#420)
     xi = [0.0] * m
+    n = amounts(xi)
     for _ in range(MAX_ITERATIONS):
-        n = amounts(xi)
         big = sum(n)
-        grad = gradient(xi)
+        grad = gradient(n)
         scale = max(1.0, *(abs(v) for v in shift)) if shift else 1.0
         if max((abs(g) for g in grad), default=0.0) < TOLERANCE * scale:
             break
@@ -117,24 +118,26 @@ def equilibrate(
         for i, d in enumerate(dn):
             if d < 0:
                 alpha = min(alpha, 0.99 * n[i] / -d)
-        now = phi(xi)
+        now = phi(xi, n)
         slope = sum(g * s for g, s in zip(grad, step, strict=True))
         while alpha > 1e-14:
             trial = [x + alpha * s for x, s in zip(xi, step, strict=True)]
+            moved = [v + alpha * d for v, d in zip(n, dn, strict=True)]
             # near the solution the Gibbs energy changes below its rounding: a step that shrinks
             # the gradient is accepted too (Phi is convex, so that step is towards the minimum)
-            if min(amounts(trial)) > 0 and (
-                phi(trial) <= now + 1e-4 * alpha * slope or size(gradient(trial)) < size(grad)
+            if min(moved) > 0 and (
+                phi(trial, moved) <= now + 1e-4 * alpha * slope
+                or size(gradient(moved)) < size(grad)
             ):
                 break
             alpha /= 2
         else:
             raise NotConverged("no step lowers the Gibbs energy")
-        xi = trial
+        xi, last, n = trial, n, moved
         # relative to each amount: a species near zero moves by tiny steps that still matter
-        if max(abs(alpha * d) / v for d, v in zip(dn, n, strict=True)) < 1e-13:
+        if max(abs(alpha * d) / v for d, v in zip(dn, last, strict=True)) < 1e-13:
             # the step vanished: converged only if the gradient is (nearly) zero, else stalled
-            if size(gradient(xi)) > 1e-6 * scale:
+            if size(gradient(n)) > 1e-6 * scale:
                 raise NotConverged("the Newton steps stalled away from equilibrium")
             break
     else:

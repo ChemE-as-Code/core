@@ -921,3 +921,40 @@ def test_a_recipe_change_leaves_a_loop_that_does_not_use_its_hours_current(plant
     (plant / "process/recipe.yaml").write_text(yaml.safe_dump(recipe, sort_keys=False))
     process, _ = load(plant)
     assert loop_inputs(process, "design", ["S5"]) == before
+
+
+def _dumped(found) -> dict:
+    return {k: v.model_dump(mode="json") for k, v in found.values.items()}
+
+
+def test_the_staleness_check_reuses_a_current_loop_without_iterating(plant, monkeypatch):
+    """core#447: with the tear values written on the current loop inputs, the staleness check
+    derives one sweep from them, the same values as converging again."""
+    from chemeascode.domains.process import recycle
+    from chemeascode.domains.process.propagate import derivation
+
+    assert _cli("process", "propagate", "--fill").exit_code == 0
+    process, _ = load(plant)
+    full = derive(process, "design")
+    assert full.recycle.iterations > 1
+
+    def no_converge(*args, **kwargs):
+        raise AssertionError("the loop was converged again")
+
+    monkeypatch.setattr(recycle, "converge", no_converge)
+    process, _ = load(plant)
+    reused = derivation(process, "design")
+    assert reused.recycle.converged and reused.recycle.iterations == 0
+    assert _dumped(reused) == _dumped(full)
+    assert reused.duties == full.duties
+
+
+def test_the_staleness_check_converges_a_loop_whose_inputs_changed(plant):
+    from chemeascode.domains.process import recycle
+    from chemeascode.domains.process.propagate import derivation
+
+    assert _cli("process", "propagate", "--fill").exit_code == 0
+    _edit(plant, lambda d: _stream(d, "S1")["state"]["design"]["flow"].update(value=1100))
+    process, _ = load(plant)
+    assert recycle.reuse(process, "design") is None
+    assert derivation(process, "design").recycle.iterations > 1

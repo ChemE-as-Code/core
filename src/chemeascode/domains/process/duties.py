@@ -29,7 +29,11 @@ supplied, negative: removed):
   all have ideal-gas data, ``H(out) - H(in)`` on the elements basis; else nothing. Its heat
   is ``Q = H(out) - H(in) - W``, W the energy its other energy streams bring in (their
   duties, signed by their direction: an electrolyser's DC power, a shaft's work); an other
-  energy stream without a duty leaves Q unknown.
+  energy stream without a duty leaves Q unknown;
+- an **equilibrium or Gibbs step** (``reactor: equilibrium`` or ``gibbs``, core#403): as a
+  gas-phase conversion step, ``H(out) - H(in)`` of ideal gases on the elements basis (the
+  model's own basis), less ``W``; a step with a liquid stream or a component without ideal-gas
+  data has none.
 
 ADR 0063 adds terms: a dose's heat of solution (``solution``), the charge's heat-up of a batch
 or still with ``heat_up`` (``charge heat-up``), and ``vessel metal`` where the step runs in a
@@ -94,6 +98,8 @@ VENT_CONDENSER_BASIS = (
     "non-condensables cooled as ideal gases, per hour of the flowsheet's flows"
 )
 IDEAL_GAS_BASIS = "conversion step: H(out) - H(in) of ideal gases on the elements basis"
+#: reactors whose duty is only the ideal-gas H(out) - H(in) (core#403)
+EQUILIBRIUM_MODELS = ("equilibrium", "gibbs")
 OTHER_BASIS = "; less the energy its other energy streams bring in (their duties)"
 
 
@@ -103,7 +109,7 @@ class ModelDuty:
     flows), by term, or what it lacks."""
 
     node: str
-    model: str  # batch, semibatch, still, crystallizer, conversion
+    model: str  # batch, semibatch, still, crystallizer, conversion, equilibrium, gibbs
     heat_kW: float | None
     terms_kW: dict[str, float] = field(default_factory=dict)
     basis: str = ""
@@ -137,14 +143,14 @@ class Target:
 
 
 def duty_model(node: Any) -> str | None:
-    """The model that gives *node* its duty: batch, semibatch, still, crystallizer or
-    conversion; None for any other (a dryer reports its own, ADR 0057)."""
+    """The model that gives *node* its duty: batch, semibatch, still, crystallizer,
+    conversion, equilibrium or gibbs; None for any other (a dryer reports its own, ADR 0057)."""
     if getattr(node, "still", None) is not None:
         return "still"
     if getattr(node, "crystallizer", None) is not None:
         return "crystallizer"
     reactor = getattr(node, "reactor", None)
-    if reactor in ("batch", "semibatch"):
+    if reactor in ("batch", "semibatch", *EQUILIBRIUM_MODELS):
         return reactor
     if getattr(node, "reactions", None) and reactor in (None, "conversion"):
         return "conversion"
@@ -736,13 +742,16 @@ def _sensible(
 
 def conversion_duty(process: Any, node: Any, case: str) -> tuple[ModelDuty, dict[str, Any]]:
     """The duty of conversion step *node* from its streams in *case* (see the module
-    docstring), and what it depends on besides the streams' values (the fingerprint)."""
+    docstring), and what it depends on besides the streams' values (the fingerprint). An
+    equilibrium or Gibbs step takes the ideal-gas path only (core#403)."""
     from chemeascode.domains.chemistry.thermochemistry import missing, mixture_enthalpy, outside
     from chemeascode.domains.process.model import balance_of
     from chemeascode.domains.process.reactors import _moles
 
     reactions, unknown = process.reactions_of(node.id)
-    duty = ModelDuty(node.id, "conversion", None)
+    reactor = getattr(node, "reactor", None)
+    model = reactor if reactor in EQUILIBRIUM_MODELS else "conversion"
+    duty = ModelDuty(node.id, model, None)
     if unknown:
         duty.missing = ["the undeclared reactions " + ", ".join(unknown)]
         return duty, {}
@@ -758,7 +767,7 @@ def conversion_duty(process: Any, node: Any, case: str) -> tuple[ModelDuty, dict
     if any(t is None for t in temps.values()):
         duty.missing = ["the temperature of every stream"]
         return duty, {}
-    if len(balance.extents) != len(reactions):
+    if model == "conversion" and len(balance.extents) != len(reactions):
         duty.missing = ["the extents of its reactions (" + balance.status + " balance)"]
         return duty, {}
     data = process.ideal_gas()
@@ -790,9 +799,17 @@ def conversion_duty(process: Any, node: Any, case: str) -> tuple[ModelDuty, dict
         extra["ideal_gas"] = {n: data[n].model_dump(mode="json") for n in names}
         extra["phases"] = phases
         duty.terms_kW = {"enthalpy": h_out - h_in}
-        duty.basis = IDEAL_GAS_BASIS
+        duty.basis = IDEAL_GAS_BASIS.replace("conversion", model)
         duty = _less_work(duty, work, others)
         return _conversion_metal(process, node, case, duty, ins, outs, moles, temps), extra  # type: ignore[arg-type]
+    if model != "conversion":
+        lacking_ig = missing(names, data)
+        duty.missing = [
+            "the ideal_gas data of " + ", ".join(lacking_ig)
+            if lacking_ig
+            else "a gas-phase step (no liquid or two-phase stream, no liquid reaction)"
+        ]
+        return duty, {}
     if lacking := [r.id for r in reactions if r.heat_of_reaction is None]:
         duty.missing = ["the heat_of_reaction of " + ", ".join(lacking)]
         return duty, {}
@@ -1067,7 +1084,8 @@ def rules(process: Any) -> list[Any]:
                     line=line,
                     ids=[node.id],
                     hint="energy_port is for a batch or semi-batch reactor, a still:, a "
-                    "crystallizer: or a conversion step (without steps inside); remove it",
+                    "crystallizer:, a conversion, equilibrium or gibbs step (without steps "
+                    "inside); remove it",
                 )
             )
     return findings + duty_rules(process)

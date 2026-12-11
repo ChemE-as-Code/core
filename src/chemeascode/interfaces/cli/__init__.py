@@ -1640,7 +1640,8 @@ def fragment(
         str | None,
         typer.Option(
             "--class",
-            help="valve: GlobeValve (default), BallValve, GateValve, Silencer, ...; relief: "
+            help="valve: GlobeValve (default), BallValve, GateValve, Silencer, ..., or "
+            "BlindFlange (one node: a line ends blind there); relief: "
             "SpringLoadedGlobeSafetyValve, SpringLoadedAngleGlobeSafetyValve, BreatherValve, "
             "RuptureDisc; equipment: the DEXPI class, e.g. CentrifugalCompressor.",
         ),

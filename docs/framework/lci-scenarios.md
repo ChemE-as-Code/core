@@ -147,6 +147,7 @@ dataset of the study's case only. A plant with two computed designs exports the 
 cheme assess lca --dataset --case hot   # the YAML, to stdout
 cheme assess lca --write --case hot     # lca/datasets/<dataset id>-hot.yaml
 cheme assess lca --check --case hot     # exit 1 when that file is missing or stale
+cheme assess lca --balance --case hot   # its mass, element and energy balance
 ```
 
 The dataset is derived from case `hot`'s stream states in the same way as `lca/dataset.yaml`,

@@ -93,6 +93,9 @@ VALVE_SHAPES = {
     "SpringLoadedAngleGlobeSafetyValve": ("ANGLE_SAFETY_VALVE_SPRING_LOADED_SHAPE", "Shape9"),
     "BreatherValve": ("BREATHER_VALVE_SHAPE", None),
 }
+#: One-node end item class (a line ends blind at its node) -> shape name and reference id.
+#: DEXPI 2.0 has no pipe end cap class; a blind flange is the end item.
+END_SHAPES = {"BlindFlange": ("BLIND_COVER_SHAPE", "Shape13")}
 #: Half the length of an inline symbol at scale 1 (its ends, the shape's ports): valves are
 #: 10 mm long, the silencer 12 mm, the rupture disc 5 mm and the flame arrestor 4 mm.
 INLINE_HALF = {"Silencer": 6.0, "RuptureDisc": 2.5, "FlameArrestor": 2.0}
@@ -427,7 +430,9 @@ def _valve(
     scale: float | None = None,
 ) -> Fragment:
     if valve_class not in VALVE_SHAPES:
-        raise FragmentError(f"--class {valve_class}: one of {', '.join(VALVE_SHAPES)}")
+        raise FragmentError(
+            f"--class {valve_class}: one of {', '.join([*VALVE_SHAPES, *END_SHAPES])}"
+        )
     x, y = _at(at)
     made = Fragment(
         "valve",
@@ -494,6 +499,77 @@ def _valve(
             "(the one with References Represents the segment). ConnectorLines end at "
             f"#{inlet}_Position ({_xy(inlet_at)}) and start at #{outlet}_Position "
             f"({_xy(outlet_at)})",
+            to_text(drawing),
+        )
+    )
+    made.parts += shapes
+    return made
+
+
+def _end_item(
+    object_id: str,
+    item_class: str,
+    dn: str,
+    standard: str,
+    at: str | None,
+    rotation: float,
+    tag: str | None,
+    info: _SheetInfo | None,
+    scale: float | None = None,
+) -> Fragment:
+    """A one-node end item (a blind flange): the line's last pipe ends at its node, drawn at
+    *at*; *rotation* is the direction of that pipe (the cover is drawn across it)."""
+    x, y = _at(at)
+    made = Fragment(
+        "valve",
+        object_id,
+        f"{item_class} DN {dn} at {fmt_num(x)},{fmt_num(y)}, rotation {fmt_num(rotation)}",
+    )
+    std = _standard(dn, standard, made.notes)
+    node = f"{object_id}_N1"
+    data = [string("PipingComponentNumber", tag)] if tag else []
+    item = obj(
+        object_id,
+        f"Plant/Piping.{item_class}",
+        comps("Nodes", piping_node(node, dn, std)),
+        *data,
+    )
+    shapes: list[Part] = []
+    name, default = END_SHAPES[item_class]
+    shape_id = _shape(name, default, info, item_class, shapes)
+    scale = scale if scale is not None else VALVE_SCALE
+    drawing = obj(
+        f"{object_id}_Drawing",
+        "Core/Diagram.RepresentationGroup",
+        comps(
+            "Groups",
+            node_position(node, x, y),
+            obj(
+                f"{object_id}_Symbol",
+                "Core/Diagram.Static",
+                comps(
+                    "Elements",
+                    shape_usage(f"{object_id}_SymbolShape", shape_id, x, y, rotation, scale),
+                ),
+            ),
+        ),
+        ref("Represents", object_id),
+    )
+    made.parts.append(
+        Part(
+            "CONCEPTUAL",
+            'into <Components property="Items"> of the PipingNetworkSegment it ends. The '
+            f"segment's last pipe ends at TargetItem #{object_id} TargetNode #{node}, and the "
+            f"segment's TargetItem is #{object_id} (a line ending blind, no off-page connector)",
+            to_text(item),
+        )
+    )
+    made.parts.append(
+        Part(
+            "DRAWING",
+            'into <Components property="Groups"> of that segment\'s RepresentationGroup '
+            f"(the one with References Represents the segment). The last ConnectorLine ends at "
+            f"#{node}_Position ({fmt_num(x)},{fmt_num(y)})",
             to_text(drawing),
         )
     )
@@ -1046,6 +1122,18 @@ def make_fragment(
             raise FragmentError(
                 f"--scale {scale}: a valve symbol scales evenly; give one number (S)"
             )
+    if kind == "valve" and valve_class in END_SHAPES:
+        return _end_item(
+            object_id,
+            valve_class,
+            dn_number(dn),
+            standard,
+            at,
+            rotation,
+            tag,
+            info,
+            parse_scale(scale)[0] if scale else None,
+        )
     if kind == "valve":
         return _valve(
             object_id,
