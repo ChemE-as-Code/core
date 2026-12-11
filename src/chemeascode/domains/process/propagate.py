@@ -3,11 +3,13 @@
 Derives missing stream values through steps (and blocks without steps inside) whose behaviour
 is fully determined by their streams, by the DEXPI class:
 
-- pass-through (compressing, cooling, heating, pumping, filtering, transporting, flow control;
-  heat exchanging with one material stream in and one out): the outlet keeps the inlet's
-  composition and flow, and the other way round;
+- pass-through (compressing, expanding in a turbine, cooling, heating, pumping, filtering,
+  transporting, flow control; heat exchanging with one material stream in and one out): the
+  outlet keeps the inlet's composition and flow, and the other way round;
 - mixers (``Mixing`` and subclasses): the outlet flow is the sum of the inlet mass flows, its
-  composition the flow-weighted mix (mole fractions where every molar mass is known);
+  composition the flow-weighted mix (mole fractions where every molar mass is known); without an
+  energy stream, its outlet temperature from the adiabatic balance of its inlets
+  (:mod:`.mixer_temperature`, ADR 0103);
 - splitters (``SplittingMaterial``): every outlet keeps the inlet composition; an outlet's flow
   is the inlet flow times its ``split:`` fraction (step key, outlet port -> fraction), else the
   one missing flow is the remainder of the mass balance.
@@ -62,7 +64,8 @@ Derived values get provenance ``calculated``, source ``cheme process propagate: 
 <step> from <streams>`` and an input fingerprint. They never overwrite a given or assumed value
 and become stale (``cheme.process-calculated-stale``) when their inputs change. The YAML is
 edited in place: only the ``composition:`` and ``flow:`` entries of a state change (a fixed bed's
-outlet temperature and pressure, an energy stream's ``duty:``).
+outlet temperature and pressure, an adiabatic mixer's outlet temperature, an energy stream's
+``duty:``).
 """
 
 from __future__ import annotations
@@ -137,6 +140,8 @@ BEHAVIOUR = (
         (
             "Compressing",
             "Pumping",
+            # an expander: its material stream passes; its shaft is an energy stream
+            "DrivingByTurbine",
             "Cooling",
             "RemovingThermalEnergy",
             "HeatingElectrical",
@@ -233,6 +238,9 @@ class Derivation:
     measured: dict[str, dict[str, float] | None] = field(default_factory=dict)
     #: The design specifications and how they were met (:mod:`.design_spec`); None without.
     specs: Any = None
+    #: (node id, what it lacks) for adiabatic mixers whose outlet temperature is not known
+    #: (core#399, :mod:`.mixer_temperature`).
+    mixers: list[tuple[str, str]] = field(default_factory=list)
 
 
 def _inputs(case: str, streams: list[StreamDef], extra: Any = None) -> str:
@@ -720,6 +728,7 @@ def _swept(
         return changed
 
     waiting: dict[str, str] = {}  # still -> why its batch's hours are not known yet
+    mixers: dict[str, str] = {}  # adiabatic mixer -> why its outlet temperature is not known
 
     def still(node: Any, ins: list[StreamDef], outs: list[tuple[StreamDef, str]]) -> bool:
         """The cuts and the residue of batch still *node* (:mod:`.batch_still`)."""
@@ -821,6 +830,29 @@ def _swept(
         value = Quantity(value=_sig(result.temperature), unit=unit, provenance="calculated")
         return put(b, "temperature", value, result.model, node.id, [a], result.inputs)
 
+    def mixed_temperature(node: Any, ins: list[StreamDef], out: StreamDef, converted) -> bool:
+        """The outlet temperature of adiabatic mixer *node* (no energy stream; core#399,
+        :mod:`.mixer_temperature`), unless the outlet has one; why not in ``found.mixers``."""
+        from chemeascode.domains.process.duties import _energy_ends
+        from chemeascode.domains.process.mixer_temperature import outlet_temperature
+        from chemeascode.domains.process.reactors import _moles
+
+        if get(out, "temperature") is not None or _energy_ends(work, node):
+            return False
+        moles = {s.id: _moles(work, s, case) for s in ins}
+        if any(m is None for m in moles.values()):
+            return False
+        kelvin, why, inputs = outlet_temperature(work, ins, out, case, moles)  # type: ignore[arg-type]
+        if kelvin is None:
+            # the inlets' temperatures may come in a later sweep: reported after the last
+            mixers[node.id] = why
+            return False
+        mixers.pop(node.id, None)
+        unit = None if fs.units.temperature == "K" else "K"
+        q = Quantity(value=_sig(kelvin), unit=unit, provenance="calculated")
+        extra = {"inlet": converted, "mixing": inputs}
+        return put(out, "temperature", q, "mixer", node.id, ins, extra)
+
     def step(node: Any) -> bool:
         kind = kinds[node.id]
         ins = [s for s, _ in at[node.id][0]]
@@ -863,6 +895,7 @@ def _swept(
                         mass[n] = mass.get(n, 0.0) + v
                 converted = _converted(work, case, ins, components=list(mass))
                 changed |= put(out, "composition", _mix(work, mass), kind, node.id, ins, converted)
+                changed |= mixed_temperature(node, ins, out, converted)
         elif kind == "reactor" and ins and reactors[node.id] is not None and outlets_of(node):
             out, vent = outlets_of(node)  # type: ignore[misc]
             model, reactions, rates = reactors[node.id]  # type: ignore[misc]
@@ -999,6 +1032,7 @@ def _swept(
             break
     for node_id, message in waiting.items():
         found.stills.append((node_id, message))
+    found.mixers = [(node_id, why) for node_id, why in mixers.items() if why]
     candidates = [
         c
         for node in nodes
@@ -1588,6 +1622,16 @@ def run(workspace: Any, process: Process, case: str, *, write: bool) -> PropsRes
             [node],
             "list each outlet port's fractions, one outlet left out for the rest (cheme "
             "validate checks recovery:)",
+        )
+    for node, message in found.mixers:
+        add(
+            "info",
+            "mixer-temperature",
+            f"{node} (mixer): adiabatic outlet temperature not known: missing {message}",
+            list(keys.get(node, ())),
+            [node],
+            "give the missing data in process/materials.yaml (liquid_heat_capacity or "
+            "ideal_gas) or the streams, or the outlet's temperature (given or assumed)",
         )
     from chemeascode.domains.process.design_spec import spec_findings
 

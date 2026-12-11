@@ -245,4 +245,5 @@ nav:
       - "0100 Splitter fractions as quantities with provenance": adr/0100-split-fractions-as-quantities.md
       - "0101 Stated share of a stream's flow in a line": adr/0101-line-flow-shares-in-the-design-basis.md
       - "0102 Compressor and pump shaft power in propagate": adr/0102-compressor-and-pump-shaft-power-in-propagate.md
+      - "0103 Adiabatic mixer outlet temperature in propagate": adr/0103-adiabatic-mixer-outlet-temperature-in-propagate.md
       - Template: adr/template.md

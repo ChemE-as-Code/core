@@ -3,7 +3,9 @@
 The records the property package `water-methanol-pcsaft-liquid` uses
 (`domains/process/property_packages.py`, ADR 0064), copied unchanged from the feos repository at
 tag `v0.10.5` (commit `14d295637ebedf4b35d204f1b44d329b1897d14f`,
-https://github.com/feos-org/feos):
+https://github.com/feos-org/feos). The pin moved to feos 0.11.0 (ADR 0064, amendment): at tag
+`v0.11.0` (commit `da605c6fdb0af5239d4405f4784b7e8c0cbbf92e`) both upstream files have the same
+sha256 as below and the licences are unchanged, so the shipped records are those of either tag:
 
 - `pcsaft-esper2023.json`: the records of water (7732-18-5) and methanol (67-56-1) from
   `parameters/pcsaft/esper2023.json` (sha256 of the whole upstream file
