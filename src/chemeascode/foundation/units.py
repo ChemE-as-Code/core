@@ -399,6 +399,8 @@ def registry() -> Any:
     # a dimension of its own: the amount it stands for depends on the plant's normal conditions
     ureg.define("normal_cubic_meter = [normal_volume]")
     ureg.define("normal_liter = 1e-3 * normal_cubic_meter")
+    # the pound-mole of US process data (Aspen's ENG set): the avoirdupois pound in kmol
+    ureg.define("pound_mole = 0.45359237 * kilomole = lbmol")
     if "ppb" not in ureg:  # UCUM's [ppb]; Pint has ppm only
         ureg.define("ppb = 1e-9 = parts_per_billion")
     return ureg

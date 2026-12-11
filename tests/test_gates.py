@@ -16,7 +16,9 @@ runner = CliRunner()
 
 
 def set_checks(root: Path, *checks: dict) -> None:
-    (root / "checks" / "checks.yaml").write_text(yaml.safe_dump({"checks": list(checks)}))
+    (root / "checks" / "checks.yaml").write_text(
+        yaml.safe_dump({"checks": list(checks)}), encoding="utf-8"
+    )
 
 
 def results(root: Path, stage: str | None = None) -> dict:
@@ -48,7 +50,8 @@ def test_on_sheet_wrong_sheet_fails(plant: Path):
     (plant / "pid" / "P-02.xml").write_bytes((plant / "pid" / "P-01.xml").read_bytes())
     text = (plant / "pid" / "P-02.xml").read_text(encoding="utf-8")
     (plant / "pid" / "P-02.xml").write_text(
-        text.replace("<String>T4750</String>", "<String>T1</String>")
+        text.replace("<String>T4750</String>", "<String>T1</String>"),
+        encoding="utf-8",
     )
     set_checks(
         plant,
@@ -197,7 +200,7 @@ def test_review_gate_fails_without_front_matter_or_record(plant: Path):
     commit_all(plant)
     found = results(plant)
     assert found["review"].status == "fail" and "no review record" in found["review"].detail
-    (plant / "reviews" / "2000-01-01-design.md").write_text("\n")
+    (plant / "reviews" / "2000-01-01-design.md").write_text("\n", encoding="utf-8")
     commit_all(plant)
     found = results(plant)
     assert found["review"].status == "fail"
@@ -210,7 +213,7 @@ def test_review_gate_malformed_front_matter(plant: Path, monkeypatch):
     set_checks(plant, review_gate())
     commit_all(plant)
     path = plant / "reviews" / "2026-10-18-design.md"
-    path.write_text("---\ntopic: design\nreviewer: me\n---\n## Findings\n")
+    path.write_text("---\ntopic: design\nreviewer: me\n---\n## Findings\n", encoding="utf-8")
     commit_all(plant)
     result = results(plant)["review"]
     assert result.status == "fail"
@@ -226,7 +229,12 @@ def test_review_gate_stale_when_a_scoped_sheet_changes(plant: Path):
     commit_all(plant, "review")
     assert results(plant)["review"].status == "pass"
     sheet = plant / "pid" / "P-01.xml"
-    sheet.write_text(sheet.read_text().replace("<String>T4750</String>", "<String>T4751</String>"))
+    sheet.write_text(
+        sheet.read_text(encoding="utf-8").replace(
+            "<String>T4750</String>", "<String>T4751</String>"
+        ),
+        encoding="utf-8",
+    )
     result = results(plant)["review"]  # uncommitted edits count too
     assert result.status == "fail" and "changed since" in result.detail
     assert "pid/P-01.xml" in result.detail
@@ -291,7 +299,7 @@ def test_review_gate_not_an_ancestor(plant: Path):
     set_checks(plant, review_gate())
     commit_all(plant)
     git(plant, "checkout", "-qb", "side")
-    (plant / "DESIGN.md").write_text("side\n")
+    (plant / "DESIGN.md").write_text("side\n", encoding="utf-8")
     side = commit_all(plant, "side")
     git(plant, "checkout", "-q", "main")
     write_record(plant, commit=side)
@@ -309,7 +317,12 @@ def test_review_gate_reads_a_scope_with_a_leading_slash(plant: Path, monkeypatch
     commit_all(plant, "review")
     assert results(plant)["review"].status == "pass"
     sheet = plant / "pid" / "P-01.xml"
-    sheet.write_text(sheet.read_text().replace("<String>T4750</String>", "<String>T4751</String>"))
+    sheet.write_text(
+        sheet.read_text(encoding="utf-8").replace(
+            "<String>T4750</String>", "<String>T4751</String>"
+        ),
+        encoding="utf-8",
+    )
     commit_all(plant, "edit")
     result = results(plant)["review"]
     assert result.status == "fail" and "changed since" in result.detail
@@ -365,7 +378,7 @@ def test_paths_with_spaces_stay_whole(plant: Path):
 
     set_checks(plant, review_gate(), review_gate(id="notes", topic="notes"))
     (plant / "notes").mkdir()
-    (plant / "notes" / "design notes.md").write_text("first\n")
+    (plant / "notes" / "design notes.md").write_text("first\n", encoding="utf-8")
     start = commit_all(plant)
     write_record(plant, name="2026-10-18-notes", topic="notes", scope=("notes/design notes.md",))
     commit_all(plant, "notes review")
@@ -375,8 +388,8 @@ def test_paths_with_spaces_stay_whole(plant: Path):
     found = results(plant)
     assert found["review"].status == "pass", found["review"].detail
     assert found["notes"].status == "pass", found["notes"].detail
-    (plant / "notes" / "design notes.md").write_text("second\n")
-    (plant / "notes" / "new file.md").write_text("untracked\n")
+    (plant / "notes" / "design notes.md").write_text("second\n", encoding="utf-8")
+    (plant / "notes" / "new file.md").write_text("untracked\n", encoding="utf-8")
     assert gitinfo.changed_since(plant, start, ["notes"]) == [
         "notes/design notes.md",
         "notes/new file.md",
@@ -397,7 +410,7 @@ def validate_findings(root: Path) -> list[dict]:
 def test_validate_review_records(plant: Path, monkeypatch):
     monkeypatch.chdir(plant)
     commit_all(plant)
-    (plant / "reviews" / "2026-10-01-old.md").write_text("# Review\n")
+    (plant / "reviews" / "2026-10-01-old.md").write_text("# Review\n", encoding="utf-8")
     write_record(
         plant,
         name="2026-10-18-design",
@@ -440,10 +453,11 @@ def test_previous_findings_must_be_carried_forward(plant: Path, monkeypatch):
     path = plant / "reviews" / "2026-10-18-design.md"
     fix = commit_all(plant, "fix the vent")
     path.write_text(
-        path.read_text()
+        path.read_text(encoding="utf-8")
         + "\n## Previous findings\n\n| id | finding | severity | status | evidence |\n"
         "|---|---|---|---|---|\n"
-        f"| 2026-10-01-design#1 | no vent | high | closed {fix[:7]} | vent drawn |\n"
+        f"| 2026-10-01-design#1 | no vent | high | closed {fix[:7]} | vent drawn |\n",
+        encoding="utf-8",
     )
     assert not [f for f in validate_findings(plant) if f["rule"] == "cheme.review-previous-missing"]
     from chemeascode.foundation.reviews import load_records, open_findings
@@ -470,9 +484,10 @@ def test_records_of_one_date_and_commit_are_ordered_by_round(plant: Path, rounds
         if n > 1:
             status = f"closed {fix[:7]}" if n == rounds else "open"
             path.write_text(
-                path.read_text()
+                path.read_text(encoding="utf-8")
                 + "\n## Previous findings\n\n| id | finding | severity | status |\n"
-                f"|---|---|---|---|\n| 2026-11-05-design#1 | no vent | high | {status} |\n"
+                f"|---|---|---|---|\n| 2026-11-05-design#1 | no vent | high | {status} |\n",
+                encoding="utf-8",
             )
     commit_all(plant, "import the review history")
     records = load_records(Workspace(plant))
@@ -505,17 +520,17 @@ def test_schema_review_and_hyphenated_kinds():
 def status_json(root: Path) -> dict:
     import json
 
-    return json.loads((root / "checks" / "status.json").read_text())
+    return json.loads((root / "checks" / "status.json").read_text(encoding="utf-8"))
 
 
 def accept_reference_drawing(plant: Path) -> None:
     """Accept the reference sheet's crossings and labels, so the drawing-clean gate passes."""
     checks = plant / "checks" / "checks.yaml"
     accept = "accept:\n  - {id: 'pid/P-01.xml#*', reason: reference sheet as drawn by DEXPI}\n"
-    text = checks.read_text().replace("accept: []\n", accept)
+    text = checks.read_text(encoding="utf-8").replace("accept: []\n", accept)
     # the reference plant's flowsheet is empty: no PFD to build, so process-basic does not apply
     text = text.replace("    generated: [pfd]", "    applies: false\n    generated: [pfd]")
-    checks.write_text(text)
+    checks.write_text(text, encoding="utf-8")
 
 
 def signed_plant(plant: Path, monkeypatch) -> Path:
@@ -523,7 +538,7 @@ def signed_plant(plant: Path, monkeypatch) -> Path:
     monkeypatch.chdir(plant)
     without_layout_gates(plant)
     basis = plant / "process" / "design-basis.yaml"
-    basis.write_text(basis.read_text() + "# capacity ASSUMED\n")
+    basis.write_text(basis.read_text(encoding="utf-8") + "# capacity ASSUMED\n", encoding="utf-8")
     accept_reference_drawing(plant)
     commit_all(plant, "plant")
     write_record(plant)
@@ -574,7 +589,7 @@ def test_only_stage_keeps_the_old_selection(plant: Path, monkeypatch):
 
 def test_sign_off_refuses_a_dirty_tree(plant: Path, monkeypatch):
     signed_plant(plant, monkeypatch)
-    (plant / "DESIGN.md").write_text("changed\n")
+    (plant / "DESIGN.md").write_text("changed\n", encoding="utf-8")
     result = runner.invoke(app, ["check", "--stage", "concept", "--write"])
     assert result.exit_code == 1
     assert "uncommitted changes: DESIGN.md" in result.output
@@ -655,10 +670,11 @@ def test_a_high_finding_carried_forward_without_severity_still_blocks(plant: Pat
     commit_all(plant, "first review")
     own = "| 2026-10-02-design#1 | P-01 | T4750 | font | low | accepted: cosmetic, A. P. | - |\n"
     path = write_record(plant, name="2026-10-02-design", body=own)
-    first = path.read_text()
+    first = path.read_text(encoding="utf-8")
     path.write_text(
         first + "\n## Previous findings\n\n| id | finding | status |\n|---|---|---|\n"
-        "| 2026-10-01-design#1 | T4750 has no vent | open |\n"
+        "| 2026-10-01-design#1 | T4750 has no vent | open |\n",
+        encoding="utf-8",
     )
     commit_all(plant, "second review")
     workspace = Workspace(plant)
@@ -684,13 +700,15 @@ def test_a_high_finding_carried_forward_without_severity_still_blocks(plant: Pat
     # a lower severity does not lower it either
     path.write_text(
         first + "\n## Previous findings\n\n| id | finding | severity | status |\n"
-        "|---|---|---|---|\n| 2026-10-01-design#1 | T4750 has no vent | medium | open |\n"
+        "|---|---|---|---|\n| 2026-10-01-design#1 | T4750 has no vent | medium | open |\n",
+        encoding="utf-8",
     )
     assert [r.id for r in open_blocking(load_records(workspace))] == ["2026-10-01-design#1"]
     # cheme status and /api/status rate it as sign-off does
     path.write_text(
         first + "\n## Previous findings\n\n| id | finding | status |\n|---|---|---|\n"
-        "| 2026-10-01-design#1 | T4750 has no vent | open |\n"
+        "| 2026-10-01-design#1 | T4750 has no vent | open |\n",
+        encoding="utf-8",
     )
     from chemeascode.project.status import plant_status
 
@@ -737,8 +755,10 @@ def test_a_high_finding_closed_without_severity_needs_a_real_commit(plant: Path,
     own = "| 2026-10-02-design#1 | P-01 | T4750 | font | low | accepted: cosmetic, A. P. | - |\n"
     path = write_record(plant, name="2026-10-02-design", body=own)
     path.write_text(
-        path.read_text() + "\n## Previous findings\n\n| id | finding | status |\n|---|---|---|\n"
-        "| 2026-10-01-design#1 | T4750 has no vent | closed deadbee |\n"
+        path.read_text(encoding="utf-8")
+        + "\n## Previous findings\n\n| id | finding | status |\n|---|---|---|\n"
+        "| 2026-10-01-design#1 | T4750 has no vent | closed deadbee |\n",
+        encoding="utf-8",
     )
     commit_all(plant, "second review")
     try:
@@ -753,7 +773,7 @@ def test_sign_off_refuses_a_high_finding_closed_by_an_unknown_commit(plant: Path
     monkeypatch.chdir(plant)
     without_layout_gates(plant)
     basis = plant / "process" / "design-basis.yaml"
-    basis.write_text(basis.read_text() + "# capacity ASSUMED\n")
+    basis.write_text(basis.read_text(encoding="utf-8") + "# capacity ASSUMED\n", encoding="utf-8")
     accept_reference_drawing(plant)
     fix = commit_all(plant, "plant")
     args = ["check", "--stage", "basic", "--write", "--review", "reviews/2026-10-18-design.md"]
@@ -767,7 +787,7 @@ def test_sign_off_refuses_a_high_finding_closed_by_an_unknown_commit(plant: Path
     assert not (plant / "checks" / "status.json").exists()
     # a real commit that is not in HEAD's history does not close it either
     git(plant, "checkout", "-qb", "side")
-    (plant / "side.txt").write_text("unmerged fix\n")
+    (plant / "side.txt").write_text("unmerged fix\n", encoding="utf-8")
     side = commit_all(plant, "unmerged fix")
     git(plant, "checkout", "-q", "main")
     write_record(plant, body=row.format(side[:7]))
@@ -839,7 +859,7 @@ def test_validate_gate_fail_on_warning(plant: Path):
 def readme_example() -> dict:
     from chemeascode.templates.install import template_dir
 
-    text = (template_dir() / "equipment" / "datasheets" / "README.md").read_text()
+    text = (template_dir() / "equipment" / "datasheets" / "README.md").read_text(encoding="utf-8")
     return yaml.safe_load(text.split("```yaml\n", 1)[1].split("```", 1)[0])
 
 
@@ -862,14 +882,15 @@ def test_datasheets_gate_and_validate(plant: Path, monkeypatch):
         "equipment:\n"
         "  - {tag: P-101A, type: CentrifugalPump, design_pressure_barg: 10,"
         " design_temperature_degc: 80}\n"
-        "  - {tag: T4750, type: Tank}\n"
+        "  - {tag: T4750, type: Tank}\n",
+        encoding="utf-8",
     )
     found = results(plant)
     assert found["datasheets"].status == "fail"
     assert "for P-101A, T4750" in found["datasheets"].detail
     folder = plant / "equipment" / "datasheets"
-    (folder / "P-101A.yaml").write_text(yaml.safe_dump(readme_example()))
-    (folder / "T4750.yaml").write_text("tag: T4750\ntype: Tank\n")
+    (folder / "P-101A.yaml").write_text(yaml.safe_dump(readme_example()), encoding="utf-8")
+    (folder / "T4750.yaml").write_text("tag: T4750\ntype: Tank\n", encoding="utf-8")
     assert results(plant)["datasheets"].status == "pass"
 
     def datasheet_findings() -> list[dict]:
@@ -883,9 +904,9 @@ def test_datasheets_gate_and_validate(plant: Path, monkeypatch):
     assert datasheet_findings() == []
     example = readme_example()
     example["design"]["pressure_barg"] = 16
-    (folder / "P-101A.yaml").write_text(yaml.safe_dump(example))
-    (folder / "X-1.yaml").write_text("tag: X-1\n")
-    (folder / "bad.yaml").write_text("tag: B-1\nflow: 3\n")
+    (folder / "P-101A.yaml").write_text(yaml.safe_dump(example), encoding="utf-8")
+    (folder / "X-1.yaml").write_text("tag: X-1\n", encoding="utf-8")
+    (folder / "bad.yaml").write_text("tag: B-1\nflow: 3\n", encoding="utf-8")
     rules = {(f["rule"], f["file"]) for f in datasheet_findings()}
     assert ("cheme.datasheet-mismatch", "equipment/datasheets/P-101A.yaml") in rules
     assert ("cheme.datasheet-not-listed", "equipment/datasheets/X-1.yaml") in rules

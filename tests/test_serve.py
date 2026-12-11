@@ -40,7 +40,9 @@ def renumber_valve(root: Path) -> None:
     sheet = root / SHEET
     text = sheet.read_text(encoding="utf-8")
     assert "<String>C1</String>" in text
-    sheet.write_text(text.replace("<String>C1</String>", "<String>C1A</String>", 1))
+    sheet.write_text(
+        text.replace("<String>C1</String>", "<String>C1A</String>", 1), encoding="utf-8"
+    )
 
 
 # -- repository -----------------------------------------------------------------
@@ -73,7 +75,9 @@ def test_repo(committed: Path):
 def test_repo_at_a_revision_reads_plant_yaml_there(committed: Path):
     first = head(committed)
     plant_yaml = committed / "plant.yaml"
-    plant_yaml.write_text(plant_yaml.read_text().replace("Test plant", "Renamed"))
+    plant_yaml.write_text(
+        plant_yaml.read_text(encoding="utf-8").replace("Test plant", "Renamed"), encoding="utf-8"
+    )
     git(committed, "commit", "-qam", "rename")
     api = client(committed)
     assert api.get("/api/repo").json()["name"] == "Renamed"
@@ -97,7 +101,7 @@ def test_branches(committed: Path):
 
 def test_log(committed: Path):
     first = head(committed)
-    (committed / "DESIGN.md").write_text("# Design\n\nchanged\n")
+    (committed / "DESIGN.md").write_text("# Design\n\nchanged\n", encoding="utf-8")
     git(committed, "commit", "-qam", "design note")
     api = client(committed)
     log = api.get("/api/log").json()
@@ -117,8 +121,8 @@ def test_log(committed: Path):
 
 def test_tree(committed: Path):
     (committed / "build").mkdir(exist_ok=True)
-    (committed / "build" / "P-01.svg").write_text("<svg/>")
-    (committed / "notes.txt").write_text("new\n")
+    (committed / "build" / "P-01.svg").write_text("<svg/>", encoding="utf-8")
+    (committed / "notes.txt").write_text("new\n", encoding="utf-8")
     api = client(committed)
     tree = {e["path"]: e for e in api.get("/api/tree").json()}
     assert tree[SHEET]["kind"] == "pid" and tree[SHEET]["type"] == "file"
@@ -139,7 +143,7 @@ def test_file(committed: Path):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/plain")
     assert 'name: "Test plant"' in response.text
-    (committed / "plant.yaml").write_text("name: changed\n")
+    (committed / "plant.yaml").write_text("name: changed\n", encoding="utf-8")
     assert (
         api.get("/api/file", params={"path": "plant.yaml"}).content
         == (committed / "plant.yaml").read_bytes()
@@ -150,7 +154,7 @@ def test_file(committed: Path):
 
 def test_file_errors(committed: Path):
     api = client(committed)
-    (committed / "new.md").write_text("only in the working tree\n")
+    (committed / "new.md").write_text("only in the working tree\n", encoding="utf-8")
     assert api.get("/api/file", params={"path": "nope.txt"}).status_code == 404
     missing_at_rev = api.get("/api/file", params={"path": "new.md", "rev": "HEAD"})
     assert missing_at_rev.status_code == 404 and "error" in missing_at_rev.json()
@@ -189,7 +193,7 @@ def test_pid_svg_and_cache(committed: Path):
 
 
 def test_pid_svg_unloadable_sheet(committed: Path):
-    (committed / "pid" / "P-02.xml").write_text("<not-dexpi/>")
+    (committed / "pid" / "P-02.xml").write_text("<not-dexpi/>", encoding="utf-8")
     response = client(committed).get("/api/pid.svg", params={"path": "pid/P-02.xml"})
     assert response.status_code == 422 and "pid/P-02.xml" in response.json()["error"]
 
@@ -257,10 +261,10 @@ def test_yaml(committed: Path):
     equipment = api.get("/api/yaml", params={"path": "equipment/equipment-list.yaml"}).json()
     assert equipment["kind"] == "equipment"
     assert equipment["schema"]["title"] == "EquipmentList"
-    (committed / "other.yaml").write_text("a: [1, 2]\nwhen: 2026-10-17\n")
+    (committed / "other.yaml").write_text("a: [1, 2]\nwhen: 2026-10-17\n", encoding="utf-8")
     other = api.get("/api/yaml", params={"path": "other.yaml"}).json()
     assert other == {"data": {"a": [1, 2], "when": "2026-10-17"}, "kind": None, "schema": None}
-    (committed / "broken.yaml").write_text("a: [1, 2\n")
+    (committed / "broken.yaml").write_text("a: [1, 2\n", encoding="utf-8")
     assert api.get("/api/yaml", params={"path": "broken.yaml"}).status_code == 422
     at_head = api.get("/api/yaml", params={"path": "plant.yaml", "rev": "HEAD"}).json()
     assert at_head["data"]["name"] == "Test plant"
@@ -282,7 +286,7 @@ def run_checks_now(api: TestClient):
 
 def add_command_check(root: Path, command: str, check_id: str = "cmd") -> None:
     checks = root / "checks" / "checks.yaml"
-    data = yaml.safe_load(checks.read_text())
+    data = yaml.safe_load(checks.read_text(encoding="utf-8"))
     data["checks"].append(
         {
             "id": check_id,
@@ -292,7 +296,7 @@ def add_command_check(root: Path, command: str, check_id: str = "cmd") -> None:
             "command": command,
         }
     )
-    checks.write_text(yaml.safe_dump(data))
+    checks.write_text(yaml.safe_dump(data), encoding="utf-8")
 
 
 def test_checks(committed: Path):
@@ -304,10 +308,10 @@ def test_checks(committed: Path):
     # A plain GET never runs commands.
     assert api.get("/api/checks", params={"run": 1}).status_code == 405
     status = {"checks": [{"id": "x", "title": "X", "stage": "concept", "status": "pass"}]}
-    (committed / "checks" / "status.json").write_text(json.dumps(status))
+    (committed / "checks" / "status.json").write_text(json.dumps(status), encoding="utf-8")
     git(committed, "add", "checks/status.json")
     git(committed, "commit", "-qm", "status")
-    (committed / "checks" / "status.json").write_text('{"checks": []}')
+    (committed / "checks" / "status.json").write_text('{"checks": []}', encoding="utf-8")
     assert api.get("/api/checks", params={"rev": "HEAD"}).json() == status
     assert api.get("/api/checks").json() == {"checks": []}
 
@@ -338,7 +342,8 @@ def test_command_checks_time_out(committed: Path, monkeypatch):
     )
     started = time.monotonic()
     result = {c["id"]: c for c in run_checks_now(client(committed)).json()["checks"]}
-    assert time.monotonic() - started < 10
+    # well below the command's 30 s: the plant's other gates alone take seconds on Windows
+    assert time.monotonic() - started < 25
     assert result["cmd"]["status"] == "fail" and "timed out" in result["cmd"]["detail"]
 
 
@@ -360,7 +365,9 @@ def test_only_one_check_run_at_a_time(committed: Path):
 
 
 def test_malformed_checks_yaml_is_a_json_422(committed: Path):
-    (committed / "checks" / "checks.yaml").write_text("checks: [{id: 1, bogus: true}]\n")
+    (committed / "checks" / "checks.yaml").write_text(
+        "checks: [{id: 1, bogus: true}]\n", encoding="utf-8"
+    )
     response = run_checks_now(client(committed))
     assert response.status_code == 422
     assert "checks/checks.yaml" in response.json()["error"]
@@ -386,11 +393,11 @@ def test_yaml_alias_bombs_and_non_json_values_are_refused(committed: Path):
     for i in range(1, 8):
         refs = ",".join([f"*a{i - 1}"] * 10)
         levels.append(f"a{i}: &a{i} [{refs}]")
-    (committed / "bomb.yaml").write_text("\n".join(levels) + "\n")
-    (committed / "rec.yaml").write_text("&a [*a]\n")
-    (committed / "bin.yaml").write_text("x: !!binary /w==\n")
-    (committed / "scalar.yaml").write_text("just a string\n")
-    (committed / "alias.yaml").write_text("base: &b {x: 1}\nuse: *b\n")
+    (committed / "bomb.yaml").write_text("\n".join(levels) + "\n", encoding="utf-8")
+    (committed / "rec.yaml").write_text("&a [*a]\n", encoding="utf-8")
+    (committed / "bin.yaml").write_text("x: !!binary /w==\n", encoding="utf-8")
+    (committed / "scalar.yaml").write_text("just a string\n", encoding="utf-8")
+    (committed / "alias.yaml").write_text("base: &b {x: 1}\nuse: *b\n", encoding="utf-8")
     api = client(committed)
     for name in ("bomb.yaml", "rec.yaml", "bin.yaml", "scalar.yaml"):
         response = api.get("/api/yaml", params={"path": name})
@@ -415,22 +422,24 @@ def test_large_files_are_not_parsed(committed: Path, monkeypatch):
         assert response.status_code == 400, endpoint
         assert "larger than" in response.json()["error"]
     # the recorded check results too
-    (committed / "checks" / "status.json").write_text(json.dumps({"checks": [], "pad": "x" * 200}))
+    (committed / "checks" / "status.json").write_text(
+        json.dumps({"checks": [], "pad": "x" * 200}), encoding="utf-8"
+    )
     response = api.get("/api/checks")
     assert response.status_code == 400 and "larger than" in response.json()["error"]
 
 
 def test_sheets_outside_the_repository_are_not_read(committed: Path):
     (committed.parent / "outside").mkdir()
-    (committed.parent / "outside" / "s.xml").write_text("<Model/>")
+    (committed.parent / "outside" / "s.xml").write_text("<Model/>", encoding="utf-8")
     plant_yaml = committed / "plant.yaml"
-    data = yaml.safe_load(plant_yaml.read_text())
+    data = yaml.safe_load(plant_yaml.read_text(encoding="utf-8"))
     data["sheets"] = [
         {"id": "P-01", "file": SHEET},
         {"id": "X", "file": "../outside/s.xml"},
         {"id": "H", "file": "/etc/hosts"},
     ]
-    plant_yaml.write_text(yaml.safe_dump(data))
+    plant_yaml.write_text(yaml.safe_dump(data), encoding="utf-8")
     report = client(committed).get("/api/validate").json()
     assert SHEET in report["files"]
     assert not any("outside" in f or "hosts" in f for f in report["files"])
@@ -445,12 +454,12 @@ def test_files_check_patterns_stay_inside(committed: Path):
     from chemeascode.project.checks import run_checks
 
     checks = committed / "checks" / "checks.yaml"
-    data = yaml.safe_load(checks.read_text())
+    data = yaml.safe_load(checks.read_text(encoding="utf-8"))
     data["checks"] = [
         {"id": "up", "title": "Up", "stage": "concept", "kind": "files", "files": ["../*"]},
         {"id": "ok", "title": "Ok", "stage": "concept", "kind": "files", "files": ["pid/*.xml"]},
     ]
-    checks.write_text(yaml.safe_dump(data))
+    checks.write_text(yaml.safe_dump(data), encoding="utf-8")
     result = {r.id: r for r in run_checks(Workspace(committed))}
     assert result["up"].status == "fail" and "leaves the repository" in result["up"].detail
     assert result["ok"].status == "pass"
@@ -480,7 +489,7 @@ TRAVERSALS = [
 @pytest.mark.parametrize("path", TRAVERSALS)
 @pytest.mark.parametrize("rev", [None, "HEAD"])
 def test_path_traversal_is_refused(committed: Path, path: str, rev: str | None):
-    (committed.parent / "outside.txt").write_text("secret\n")
+    (committed.parent / "outside.txt").write_text("secret\n", encoding="utf-8")
     api = client(committed)
     params = {"path": path, **({"rev": rev} if rev else {})}
     for endpoint in ("/api/file", "/api/pid.svg", "/api/yaml"):
@@ -494,7 +503,7 @@ def test_path_traversal_is_refused(committed: Path, path: str, rev: str | None):
 @pytest.mark.usefixtures("symlink_support")
 def test_symlinks_escaping_the_root_are_refused(committed: Path):
     outside = committed.parent / "outside.txt"
-    outside.write_text("secret\n")
+    outside.write_text("secret\n", encoding="utf-8")
     os.symlink(outside, committed / "leak.txt")
     os.symlink(committed / ".git" / "config", committed / "gitconfig")
     os.symlink(committed.parent, committed / "up", target_is_directory=True)
@@ -590,9 +599,9 @@ def test_same_origin_requests_are_accepted(committed: Path):
 def test_spa_fallback(committed: Path, tmp_path: Path):
     ui = tmp_path / "dist"
     (ui / "assets").mkdir(parents=True)
-    (ui / "index.html").write_text("<!doctype html><title>viewer</title>")
-    (ui / "assets" / "app.js").write_text("console.log('viewer')")
-    (tmp_path / "secret.txt").write_text("secret")
+    (ui / "index.html").write_text("<!doctype html><title>viewer</title>", encoding="utf-8")
+    (ui / "assets" / "app.js").write_text("console.log('viewer')", encoding="utf-8")
+    (tmp_path / "secret.txt").write_text("secret", encoding="utf-8")
     api = client(committed, ui)
     assert "viewer" in api.get("/").text
     script = api.get("/assets/app.js")
@@ -611,8 +620,8 @@ def test_the_viewer_may_be_framed_only_by_itself(committed: Path, tmp_path: Path
     now"."""
     ui = tmp_path / "dist"
     (ui / "assets").mkdir(parents=True)
-    (ui / "index.html").write_text("<!doctype html><title>viewer</title>")
-    (ui / "assets" / "app.js").write_text("console.log('viewer')")
+    (ui / "index.html").write_text("<!doctype html><title>viewer</title>", encoding="utf-8")
+    (ui / "assets" / "app.js").write_text("console.log('viewer')", encoding="utf-8")
     api = client(committed, ui)
     for url in ("/", "/checks", "/checks?embed=1", "/assets/app.js"):
         response = api.get(url)
@@ -634,7 +643,7 @@ def test_plant_in_a_subdirectory_of_the_git_repository(tmp_path: Path):
     root = outer / "plants" / "one"
     init(root, "Nested")
     shutil.copy(REFERENCE, root / "pid" / "P-01.xml")
-    (outer / "OUTER.md").write_text("outer\n")
+    (outer / "OUTER.md").write_text("outer\n", encoding="utf-8")
     git(outer, "init", "-q", "-b", "main")
     git(outer, "config", "user.email", "test@example.org")
     git(outer, "config", "user.name", "Test")
@@ -648,7 +657,7 @@ def test_plant_in_a_subdirectory_of_the_git_repository(tmp_path: Path):
     assert "Nested" in api.get("/api/file", params={"path": "plant.yaml", "rev": "HEAD"}).text
     assert api.get("/api/repo", params={"rev": "HEAD"}).json()["sheets"][0]["file"] == SHEET
     # The log without a path lists only commits that touch the plant.
-    (outer / "OUTER.md").write_text("changed\n")
+    (outer / "OUTER.md").write_text("changed\n", encoding="utf-8")
     git(outer, "commit", "-qam", "outer only")
     assert [e["subject"] for e in api.get("/api/log").json()] == ["nested"]
 

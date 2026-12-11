@@ -814,6 +814,6 @@ def _export(
         "entries": dict(sorted(exporter.entries.items())),
     }
     (out / "manifest.json").write_text(
-        json.dumps(manifest, indent=2, sort_keys=True) + "\n", newline="\n"
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
     )
     return manifest

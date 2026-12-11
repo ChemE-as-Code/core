@@ -34,7 +34,7 @@ def asu(tmp_path):
     shutil.copytree(ASU, tmp_path / "asu")
     ws = Workspace(tmp_path / "asu")
     path = ws.root / "process/flowsheet.yaml"
-    data = yaml.safe_load(path.read_text())
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
     data["units"]["enthalpy_reference"] = {"state": "ideal_gas", "temperature": 298.15}
     for stream in data["streams"]:
         if stream["id"] not in VALUES:
@@ -52,7 +52,7 @@ def asu(tmp_path):
             "provenance": "calculated",
             "source": SOURCE,
         }
-    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return ws
 
 
@@ -107,11 +107,11 @@ def test_asu_pfd_carries_densities_molar_masses_and_phases_through_a_round_trip(
 
 def test_stale_calculated_values_are_not_exported(asu, tmp_path):
     path = asu.root / "process/flowsheet.yaml"
-    data = yaml.safe_load(path.read_text())
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
     s17 = next(s for s in data["streams"] if s["id"] == "S17")["state"]["design"]
     s17["calculated"]["density"]["fingerprint"] = "0" * 16  # inputs changed since the flash
     s17["phase"]["fingerprint"] = "0" * 16
-    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     assert not build(asu, force=True).failed
     _, after = _round_trip(asu, tmp_path)
     state = after["S17"]

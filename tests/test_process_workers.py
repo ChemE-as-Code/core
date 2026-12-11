@@ -92,9 +92,9 @@ Path(sys.argv[2]).write_text(json.dumps(result))
 def plant(tmp_path, monkeypatch):
     root = tmp_path / "plant"
     shutil.copytree(Path(__file__).resolve().parents[1] / "examples/process-qsdsan", root)
-    (root / "test_worker.py").write_text(WORKER)
+    (root / "test_worker.py").write_text(WORKER, encoding="utf-8")
     (root / "native-model.bin").write_bytes(bytes([0, 255, 13, 10, 1]))
-    (root / "settings.json").write_text("{}")
+    (root / "settings.json").write_text("{}", encoding="utf-8")
     (root / "process/simulation.yaml").write_text(
         yaml.safe_dump(
             {
@@ -109,7 +109,8 @@ def plant(tmp_path, monkeypatch):
                     "mappings": {"streams": {"outlet": "WATER"}, "units": {"vessel": "TANK"}},
                 },
             }
-        )
+        ),
+        encoding="utf-8",
     )
     monkeypatch.setitem(
         BACKENDS, "test-only", ProjectWorkerBackend(ProjectAdapter("test-only", "Test simulator"))
@@ -129,7 +130,7 @@ def saved(root):
 
 
 def setting(root, **value):
-    (root / "settings.json").write_text(json.dumps(value))
+    (root / "settings.json").write_text(json.dumps(value), encoding="utf-8")
 
 
 def test_second_adapter_uses_shared_transport_publication_and_readers(plant, monkeypatch):
@@ -229,7 +230,7 @@ def test_owned_outputs_only(plant, protection):
         cell["source"] = "another calculator"
     else:
         cell["producer"]["model" if protection == "foreign-model" else "adapter"] = "foreign"
-    path.write_text(yaml.safe_dump(doc))
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
     before = path.read_bytes()
     assert any(f.level == "error" for f in simulate(plant).findings)
     assert path.read_bytes() == before
@@ -246,7 +247,7 @@ def test_molecular_publication_and_numerical_convergence(plant, monkeypatch):
     path = plant / "process/simulation.yaml"
     doc = yaml.safe_load(path.read_bytes())
     doc["worker"]["mode"] = "steady-state"
-    path.write_text(yaml.safe_dump(doc))
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
     setting(plant, molecular=True)
     assert not simulate(plant).findings
     state = yaml.safe_load((plant / "process/flowsheet.yaml").read_bytes())["streams"][1]["state"][
@@ -269,21 +270,22 @@ def test_lock_and_concurrent_input_change_refuse_publication(plant, monkeypatch)
     assert not simulate(plant).findings
     old = (plant / record.RUN_FILE).read_bytes()
     lock = (plant / record.RUN_FILE).with_suffix(".lock")
-    lock.write_text("other writer")
+    lock.write_text("other writer", encoding="utf-8")
     # a publication still running holds the lock (a file alone is taken over, #320)
     fd = os.open(lock, os.O_RDWR)
     try:
         assert worker_publication._try_lock(fd)
         assert any(f.level == "error" for f in simulate(plant).findings)
-        assert lock.read_text() == "other writer"
     finally:
         os.close(fd)
+    # read once released: Windows refuses reads of a locked range through another handle
+    assert lock.read_text(encoding="utf-8") == "other writer"
     lock.unlink()
     execute = LocalPythonTransport.execute
 
     def changed(self, root, request):
         result = execute(self, root, request)
-        (root / "settings.json").write_text('{"changed":true}')
+        (root / "settings.json").write_text('{"changed":true}', encoding="utf-8")
         return result
 
     monkeypatch.setattr(LocalPythonTransport, "execute", changed)
@@ -355,7 +357,7 @@ def test_non_python_transport_seam(plant, monkeypatch):
     doc = yaml.safe_load(path.read_bytes())
     doc["worker"].pop("worker")
     doc["worker"]["mode"] = "steady-state"
-    path.write_text(yaml.safe_dump(doc))
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
     assert not simulate(plant).findings
     assert saved(plant)["execution"]["transport"] == "test-session"
 
@@ -373,7 +375,7 @@ def test_independent_steady_assessment_requires_its_own_evidence(plant):
 def test_additional_authored_inputs_make_results_stale(plant, change):
     assert not simulate(plant).findings
     if change == "code":
-        with (plant / "test_worker.py").open("a") as stream:
+        with (plant / "test_worker.py").open("a", encoding="utf-8") as stream:
             stream.write("\n# changed model source\n")
     else:
         path = plant / "process/simulation.yaml"
@@ -382,7 +384,7 @@ def test_additional_authored_inputs_make_results_stale(plant, change):
             doc["worker"]["mappings"]["streams"] = {"outlet": "FEED"}
         else:
             doc["worker"]["mode"] = "steady-state"
-        path.write_text(yaml.safe_dump(doc))
+        path.write_text(yaml.safe_dump(doc), encoding="utf-8")
     with TestClient(create_app(plant, allowed_hosts=["testserver"])) as client:
         assert client.get("/api/simulation").json()["stale"] is True
 
@@ -417,7 +419,7 @@ def test_large_native_asset_is_hashed_without_serving_or_executing_it(plant):
     path = plant / "process/simulation.yaml"
     doc = yaml.safe_load(path.read_bytes())
     doc["worker"]["files"].append("large-native.bin")
-    path.write_text(yaml.safe_dump(doc))
+    path.write_text(yaml.safe_dump(doc), encoding="utf-8")
     asset = plant / "large-native.bin"
     asset.write_bytes(b"\xff\x00" * (3 * 1024 * 1024))
     assert not simulate(plant).findings

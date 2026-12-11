@@ -66,6 +66,7 @@ UNIT_ALIASES = {
     "F": "degF",
     "psia": "psi(a)",
     "lb/hr": "lb/h",
+    "lbmol/hr": "lbmol/h",
     "tonne/hr": "t/h",
     "Btu/hr": "Btu/h",
 }

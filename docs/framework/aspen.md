@@ -5,9 +5,8 @@
     [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md). Its
     paths, ProgIDs, status codes and other constants were verified on Aspen Plus V14 build
     40.0.0.359 with AspenTech's shipped examples (the [verify-live checklist](aspen-verify-live.md)
-    records what each item showed). The live session changed one rule of the ADR (how a
-    convergence block's iteration count is judged), so the ADR stays Proposed until that change
-    is reviewed. CI tests against a fake COM tree; the live tests run on a licensed machine.
+    records what each item showed); the ADR is Accepted with the convergence rule the session
+    amended. CI tests against a fake COM tree; the live tests run on a licensed machine.
 
     - It covers Aspen Plus with `.bkp` files. `simulator: aspen-dynamics` and `.apw` files are
       still refused; Aspen Dynamics below is design only and has not run against Aspen.
@@ -152,8 +151,9 @@ error refuses the run without opening Aspen.
   `N/sqm`, `Watt`, `C`). Mole and mass fractions have no unit.
 - Core converts between the Aspen unit and the flowsheet's unit through a fixed alias table.
   It holds SI units, `C`, `hr`, `bar` and `atm`, and the units whose factors were checked
-  against Aspen V14's own results: `F`, `psia`, `lb/hr`, `Btu/hr` (the IT Btu) and `tonne/hr`.
-  `lbmol/hr` and the calorie units are not in it.
+  against Aspen V14's own results: `F`, `psia`, `lb/hr`, `Btu/hr` (the IT Btu) and `tonne/hr`,
+  and `lbmol/hr` (the same avoirdupois pound, as cheme's `lbmol/h`). The calorie units are not
+  in it.
 - An unknown unit, a gauge pressure unit, or a gauge pressure unit in your flowsheet is refused
   at validation (`cheme.aspen-unit-unknown`).
 - Only node kinds that are known to report their unit truthfully can be mapped. The first

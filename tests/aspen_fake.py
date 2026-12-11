@@ -484,6 +484,8 @@ class FakeHost:
     registered: bool = True
     servers: int = 1  # new Aspen servers that appear when the worker connects
     licence_hresult: int | None = None
+    # V14 without SYSTEMDRIVE: the server starts, then activation fails after 30 s
+    activation_hresult: int | None = None
     released: bool = False
 
     def registry(self, progid):
@@ -516,6 +518,8 @@ class FakeHost:
         self.app.world = self.world
         for _ in range(self.servers):
             self.app.server_pid = self.world.start()["pid"]
+        if self.activation_hresult is not None:
+            raise ComError(self.activation_hresult, "server execution failed")
         return self.app
 
     def release(self):
