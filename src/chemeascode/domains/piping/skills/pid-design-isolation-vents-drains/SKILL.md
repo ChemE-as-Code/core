@@ -32,7 +32,8 @@ Engineering guidance only; core has no calculation for this.
 Block valves are line size (Toghraei §7.18); two in series need the bleed between them or one is
 redundant (§7.11.1); a process line crossing a battery limit gets double block and bleed (CCPS,
 *Guidelines for Engineering Design for Process Safety*, App. 6A), a utility connection a single
-block and check, often with a blind; a blind is drawn in its open position. A ball or slab gate
+block and check, often with a blind; the check valve stops backflow and is never part of the
+isolation (`safeguard-defeat-review`); a blind is drawn in its open position. A ball or slab gate
 valve that seals both ways can trap fluid in the body cavity and may need cavity relief or a
 self-relieving seat, so seat direction matters (Sotoodeh, *A Practical Guide to Piping and Valves
 for the Oil and Gas Industry*, Elsevier 2021, Ch 1, Ch 4).
