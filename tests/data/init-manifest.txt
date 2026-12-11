@@ -3,6 +3,8 @@ e2911e77e20866790695999322a50029637107d7ab85e9bc4f30a669c1a2b96a  .claude/skills
 ec39389a2534b3243684ff6516017ea87c9009d6ac2198cb6e3260a0a64e3125  .claude/skills/activated-sludge-retention-and-clarifier-loading/SKILL.md
 0ed4e099088d61c19c57df23550a9f56cafda7f5abfc9529180995cbad9f1b4a  .claude/skills/aqueous-speciation/SKILL.md
 263621badb5a066205fb217ee32e90f1d6f1a75285857670f15b7a439c33ae7f  .claude/skills/area-classification/SKILL.md
+9132929aa8cc084008c426d9069b123942761468bbf2c032d22fe3adc128df2c  .claude/skills/aspen-plus-com-tree/SKILL.md
+08f92584e72236373cacc00aeabd0a88509e440411008733739cc88d115e43c5  .claude/skills/aspen-plus-input-language/SKILL.md
 4bedf27266d050401d755e2c6b25ba1937a33bcfc06eaa099bb338cf190779f0  .claude/skills/control-loops/SKILL.md
 30556d037a4fe8d05cf69d313d1233f99e58138d72edb0fdf1fa5540a0577e08  .claude/skills/control-narrative/SKILL.md
 97262fe0c3ca6eaeeeda9173a89e5862d082e0d65b96e5a67162c96ab76f88ce  .claude/skills/control-safeguarding-and-interlocks/SKILL.md
@@ -84,7 +86,7 @@ e5780d10fd71b90411dc7868207c5dadfee04961520d194c532bdb127cf8ddc5  .claude/skills
 1aaa5e809f939a41e8bf4fb1334f53597cc898eeb7bc773821efaafd52936ee3  .claude/skills/process-design/SKILL.md
 ed36603db6734e32930ef55c9ba1a2e25ceab1faf1e3fdf34a7d1dd8617f4384  .claude/skills/process-safety-lopa-and-sil/SKILL.md
 92830fba764ac43000ea65a79bd9878b9a54cb54d3b5e623e2826bf3b3d5bb81  .claude/skills/process-safety/SKILL.md
-1ddc023f0ae40fdc42a43017a5da90ecf2721bdc73c9dbc3fb4c2a7cc0aec57e  .claude/skills/process-simulation/SKILL.md
+52b43edcd80415bdd258eea912497d16b3a54a33facef4de93280c0558cd44f6  .claude/skills/process-simulation/SKILL.md
 84d5c490233fdf8d3994b8a9165f51893a98333a51235866612df29b3f231e0f  .claude/skills/process-simulation/SOURCE.md
 188181c13ced5abd866e97bc2e00296839289b7f6e3e267a2382912f1f2716d2  .claude/skills/property-retrieval/SKILL.md
 9398b2729cbd73ec43a612f056b2232527807bfc0ea4bdd71b5af9521767ca42  .claude/skills/reaction-calorimetry-and-energetic-materials/SKILL.md

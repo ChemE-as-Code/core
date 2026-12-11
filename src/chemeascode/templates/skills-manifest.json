@@ -24,6 +24,16 @@
     "c886f92fbd33f60b96d55cc6cb89798d8e0c04396b043fd82e67f2dd248cad99"
    ]
   },
+  "aspen-plus-com-tree": {
+   "SKILL.md": [
+    "9132929aa8cc084008c426d9069b123942761468bbf2c032d22fe3adc128df2c"
+   ]
+  },
+  "aspen-plus-input-language": {
+   "SKILL.md": [
+    "08f92584e72236373cacc00aeabd0a88509e440411008733739cc88d115e43c5"
+   ]
+  },
   "control-loops": {
    "SKILL.md": [
     "4bedf27266d050401d755e2c6b25ba1937a33bcfc06eaa099bb338cf190779f0",
@@ -717,6 +727,7 @@
   },
   "process-simulation": {
    "SKILL.md": [
+    "52b43edcd80415bdd258eea912497d16b3a54a33facef4de93280c0558cd44f6",
     "1ddc023f0ae40fdc42a43017a5da90ecf2721bdc73c9dbc3fb4c2a7cc0aec57e",
     "3ffa6e9ff230144b58147e9955002aa90826fe26dcadbce409616cd3e116e381",
     "1c7c37a48977ffbe81792d692d25394ae89cf35af0b3f10804075d09d45897c6",
