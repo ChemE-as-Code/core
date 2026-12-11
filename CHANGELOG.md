@@ -6,6 +6,9 @@
 
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
   Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
+- `cheme process propagate` passes a material stream through an expander (`DrivingByTurbine`)
+  like a compressor: the outlet keeps the inlet's flow and composition (and the other way
+  round); its shaft stream is left as it is (#407).
 
 ### Changed
 
@@ -16,9 +19,23 @@
   follows: Chapter 7 as published, without the IPCC AR6 WGI Errata v7 (October 2025), and
   where the SF6 GWP-100 of 24300 was checked. No factor changes, so no record or manifest
   changes (core#442 stays open for the errata).
+- ADR 0064 amended for the feos 0.11.0 pin (extra `saft`): the PC-SAFT benchmark of
+  `water-methanol-pcsaft-liquid` reruns to the same figures as on 0.10.5 (relative change below
+  1e-9), and the shipped parameter records and licences are byte-identical at `v0.11.0`
+  (SOURCE.md); the claim and its tolerances are unchanged.
 
 ### Fixed
 
+- Nominal diameters in inches (`24"`, `1 1/2"`, `1-1/2"`, `3/4"`, `1.5 in`, `NPS 24`) are read
+  as their DN (600, 40, 40, 20, 40, 600) by the 3D model's pipe and nozzle diameters, the
+  routing, insulation and spans, the material take-off, line velocities, the layout gates and
+  the DN checks of `cheme validate` (line list against the P&IDs, pipes joining nodes of another
+  DN, literal DN labels against the data). They were read as the first number of the text, so a
+  `24"` line became DN 24, a pipe of 27 mm, and `1 1/2"` and `3/4"` became DN 1 and DN 3.
+  A numerical DN whose NominalDiameterTypeRepresentation says NPS or inch is read in inches. An
+  inch size that is not a standard nominal pipe size (`4.5"`, `7"`) is not read, as an unknown
+  DN is; a metric reducer `100/80` still reads as its first DN. `cheme fragment --dn` and the
+  datasheet nozzle check still take metric DN only.
 - An Aspen Plus server left running by a failed COM activation (`CO_E_SERVER_EXEC_FAILURE`) is
   now attributed to the run and ended by the transport after its identity check. It was left
   running, with a warning to end it by hand.
