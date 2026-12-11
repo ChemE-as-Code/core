@@ -38,6 +38,28 @@ class LineVelocity(Strict):
     source: str = Field(min_length=3, description="Where the criterion comes from (DESIGN.md).")
 
 
+class LineFlowShare(Strict):
+    """The share of a flowsheet stream's flow that each of some lines carries while it is in
+    service (``cheme.line-velocity``, ADR 0101): one of three parallel loading arms, 0.333;
+    one of two berths that load in turn, each with the whole flow, 1."""
+
+    stream: str = Field(description="A material stream of process/flowsheet.yaml.")
+    lines: list[str] = Field(
+        min_length=1,
+        description="Line numbers of the line list (not globs), each linked by the stream.",
+    )
+    share: float = Field(
+        gt=0,
+        le=1,
+        description="The fraction of the stream's flow each of these lines carries. Shares of "
+        "alternatives used in turn need not add up to 1.",
+    )
+    provenance: Literal["specified", "given", "assumed", "calculated"] | None = Field(
+        default=None, description="None: the file's provenance."
+    )
+    source: str = Field(min_length=3, description="Where the share comes from (DESIGN.md).")
+
+
 #: The key of cheme-as-code's own values in a mapping of the design basis (ADR 0095's x-cheme).
 TOOL_KEY = "x-cheme"
 
@@ -112,6 +134,12 @@ class DesignBasis(Strict, optional_schema("design_basis")):
         default_factory=list,
         description="The project's line velocity criteria by service; a service not given "
         "keeps the package's screening value (cheme.line-velocity, ADR 0098).",
+    )
+    line_flow_shares: list[LineFlowShare] = Field(
+        default_factory=list,
+        description="The share of a stream's flow a line it links carries; without one, "
+        "cheme.line-velocity gives every line of a chain the whole flow and splits it equally "
+        "over parallel lines (ASSUMED; ADR 0098, 0101).",
     )
 
     @model_validator(mode="before")

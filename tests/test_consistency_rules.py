@@ -714,6 +714,152 @@ def test_parallel_lines_share_their_stream(unit: Path):
     }
 
 
+def _two_flare_lines(unit: Path, shares: str = "") -> None:
+    """S49 at 60,000 kg/h (38 m/s in one DN 100 line) linked to PG-1 and a second flare line
+    PG-3 that does not chain with it: two parallel branches. A gas limit of 10 m/s, and the
+    design basis's *shares*."""
+    data = copy.deepcopy(FLOWSHEET)
+    data["streams"][1]["state"]["design"]["flow"]["value"] = 60000.0
+    data["streams"][1]["links"] = [
+        {"target": "line", "ref": "PG-1"},
+        {"target": "line", "ref": "PG-3"},
+    ]
+    (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    (unit / "piping" / "line-list.yaml").write_text(
+        LINES + "  - {number: PG-3, from: V-501, to: flare, nominal_diameter: DN 100}\n"
+    )
+    (unit / "process" / "design-basis.yaml").write_text(
+        "line_velocities:\n  - {service: gas, max_m_s: 10, source: D-027}\n" + shares
+    )
+
+
+def _speeds(found) -> dict[str, float]:
+    return {f.ids[0]: float(f.message.split(": ")[1].split(" m/s")[0]) for f in found}
+
+
+def test_parallel_lines_split_equally_unless_a_share_is_stated(unit: Path):
+    # without shares: 1/2 of 60,000 kg/h on each, about 19 m/s
+    _two_flare_lines(unit)
+    found = run_velocity(unit)
+    assert sorted(f.ids[0] for f in found) == ["PG-1", "PG-3"]
+    assert all("1/2 of it on each of 2 parallel lines (ASSUMED)" in f.message for f in found)
+    assert all("30000 kg/h" in f.message for f in found)
+    assert "line_flow_shares: [{stream: S49, lines: [PG-1], share: <fraction>" in found[0].hint
+    equal = _speeds(found)
+    assert equal["PG-1"] == pytest.approx(equal["PG-3"])
+    # the flares take the gas in turn: PG-1 states the whole flow, PG-3 one of three arms; a
+    # stated share wins over the equal split, and the finding quotes its source
+    _two_flare_lines(
+        unit,
+        "line_flow_shares:\n"
+        "  - {stream: S49, lines: [PG-1], share: 1, source: D-031 one flare at a time}\n"
+        "  - {stream: S49, lines: [PG-3], share: 0.333, provenance: assumed,\n"
+        "     source: 'D-032: three tips, each with a third of the flow, never more than one "
+        "flare'}\n",
+    )
+    found = {f.ids[0]: f for f in run_velocity(unit)}
+    assert set(found) == {"PG-1", "PG-3"}
+    assert (
+        "stream S49, 1 of it on this line (stated: D-031 one flare at a time), case design: "
+        "60000 kg/h" in found["PG-1"].message
+    )
+    # a long source is cut short in the message
+    assert (
+        "0.333 of it on this line (stated: D-032: three tips, each with a third of the f...)"
+        in found["PG-3"].message
+    )
+    assert "19980 kg/h" in found["PG-3"].message
+    assert not any("parallel lines (ASSUMED)" in f.message for f in found.values())
+    assert all("<fraction>" not in f.hint for f in found.values())
+    speeds = _speeds(found.values())
+    # the message gives 0.1 m/s
+    assert speeds["PG-1"] == pytest.approx(2 * equal["PG-1"], abs=0.1)
+    assert speeds["PG-3"] == pytest.approx(0.666 * equal["PG-3"], abs=0.1)
+    # one entry for both lines; then a line without one keeps the equal split
+    _two_flare_lines(
+        unit, "line_flow_shares:\n  - {stream: S49, lines: [PG-1, PG-3], share: 1, source: D-031}\n"
+    )
+    assert _speeds(run_velocity(unit)) == pytest.approx(speeds | {"PG-3": speeds["PG-1"]})
+    _two_flare_lines(
+        unit, "line_flow_shares:\n  - {stream: S49, lines: [PG-1], share: 0.25, source: D-031}\n"
+    )
+    found = {f.ids[0]: f for f in run_velocity(unit)}
+    assert "(ASSUMED)" in found["PG-3"].message
+    assert _speeds(found.values())["PG-3"] == pytest.approx(equal["PG-3"])
+    assert "PG-1" not in found  # 1/4: 9.5 m/s, inside 10
+
+
+def test_a_share_the_rule_cannot_use_is_reported(unit: Path):
+    _two_flare_lines(
+        unit,
+        "line_flow_shares:\n"
+        "  - {stream: S49, lines: [PG-1], share: 0.5, source: D-031}\n"
+        "  - {stream: S99, lines: [PG-1], share: 0.5, source: D-031}\n"
+        "  - {stream: Q9, lines: [PG-1], share: 0.5, source: D-031}\n"
+        "  - {stream: S49, lines: [PG-9, AL-1, PG-1], share: 0.5, source: D-031}\n",
+    )
+    found = run_velocity(unit)
+    shares = [f for f in found if f.rule == "cheme.line-flow-share"]
+    assert [(f.file, f.line, f.level, f.ids) for f in shares] == [
+        ("process/design-basis.yaml", 5, "warning", ["S99", "PG-1"]),
+        ("process/design-basis.yaml", 6, "warning", ["Q9", "PG-1"]),
+        ("process/design-basis.yaml", 7, "warning", ["S49", "PG-9"]),
+        ("process/design-basis.yaml", 7, "warning", ["S49", "AL-1"]),
+        ("process/design-basis.yaml", 7, "warning", ["S49", "PG-1"]),
+    ]
+    assert "no material stream of process/flowsheet.yaml" in shares[0].message
+    assert "no material stream" in shares[1].message  # an energy stream
+    assert "the line list has no such line" in shares[2].message
+    assert "S49 does not link the line" in shares[3].message
+    assert "stream S49: links: [{target: line, ref: AL-1}]" in shares[3].hint
+    assert "an earlier entry states it already" in shares[4].message
+    # the first entry counts: PG-1 at 0.5
+    velocity = {f.ids[0]: f for f in found if f.rule == "cheme.line-velocity"}
+    assert "0.5 of it on this line (stated: D-031)" in velocity["PG-1"].message
+    # without a flowsheet's line links, the entries are still reported
+    data = copy.deepcopy(FLOWSHEET)
+    for stream in data["streams"]:
+        stream.pop("links", None)
+    (unit / "process" / "flowsheet.yaml").write_text(yaml.safe_dump(data, sort_keys=False))
+    assert [f.ids for f in run_velocity(unit)][:1] == [["S49", "PG-1"]]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "{stream: S49, lines: [PG-1], share: 0, source: D-031}",
+        "{stream: S49, lines: [PG-1], share: -0.5, source: D-031}",
+        "{stream: S49, lines: [PG-1], share: 1.5, source: D-031}",
+        "{stream: S49, lines: [PG-1], share: half, source: D-031}",
+        "{stream: S49, lines: [], share: 0.5, source: D-031}",
+        "{stream: S49, lines: [PG-1], share: 0.5}",
+        "{stream: S49, lines: [PG-1], share: 0.5, source: D-031, provenance: guessed}",
+        "{stream: S49, lines: [PG-1], share: 0.5, source: D-031, case: design}",
+    ],
+)
+def test_an_invalid_share_is_refused(entry: str):
+    from pydantic import ValidationError
+
+    from chemeascode.domains.requirements.schemas import DesignBasis
+
+    data = yaml.safe_load(f"line_flow_shares:\n  - {entry}\n")
+    with pytest.raises(ValidationError, match="line_flow_shares"):
+        DesignBasis.model_validate(data)
+
+
+def test_validate_refuses_a_share_out_of_range(unit: Path, monkeypatch):
+    monkeypatch.chdir(unit)
+    (unit / "process" / "design-basis.yaml").write_text(
+        "line_flow_shares:\n  - {stream: S49, lines: [PG-1], share: 2, source: D-031}\n"
+    )
+    result = runner.invoke(app, ["validate", "--json"])
+    errors = [f for f in json.loads(result.output)["findings"] if f["level"] == "error"]
+    assert any(
+        f["file"] == "process/design-basis.yaml" and "share" in f["message"] for f in errors
+    ), errors
+    assert result.exit_code != 0
+
+
 def test_velocity_skips_a_stream_at_its_bubble_point(unit: Path):
     data = copy.deepcopy(FLOWSHEET)
     # S60, liquid NH3 at 110 kPa(a), 60,000 kg/h in DN 50: about 13 m/s as a liquid

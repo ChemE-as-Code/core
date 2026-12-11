@@ -13,7 +13,10 @@ values (``data/line-velocities.yaml``), or the plant's own criteria (``line_velo
 A stream may link several lines. Lines that chain through each other (one's ``to`` is where
 another's ``from`` starts, or names it) carry the stream in series, each at its whole flow;
 chains that do not connect are parallel branches (two loading lines, the arms of two berths),
-and the flow is taken as split equally over them (ASSUMED, said in the finding).
+and the flow is taken as split equally over them (ASSUMED, said in the finding). A share the
+design basis states for the stream and the line (``line_flow_shares``, ADR 0101) wins over that
+assumption; alternatives used in turn (two berths) may each state the whole flow. An entry that
+names a stream, or a line, the rule cannot use is ``cheme.line-flow-share`` (warning).
 """
 
 from __future__ import annotations
@@ -42,6 +45,9 @@ SATURATION_MARGIN_K = 2.0
 PHASE_MARGIN_K = 1.0
 #: mole fraction of water above which a vapour is steam.
 STEAM_PURITY = 0.99
+#: The design basis's list of stated shares, and the longest source a finding quotes whole.
+SHARES_KEY = "line_flow_shares"
+SOURCE_CHARS = 48
 
 
 @dataclass(frozen=True)
@@ -147,6 +153,83 @@ def parallel_branches(lines: list[Any], linked: dict[str, list[Any]]) -> dict[tu
     return out
 
 
+def _short(source: str) -> str:
+    source = " ".join(source.split())
+    return source if len(source) <= SOURCE_CHARS else source[: SOURCE_CHARS - 3].rstrip() + "..."
+
+
+def stated_shares(
+    workspace: Workspace, basis: Any, process: Any, numbers: set[str], linked: dict[str, list[Any]]
+) -> tuple[dict[tuple[str, str], Any], list[Finding]]:
+    """``(stream id, line number) -> entry`` of the design basis's ``line_flow_shares``, and a
+    ``cheme.line-flow-share`` warning for each pair the rule cannot use: a stream that is not a
+    material stream of the flowsheet, a line not in the line list or not linked by the stream,
+    a pair stated twice (the first entry counts)."""
+    entries = list(getattr(basis, SHARES_KEY, None) or [])
+    if not entries:
+        return {}, []
+    streams = {s.id: s for s in process.flowsheet.streams if s.kind != "energy"}
+    path = workspace.list_file("design_basis")
+    where = _entries(path, SHARES_KEY, len(entries)) if path is not None else []
+    found: dict[tuple[str, str], Any] = {}
+    findings: list[Finding] = []
+
+    def warn(index: int, stream: str, number: str, problem: str, hint: str) -> None:
+        findings.append(
+            Finding(
+                workspace.relative(path) if path is not None else "process/design-basis.yaml",
+                "warning",
+                "cheme.line-flow-share",
+                f"{SHARES_KEY}: the share of stream {stream} in line {number} is not used: "
+                f"{problem}",
+                line=where[index].line if index < len(where) else None,
+                ids=[stream, number],
+                hint=hint,
+                key=f"{stream}/{number}",
+            )
+        )
+
+    for index, entry in enumerate(entries):
+        stream = entry.stream.strip()
+        for number in (n.strip() for n in entry.lines):
+            if stream not in streams:
+                warn(
+                    index,
+                    stream,
+                    number,
+                    "no material stream of process/flowsheet.yaml has this id",
+                    "name the stream by its id in process/flowsheet.yaml",
+                )
+            elif number not in numbers:
+                warn(
+                    index,
+                    stream,
+                    number,
+                    "the line list has no such line",
+                    "name the line by its number in the line list (no globs)",
+                )
+            elif stream not in {s.id for s in linked.get(number, [])}:
+                warn(
+                    index,
+                    stream,
+                    number,
+                    f"{stream} does not link the line",
+                    f"link it in process/flowsheet.yaml (stream {stream}: links: [{{target: "
+                    f"line, ref: {number}}}]), or drop it from the entry",
+                )
+            elif (stream, number) in found:
+                warn(
+                    index,
+                    stream,
+                    number,
+                    "an earlier entry states it already, and that one is used",
+                    "state each stream and line once",
+                )
+            else:
+                found[(stream, number)] = entry
+    return found, findings
+
+
 def velocity_findings(workspace: Workspace, parsed: dict[str, Any], process: Any) -> list[Finding]:
     from chemeascode.domains.process.phase_screen import density, mixture
 
@@ -161,8 +244,17 @@ def velocity_findings(workspace: Workspace, parsed: dict[str, Any], process: Any
         for link in stream.links:
             if link.target == "line":
                 linked.setdefault(str(link.ref).strip(), []).append(stream)
+    lines = list(lines_list.lines)
+    #: (stream id, line number) -> the design basis's entry with the share the line carries
+    stated, findings = stated_shares(
+        workspace,
+        parsed.get("design_basis"),
+        process,
+        {line.number.strip() for line in lines},
+        linked,
+    )
     if not linked:
-        return []
+        return findings
     equipment = parsed.get("equipment")
     pumps = {
         e.tag.strip()
@@ -170,10 +262,8 @@ def velocity_findings(workspace: Workspace, parsed: dict[str, Any], process: Any
         if "Pump" in (e.type or "")
     }
     cases = [c.id for c in process.flowsheet.cases]
-    lines = list(lines_list.lines)
     branches = parallel_branches(lines, linked)
     entries = None
-    findings: list[Finding] = []
     for index, line in enumerate(lines):
         streams = linked.get(line.number.strip())
         size = inside_diameter_m(line.nominal_diameter or "") if streams else None
@@ -191,18 +281,27 @@ def velocity_findings(workspace: Workspace, parsed: dict[str, Any], process: Any
                 state = mixture(process, stream, case)
                 if not rho or state is None:
                     continue
-                split = branches.get((stream.id, line.number.strip()), 1)
-                flow = state.mass_flow / split
+                key = (stream.id, line.number.strip())
+                entry = stated.get(key)
+                if entry is not None:
+                    fraction = entry.share
+                    share = f", {fraction:g} of it on this line (stated: {_short(entry.source)})"
+                else:
+                    split = branches.get(key, 1)
+                    fraction = 1.0 / split
+                    share = (
+                        f", 1/{split} of it on each of {split} parallel lines (ASSUMED)"
+                        if split > 1
+                        else ""
+                    )
+                flow = state.mass_flow * fraction
                 speed = flow / 3600.0 / rho / area
                 excess = speed / table[kind].max_m_s
                 if excess > 1.0 and (worst is None or excess > worst[0]):
-                    worst = (excess, speed, kind, stream.id, case, flow, rho, split)
+                    worst = (excess, speed, kind, stream.id, case, flow, rho, share, key)
         if worst is None:
             continue
-        _, speed, kind, stream_id, case, flow, rho, split = worst
-        share = (
-            f", 1/{split} of it on each of {split} parallel lines (ASSUMED)" if split > 1 else ""
-        )
+        _, speed, kind, stream_id, case, flow, rho, share, key = worst
         limit = table[kind]
         if entries is None:
             entries = _entries(path, workspace.list_key("lines"), len(lines))
@@ -217,9 +316,17 @@ def velocity_findings(workspace: Workspace, parsed: dict[str, Any], process: Any
                 f"{size[1]}) above {limit.max_m_s:g} m/s",
                 line=entries[index].line if index < len(entries) else None,
                 ids=[line.number.strip()],
-                hint=f"limit: {limit.basis}. Size the line for its flow (the P&ID, the line list "
-                "and the layout together), or give the project's criteria under line_velocities "
-                "in process/design-basis.yaml",
+                hint=f"limit: {limit.basis.rstrip('.')}. Size the line for its flow (the P&ID, "
+                "the line list and the layout together), or give the project's criteria under "
+                "line_velocities in process/design-basis.yaml"
+                + (
+                    ""
+                    if key in stated
+                    else "; if the line carries a known part of the stream's flow (one of three "
+                    "parallel arms: 0.333; one of two berths loading in turn: 1), state it in "
+                    f"process/design-basis.yaml: {SHARES_KEY}: [{{stream: {stream_id}, lines: "
+                    f"[{line.number.strip()}], share: <fraction>, source: <DESIGN.md decision>}}]"
+                ),
                 key=f"{line.number.strip()}/{kind}",
             )
         )

@@ -4,6 +4,13 @@
 
 ### Added
 
+- `process/design-basis.yaml`: `line_flow_shares` states the share of a stream's flow that
+  lines it links carry (`{stream: S4, lines: [LNG-5011, LNG-6011], share: 0.333, source:
+  ...}`, with an optional `provenance`). `cheme.line-velocity` uses it instead of the equal
+  split over parallel lines, quotes the source and no longer marks that split ASSUMED.
+  Alternatives used in turn may each state the whole flow, so shares need not add up to 1. An
+  entry naming a stream or line the rule cannot use is `cheme.line-flow-share` (warning); the
+  velocity hint shows the entry to add (ADR 0101).
 - `process/simulation.yaml`: a splitter's `split` fractions take a quantity with `provenance` and
   `source` (unit none, `1` or `%`), as every other spec does; bare numbers still read (#294,
   ADR 0100).
