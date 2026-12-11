@@ -5,6 +5,7 @@ an old name would be a second public path to maintain. This checks a representat
 """
 
 import importlib
+import os
 import subprocess
 import sys
 
@@ -29,7 +30,13 @@ def test_old_module_path_does_not_import(name: str):
 
 def test_python_m_chemeascode_still_runs():
     result = subprocess.run(
-        [sys.executable, "-m", "chemeascode", "--help"], capture_output=True, text=True, check=False
+        [sys.executable, "-m", "chemeascode", "--help"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env={**os.environ, "PYTHONIOENCODING": "utf-8"},  # the help's box drawing, on Windows
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     assert "validate" in result.stdout

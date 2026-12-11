@@ -342,7 +342,8 @@ def test_command_checks_time_out(committed: Path, monkeypatch):
     )
     started = time.monotonic()
     result = {c["id"]: c for c in run_checks_now(client(committed)).json()["checks"]}
-    assert time.monotonic() - started < 10
+    # well below the command's 30 s: the plant's other gates alone take seconds on Windows
+    assert time.monotonic() - started < 25
     assert result["cmd"]["status"] == "fail" and "timed out" in result["cmd"]["detail"]
 
 
