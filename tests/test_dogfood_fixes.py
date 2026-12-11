@@ -151,6 +151,36 @@ def test_offpage_note_at_the_sheet_edge_stays_inside_the_frame(fresh: Path):
     assert "CenterCenter" in printed.output
 
 
+def test_a_header_ends_at_a_blind_flange_not_an_offpage_connector(fresh: Path):
+    """#151: a line can end blind (BlindFlange, one node) in the API and in fragment valve."""
+    from chemeascode.domains.piping.authoring import Nozzle, Sheet, blind_flange, equipment, line
+
+    sheet = Sheet.load(fresh / "pid" / "P-01.xml")
+    a = equipment(
+        sheet,
+        "Tank",
+        "T-1",
+        shape="VESSEL_WITH_DISHED_HEADS_SHAPE",
+        at=(100, 150),
+        nozzles=[Nozzle("N2", (10, 0), 80)],
+    )
+    line(sheet, "80-CW-1", dn=80, route=[a["N2"], (200, 150), blind_flange("BF1", at=(200, 100))])
+    sheet.save()
+    text = (fresh / "pid" / "P-01.xml").read_text(encoding="utf-8")
+    assert 'id="BF1" type="Plant/Piping.BlindFlange"' in text
+    assert "OffPageConnector" not in text
+    assert not _errors("pid/P-01.xml")
+
+    printed = invoke(
+        "fragment", "valve", "--id", "BF9", "--class", "BlindFlange", "--dn", "50",
+        "--at", "300,100", "--sheet", "pid/P-01.xml",
+    )  # fmt: skip
+    assert printed.exit_code == 0, printed.output
+    assert "Plant/Piping.BlindFlange" in printed.output
+    assert "BF9_N1" in printed.output and "BF9_N2" not in printed.output
+    assert "#Shape13" in printed.output
+
+
 def test_lint_reports_text_outside_the_frame_and_an_overflowing_title(fresh: Path):
     from chemeascode.domains.piping.authoring import Sheet, note
 
