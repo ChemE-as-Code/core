@@ -95,8 +95,8 @@ the labels a sheet carries. Work safeguard by safeguard:
    isolation for maintenance or entry (`pid-design-isolation-vents-drains`: valves alone are not
    entry isolation). Against reverse-flow overpressure, API 521 states that a single check valve
    is "not an effective means for preventing overpressure by reverse flow" from a high-pressure
-   source; credit, where the project allows any, needs at least two check valves in series
-   that are inspected and maintained, and a leak is still assumed (in public
+   source; credit, where the project allows any, needs two check valves in series that
+   are inspected and maintained (public quotations give no further credit for a third), and a leak is still assumed (in public
    quotations of API 521, an orifice whose diameter is one tenth of the largest check valve's
    nominal flow diameter, about 1 % of its area; read the figure from the edition in force).
    In LOPA a single check valve, if credited at all, is commonly given no better than a probability
