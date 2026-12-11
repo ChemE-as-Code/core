@@ -4,6 +4,9 @@
 
 ### Added
 
+- `process/simulation.yaml`: a splitter's `split` fractions take a quantity with `provenance` and
+  `source` (unit none, `1` or `%`), as every other spec does; bare numbers still read (#294,
+  ADR 0100).
 - A line can end blind: `cheme fragment valve --class BlindFlange` prints a one-node
   `BlindFlange` (the reference `BLIND_COVER_SHAPE`), and the authoring API's
   `blind_flange(id, at=...)` ends (or starts) a `line()` route, so a header past its last
@@ -13,6 +16,10 @@
 
 ### Fixed
 
+- `cheme assess lca --write` records no longer depend on the platform (#446): `lca/dataset.yaml`
+  and `lca/manifest.json` write floats to 10 significant digits, and every generated number
+  below 1e-12 in magnitude is written as 0, so `--check` passes on macOS and Linux alike.
+  Plants' LCA records need one regeneration.
 - `cheme process propagate`: an equilibrium reactor with a reaction far on one side (C2+
   hydrogenolysis beside RWGS and reforming at 1173 K) no longer stops with "no convergence in
   200 Newton steps". The solver carries the amounts with the extents, so a reactant whose
@@ -150,10 +157,6 @@ spare duties in asu-1), no error.
 
 ### Fixed
 
-- `cheme assess lca --write` records no longer depend on the platform (#446): `lca/dataset.yaml`
-  and `lca/manifest.json` write floats to 10 significant digits, and every generated number
-  below 1e-12 in magnitude is written as 0, so `--check` passes on macOS and Linux alike.
-  Plants' LCA records need one regeneration.
 
 ## 1.15.0 (2026-12-10)
 
