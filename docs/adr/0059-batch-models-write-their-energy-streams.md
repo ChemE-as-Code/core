@@ -1,6 +1,6 @@
 # 0059. Batch models write and check the duty of their energy streams
 
-- **Status:** Proposed
+- **Status:** Proposed; amended 2026-12-10 (equilibrium and Gibbs steps, core#403)
 - **Date:** 2026-11-05
 
 ## Context
@@ -103,6 +103,17 @@ Options considered:
   formic-acid-1 R201 (its heat taken at 298.15 K, not the reactor's 393 K), hydrogen-bromide-1
   R101 and hydrogen-chloride-1 R101 (their instruments' and pumps' power counted as work in;
   HCl also its 3 % loss) and phosphorus-oxychloride-1 R201 (continuous conversion steps).
+
+## Amendment (2026-12-10)
+
+An equilibrium or Gibbs step (`reactor: equilibrium` or `gibbs`) is a fifth model: its duty is
+`H(out) - H(in)` of the ideal gases on the elements basis (the model's own basis; no extents or
+declared heats needed), less the work of its other energy streams, as for a gas-phase
+conversion step. A step with a liquid or two-phase stream, or a component without `ideal_gas`
+data, has none (the reason is reported). A `fugacity:` correction is not in the duty (no
+departure enthalpy). `process reactors` keeps its ideal-gas `duty_kW` for these steps; no
+`model_duty` entry is added. Evidence: process-library propylene-pdh-1 and e-fuels-1 typed this
+duty from balance scripts; `tests/test_reaction_equilibrium.py`.
 
 ## Consequences
 

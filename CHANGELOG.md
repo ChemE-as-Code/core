@@ -9,6 +9,10 @@
 
 ### Fixed
 
+- `cheme process propagate` writes the duty of an equilibrium or Gibbs step (`reactor:
+  equilibrium` or `gibbs`) on its heat stream, as for a gas-phase conversion step (ADR 0059):
+  `H(out) - H(in)` of the ideal gases on the elements basis, less the work of its other energy
+  streams (core#403).
 - The packaged `ipcc2021` method characterises SF6 with the published AR6 Table 7.SM.7
   values (GWP100 24300, GWP20 18200) instead of the pre-publication draft (25200, 18300)
   (core#442). LCA results with SF6 emissions change.

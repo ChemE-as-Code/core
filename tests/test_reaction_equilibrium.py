@@ -22,7 +22,7 @@ from chemeascode.domains.equipment.fill import fill_datasheets
 from chemeascode.domains.process.model import load, rules
 from chemeascode.domains.process.model_basis import model_bases
 from chemeascode.domains.process.propagate import run
-from chemeascode.domains.process.reactors import reactor_report
+from chemeascode.domains.process.reactors import _moles, reactor_report
 from chemeascode.foundation.workspace import Workspace
 from chemeascode.interfaces.cli import app
 from chemeascode.project.datasheets import draft_missing
@@ -597,3 +597,50 @@ def test_fitted_heat_capacity_is_reproducible():
         for seed in ("1", "2", "3")
     }
     assert len(methods) == 1
+
+
+# -- the duty on its energy stream (ADR 0059, core#403) -----------------------------------------
+
+HEATED = (
+    FLOWSHEET.replace(
+        "products:\n",
+        "products:\n  - id: FH\n    category: utility\n    utility: {kind: fired_heat}\n"
+        "    ports: [{id: q, direction: out, kind: energy}]\n",
+    ).replace(
+        "    ports: [{id: in, direction: in}, {id: out, direction: out}]\n",
+        "    ports: [{id: in, direction: in}, {id: out, direction: out},\n"
+        "            {id: q, direction: in, kind: energy}]\n",
+    )
+    + "  - {id: Q, kind: energy, from: FH.q, to: R.q}\n"
+)
+
+
+@pytest.mark.parametrize("model", ["equilibrium", "gibbs"])
+def test_an_equilibrium_steps_duty_is_written_on_its_heat_stream(tmp_path, model):
+    """The reformer's fired heat is H(out) - H(in) of the ideal gases (elements basis), as for
+    a gas-phase conversion step."""
+    flowsheet = HEATED
+    if model == "gibbs":
+        flowsheet = flowsheet.replace(
+            "    reactions: [SMR, WGS]\n    reactor: equilibrium\n", "    reactor: gibbs\n"
+        )
+    ws = _plant(tmp_path, flowsheet)
+    (ws.root / "process/materials.yaml").write_text(
+        MATERIALS.replace("molar_mass: 39.948}", f"molar_mass: 39.948, ideal_gas: {ARGON}}}")
+    )
+    result = _fill(ws)
+    data = yaml.safe_load((ws.root / "process/flowsheet.yaml").read_text())
+    streams = {s["id"]: s for s in data["streams"]}
+    process, _ = load(ws.root)
+    outlet = next(s for s in process.flowsheet.streams if s.id == "S2")
+    moles = dict(_moles(process, outlet, "design"))  # kmol/h
+    argon = moles.pop("AR") * 2.5 * R * (900 - 700) / 3600.0
+    h_out = sum(n * DATA[c].enthalpy(900.0) for c, n in moles.items()) / 3600.0
+    h_in = (24 * DATA["CH4"].enthalpy(700.0) + 72 * DATA["H2O"].enthalpy(700.0)) / 3600.0
+    assert "duty" in str(streams["Q"]), [f.format() for f in result.findings]
+    duty = streams["Q"]["state"]["design"]["duty"]
+    assert duty["value"] == pytest.approx(h_out - h_in + argon, rel=1e-4)
+    assert duty["value"] > 0  # reforming takes heat
+    assert duty["source"].startswith(f"cheme process propagate: {model} duty R from S1")
+    found = [f for f in _rules(ws) if f.rule in ("cheme.process-duty", "cheme.process-energy-port")]
+    assert not found, [f.format() for f in found]
