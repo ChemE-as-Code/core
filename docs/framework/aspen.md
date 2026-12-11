@@ -5,9 +5,8 @@
     [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md). Its
     paths, ProgIDs, status codes and other constants were verified on Aspen Plus V14 build
     40.0.0.359 with AspenTech's shipped examples (the [verify-live checklist](aspen-verify-live.md)
-    records what each item showed). The live session changed one rule of the ADR (how a
-    convergence block's iteration count is judged), so the ADR stays Proposed until that change
-    is reviewed. CI tests against a fake COM tree; the live tests run on a licensed machine.
+    records what each item showed); the ADR is Accepted with the convergence rule the session
+    amended. CI tests against a fake COM tree; the live tests run on a licensed machine.
 
     - It covers Aspen Plus with `.bkp` files. `simulator: aspen-dynamics` and `.apw` files are
       still refused; Aspen Dynamics below is design only and has not run against Aspen.

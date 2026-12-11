@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Added
+
+- The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
+  Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
+
+### Changed
+
+- ADR 0097 (Aspen Plus and Aspen Dynamics as project-worker adapters) is Accepted, with the
+  convergence rule the verify-live session amended; the Aspen Dynamics part stays gated by its
+  own verify-live items.
+
+### Fixed
+
+- An Aspen Plus server left running by a failed COM activation (`CO_E_SERVER_EXEC_FAILURE`) is
+  now attributed to the run and ended by the transport after its identity check. It was left
+  running, with a warning to end it by hand.
+
 ## 1.16.0 (2026-12-10)
 
 Minor release. Consistency rules across layers (ADR 0098) close the gaps the platform paper's
