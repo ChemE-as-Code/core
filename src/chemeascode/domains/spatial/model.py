@@ -200,9 +200,12 @@ def dump(document: dict[str, Any]) -> str:
 
 
 def read(text: str) -> dict[str, Any] | None:
-    """The model document of a model file's text; None when it is not a YAML mapping."""
+    """The model document of a model file's text; None when it is not a YAML mapping.
+
+    A model is megabytes of YAML: libyaml's loader (where installed) reads it about four times
+    faster than the pure-Python one, with the same result."""
     try:
-        data = yaml.safe_load(text)
+        data = yaml.load(text, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     except yaml.YAMLError:
         return None
     return data if isinstance(data, dict) else None

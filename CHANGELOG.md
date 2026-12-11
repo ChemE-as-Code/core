@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Changed
+
+- `cheme serve`: the layout page opens in under a second instead of one to two minutes on a
+  large plant. `GET /api/layout` is computed once and kept, per commit, and for the working
+  tree until a file it read (or the file listing) changes; `cheme serve` computes it in the
+  background as soon as the plant's app is made (in a library, when the plant is first opened).
+  The generated plant model is read with libyaml's loader where installed (about four times
+  faster) and parsed once per content for the layout, the plan and the section drawings.
+
 ## 1.16.0 (2026-12-10)
 
 Minor release. Consistency rules across layers (ADR 0098) close the gaps the platform paper's

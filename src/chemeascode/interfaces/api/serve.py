@@ -42,10 +42,12 @@ from __future__ import annotations
 
 import contextlib
 import datetime
+import functools
 import hashlib
 import ipaddress
 import json
 import os
+import pickle
 import secrets
 import subprocess
 import tempfile
@@ -258,12 +260,51 @@ class Repo:
         return self.git("cat-file", "blob", sha)
 
 
+#: The key of the file listing in :attr:`Snapshot.seen` (not a path: it has a NUL).
+_ENTRIES = "\0entries"
+
+
+def _listing_mark(entries: list[Entry]) -> str:
+    """A digest of a file listing: its paths and kinds."""
+    listing = "\n".join(f"{e.type} {e.path}" for e in entries)
+    return hashlib.sha1(
+        listing.encode("utf-8", "surrogateescape"), usedforsecurity=False
+    ).hexdigest()
+
+
 class Snapshot:
     """The files of the repository at one commit, or in the working tree (``commit`` None)."""
 
     def __init__(self, repo: Repo, commit: str | None) -> None:
         self.repo = repo
         self.commit = commit
+        #: When a dict, what this snapshot looked at, by path: a file's blob id (read), its size
+        #: (``size:<n>``, only sized) or None (absent); :data:`_ENTRIES` for the file listing.
+        #: :meth:`unchanged` tells whether the working tree still has the same, so an answer
+        #: built from them can be served again.
+        self.seen: dict[str, str | None] | None = None
+
+    def _see(self, path: str, mark: str | None, *, weak: bool = False) -> None:
+        if self.seen is not None and not (weak and path in self.seen):
+            self.seen[path] = mark
+
+    def unchanged(self, seen: dict[str, str | None]) -> bool:
+        """Whether this snapshot has what *seen* (another snapshot's :attr:`seen`) recorded."""
+        for path, mark in seen.items():
+            try:
+                if path == _ENTRIES:
+                    now = _listing_mark(self.entries())
+                elif mark is not None and mark.startswith("size:"):
+                    size = self.size(path)
+                    now = None if size is None else f"size:{size}"
+                else:
+                    found = self.read_with_id(path)
+                    now = found[1] if found else None
+            except ApiError:
+                return False
+            if now != mark:
+                return False
+        return True
 
     @property
     def label(self) -> str:
@@ -299,11 +340,15 @@ class Snapshot:
         """The size of file *path* in bytes, ``None`` when absent."""
         if self.commit is None:
             found = self._working_file(path)
-            return found.stat().st_size if found else None
-        entry = self._entry(path)
-        if entry is None:
-            return None
-        return int(self.repo.git("cat-file", "-s", entry.blob or "").decode().strip())
+            size = found.stat().st_size if found else None
+        else:
+            entry = self._entry(path)
+            if entry is None:
+                size = None
+            else:
+                size = int(self.repo.git("cat-file", "-s", entry.blob or "").decode().strip())
+        self._see(clean_path(path), None if size is None else f"size:{size}", weak=True)
+        return size
 
     def read(self, path: str) -> bytes | None:
         """The bytes of *path*, or ``None`` when it does not exist."""
@@ -332,14 +377,17 @@ class Snapshot:
         if self.commit is None:
             found = self._working_file(path)
             if found is None:
+                self._see(clean_path(path), None)
                 return None
             content = found.read_bytes()
             sha = blob_id(content)
         else:
             entry = self._entry(path)
             if entry is None or entry.blob is None:
+                self._see(clean_path(path), None)
                 return None
             content, sha = self.repo.cat_blob(entry.blob), entry.blob
+        self._see(clean_path(path), sha)
         if self.repo.reads is not None:
             self.repo.reads.add(clean_path(path))
         return content, sha
@@ -354,10 +402,12 @@ class Snapshot:
             ]
         else:
             found = self._walk()
-        return sorted(
+        listed = sorted(
             (e for e in found if not _excluded(e.path)),
             key=lambda e: e.path,
         )
+        self._see(_ENTRIES, _listing_mark(listed))
+        return listed
 
     def _walk(self) -> list[Entry]:
         root = self.repo.root
@@ -503,6 +553,21 @@ class _LRU:
         self._items: OrderedDict[Any, Any] = OrderedDict()
         self._lock = threading.Lock()
 
+    def get(self, key: Any) -> Any:
+        """The value of *key*, or None."""
+        with self._lock:
+            if key not in self._items:
+                return None
+            self._items.move_to_end(key)
+            return self._items[key]
+
+    def put(self, key: Any, value: Any) -> None:
+        with self._lock:
+            self._items[key] = value
+            self._items.move_to_end(key)
+            while len(self._items) > self.size:
+                self._items.popitem(last=False)
+
     def get_or_compute(self, key: Any, compute: Callable[[], Any]) -> Any:
         with self._lock:
             if key in self._items:
@@ -584,6 +649,7 @@ def create_app(
     ui_dir: Path | None = None,
     allowed_hosts: list[str] | None = None,
     run_checks_allowed: bool = True,
+    warm: bool = False,
 ) -> FastAPI:
     """The FastAPI app serving the plant repository at (or above) *repo_root*.
 
@@ -592,6 +658,8 @@ def create_app(
     ``["*"]`` accepts any, which :func:`serve` never passes). *run_checks_allowed*: whether
     ``GET /api/session`` hands out the token and ``POST /api/checks/run`` runs the checks
     (:func:`serve` turns it off on a non-local bind without ``--allow-remote-checks``).
+    *warm*: compute the working tree's layout in a background thread at once, so the layout
+    page opens without waiting (:func:`serve` sets it; ``cheme export-static`` does not).
     """
     repo = Repo(Workspace.find(repo_root).root)
     import_pydexpi()
@@ -601,6 +669,11 @@ def create_app(
     svg_cache = _LRU(128)
     diff_cache = _LRU(64)
     tags_cache = _LRU(128)
+    # The parsed plant model by blob id, pickled (a few MB): every caller gets its own copy.
+    model_cache = _LRU(4)
+    # The /api/layout answer: by commit, or for the working tree with what it was built from.
+    layout_cache = _LRU(8)
+    layout_lock = threading.Lock()  # one computes, the others wait for its answer
     process_cache = _LRU(16)
     lca_cache = _LRU(8)
     tea_cache = _LRU(8)
@@ -1112,7 +1185,30 @@ def create_app(
 
     @app.get("/api/layout")
     def get_layout(rev: str | None = None) -> dict[str, Any]:
-        snapshot = repo.snapshot(rev)
+        return _layout(repo.snapshot(rev))
+
+    def _layout(snapshot: Snapshot) -> dict[str, Any]:
+        """The layout answer at *snapshot*, computed once: a commit's for good, the working
+        tree's while every file it read (and the file listing) is unchanged."""
+        key = snapshot.commit or WORKING_TREE
+        with layout_lock:
+            cached = layout_cache.get(key)
+            if cached is not None:
+                seen, answer = cached
+                if snapshot.commit is not None or Snapshot(repo, None).unchanged(seen):
+                    for path in seen:  # as if read again (``cheme export-static``)
+                        if path != _ENTRIES:
+                            _record(path)
+                    return answer
+            snapshot.seen = {}
+            try:
+                answer = _compute_layout(snapshot)
+            finally:
+                seen, snapshot.seen = snapshot.seen, None
+            layout_cache.put(key, (seen, answer))
+            return answer
+
+    def _compute_layout(snapshot: Snapshot) -> dict[str, Any]:
         texts = {}
         unreadable: dict[str, tuple[str, str]] = {}
         failures: list[ApiError] = []
@@ -1257,10 +1353,17 @@ def create_app(
         from chemeascode.domains.spatial.model import read
 
         try:
-            text = _text(snapshot, LAYOUT_MODEL_FILE)
-        except ApiError:
+            found = _small(snapshot, LAYOUT_MODEL_FILE)
+            if found is None:
+                return None
+            content, sha = found
+            text = content.decode("utf-8")
+        except (ApiError, UnicodeDecodeError):
             return None
-        return read(text) if text is not None else None
+        # Parsed once per content (megabytes of YAML), and unpickled per caller, which is
+        # quick and leaves the cached one untouched whatever a caller changes in its copy.
+        packed = model_cache.get_or_compute(sha, lambda: pickle.dumps(read(text)))
+        return pickle.loads(packed)
 
     def _drawing_meta(snapshot: Snapshot) -> dict[str, str]:
         try:
@@ -2146,6 +2249,15 @@ def create_app(
             raise ApiError(404, f"no file /{full_path}")
         return FileResponse(ui / "index.html", headers=_UI_HEADERS)
 
+    if warm and any((repo.root / path).is_file() for path in LAYOUT_FILES.values()):
+
+        def warm_layout() -> None:
+            # Best effort: a layout that does not build gives its error when it is asked for.
+            with contextlib.suppress(Exception):
+                _layout(repo.snapshot(None))
+
+        threading.Thread(target=warm_layout, name="warm-layout", daemon=True).start()
+
     return app
 
 
@@ -2205,11 +2317,13 @@ def serve(
     served under ``/p/<id>/`` (:mod:`.library`)."""
     import uvicorn
 
-    make: Callable[..., Any] = create_app
+    # Each plant's layout is computed in the background as soon as its app is made (at start,
+    # or in a library when the plant is first opened), so its layout page opens without waiting.
+    make: Callable[..., Any] = functools.partial(create_app, warm=True)
     if library:
         from chemeascode.interfaces.api.library import create_library_app
 
-        make = create_library_app
+        make = functools.partial(create_library_app, plant_app=make)
     app = make(
         repo_root,
         ui_dir,
