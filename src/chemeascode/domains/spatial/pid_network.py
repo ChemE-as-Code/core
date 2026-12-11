@@ -88,13 +88,13 @@ def _tag(obj: Any) -> str | None:
 
 
 def _dn(obj: Any) -> float | None:
-    from chemeascode.domains.piping.pipe_data import parse_dn
+    from chemeascode.domains.piping.pipe_data import node_dn
 
-    for name in ("nominalDiameterNumericalValueRepresentation", "nominalDiameterRepresentation"):
-        value = parse_dn(getattr(obj, name, None))
-        if value is not None:
-            return value
-    return None
+    return node_dn(
+        getattr(obj, "nominalDiameterNumericalValueRepresentation", None),
+        getattr(obj, "nominalDiameterRepresentation", None),
+        getattr(obj, "nominalDiameterTypeRepresentation", None),
+    )
 
 
 def sheet_network(model: Any, sheet: str) -> list[Segment]:

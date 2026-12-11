@@ -16,12 +16,15 @@
 ### Fixed
 
 - Nominal diameters in inches (`24"`, `1 1/2"`, `1-1/2"`, `3/4"`, `1.5 in`, `NPS 24`) are read
-  as their DN (600, 40, 40, 20, 40, 600) wherever cheme reads a pipe size: the 3D model's pipe
-  and nozzle diameters, the routing, insulation and spans, the material take-off, line
-  velocities, the layout gates, and the DN checks of `cheme validate` (line list against the
-  P&IDs, pipes joining nodes of another DN). They were read as the first number of the text, so
-  a `24"` line became DN 24, a pipe of 27 mm, and `1 1/2"` and `3/4"` became DN 1 and DN 3. An
-  inch size that is not a standard nominal pipe size is not read, as an unknown DN is.
+  as their DN (600, 40, 40, 20, 40, 600) by the 3D model's pipe and nozzle diameters, the
+  routing, insulation and spans, the material take-off, line velocities, the layout gates and
+  the DN checks of `cheme validate` (line list against the P&IDs, pipes joining nodes of another
+  DN, literal DN labels against the data). They were read as the first number of the text, so a
+  `24"` line became DN 24, a pipe of 27 mm, and `1 1/2"` and `3/4"` became DN 1 and DN 3.
+  A numerical DN whose NominalDiameterTypeRepresentation says NPS or inch is read in inches. An
+  inch size that is not a standard nominal pipe size (`4.5"`, `7"`) is not read, as an unknown
+  DN is; a metric reducer `100/80` still reads as its first DN. `cheme fragment --dn` and the
+  datasheet nozzle check still take metric DN only.
 - An Aspen Plus server left running by a failed COM activation (`CO_E_SERVER_EXEC_FAILURE`) is
   now attributed to the run and ended by the transport after its identity check. It was left
   running, with a warning to end it by hand.

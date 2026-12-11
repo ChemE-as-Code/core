@@ -290,17 +290,19 @@ def _data_text(element: etree._Element, prop: str) -> str | None:
 
 
 def _object_dns(element: etree._Element) -> list[float]:
-    """The numerical DNs of *element* and its nodes (a valve's two ports, a nozzle's one)."""
+    """The numerical DNs of *element* and its nodes (a valve's two ports, a nozzle's one); an
+    inch size as its DN."""
+    from chemeascode.domains.piping.pipe_data import node_dn
+
     found: list[float] = []
     for holder in (element, *element.findall("Components[@property='Nodes']/Object")):
-        for prop in (
-            "NominalDiameterNumericalValueRepresentation",
-            "NominalDiameterRepresentation",
-        ):
-            number = _number(_data_text(holder, prop))
-            if number is not None:
-                found.append(number)
-                break
+        number = node_dn(
+            _data_text(holder, "NominalDiameterNumericalValueRepresentation"),
+            _data_text(holder, "NominalDiameterRepresentation"),
+            _data_text(holder, "NominalDiameterTypeRepresentation"),
+        )
+        if number is not None:
+            found.append(number)
     return list(dict.fromkeys(found))
 
 
@@ -511,18 +513,15 @@ def _segment_end_findings(index: SheetIndex, model: Any, issues: list[Any]) -> l
 def _dn(node: Any) -> float | None:
     """The numerical DN of a piping node (or segment, system), when it has one; an inch size
     such as ``24"`` or ``1 1/2"`` as its DN (600, 40)."""
-    from chemeascode.domains.piping.pipe_data import parse_dn
+    from chemeascode.domains.piping.pipe_data import node_dn
 
     if node is None:
         return None
-    for value in (
+    return node_dn(
         getattr(node, "nominalDiameterNumericalValueRepresentation", None),
         getattr(node, "nominalDiameterRepresentation", None),
-    ):
-        number = parse_dn(value)
-        if number is not None:
-            return number
-    return None
+        getattr(node, "nominalDiameterTypeRepresentation", None),
+    )
 
 
 def _number(value: Any) -> float | None:

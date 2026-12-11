@@ -56,16 +56,16 @@ class PidEquipment:
 def nozzle_dn(nozzle: Any) -> int | float | None:
     """The DN of a nozzle, from its first piping node that states one (an inch size such as
     ``24"`` as its DN, 600)."""
-    from chemeascode.domains.piping.pipe_data import parse_dn
+    from chemeascode.domains.piping.pipe_data import node_dn
 
     for node in getattr(nozzle, "nodes", None) or ():
-        for name in (
-            "nominalDiameterNumericalValueRepresentation",
-            "nominalDiameterRepresentation",
-        ):
-            value = parse_dn(getattr(node, name, None))
-            if value is not None:
-                return int(value) if value.is_integer() else value
+        value = node_dn(
+            getattr(node, "nominalDiameterNumericalValueRepresentation", None),
+            getattr(node, "nominalDiameterRepresentation", None),
+            getattr(node, "nominalDiameterTypeRepresentation", None),
+        )
+        if value is not None:
+            return int(value) if value.is_integer() else value
     return None
 
 

@@ -556,6 +556,23 @@ def test_literal_label_reads_every_dn_in_the_text():
     assert level == "warning" and "says DN 25/40, but the data says DN25/DN50" in message
 
 
+def test_literal_label_checks_inch_data_as_its_dn():
+    from lxml import etree
+
+    from chemeascode.project.validate import _object_dns
+
+    node = (
+        '<Object><Data property="NominalDiameterRepresentation"><String>{}</String></Data></Object>'
+    )
+    element = etree.fromstring(
+        '<Object><Components property="Nodes">'
+        + node.format('24"')
+        + node.format("1 1/2&quot;")
+        + "</Components></Object>"
+    )
+    assert _object_dns(element) == [600.0, 40.0]
+
+
 def test_literal_label_bare_number_that_is_no_dn_is_not_a_warning():
     found = _literal_levels({"1": "Nozzle3", "1/2": "Nozzle3", "80": "Nozzle3", "50": "Nozzle3"})
     assert "1" not in found and "1/2" not in found  # nozzle number, imperial size
