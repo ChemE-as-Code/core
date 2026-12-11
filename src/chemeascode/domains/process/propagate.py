@@ -3,9 +3,9 @@
 Derives missing stream values through steps (and blocks without steps inside) whose behaviour
 is fully determined by their streams, by the DEXPI class:
 
-- pass-through (compressing, cooling, heating, pumping, filtering, transporting, flow control;
-  heat exchanging with one material stream in and one out): the outlet keeps the inlet's
-  composition and flow, and the other way round;
+- pass-through (compressing, expanding in a turbine, cooling, heating, pumping, filtering,
+  transporting, flow control; heat exchanging with one material stream in and one out): the
+  outlet keeps the inlet's composition and flow, and the other way round;
 - mixers (``Mixing`` and subclasses): the outlet flow is the sum of the inlet mass flows, its
   composition the flow-weighted mix (mole fractions where every molar mass is known);
 - splitters (``SplittingMaterial``): every outlet keeps the inlet composition; an outlet's flow
@@ -133,6 +133,8 @@ BEHAVIOUR = (
         (
             "Compressing",
             "Pumping",
+            # an expander: its material stream passes; its shaft is an energy stream
+            "DrivingByTurbine",
             "Cooling",
             "RemovingThermalEnergy",
             "HeatingElectrical",
