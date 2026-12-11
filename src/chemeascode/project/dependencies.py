@@ -212,6 +212,8 @@ def _blobs(root: Path, names: list[str]) -> list[str | None]:
             input="".join(f"{c}:{prefix}{p}\n" for c, p in (n.split(":", 1) for n in names)),
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
     except OSError:

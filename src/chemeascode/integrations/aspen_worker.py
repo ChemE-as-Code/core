@@ -350,7 +350,15 @@ def _open(request, plan, host, session, reads):
     before = host.snapshot(image)
     session.update(before=before)
     own = host.own_session()
-    app = host.connect(progid)
+    try:
+        app = host.connect(progid)
+    except Exception:
+        # A failed activation can leave the server it started running, with no call to end
+        # it (CO_E_SERVER_EXEC_FAILURE without SYSTEMDRIVE, item 1): record it, so the
+        # transport ends it after its identity check.
+        with contextlib.suppress(Exception):
+            session.update(server=_attribute(host, None, image, before, own, session))
+        raise
     server = _attribute(host, app, image, before, own, session)
     session.update(server=server)
     if len(server) != 1:
@@ -379,7 +387,7 @@ def _open(request, plan, host, session, reads):
 
 def _attribute(host, app, image, before, own, session) -> list[dict[str, Any]]:
     """The server process this session started; ambiguous candidates are only recorded."""
-    pid = host.server_pid(app)
+    pid = host.server_pid(app) if app is not None else None
     after = host.snapshot(image)
     if pid is not None:
         return [p for p in after if p.get("pid") == pid]

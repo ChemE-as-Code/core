@@ -144,8 +144,9 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0094](0094-converting-a-sheets-notation-changes-no-result.md) | Converting a sheet's notation changes no result: one stem, and `pid yaml export --replace` | Accepted | 2026-12-10 |
 | [0095](0095-shared-lists-are-the-source.md) | The shared lists are the source: one loader for every list reader | Accepted | 2026-12-10 |
 | [0096](0096-ucum-units-and-the-shared-provenance-words.md) | cheme reads UCUM units and the shared provenance words (`specified`; `estimated` as assumed) | Accepted | 2026-12-10 |
-| [0097](0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) | Aspen Plus and Aspen Dynamics as project-worker adapters on a reviewed, mapped model file | Proposed | 2026-12-10 |
+| [0097](0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) | Aspen Plus and Aspen Dynamics as project-worker adapters on a reviewed, mapped model file | Accepted | 2026-12-10 |
 | [0098](0098-consistency-rules-across-layers-and-recorded-dependencies.md) | Consistency rules across layers, and dependencies read from the plant's own statements | Proposed | 2026-12-10 |
 | [0099](0099-relief-device-classes-in-the-pid-authoring-api.md) | Relief devices in the P&ID authoring API: the DEXPI safety-valve and breather-valve classes | Accepted | 2026-12-10 |
 | [0100](0100-split-fractions-as-quantities.md) | Splitter fractions in simulation.yaml are quantities with provenance | Proposed | 2026-12-11 |
-| [0101](0101-serve-keeps-layout-answers-in-the-user-cache.md) | `cheme serve` keeps layout answers in the user cache directory | Accepted | 2026-12-11 |
+| [0101](0101-line-flow-shares-in-the-design-basis.md) | The design basis may state the share of a stream's flow a line carries | Proposed | 2026-12-11 |
+| [0102](0102-serve-keeps-layout-answers-in-the-user-cache.md) | `cheme serve` keeps layout answers in the user cache directory | Accepted | 2026-12-11 |

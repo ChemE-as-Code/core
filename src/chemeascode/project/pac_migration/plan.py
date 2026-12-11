@@ -194,9 +194,20 @@ def _scratch_errors(
     }
 
 
+def _posix_paths(message: str) -> str:
+    """*message* with the file paths plant-formats names in the platform's form (``pid\\x.yaml``
+    on Windows) written with ``/``, as cheme-as-code names files."""
+    return re.sub(
+        r"[\w.-]+(?:\\[\w.-]+)+\.(?:ya?ml|xml|json)\b",
+        lambda m: m.group().replace("\\", "/"),
+        message,
+    )
+
+
 def _in_sources(message: str) -> str:
     """*message* with each derived document (and its line, which does not exist yet) named by
     the cheme-as-code file it is made from."""
+    message = _posix_paths(message)
     return re.sub(
         r"\b(pac/[\w-]+\.yaml)(?::\d+)?",
         lambda m: _SOURCES.get(m.group(1), m.group(1)),

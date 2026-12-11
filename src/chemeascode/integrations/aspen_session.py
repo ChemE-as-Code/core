@@ -129,7 +129,7 @@ class WindowsProcessControl:
 
 
 #: The images a stale lock's session file may name for a kill: Aspen Plus's COM server and its
-#: engine (PROVISIONAL, verify-live item 3). Anything else it names is left alone.
+#: engine (verify-live item 3). Anything else it names is left alone.
 ASPEN_IMAGES = frozenset({"aspenplus.exe", "apmain.exe"})
 SESSION_PREFIX = "cheme-aspen-"
 
@@ -396,7 +396,8 @@ class AspenSessionTransport:
                     "rule": "cheme.aspen-session",
                     "message": "Aspen was still running after the session ended; killed "
                     + ", ".join(str(i["pid"]) for i in record.leaked),
-                    "hint": "the worker's Quit did not end Aspen; see aspen-session.json",
+                    "hint": "the worker could not end Aspen (its Quit failed, or COM never "
+                    "handed it the server); see aspen-session.json",
                 }
             )
         ambiguous = session.get("ambiguous") or []

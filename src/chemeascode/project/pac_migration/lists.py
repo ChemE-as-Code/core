@@ -781,7 +781,7 @@ def affected(root: Path, names: list[str]) -> list[Any]:
             if named:
                 found.append(
                     finding(
-                        str(path.relative_to(root)),
+                        path.relative_to(root).as_posix(),
                         "info",
                         NOTE,
                         f"names {', '.join(dict.fromkeys(named))}: a script that reads or writes "

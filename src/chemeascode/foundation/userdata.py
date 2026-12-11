@@ -6,7 +6,7 @@ Support/cheme-as-code`` (macOS), ``%LOCALAPPDATA%\\cheme-as-code`` (Windows),
 created here; the code that writes a dataset creates its directory.
 
 The per-user cache directory (:func:`user_cache_dir`) holds what can be computed again and is
-only kept to save time, such as ``cheme serve``'s layout answers (ADR 0101):
+only kept to save time, such as ``cheme serve``'s layout answers (ADR 0102):
 ``$CHEME_CACHE_DIR`` if set, else ``~/Library/Caches/cheme-as-code`` (macOS),
 ``%LOCALAPPDATA%\\cheme-as-code\\Cache`` (Windows), ``$XDG_CACHE_HOME/cheme-as-code`` or
 ``~/.cache/cheme-as-code`` (elsewhere). Deleting it at any time is safe.

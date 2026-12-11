@@ -4,7 +4,9 @@
 # The fixtures copy one-line list entries as the process library writes them.
 # ruff: noqa: E501
 
+import os
 import re
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -493,7 +495,8 @@ def test_a_yaml_sheet_that_does_not_load_names_its_line(yaml_plant: Path):
     path = yaml_plant / "pid" / "P-01.dexpi.yaml"
     text = path.read_text(encoding="utf-8")
     path.write_text(
-        text.replace("class: EngineeringModel", "class: EngineeringModel\n  bogus: 1", 1)
+        text.replace("class: EngineeringModel", "class: EngineeringModel\n  bogus: 1", 1),
+        encoding="utf-8",
     )
     findings, model = validate_pid(path, "pid/P-01.dexpi.yaml")
     assert model is None
@@ -729,7 +732,9 @@ def test_write_is_all_or_nothing(library: Path, monkeypatch):
     assert after == before
 
 
-def test_a_drawing_file_outside_the_repository_is_not_read(yaml_plant: Path, tmp_path: Path):
+def test_a_drawing_file_outside_the_repository_is_not_read(
+    yaml_plant: Path, tmp_path: Path, symlink_support
+):
     drawing = yaml_plant / "pid" / "P-01.drawing.dexpi.yaml"
     secret = tmp_path / "secret.yaml"
     secret.write_text("TOPSECRET_KEY_abc123: [1, 2]\n", encoding="utf-8")
@@ -836,7 +841,9 @@ def _record_opens(event: str, args: tuple) -> None:
 sys.addaudithook(_record_opens)
 
 
-def test_no_reader_opens_a_drawing_file_outside_the_repository(yaml_plant: Path, tmp_path: Path):
+def test_no_reader_opens_a_drawing_file_outside_the_repository(
+    yaml_plant: Path, tmp_path: Path, symlink_support
+):
     """Every command that reads a YAML sheet, traced: nothing outside the plant is opened."""
     global _OPENED
     secret_dir = tmp_path / "outside"
@@ -966,6 +973,9 @@ def test_component_ids_are_case_sensitive_and_an_alias_of_two_names_none(mini: P
     assert [c["id"] for c in components] == ["b1", "isobutene", "carbon_monoxide", "cobalt"]
 
 
+@pytest.mark.skipif(
+    os.name == "nt", reason="POSIX permissions: Windows writes into a read-only folder"
+)
 def test_a_failed_write_writes_nothing(library: Path):
     (library / "pac").mkdir()
     (library / "pac").chmod(0o500)  # read-only: the derived documents cannot be written
@@ -1083,8 +1093,7 @@ def test_a_compound_unit_ending_in_kelvin_is_no_temperature(key, expected):
     assert unit_suffix(key) == expected
 
 
-def test_write_keeps_modes_and_writes_through_a_symlink(library: Path):
-    import os
+def test_write_keeps_modes_and_writes_through_a_symlink(library: Path, symlink_support):
     import stat
 
     basis = library / "process/design-basis.yaml"
@@ -1100,8 +1109,9 @@ def test_write_keeps_modes_and_writes_through_a_symlink(library: Path):
         os.umask(umask)
     assert result.exit_code == 0, _plain(result.output)
     assert basis.is_symlink() and "provenance: specified" in real.read_text(encoding="utf-8")
-    assert stat.S_IMODE(real.stat().st_mode) == 0o640
-    assert stat.S_IMODE((library / "plant.pac.yaml").stat().st_mode) == 0o644
+    if os.name != "nt":  # Windows keeps only a read-only bit
+        assert stat.S_IMODE(real.stat().st_mode) == 0o640
+        assert stat.S_IMODE((library / "plant.pac.yaml").stat().st_mode) == 0o644
 
 
 SPEC_COMMENTS = """
@@ -1152,7 +1162,7 @@ def test_every_spec_comment_lands_once_on_its_own_step(mini: Path):
     assert step_of("T310's own note") == "T310"
 
 
-def test_a_symlink_in_the_repository_does_not_break_the_dry_run(library: Path):
+def test_a_symlink_in_the_repository_does_not_break_the_dry_run(library: Path, symlink_support):
     basis = library / "process/design-basis.yaml"
     real = library / "basis/design-basis.yaml"
     real.parent.mkdir()
@@ -1296,7 +1306,9 @@ def test_replace_makes_the_yaml_the_sheet_and_rewrites_its_references(plant: Pat
     from chemeascode.project.checks import run_checks
 
     gates = {g.id: g.status for g in run_checks(Workspace(root))}
-    assert gates["pids-exist"] == "pass" and gates["drawn"] == "pass", gates
+    assert gates["pids-exist"] == "pass", gates
+    if shutil.which("grep"):  # the gate's command is a POSIX tool (not in cmd.exe)
+        assert gates["drawn"] == "pass", gates
     # a datasheet's source is a citation: it stays as cited, and is reported once
     sheet = (root / "equipment/datasheets/T-1.yaml").read_text(encoding="utf-8")
     assert "source: pid/P-01.xml" in sheet
@@ -1313,6 +1325,9 @@ def test_replace_makes_the_yaml_the_sheet_and_rewrites_its_references(plant: Pat
     assert "reviews/" not in output
 
 
+@pytest.mark.skipif(
+    os.name == "nt", reason="POSIX permissions: Windows writes into a read-only folder"
+)
 def test_replace_writes_nothing_when_a_file_cannot_be_written(plant: Path, monkeypatch):
     root = _replace_plant(plant)
     monkeypatch.chdir(root)
@@ -1412,7 +1427,9 @@ def test_a_failed_removal_restores_the_files_with_their_mode(tmp_path: Path):
     plan.removals = [kept, tmp_path / "pid" / "gone.xml"]
     with pytest.raises(WriteFailed) as failure:
         plan.write()
-    assert kept.read_text() == "<x/>\n" and (kept.stat().st_mode & 0o777) == 0o640
+    assert kept.read_text(encoding="utf-8") == "<x/>\n"
+    if os.name != "nt":  # Windows keeps only a read-only bit
+        assert (kept.stat().st_mode & 0o777) == 0o640
     assert failure.value.finding.file == "pid/gone.xml"
     assert "cheme pid yaml export --replace" in failure.value.finding.hint
 
@@ -1470,7 +1487,7 @@ capacity:
 def _design_basis_read(root: Path) -> dict:
     from chemeascode.schemas import LIST_SCHEMAS
 
-    data = yaml.safe_load((root / "process/design-basis.yaml").read_text())
+    data = yaml.safe_load((root / "process/design-basis.yaml").read_text(encoding="utf-8"))
     return LIST_SCHEMAS["design_basis"].model_validate(data).model_dump()
 
 

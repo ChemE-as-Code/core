@@ -5,12 +5,60 @@
 ### Changed
 
 - `cheme serve` keeps each plant's layout answer in the user cache directory (`$CHEME_CACHE_DIR`,
-  else e.g. `~/.cache/cheme-as-code`; ADR 0101), so after a restart the layout page opens at once
+  else e.g. `~/.cache/cheme-as-code`; ADR 0102), so after a restart the layout page opens at once
   while the plant's files and cheme-as-code are unchanged. Computing it loads each P&ID sheet once
   instead of twice.
 
 ### Added
 
+- The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
+  Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
+
+### Changed
+
+- ADR 0097 (Aspen Plus and Aspen Dynamics as project-worker adapters) is Accepted, with the
+  convergence rule the verify-live session amended; the Aspen Dynamics part stays gated by its
+  own verify-live items.
+
+### Fixed
+
+- An Aspen Plus server left running by a failed COM activation (`CO_E_SERVER_EXEC_FAILURE`) is
+  now attributed to the run and ended by the transport after its identity check. It was left
+  running, with a warning to end it by hand.
+- On Windows, git's output is read as UTF-8 (`cheme diff`, `cheme serve`'s diff, `cheme impact`,
+  the git setup and revision lookups), and so is `process/materials.yaml` in the microkinetic
+  report: they were decoded in the Windows code page, so a sheet or file name with `°C` or
+  another non-ASCII character could not be compared. The shared-format migration names files with
+  `/` on Windows too (a script that reads the lists, and the file plant-formats names in a
+  refusal). The tests write their files as UTF-8 and skip only what Windows cannot do (symlinks
+  without the privilege, POSIX file modes).
+
+## 1.17.0 (2026-12-11)
+
+Minor release. The design basis can state the share of a stream's flow that a line carries
+(`line_flow_shares`, ADR 0101), so `cheme.line-velocity` no longer splits a stream equally over
+lines that are used in turn, such as the loading arms of two berths. A splitter's split
+fractions take quantities with provenance (ADR 0100), and a line can end at a blind flange.
+Equilibrium and Gibbs steps write their duty on their heat stream, equilibrium reactions far on
+one side converge, and the stale check no longer reconverges recycle loops. LCA records are
+written to 10 significant digits, so `--check` passes on macOS and Linux alike; the packaged
+`ipcc2021` method uses the published AR6 SF6 values. No BFD/PFD or layout generator changed. On
+the library, `cheme validate` gives the same findings as 1.16.0 in every plant; LCA manifests
+and scenario records need one regeneration (the new version, the rounding, and SF6 where it is
+emitted).
+
+### Added
+
+- `process/design-basis.yaml`: `line_flow_shares` states the share of a stream's flow that
+  lines it links carry (`{stream: S4, lines: [LNG-5011, LNG-6011], share: 0.333, source:
+  ...}`, with an optional `provenance`). `cheme.line-velocity` uses it instead of the equal
+  split over parallel lines and quotes the source: `(stated: ...)`, or `(ASSUMED: ...)` when
+  the entry's provenance (else the file's) is `assumed`. A share holds for the unstated lines
+  in series with the stated one. Alternatives used in turn may each state the whole flow, so
+  shares need not add up to 1. An entry the rule cannot use (a stream that is not a material
+  stream, a line not in the list or not linked by the stream, a line stated twice, lines in
+  series with different shares) is `cheme.line-flow-share` (warning); the velocity hint shows
+  the entry to add. Only material streams count for the rule (ADR 0101).
 - Skill `safeguard-defeat-review` (domains/safety): which valves, blinds, bypasses, inhibits
   and temporary changes can silently defeat a safeguard (block valves under relief devices and on
   depressuring paths, closed root valves on trip transmitters, bypasses round protective valves,

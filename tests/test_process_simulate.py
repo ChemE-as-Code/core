@@ -45,15 +45,15 @@ def _model(ws: Workspace, case: str = "design"):
 
 
 def _state(ws: Workspace, stream: str) -> dict:
-    data = yaml.safe_load((ws.root / "process/flowsheet.yaml").read_text())
+    data = yaml.safe_load((ws.root / "process/flowsheet.yaml").read_text(encoding="utf-8"))
     return next(s for s in data["streams"] if s["id"] == stream).get("state", {}).get("design", {})
 
 
 def _edit(ws: Workspace, path: str, edit) -> None:
     file = ws.root / path
-    data = yaml.safe_load(file.read_text())
+    data = yaml.safe_load(file.read_text(encoding="utf-8"))
     edit(data)
-    file.write_text(yaml.safe_dump(data, sort_keys=False))
+    file.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
 
 AIR = {"N2": 0.7812, "O2": 0.2096, "AR": 0.0092}
@@ -268,7 +268,7 @@ def test_tear_guess_comes_from_the_flowsheet_and_leaves_the_fingerprint(plant):
 
 
 def test_fill_writes_what_streams_lack_and_check_is_then_clean(plant):
-    text = (plant.root / "process/flowsheet.yaml").read_text()
+    text = (plant.root / "process/flowsheet.yaml").read_text(encoding="utf-8")
     process, _ = load_process(plant.root)
     result = run(plant, process, "design", write=True, solver=fake)
     assert result.written == 5 and not result.refused
@@ -283,7 +283,7 @@ def test_fill_writes_what_streams_lack_and_check_is_then_clean(plant):
     assert _state(plant, "S4")["flow"]["value"] == pytest.approx(700.0)
     assert _state(plant, "W1")["duty"]["value"] == 84.2
     assert _state(plant, "S1")["flow"]["provenance"] == "given"
-    after = (plant.root / "process/flowsheet.yaml").read_text()
+    after = (plant.root / "process/flowsheet.yaml").read_text(encoding="utf-8")
     assert after.startswith(text.split("\n", 1)[0])  # the comments stay
     assert "# Regenerate the sheets" in after
 
@@ -310,7 +310,7 @@ def test_a_simulated_composition_that_does_not_close_is_reported(plant):
     assert "S4 (design): the mole fractions X1 returned sum to 1.00017" in found[0].message
     # the values are what the simulator returned, not normalised
     assert _state(plant, "S4")["composition"]["values"]["AR"] == 0.0093708
-    record = json.loads((plant.root / "process/simulation-run.json").read_text())
+    record = json.loads((plant.root / "process/simulation-run.json").read_text(encoding="utf-8"))
     shown = next(s for s in record["cases"]["design"]["streams"] if s["id"] == "S4")
     assert sum(shown["values"]["composition"]["values"].values()) == pytest.approx(1.0001708)
 
@@ -513,7 +513,7 @@ def test_check_reports_unfilled_stale_and_deviating_values(plant):
 
 def test_no_convergence_writes_nothing(plant):
     process, _ = load_process(plant.root)
-    before = (plant.root / "process/flowsheet.yaml").read_text()
+    before = (plant.root / "process/flowsheet.yaml").read_text(encoding="utf-8")
     result = run(
         plant,
         process,
@@ -523,7 +523,7 @@ def test_no_convergence_writes_nothing(plant):
     )
     assert result.refused == ["design"]
     assert any(f.rule.endswith("sim-not-converged") for f in result.findings)
-    assert (plant.root / "process/flowsheet.yaml").read_text() == before
+    assert (plant.root / "process/flowsheet.yaml").read_text(encoding="utf-8") == before
 
 
 def test_missing_simulation_file_and_missing_dwsim(plant, monkeypatch):
@@ -836,7 +836,9 @@ def test_dwsim_solves_the_example(plant, tmp_path):
     power = 1000 / 3600 * 1.005 * (ideal - t1)
     assert _state(plant, "W1")["duty"]["value"] == pytest.approx(power, rel=0.05)
     # no recycle: one pass of the sequential solver
-    entry = json.loads((plant.root / "process/simulation-run.json").read_text())["cases"]["design"]
+    entry = json.loads((plant.root / "process/simulation-run.json").read_text(encoding="utf-8"))[
+        "cases"
+    ]["design"]
     assert entry["iterations"] == 1 and entry["status"] == "converged"
 
 
@@ -941,7 +943,9 @@ def test_dwsim_solves_a_recycle(plant):
     # the recycle, let down to 1 atm, mixes with the feed: S0 slightly warmer than ambient
     assert 298.15 < _state(plant, "S0")["temperature"]["value"] < 310.0
     # the recycle took several passes (DWSIM's Recycle.IterationsTaken)
-    entry = json.loads((plant.root / "process/simulation-run.json").read_text())["cases"]["design"]
+    entry = json.loads((plant.root / "process/simulation-run.json").read_text(encoding="utf-8"))[
+        "cases"
+    ]["design"]
     assert entry["iterations"] > 1
     process, _ = load_process(plant.root)
     check = run(plant, process, "design", write=False)
@@ -1027,7 +1031,9 @@ def test_dwsim_converges_two_recycles_with_a_small_purge(plant):
     assert flow["S9"] == pytest.approx(0.992 * flow["S10"], rel=2e-5)
     assert flow["S12"] == pytest.approx(0.003 * flow["S10"], rel=2e-5)
     assert flow["S5"] + flow["S13"] == pytest.approx(1000.0, rel=1e-4)
-    entry = json.loads((plant.root / "process/simulation-run.json").read_text())["cases"]["design"]
+    entry = json.loads((plant.root / "process/simulation-run.json").read_text(encoding="utf-8"))[
+        "cases"
+    ]["design"]
     # plain substitution would need thousands of passes (0.995 per pass)
     assert entry["status"] == "converged" and 1 < entry["iterations"] < 100
 
@@ -1312,7 +1318,7 @@ def cold_box(tmp_path):
     root = tmp_path / "cold-box"
     for name, text in COLD_BOX.items():
         (root / name).parent.mkdir(parents=True, exist_ok=True)
-        (root / name).write_text(text)
+        (root / name).write_text(text, encoding="utf-8")
     return Workspace(root)
 
 
@@ -1488,7 +1494,7 @@ def test_validate_points_at_exclude_entries_and_excluded_specs(plant):
     messages = {f.ids[0]: f for f in found}
     assert "no step or block NOPE" in messages["NOPE"].message
     assert "excluded; its specs are not used" in messages["K1"].message
-    text = (plant.root / "process/simulation.yaml").read_text().splitlines()
+    text = (plant.root / "process/simulation.yaml").read_text(encoding="utf-8").splitlines()
     assert "NOPE" in text[messages["NOPE"].line - 1]
 
 
@@ -1749,10 +1755,10 @@ def _wet(d_materials, d_flowsheet, d_simulation):
 
 def _make_wet(ws):
     paths = ("process/materials.yaml", "process/flowsheet.yaml", "process/simulation.yaml")
-    docs = [yaml.safe_load((ws.root / p).read_text()) for p in paths]
+    docs = [yaml.safe_load((ws.root / p).read_text(encoding="utf-8")) for p in paths]
     _wet(*docs)
     for p, d in zip(paths, docs, strict=True):
-        (ws.root / p).write_text(yaml.safe_dump(d, sort_keys=False))
+        (ws.root / p).write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
 
 
 def test_condensate_outlets_translate(plant):
@@ -1787,7 +1793,7 @@ def test_dwsim_condensate(plant):
 def _drains_only(ws):
     """The drains of _wet without the water: nothing condenses."""
     paths = ("process/materials.yaml", "process/flowsheet.yaml", "process/simulation.yaml")
-    docs = [yaml.safe_load((ws.root / p).read_text()) for p in paths]
+    docs = [yaml.safe_load((ws.root / p).read_text(encoding="utf-8")) for p in paths]
     _wet(*docs)
     docs[0]["components"] = [c for c in docs[0]["components"] if c["id"] != "H2O"]
     docs[0]["templates"][0]["components"].remove("H2O")
@@ -1797,7 +1803,7 @@ def _drains_only(ws):
         "AR": 0.0092,
     }
     for p, d in zip(paths, docs, strict=True):
-        (ws.root / p).write_text(yaml.safe_dump(d, sort_keys=False))
+        (ws.root / p).write_text(yaml.safe_dump(d, sort_keys=False), encoding="utf-8")
 
 
 def test_condensate_naming_and_limits(plant):

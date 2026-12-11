@@ -118,6 +118,8 @@ def setup(root: Path, *, hook: bool = True) -> list[str]:
                 cwd=root,
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 check=True,
             ).stdout.strip()
         )
@@ -129,6 +131,8 @@ def setup(root: Path, *, hook: bool = True) -> list[str]:
             cwd=root,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=True,
         ).stdout.strip()
         plant_dir = Path(os.path.relpath(root.resolve(), Path(top).resolve())).as_posix()

@@ -1,7 +1,8 @@
 # 0097. Aspen Plus and Aspen Dynamics as project-worker adapters on a reviewed, mapped model file
 
-- **Status:** Proposed (verified live on Aspen Plus V14 on 2026-12-10; rule 2 of "Convergence
-  without message text" changed, so this ADR is not yet accepted)
+- **Status:** Accepted (2026-12-11, with rule 2 of "Convergence without message text" as the
+  verify-live session amended it on Aspen Plus V14; the Aspen Dynamics part stays gated by
+  verify-live items 23–28)
 - **Date:** 2026-12-10
 - **Builds on:** [0072](0072-shared-project-worker-execution-and-results.md) (worker contract),
   [0039](0039-idaes-as-an-optional-second-simulation-backend.md) (out-of-process backend chosen

@@ -643,8 +643,10 @@ def test_aspen_names_and_units():
     assert convert_units(11.8610276, aspen.aspen_unit("tonne/hr"), "kg/s") == pytest.approx(
         3.2947299
     )
-    with pytest.raises(KeyError):
-        aspen.aspen_unit("lbmol/hr")
+    # the pound-mole is the same avoirdupois pound in kmol
+    assert convert_units(3600.0, aspen.aspen_unit("lbmol/hr"), "kmol/s") == pytest.approx(
+        0.45359237
+    )
     with pytest.raises(KeyError):
         aspen.aspen_unit("psig")
     assert aspen.tokens_equal(" mass ", "MASS") and not aspen.tokens_equal(1, "1")

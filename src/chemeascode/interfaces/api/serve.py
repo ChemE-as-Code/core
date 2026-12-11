@@ -686,7 +686,7 @@ def _code_fingerprint() -> str:
 
 class _LayoutDisk:
     """The working tree's ``/api/layout`` answer of one plant, kept in the user cache
-    directory (ADR 0101) with what it was built from (:attr:`Snapshot.seen`) and the code
+    directory (ADR 0102) with what it was built from (:attr:`Snapshot.seen`) and the code
     that built it. Only an optimisation: any failure reads as no answer, or is not written."""
 
     FORMAT = 1
@@ -763,7 +763,7 @@ def create_app(
     *warm*: compute the working tree's layout in a background thread at once, so the layout
     page opens without waiting (:func:`serve` sets it; ``cheme export-static`` does not).
     *disk_cache*: keep the working tree's layout answer in the user cache directory too
-    (outside the repository; ADR 0101), so a restarted server serves it at once while the
+    (outside the repository; ADR 0102), so a restarted server serves it at once while the
     files it was built from are unchanged (:func:`serve` sets it).
     *pydexpi_in_background*: import pyDEXPI (seconds: it builds the schemas of its classes) in
     one background thread instead of before returning, so the server starts listening at once;
