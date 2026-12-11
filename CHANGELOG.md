@@ -15,6 +15,10 @@
 - ADR 0097 (Aspen Plus and Aspen Dynamics as project-worker adapters) is Accepted, with the
   convergence rule the verify-live session amended; the Aspen Dynamics part stays gated by its
   own verify-live items.
+- ADR 0064 amended for the feos 0.11.0 pin (extra `saft`): the PC-SAFT benchmark of
+  `water-methanol-pcsaft-liquid` reruns to the same figures as on 0.10.5 (relative change below
+  1e-9), and the shipped parameter records and licences are byte-identical at `v0.11.0`
+  (SOURCE.md); the claim and its tolerances are unchanged.
 
 ### Fixed
 

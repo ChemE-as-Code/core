@@ -1,6 +1,6 @@
 # 0064. feos (PC-SAFT) as an optional property backend, first for liquid water-methanol density
 
-- **Status:** Proposed
+- **Status:** Proposed; amended 2026-12-11 (pin moved to feos 0.11.0, core#443)
 - **Date:** 2026-11-06
 
 ## Context
@@ -33,7 +33,8 @@ The results were posted to feos for information (feos-org/feos#406, #407).
 
 ## Decision
 
-- feos is an optional backend: the extra `saft` (`feos==0.10.5`, pinned exactly, since its 0.x
+- feos is an optional backend: the extra `saft` (`feos==0.10.5`, since the amendment
+  `feos==0.11.0`, pinned exactly, since its 0.x
   API and parameter format change between minor versions). It is imported only in
   `integrations/feos.py` and inside functions; `tests/test_boundaries.py` lists it.
 - A property package names its adapter (`Package.adapter`): `thermo` (`props.Adapter`) or
@@ -70,6 +71,20 @@ The results were posted to feos for information (feos-org/feos#406, #407).
 - Known limitations: no VLE, enthalpy or LLE from PC-SAFT; water-rich liquid below 323 K is
   claimed only up to 0.64 mole fraction water, and pure water only from 360 K; a stream near its
   bubble point needs its phase given or assumed.
+
+## Amendment (2026-12-11)
+
+The pin is `feos==0.11.0` (core#443; the version moved with core#467). The decision is
+unchanged: 0.11.0 changes no part of the API the adapter uses (`Parameters.from_json`,
+`EquationOfState.pcsaft`, `State`, `PhaseEquilibrium.pure`, `bubble_point`, `tp_flash`); its
+changes are in DFT, interfaces, solvers and type stubs, plus a reworked PC-SAFT Helmholtz-energy
+evaluation (feos-org/feos#397) and a more robust stability analysis (#405). The shipped records
+are unchanged: `parameters/pcsaft/esper2023.json`, `rehner2023_binary.json` and the licences are
+byte-identical at tag `v0.11.0` (SOURCE.md). The benchmark rerun on 0.11.0 gives the same
+figures as on 0.10.5 to rounding (relative change below 1e-9): worst density deviation 0.90 %
+for pure water (75 states), 0.94 % for pure methanol (48), 0.56 % against Coquelet et al. (119
+of 180 points claimed), 0.60 % against Safarov et al. (102 claimed); bubble pressures off by up
+to 18.6 % (66 points), inside the 20 % margin. The claim and the tolerances stay as they were.
 
 ## Evidence
 
