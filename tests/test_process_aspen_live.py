@@ -403,6 +403,7 @@ def test_a_timeout_kills_only_its_own_aspen_and_the_licence_returns(
     )
     before = processes()
     other = subprocess.Popen([str(python), str(other_script)], stdout=subprocess.PIPE, text=True)
+    theirs: set[int] = set()
     try:
         assert other.stdout.readline().strip() == "ready"
         theirs = processes() - before
@@ -434,7 +435,13 @@ def test_a_timeout_kills_only_its_own_aspen_and_the_licence_returns(
         other.kill()
         other.wait()
         other.stdout.close()
+        # a COM server outlives its client until COM's ping timeout: end the one it started
+        for pid in theirs:
+            subprocess.run(
+                ["taskkill", "/PID", str(pid), "/T", "/F"], check=False, capture_output=True
+            )
     monkeypatch.undo()
     time.sleep(10)
     again = simulate(plant, write=False)
     assert not errors(again), again.findings  # a licence was free again
+    assert not processes() - before, "an Aspen this test started is still running"
