@@ -737,6 +737,32 @@ print("ok")
     assert done.stdout.strip() == "ok", done.stderr
 
 
+def test_a_failed_background_import_of_pydexpi_is_reported(api_plant: Path, monkeypatch):
+    pytest.importorskip("fastapi")
+    import threading
+
+    from fastapi.testclient import TestClient
+
+    from chemeascode.interfaces.api import serve
+
+    def broken() -> None:
+        raise ImportError("no module named pydexpi.broken")
+
+    monkeypatch.setattr(serve, "import_pydexpi", broken)
+    app = serve.create_app(
+        api_plant, None, allowed_hosts=["testserver"], pydexpi_in_background=True
+    )
+    for thread in threading.enumerate():
+        if thread.name == "import-pydexpi":
+            thread.join(timeout=60)
+    api = TestClient(app)
+    assert api.get("/api/repo").status_code == 200  # needs no pyDEXPI
+    for path in ("/api/tree", "/api/layout"):
+        answer = api.get(path)
+        assert answer.status_code == 500
+        assert "pyDEXPI did not import (ImportError: no module named" in answer.json()["error"]
+
+
 def test_a_warm_app_computes_the_layout_in_the_background(api_plant: Path):
     pytest.importorskip("fastapi")
     import threading

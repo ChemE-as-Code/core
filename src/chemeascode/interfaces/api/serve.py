@@ -666,9 +666,11 @@ PYDEXPI_MODULES = (
 
 @functools.cache
 def _code_fingerprint() -> str:
-    """A digest of cheme-as-code's own files (code and packaged data) and of pyDEXPI's
-    version: an answer kept on disk is only served by the code that computed it."""
-    from importlib.metadata import PackageNotFoundError, version
+    """A digest of cheme-as-code's own files (code and packaged data) and of the versions of
+    its dependencies (pyDEXPI, plant-formats, ...): an answer kept on disk is only served by
+    the code that computed it."""
+    import re
+    from importlib.metadata import PackageNotFoundError, requires, version
 
     import chemeascode
 
@@ -679,8 +681,14 @@ def _code_fingerprint() -> str:
             continue
         digest.update(path.relative_to(root).as_posix().encode() + b"\0")
         digest.update(path.read_bytes())
-    with contextlib.suppress(PackageNotFoundError):
-        digest.update(version("pydexpi").encode())
+    try:
+        wanted = requires("cheme-as-code") or []
+    except PackageNotFoundError:
+        wanted = []
+    names = {"pydexpi"} | {m.group(0).lower() for r in wanted if (m := re.match(r"[\w.-]+", r))}
+    for name in sorted(names):
+        with contextlib.suppress(PackageNotFoundError):
+            digest.update(f"{name}=={version(name)}\0".encode())
     return digest.hexdigest()
 
 
@@ -721,19 +729,29 @@ class _LayoutDisk:
             "seen": seen,
             "answer": answer.decode("utf-8"),
         }
+        partial: Path | None = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            partial = self.path.with_name(f"{self.path.name}.{os.getpid()}.tmp")
-            partial.write_bytes(json.dumps(kept).encode("utf-8"))
+            with tempfile.NamedTemporaryFile(
+                dir=self.path.parent, prefix=self.path.name, suffix=".tmp", delete=False
+            ) as stream:
+                partial = Path(stream.name)
+                stream.write(json.dumps(kept).encode("utf-8"))
             os.replace(partial, self.path)
         except OSError:
-            pass
+            if partial is not None:
+                with contextlib.suppress(OSError):
+                    partial.unlink()
 
 
 #: The endpoints that answer without pyDEXPI (``/api/layout`` waits for it itself when it has to
 #: compute): with ``create_app(pydexpi_in_background=True)`` they answer while it is imported.
-#: ``tests/test_serve.py`` checks that none of them imports it.
+#: ``tests/test_layout.py`` checks that none of them imports it.
 WITHOUT_PYDEXPI = frozenset({"/api/repo", "/api/branches", "/api/layout"})
+
+
+def _pydexpi_error(failed: list[str]) -> str:
+    return f"pyDEXPI did not import ({failed[0]}): restart cheme serve once it is installed"
 
 
 def import_pydexpi() -> None:
@@ -768,16 +786,22 @@ def create_app(
     *pydexpi_in_background*: import pyDEXPI (seconds: it builds the schemas of its classes) in
     one background thread instead of before returning, so the server starts listening at once;
     a request waits for it unless its endpoint is in :data:`WITHOUT_PYDEXPI` (:func:`serve` sets
-    it for one plant).
+    it, also for each plant of a library, where pyDEXPI is imported already).
     """
     repo = Repo(Workspace.find(repo_root).root)
     pydexpi_ready = threading.Event()
+    pydexpi_failed: list[str] = []  # why the background import failed, if it did
     if pydexpi_in_background:
 
         def import_in_background() -> None:
             try:
                 import_pydexpi()
-            finally:  # a failed import fails the requests that need it, as it would have here
+            except BaseException as failure:  # noqa: BLE001 - reported to every request needing it
+                import traceback
+
+                traceback.print_exception(failure)
+                pydexpi_failed.append(f"{type(failure).__name__}: {failure}".splitlines()[0])
+            finally:
                 pydexpi_ready.set()
 
         threading.Thread(target=import_in_background, name="import-pydexpi", daemon=True).start()
@@ -794,6 +818,8 @@ def create_app(
     model_cache = _LRU(4)
     # The /api/layout answer: by commit, or for the working tree with what it was built from.
     layout_cache = _LRU(8)
+    # Where the working tree's answer is kept between runs, fixed now (ADR 0102).
+    layout_disk = _LayoutDisk(repo.root) if disk_cache else None
     # One lock per revision: one request computes, the others for it wait for its answer.
     layout_locks: dict[str, threading.Lock] = {}
     layout_locks_lock = threading.Lock()
@@ -818,8 +844,11 @@ def create_app(
     async def _after_pydexpi(request: Request, call_next):
         # Registered first, so it runs after the host check below.
         path = request.url.path
-        if not pydexpi_ready.is_set() and path.startswith("/api/") and path not in WITHOUT_PYDEXPI:
-            await run_in_threadpool(pydexpi_ready.wait)
+        if path.startswith("/api/") and path not in WITHOUT_PYDEXPI:
+            if not pydexpi_ready.is_set():
+                await run_in_threadpool(pydexpi_ready.wait)
+            if pydexpi_failed:
+                return JSONResponse({"error": _pydexpi_error(pydexpi_failed)}, status_code=500)
         return await call_next(request)
 
     @app.middleware("http")
@@ -1316,24 +1345,27 @@ def create_app(
             lock = layout_locks.setdefault(key, threading.Lock())
         with lock:
             cached = layout_cache.get(key)
-            if cached is None and snapshot.commit is None and disk_cache:
-                cached = _LayoutDisk(repo.root).load()
+            if cached is None and snapshot.commit is None and layout_disk is not None:
+                cached = layout_disk.load()
             if cached is not None:
                 seen, answer = cached
                 if snapshot.commit is not None or Snapshot(repo, None).unchanged(seen):
                     for path, mark in seen.items():  # as a computation reads (export-static)
                         if path != _ENTRIES and mark is not None:
                             _record(path)
+                    layout_cache.put(key, cached)  # from the disk: kept in memory from now on
                     return answer
             pydexpi_ready.wait()  # computing it loads the P&IDs
+            if pydexpi_failed:
+                raise ApiError(500, _pydexpi_error(pydexpi_failed))
             snapshot.seen = {}
             try:
                 answer = JSONResponse(jsonable_encoder(_compute_layout(snapshot))).body
             finally:
                 seen, snapshot.seen = snapshot.seen, None
             layout_cache.put(key, (seen, answer))
-            if snapshot.commit is None and disk_cache:
-                _LayoutDisk(repo.root).save(seen, answer)
+            if snapshot.commit is None and layout_disk is not None:
+                layout_disk.save(seen, answer)
             return answer
 
     def _compute_layout(snapshot: Snapshot) -> dict[str, Any]:

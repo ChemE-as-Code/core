@@ -7,7 +7,9 @@
 - `cheme serve` keeps each plant's layout answer in the user cache directory (`$CHEME_CACHE_DIR`,
   else e.g. `~/.cache/cheme-as-code`; ADR 0102), so after a restart the layout page opens at once
   while the plant's files and cheme-as-code are unchanged. Computing it loads each P&ID sheet once
-  instead of twice.
+  instead of twice. `cheme serve` also imports pyDEXPI in the background, so it starts listening
+  seconds sooner: the overview and the layout answer at once, and the pages that need P&IDs wait
+  for it (an import that fails is reported by those pages).
 
 ### Added
 
