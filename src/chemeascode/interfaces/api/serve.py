@@ -61,6 +61,7 @@ from urllib.parse import urlsplit
 
 import yaml
 from fastapi import FastAPI, Query, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from pydantic import ValidationError
@@ -262,6 +263,9 @@ class Repo:
 
 #: The key of the file listing in :attr:`Snapshot.seen` (not a path: it has a NUL).
 _ENTRIES = "\0entries"
+#: In :attr:`Snapshot.seen`: a file not served; a file that changed while it was being read.
+_REFUSED = "!refused"
+_CHANGED = "!changed"
 
 
 def _listing_mark(entries: list[Entry]) -> str:
@@ -279,14 +283,29 @@ class Snapshot:
         self.repo = repo
         self.commit = commit
         #: When a dict, what this snapshot looked at, by path: a file's blob id (read), its size
-        #: (``size:<n>``, only sized) or None (absent); :data:`_ENTRIES` for the file listing.
+        #: (``size:<n>``, only sized), None (absent) or :data:`_REFUSED` (not served, e.g. a
+        #: symlink out of the repository); :data:`_ENTRIES` for the file listing. A file read
+        #: twice with different contents is :data:`_CHANGED`, which nothing matches.
         #: :meth:`unchanged` tells whether the working tree still has the same, so an answer
         #: built from them can be served again.
         self.seen: dict[str, str | None] | None = None
 
     def _see(self, path: str, mark: str | None, *, weak: bool = False) -> None:
-        if self.seen is not None and not (weak and path in self.seen):
+        """Note *mark* for *path* in :attr:`seen`; a *weak* one (a size) only where nothing is."""
+        if self.seen is None:
+            return
+        with contextlib.suppress(ApiError):  # a path that is not one is refused, as noted
+            path = clean_path(path)
+        if path not in self.seen:
             self.seen[path] = mark
+            return
+        old = self.seen[path]
+        if weak:
+            return
+        if old is not None and old.startswith("size:"):
+            self.seen[path] = mark  # read after being sized
+        elif old != mark:
+            self.seen[path] = _CHANGED  # changed while the answer was built
 
     def unchanged(self, seen: dict[str, str | None]) -> bool:
         """Whether this snapshot has what *seen* (another snapshot's :attr:`seen`) recorded."""
@@ -301,7 +320,7 @@ class Snapshot:
                     found = self.read_with_id(path)
                     now = found[1] if found else None
             except ApiError:
-                return False
+                now = _REFUSED
             if now != mark:
                 return False
         return True
@@ -338,16 +357,20 @@ class Snapshot:
 
     def size(self, path: str) -> int | None:
         """The size of file *path* in bytes, ``None`` when absent."""
-        if self.commit is None:
-            found = self._working_file(path)
-            size = found.stat().st_size if found else None
-        else:
-            entry = self._entry(path)
-            if entry is None:
-                size = None
+        try:
+            if self.commit is None:
+                found = self._working_file(path)
+                size = found.stat().st_size if found else None
             else:
-                size = int(self.repo.git("cat-file", "-s", entry.blob or "").decode().strip())
-        self._see(clean_path(path), None if size is None else f"size:{size}", weak=True)
+                entry = self._entry(path)
+                if entry is None:
+                    size = None
+                else:
+                    size = int(self.repo.git("cat-file", "-s", entry.blob or "").decode().strip())
+        except ApiError:
+            self._see(path, _REFUSED)
+            raise
+        self._see(path, None if size is None else f"size:{size}", weak=True)
         return size
 
     def read(self, path: str) -> bytes | None:
@@ -374,20 +397,24 @@ class Snapshot:
 
     def read_with_id(self, path: str) -> tuple[bytes, str] | None:
         """The bytes of *path* and their git blob id, or ``None`` when it does not exist."""
-        if self.commit is None:
-            found = self._working_file(path)
-            if found is None:
-                self._see(clean_path(path), None)
-                return None
-            content = found.read_bytes()
-            sha = blob_id(content)
-        else:
-            entry = self._entry(path)
-            if entry is None or entry.blob is None:
-                self._see(clean_path(path), None)
-                return None
-            content, sha = self.repo.cat_blob(entry.blob), entry.blob
-        self._see(clean_path(path), sha)
+        try:
+            if self.commit is None:
+                found = self._working_file(path)
+                if found is None:
+                    self._see(path, None)
+                    return None
+                content = found.read_bytes()
+                sha = blob_id(content)
+            else:
+                entry = self._entry(path)
+                if entry is None or entry.blob is None:
+                    self._see(path, None)
+                    return None
+                content, sha = self.repo.cat_blob(entry.blob), entry.blob
+        except ApiError:
+            self._see(path, _REFUSED)
+            raise
+        self._see(path, sha)
         if self.repo.reads is not None:
             self.repo.reads.add(clean_path(path))
         return content, sha
@@ -673,7 +700,9 @@ def create_app(
     model_cache = _LRU(4)
     # The /api/layout answer: by commit, or for the working tree with what it was built from.
     layout_cache = _LRU(8)
-    layout_lock = threading.Lock()  # one computes, the others wait for its answer
+    # One lock per revision: one request computes, the others for it wait for its answer.
+    layout_locks: dict[str, threading.Lock] = {}
+    layout_locks_lock = threading.Lock()
     process_cache = _LRU(16)
     lca_cache = _LRU(8)
     tea_cache = _LRU(8)
@@ -1184,25 +1213,28 @@ def create_app(
         return found
 
     @app.get("/api/layout")
-    def get_layout(rev: str | None = None) -> dict[str, Any]:
-        return _layout(repo.snapshot(rev))
+    def get_layout(rev: str | None = None) -> Response:
+        return Response(_layout(repo.snapshot(rev)), media_type="application/json")
 
-    def _layout(snapshot: Snapshot) -> dict[str, Any]:
-        """The layout answer at *snapshot*, computed once: a commit's for good, the working
-        tree's while every file it read (and the file listing) is unchanged."""
+    def _layout(snapshot: Snapshot) -> bytes:
+        """The layout answer at *snapshot* as JSON, computed once: a commit's for good, the
+        working tree's while every file it read (and the file listing) is unchanged. Kept
+        encoded: a few MB, where the data would be several times that."""
         key = snapshot.commit or WORKING_TREE
-        with layout_lock:
+        with layout_locks_lock:
+            lock = layout_locks.setdefault(key, threading.Lock())
+        with lock:
             cached = layout_cache.get(key)
             if cached is not None:
                 seen, answer = cached
                 if snapshot.commit is not None or Snapshot(repo, None).unchanged(seen):
-                    for path in seen:  # as if read again (``cheme export-static``)
-                        if path != _ENTRIES:
+                    for path, mark in seen.items():  # as a computation reads (export-static)
+                        if path != _ENTRIES and mark is not None:
                             _record(path)
                     return answer
             snapshot.seen = {}
             try:
-                answer = _compute_layout(snapshot)
+                answer = JSONResponse(jsonable_encoder(_compute_layout(snapshot))).body
             finally:
                 seen, snapshot.seen = snapshot.seen, None
             layout_cache.put(key, (seen, answer))

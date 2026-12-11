@@ -632,6 +632,32 @@ def test_a_snapshot_tells_whether_what_it_saw_is_unchanged(api_plant: Path):
     assert not Snapshot(repo, None).unchanged(seen)
 
 
+def test_a_snapshot_remembers_a_refused_file_and_a_file_changed_while_read(api_plant: Path):
+    pytest.importorskip("fastapi")
+    from chemeascode.interfaces.api.serve import ApiError, Repo, Snapshot
+
+    repo = Repo(api_plant)
+    odd = api_plant / "layout" / "odd.yaml"
+    odd.mkdir()  # not a file: refused
+    looked = Snapshot(repo, None)
+    looked.seen = {}
+    with pytest.raises(ApiError):
+        looked.read("layout/odd.yaml")
+    seen = dict(looked.seen)
+    assert Snapshot(repo, None).unchanged(seen)  # still refused
+    odd.rmdir()
+    odd.write_text("x: 1\n")
+    assert not Snapshot(repo, None).unchanged(seen)  # now a file: built again
+
+    site = api_plant / "layout" / "site-plan.yaml"
+    looked = Snapshot(repo, None)
+    looked.seen = {}
+    looked.read("layout/site-plan.yaml")
+    site.write_text(site.read_text() + "# saved meanwhile\n")
+    looked.read("layout/site-plan.yaml")  # the answer mixes both: never served again
+    assert not Snapshot(repo, None).unchanged(looked.seen)
+
+
 def test_a_warm_app_computes_the_layout_in_the_background(api_plant: Path):
     pytest.importorskip("fastapi")
     import threading
