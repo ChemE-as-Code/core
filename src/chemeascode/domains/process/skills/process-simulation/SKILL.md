@@ -163,6 +163,23 @@ A2/O biological model belongs to process-library.
    (`outlet_temperatures` for all streams but one). Flash and column outlets are recognised by port ids (`vapour`, `liquid`, `top`,
    `bottom`), exchanger sides by matching ids (`hot_in`/`hot_out`); else give `outlets:` or
    `pairs:`.
+
+   From the flowsheet (ADR 0106): a pump or compressor (a `Pumping`/`Compressing` step) with
+   no `outlet_pressure` takes its outlet stream's pressure, and with no `efficiency` the
+   step's `efficiency` (`isentropic`; `polytropic` runs DWSIM's polytropic compressor). A
+   feed/effluent exchanger drawn as a cooler and a heater joined by one energy stream (hot side
+   to cold side) becomes one DWSIM heat exchanger `<hot>+<cold>`: give exactly one of
+   `outlet_temperature` (on either step), `approach` (pinch-point) or `duty`, or let the one
+   outlet temperature the flowsheet states fix it. A reactor's single outlet carries vapour
+   and liquid together; draw the flash after it, or give the reactor two outlets.
+
+   A component DWSIM lacks ("is not in the DWSIM database"): never swap in a
+   look-alike. Mark it `simulator_compound: user-defined` in `process/materials.yaml` (cubic
+   EOS packages only); simulate takes its constants from the component (`critical`,
+   `normal_boiling_point`, `ideal_gas`, `vapour_pressure`) else from chemicals/thermo, and
+   names any estimated one (Joback heat capacity). A refusal names the missing constant: record
+   it in `materials.yaml` with its source; do not guess one. Report Joback-based results as
+   resting on estimated properties.
 2. `cheme validate`: `simulation.yaml` against its schema, specs for unknown steps.
 3. `cheme process simulate --check`: solves and reports, writes nothing. Read every
    `sim-deviation` (a given, assumed or propagate-calculated value the simulation

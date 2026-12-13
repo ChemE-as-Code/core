@@ -166,6 +166,116 @@ def critical_constants(identifier: str) -> dict[str, Any]:
     }
 
 
+#: Psat methods of thermo whose correlation is Antoine's form, in the order they are taken; a
+#: DIPPR 101 correlation (Perry's, to the critical point) is taken before any of them.
+_ANTOINE_METHODS = ("ANTOINE_POLING", "ANTOINE_WEBBOOK", "LANDOLT")
+
+
+@functools.cache
+def simulation_compound(cas: str) -> dict[str, Any]:
+    """The pure-component constants a simulator needs to register *cas* as a user-defined
+    compound, from ``chemicals`` and ``thermo`` (extra ``props``; local data, no network), each
+    as ``{"value", "source"}`` (absent where neither package has it):
+
+    - ``name``, ``formula``; ``molar_mass`` (kg/kmol); ``critical_temperature`` (K),
+      ``critical_pressure`` (Pa), ``acentric_factor``, ``normal_boiling_point`` (K),
+      ``formation_enthalpy`` (kJ/kmol, ideal gas at 298.15 K), ``critical_volume``
+      (m3/kmol), ``critical_compressibility``, ``rackett_z`` (COSTALD's Z_RA);
+    - ``ideal_gas_cp``: ``{"coefficients": [a0..a4], "range": [lo, hi]}`` with Cp in
+      J/(kmol K) = a0 + a1 T + ... + a4 T^4 (:func:`fitted_cp_R` over 250 to 1000 K, or the
+      part thermo's best method covers);
+    - ``vapour_pressure``: ``{"equation", "coefficients", "range"}``, Pa and K: ``dippr101``
+      (``exp(A + B/T + C ln T + D T^E)``, Perry's) where chemicals has it, else ``antoine``
+      (``exp(A - B/(T + C))``) from thermo's Antoine sets (Poling, WebBook, Landolt), the
+      widest range first.
+
+    Raises ImportError without the packages, ValueError when chemicals does not know *cas*."""
+    from chemicals import acentric, critical, identifiers, phase_change, reaction, volume
+    from chemicals import vapor_pressure as psat
+    from thermo import VaporPressure
+
+    try:
+        meta = identifiers.search_chemical(cas)
+    except Exception as failure:
+        raise ValueError(f"chemicals does not know {cas!r}: {failure}") from failure
+    found: dict[str, Any] = {"name": meta.common_name, "formula": meta.formula}
+
+    def put(key: str, value: Any, source: str, scale: float = 1.0) -> None:
+        number = _number(value)
+        if number is not None and math.isfinite(number):
+            found[key] = {"value": number * scale, "source": source}
+
+    def first(methods: Any) -> str:
+        return (methods or ["?"])[0]
+
+    put("molar_mass", meta.MW, "chemicals: molar mass of the formula")
+    put(
+        "critical_temperature", critical.Tc(cas), f"chemicals: Tc {first(critical.Tc_methods(cas))}"
+    )
+    put("critical_pressure", critical.Pc(cas), f"chemicals: Pc {first(critical.Pc_methods(cas))}")
+    put(
+        "acentric_factor",
+        acentric.omega(cas),
+        f"chemicals: omega {first(acentric.omega_methods(cas))}",
+    )
+    put(
+        "normal_boiling_point",
+        phase_change.Tb(cas),
+        f"chemicals: Tb {first(phase_change.Tb_methods(cas))}",
+    )
+    method = first(reaction.Hfg_methods(cas))
+    if method != "?":
+        put("formation_enthalpy", reaction.Hfg(cas, method=method), f"chemicals: Hfg {method}")
+    put(
+        "critical_volume",
+        critical.Vc(cas),
+        f"chemicals: Vc {first(critical.Vc_methods(cas))}",
+        1000.0,  # m3/mol -> m3/kmol
+    )
+    put(
+        "critical_compressibility",
+        critical.Zc(cas),
+        f"chemicals: Zc {first(critical.Zc_methods(cas))}",
+    )
+    if cas in volume.rho_data_COSTALD.index:
+        put("rackett_z", volume.rho_data_COSTALD.loc[cas, "Z_RA"], "chemicals: COSTALD Z_RA")
+    try:
+        cp = fitted_cp_R(cas, (250.0, 1000.0), narrower=True)
+    except ValueError:
+        cp = None
+    if cp is not None:
+        found["ideal_gas_cp"] = {
+            "coefficients": [8314.462618 * a for a in cp["cp_R"]],
+            "range": list(cp["range"]),
+            "source": f"thermo: ideal-gas Cp {cp['method']}, fitted as a quartic in T "
+            f"(largest deviation {cp['max_deviation']:.2g})",
+        }
+    if cas in psat.Psat_data_Perrys2_8.index:
+        row = psat.Psat_data_Perrys2_8.loc[cas]
+        found["vapour_pressure"] = {
+            "equation": "dippr101",
+            "coefficients": [float(row[f"C{k}"]) for k in range(1, 6)],
+            "range": [float(row["Tmin"]), float(row["Tmax"])],
+            "source": "chemicals: Psat DIPPR 101, Perry's 8th ed. (Perrys2_8)",
+        }
+    else:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            sets = getattr(VaporPressure(CASRN=cas), "Antoine_parameters", None) or {}
+        usable = [m for m in _ANTOINE_METHODS if m in sets]
+        if usable:
+            name = max(usable, key=lambda m: sets[m]["Tmax"] - sets[m]["Tmin"])
+            p = sets[name]
+            ln = math.log(p["base"])  # Antoine in the package's base, P in Pa, T in K
+            found["vapour_pressure"] = {
+                "equation": "antoine",
+                "coefficients": [p["A"] * ln, p["B"] * ln, p["C"], 0.0, 0.0],
+                "range": [p["Tmin"], p["Tmax"]],
+                "source": f"thermo: Psat {name} (Antoine)",
+            }
+    return found
+
+
 def fitted_cp_R(
     cas: str, temperature_range: tuple[float, float], narrower: bool = False
 ) -> dict[str, Any]:

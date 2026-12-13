@@ -279,6 +279,17 @@ class Component(Strict):
         "unclassified (cheme.metrics-unclassified).",
         exclude_if=lambda value: value is None,  # a component's dump stays as it was
     )
+    simulator_compound: Literal["user-defined"] | None = Field(
+        default=None,
+        description="user-defined: cheme process simulate may register the component in the "
+        "simulator (DWSIM) as a compound of its own, where the simulator's database lacks it "
+        "(ADR 0106): from molar_mass, critical, normal_boiling_point, ideal_gas (its cp_R, and "
+        "dHf_298 where it reacts) and vapour_pressure as recorded here, else from chemicals and "
+        "thermo (extra props), each constant with its source in the run record. Equation-of-"
+        "state packages only. Unset: the simulator's own compound, found by CAS number or by "
+        "the name process/simulation.yaml gives; none is invented.",
+        exclude_if=lambda value: value is None,  # a component's dump stays as it was
+    )
 
     def balance_formula(self) -> str:
         """The formula element balances use: formula, else the one derived from

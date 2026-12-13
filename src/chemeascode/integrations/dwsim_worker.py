@@ -462,7 +462,11 @@ def _expand_trains(model: dict[str, Any]) -> dict[str, dict[str, Any]]:
                     "compressor",
                     before,
                     hot,
-                    {"pressure_ratio": ratio, "efficiency": spec["efficiency"]},
+                    {
+                        "pressure_ratio": ratio,
+                        "efficiency": spec["efficiency"],
+                        **({"path": spec["path"]} if "path" in spec else {}),
+                    },
                 ),
                 (
                     f"{u['id']}/E{k}",
@@ -542,17 +546,77 @@ def _expand_drains(model: dict[str, Any]) -> None:
     model["units"] = units
 
 
-def _expand_reactor_liquids(model: dict[str, Any]) -> None:
-    """DWSIM's reactors have a vapour and a liquid outlet: a reactor with one outlet in the
-    model gets an internal liquid outlet ``<id>#liq``, checked to stay empty after the solve."""
+def _expand_reactor_liquids(model: dict[str, Any], phases: dict[str, str]) -> dict[str, str]:
+    """DWSIM's reactors have a vapour and a liquid outlet; a reactor with one outlet in the
+    model, which carries the whole effluent (ADR 0106), leaves by internal outlets ``<id>#vap``
+    and ``<id>#liq``. Which of them is the model's outlet is *phases* (reactor id ->
+    ``vapour``, the default, ``liquid`` or ``both``); for ``both`` an internal mixer
+    (``<id>/M``) joins them into it. Not always the mixer: with one inlet carrying flow,
+    DWSIM's mixer copies it to its outlet without its enthalpy. The wiring used, by reactor."""
+    used: dict[str, str] = {}
+    units = []
     for u in model["units"]:
-        if u["type"] in REACTORS and len(u["outlets"]) == 1:
-            liquid = f"{u['id']}#liq"
-            model["streams"].append(
-                {"id": liquid, "kind": "material", "feed": None, "internal": True}
+        units.append(u)
+        if u["type"] not in REACTORS or len(u["outlets"]) != 1:
+            continue
+        outlet = u["outlets"][0]
+        vapour, liquid = f"{u['id']}#vap", f"{u['id']}#liq"
+        used[u["id"]] = phase = phases.get(u["id"], "vapour")
+        if phase == "vapour":
+            u["outlets"] = [outlet, liquid]
+            hidden = [liquid]
+        elif phase == "liquid":
+            u["outlets"] = [vapour, outlet]
+            hidden = [vapour]
+        else:
+            u["outlets"] = [vapour, liquid]
+            hidden = [vapour, liquid]
+            units.append(
+                {
+                    "id": f"{u['id']}/M",
+                    "type": "mixer",
+                    "inlets": [vapour, liquid],
+                    "outlets": [outlet],
+                    "energies": {},
+                    "spec": {},
+                    "internal": True,
+                }
             )
-            u["outlets"] = [*u["outlets"], liquid]
-            u["hidden_liquid"] = liquid
+        model["streams"] += [
+            {"id": s, "kind": "material", "feed": None, "internal": True} for s in hidden
+        ]
+    model["units"] = units
+    return used
+
+
+def _reactor_phases(model: dict[str, Any], objects: dict, used: dict[str, str]) -> dict[str, str]:
+    """The phases each one-outlet reactor's effluent has after the solve: ``vapour``,
+    ``liquid`` or ``both``, as :func:`_expand_reactor_liquids` takes them."""
+    found = {}
+    for uid in used:
+        unit = next(u for u in model["units"] if u["id"] == uid)
+        flows = [_num(objects[s].GetMassFlow()) or 0.0 for s in unit["outlets"]]
+        vapour, liquid = (f if f > 1e-9 * (sum(flows) or 1.0) else 0.0 for f in flows)
+        found[uid] = "both" if vapour and liquid else "liquid" if liquid else "vapour"
+    return found
+
+
+def _exchanger_sides(model: dict[str, Any], objects: dict) -> list[str]:
+    """An exchanger drawn as two steps (``steps``: the hot side first) whose hot side's inlet
+    is not the hotter: DWSIM took the other side as hot, so the specs of each side and the
+    energy stream's direction do not hold."""
+    messages = []
+    for u in model["units"]:
+        if u["type"] != "heat_exchanger" or not u.get("steps"):
+            continue
+        hot, cold = (_num(objects[s].GetTemperature()) for s in u["inlets"])
+        if hot is not None and cold is not None and hot < cold:
+            messages.append(
+                f"{u['id']}: the inlet of the hot side {u['steps'][0]} ({hot:.2f} K) is colder "
+                f"than that of the cold side {u['steps'][1]} ({cold:.2f} K); reverse the energy "
+                "stream between them, or check their inlets"
+            )
+    return messages
 
 
 def _reactions(sim: Any, u: dict[str, Any], names: dict[str, str]) -> str:
@@ -697,6 +761,8 @@ def _compound_names(automation: Any, compounds: list[dict[str, Any]]) -> dict[st
             by_cas.setdefault(cas, str(key))
     found = {}
     for c in compounds:
+        if c.get("user_defined"):
+            continue  # registered from its constants (_register)
         name = (
             c.get("name")
             or by_cas.get(c.get("cas") or "")
@@ -705,8 +771,85 @@ def _compound_names(automation: Any, compounds: list[dict[str, Any]]) -> dict[st
         if not name or name not in names:
             raise LookupError(
                 f"compound {c['id']} (CAS {c.get('cas') or '?'}) is not in the DWSIM database; "
-                "give its DWSIM name under components: in process/simulation.yaml"
+                "give its DWSIM name under components: in process/simulation.yaml, or let it be "
+                "registered from its constants (simulator_compound: user-defined on the "
+                "component in process/materials.yaml)"
             )
+        found[c["id"]] = name
+    return found
+
+
+#: How a user-defined compound's correlations are given to DWSIM (its ChemSep equation
+#: numbers, ``OriginalDB = "User"``): the ideal-gas Cp as a polynomial in T, J/(kmol K)
+#: (equation 5), the vapour pressure in Pa by Antoine, ``exp(A - B/(T + C))`` (10), or DIPPR
+#: 101, ``exp(A + B/T + C ln T + D T^E)`` (101).
+EQUATIONS = {"polynomial": "5", "antoine": "10", "dippr101": "101"}
+#: The first ID of the user-defined compounds (DWSIM caches compound constants by ID; its own
+#: databases stay far below).
+USER_ID = 9_000_000
+
+
+def _register(flowsheet: Any, compounds: list[dict[str, Any]]) -> dict[str, str]:
+    """Register each user-defined compound of the model (``user_defined``: its formula and
+    constants, translate.py) in the flowsheet as a compound of DWSIM's ``User`` database;
+    compound id -> its DWSIM name (its title, or ``<title> (user-defined)`` where DWSIM has a
+    compound of that name). The liquid density is Rackett's (DWSIM's own Z_RA estimate where
+    none is given), the liquid heat capacity Rowlinson-Bondi's from the ideal gas's, the heat
+    of vaporization Vetere's: no other correlation is set."""
+    from DWSIM.Thermodynamics.BaseClasses import ConstantProperties
+
+    available = flowsheet.AvailableCompounds
+    found = {}
+    for k, c in enumerate(x for x in compounds if x.get("user_defined")):
+        data = c["user_defined"]
+        values = data["constants"]
+        name = c.get("title") or c["id"]
+        if available.ContainsKey(name):
+            name = f"{name} (user-defined)"
+        cp = ConstantProperties()
+        cp.Name = name
+        cp.ID = USER_ID + k
+        cp.CAS_Number = c.get("cas") or ""
+        cp.Formula = data.get("formula") or ""
+        cp.OriginalDB = "User"
+        cp.CurrentDB = "User"
+        cp.Molar_Weight = float(values["molar_mass"]["value"])
+        cp.Critical_Temperature = float(values["critical_temperature"]["value"])
+        cp.Critical_Pressure = float(values["critical_pressure"]["value"])
+        cp.Acentric_Factor = float(values["acentric_factor"]["value"])
+        cp.Normal_Boiling_Point = float(values["normal_boiling_point"]["value"])
+        cp.NBP = float(values["normal_boiling_point"]["value"])
+        if "critical_volume" in values:
+            cp.Critical_Volume = float(values["critical_volume"]["value"])
+        if "critical_compressibility" in values:
+            cp.Critical_Compressibility = float(values["critical_compressibility"]["value"])
+        if "rackett_z" in values:
+            cp.Z_Rackett = float(values["rackett_z"]["value"])
+        if "formation_enthalpy" in values:  # kJ/kmol -> DWSIM's kJ/kg
+            cp.IG_Enthalpy_of_Formation_25C = (
+                float(values["formation_enthalpy"]["value"]) / cp.Molar_Weight
+            )
+        heat = values["ideal_gas_cp"]
+        cp.IdealgasCpEquation = EQUATIONS[heat["equation"]]
+        (
+            cp.Ideal_Gas_Heat_Capacity_Const_A,
+            cp.Ideal_Gas_Heat_Capacity_Const_B,
+            cp.Ideal_Gas_Heat_Capacity_Const_C,
+            cp.Ideal_Gas_Heat_Capacity_Const_D,
+            cp.Ideal_Gas_Heat_Capacity_Const_E,
+        ) = (float(v) for v in heat["coefficients"])
+        vp = values["vapour_pressure"]
+        cp.VaporPressureEquation = EQUATIONS[vp["equation"]]
+        (
+            cp.Vapor_Pressure_Constant_A,
+            cp.Vapor_Pressure_Constant_B,
+            cp.Vapor_Pressure_Constant_C,
+            cp.Vapor_Pressure_Constant_D,
+            cp.Vapor_Pressure_Constant_E,
+        ) = (float(v) for v in vp["coefficients"])
+        if vp.get("range"):
+            cp.Vapor_Pressure_TMIN, cp.Vapor_Pressure_TMAX = (float(v) for v in vp["range"])
+        available.Add(name, cp)
         found[c["id"]] = name
     return found
 
@@ -742,6 +885,7 @@ def _interactions(pp: Any, pairs: list[dict[str, Any]], names: dict[str, str]) -
 
 def solve(request: dict[str, Any]) -> dict[str, Any]:
     model = request["model"]
+    original = json.loads(json.dumps(model))  # the expansions below change the model
     path = os.environ.get("CHEME_DWSIM_PATH", DEFAULT_PATH)
     Automation3, Settings, ObjectType, packages, unitops = _load(path)
     from System import Array, Double
@@ -749,6 +893,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     automation = Automation3()
     sim = automation.CreateFlowsheet()
     names = _compound_names(automation, model["compounds"])
+    names.update(_register(sim, model["compounds"]))
     for c in model["compounds"]:
         sim.AddCompound(names[c["id"]])
     package = PACKAGES.get(model["property_package"])
@@ -765,7 +910,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
     groups = _expand(model)
     trains = _expand_trains(model)
     _expand_drains(model)
-    _expand_reactor_liquids(model)
+    wiring = _expand_reactor_liquids(model, request.get("reactor_phases", {}))
     order = {u["id"]: i for i, u in enumerate(model["units"])}
     for i, s in enumerate(model["streams"]):
         kind = ObjectType.MaterialStream if s["kind"] == "material" else ObjectType.EnergyStream
@@ -869,6 +1014,17 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         if hasattr(obj, "Calculated") and not obj.Calculated:
             text = str(getattr(obj, "ErrorMessage", "") or "")
             messages.append(f"{key}: not calculated" + (f" ({text})" if text else ""))
+    if wiring:
+        # a reactor's effluent in phases its outlet was not wired for: solved again, wired for
+        # the phases found (a second pass at most)
+        found = _reactor_phases(model, objects, wiring)
+        if found != wiring and "reactor_phases" not in request:
+            return solve({**request, "model": original, "reactor_phases": found})
+        for uid in sorted(u for u in found if found[u] != wiring[u]):
+            messages.append(
+                f"{uid}: its effluent is {found[uid]} after a second pass wired for "
+                f"{wiring[uid]}; the outlet does not carry all of it"
+            )
     save_error = None
     if request.get("save"):
         try:
@@ -877,14 +1033,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         except Exception as failure:  # noqa: BLE001 - the results stand without the file
             save_error = f"{type(failure).__name__}: {failure}"
 
-    for u in model["units"]:
-        liquid = u.get("hidden_liquid")
-        flow = _num(objects[liquid].GetMassFlow()) if liquid else None
-        if flow is not None and math.isfinite(flow) and flow > 1e-9:
-            messages.append(
-                f"{u['id']}: {flow * 3600:.6g} kg/h of liquid formed in the reactor, which has one "
-                "outlet; give the step a liquid outlet (port liquid) or change its conditions"
-            )
+    messages += _exchanger_sides(model, objects)
     streams: dict[str, Any] = {}
     energies: dict[str, Any] = {}
     for s in model["streams"]:
@@ -991,7 +1140,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         "streams": streams,
         "energies": energies,
         "units": units,
-        "compounds": _compound_data(automation, names),
+        "compounds": _compound_data(sim, names),
         "save_error": save_error,
     }
 
@@ -1120,16 +1269,16 @@ def _package(pp: Any, names: dict[str, str]) -> dict[str, Any]:
     return {"interaction_parameters": pairs, "package_settings": settings}
 
 
-def _compound_data(automation: Any, names: dict[str, str]) -> dict[str, Any]:
+def _compound_data(flowsheet: Any, names: dict[str, str]) -> dict[str, Any]:
     """Compound id -> DWSIM's own ideal-gas formation enthalpy at 298.15 K (kJ/kmol, from its
-    kJ/kg times its molar mass) and molar mass, with the database they come from: what its
-    reactors take for the heat of reaction (the energy audit compares them with the declared
-    values)."""
+    kJ/kg times its molar mass) and molar mass, with the database they come from (``User``:
+    a user-defined compound): what its reactors take for the heat of reaction (the energy audit
+    compares them with the declared values)."""
     found = {}
-    available = automation.AvailableCompounds
+    selected = flowsheet.SelectedCompounds
     for cid, name in names.items():
         try:
-            c = available[name]
+            c = selected[name]
             mw = _num(c.Molar_Weight)
             hf = _num(c.IG_Enthalpy_of_Formation_25C)
             found[cid] = {
@@ -1179,7 +1328,10 @@ def _specify(unit: Any, u: dict[str, Any], unitops: Any, names: dict[str, str]) 
             unit.CalcMode = modes.Delta_P
             unit.PressureIncrease = spec["pressure_increase_Pa"]
             unit.DeltaP = spec["pressure_increase_Pa"]
-        if kind == "compressor":
+        if kind == "compressor" and spec.get("path") == "polytropic":
+            unit.ProcessPath = unitops.Compressor.ProcessPathType.Polytropic
+            unit.PolytropicEfficiency = 100.0 * spec["efficiency"]
+        elif kind == "compressor":
             unit.AdiabaticEfficiency = 100.0 * spec["efficiency"]
         else:
             unit.Eficiencia = 100.0 * spec["efficiency"]
@@ -1242,6 +1394,11 @@ def _specify(unit: Any, u: dict[str, Any], unitops: Any, names: dict[str, str]) 
         elif "cold_outlet_temperature_K" in spec:
             unit.CalculationMode = modes.CalcTempHotOut
             unit.ColdSideOutletTemperature = spec["cold_outlet_temperature_K"]
+        elif "approach_K" in spec:
+            # the duty at which the least temperature difference along the exchanger
+            # (counter-current, 25 sections) is the approach
+            unit.CalculationMode = modes.PinchPoint
+            unit.MITA = spec["approach_K"]
         else:
             unit.CalculationMode = modes.CalcBothTemp
             unit.Q = spec["duty_kW"]

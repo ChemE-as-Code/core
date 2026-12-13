@@ -100,7 +100,11 @@ class UnitSpec(Strict):
     """The specifications of one step. Which ones a unit needs:
 
     - compressor, pump, expander: ``efficiency`` (adiabatic, 0 to 1) and ``outlet_pressure``
-      or ``pressure_increase`` (expander: ``pressure_drop``); a compressor with intercoolers
+      or ``pressure_increase`` (expander: ``pressure_drop``). A compressor or pump without
+      them takes the step's ``efficiency`` in the flowsheet (ADR 0102: ``isentropic``, or for a
+      compressor ``polytropic``, DWSIM's polytropic path) and the pressure its outlet stream
+      has in the case (given or assumed; ``cheme.process-sim-default`` says so; ADR 0106); a
+      compressor with intercoolers
       also ``outlet_temperature`` (after each cooler), ``stages`` (default 1: aftercooler
       only) and ``pressure_drop`` (per cooler); its power goes to the energy stream into it,
       the cooling duty to the one out of it; with a second outlet for condensate, each cooler's
@@ -117,9 +121,16 @@ class UnitSpec(Strict):
       lower pressure), or ``temperature`` and/or ``pressure`` (the duty follows); which outlet
       is vapour and which liquid by ``outlets`` or by the port ids;
     - heat_exchanger (two streams in, two out; DWSIM finds the hot side):
-      ``hot_outlet_temperature``, ``cold_outlet_temperature`` or ``duty``; ``hot_pressure_drop``
-      and ``cold_pressure_drop`` (0 when not given); which outlet belongs to which inlet by
-      ``pairs`` or by the port ids;
+      ``hot_outlet_temperature``, ``cold_outlet_temperature``, ``duty`` or ``approach``;
+      ``hot_pressure_drop`` and ``cold_pressure_drop`` (0 when not given); which outlet belongs
+      to which inlet by ``pairs`` or by the port ids;
+    - an exchanger drawn as two steps, its hot and its cold side (each a heater or cooler with
+      one stream in and one out), joined by one energy stream from the hot side to the cold
+      side: one DWSIM heat exchanger (ADR 0106), specified on the steps: exactly one of
+      ``outlet_temperature`` (on the hot or the cold side's step), ``approach`` or ``duty`` (on
+      either); each step's ``pressure_drop`` is its side's (0 when not given). Without any,
+      the outlet temperature the flowsheet gives one side (given or assumed, not both sides);
+      the energy stream carries the exchanged heat;
     - shortcut_column (Fenske-Underwood-Gilliland): ``light_key`` and ``heavy_key`` (component
       ids), ``light_key_in_bottoms`` and ``heavy_key_in_distillate`` (mole fractions),
       ``reflux_ratio``, ``condenser_pressure``, ``reboiler_pressure``, ``condenser``; which
@@ -152,8 +163,9 @@ class UnitSpec(Strict):
       the approach): ``mode`` (``isothermal``, the default without ``outlet_temperature``;
       ``adiabatic``; ``outlet_temperature``, the default with it) and ``pressure_drop`` (0 when
       not given); an equilibrium takes ln K from the reaction's ``equilibrium_constant``, else
-      from DWSIM's own Gibbs energies of formation; one outlet (vapour) or two (vapour, liquid
-      by ``outlets`` or by the port ids);
+      from DWSIM's own Gibbs energies of formation; one outlet, which carries the whole
+      effluent, vapour and liquid together (a flash after the step separates them; ADR 0106),
+      or two (vapour, liquid by ``outlets`` or by the port ids);
     - kinetic_pfr (a step with ``reactor: pfr``, its ``bed:`` and ``catalyst:``): no native
       DWSIM unit. cheme-as-code solves the bed (:mod:`chemeascode.domains.process.fixed_bed`:
       1D pseudo-homogeneous plug flow, ideal gas, the reactions' rate laws) at the inlet DWSIM
@@ -163,7 +175,9 @@ class UnitSpec(Strict):
       no ``mode``, ``outlet_temperature`` or ``pressure_drop`` (the bed sets them); one outlet.
 
     ``min_approach`` (heat_exchanger, multi_stream_exchanger) is not a specification but the
-    least approach the solved exchanger's temperatures are checked against.
+    least approach the solved exchanger's temperatures are checked against; ``approach`` is one
+    (DWSIM's pinch-point mode: the duty at which the least internal temperature difference,
+    counter-current, is the approach).
     """
 
     unit: UnitKind | None = Field(
@@ -199,6 +213,12 @@ class UnitSpec(Strict):
     )
     hot_outlet_temperature: Quantity | None = None
     cold_outlet_temperature: Quantity | None = None
+    approach: Quantity | None = Field(
+        default=None,
+        description="heat_exchanger (or either step of one drawn as two): the least temperature "
+        "difference between its sides (K, counter-current) that fixes the duty: DWSIM's "
+        "pinch-point mode. A specification, unlike min_approach.",
+    )
     hot_pressure_drop: Quantity | None = None
     cold_pressure_drop: Quantity | None = None
     light_key: str | None = None

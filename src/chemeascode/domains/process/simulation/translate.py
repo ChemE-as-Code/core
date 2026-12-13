@@ -28,7 +28,7 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
-from chemeascode.domains.process import FLOWSHEET_FILE
+from chemeascode.domains.process import FLOWSHEET_FILE, MATERIALS_FILE
 from chemeascode.domains.process.model import End, Process, stream_flows
 from chemeascode.domains.process.schema import DUTY_UNITS, FLOW_UNITS, Quantity, StreamDef
 from chemeascode.domains.process.simulation import SIMULATION_FILE, SOURCE
@@ -665,7 +665,10 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
     def add(level: str, rule: str, message: str, where: tuple[str, list[Any]], ids, hint=""):
         nonlocal refused
         file, loc = where
-        doc = sim_doc if file == SIMULATION_FILE else process.flowsheet_doc
+        doc = {
+            SIMULATION_FILE: sim_doc,
+            MATERIALS_FILE: process.materials_doc,
+        }.get(file, process.flowsheet_doc)
         out.findings.append(
             Finding(
                 file,
@@ -756,7 +759,19 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
 
     # -- unit operations ------------------------------------------------------------------------
     units: list[dict[str, Any]] = []
+    #: an exchanger drawn as its two sides: hot step -> (cold step, the energy stream joining them)
+    sides = _exchanger_sides(nodes, ins, outs, energy, sim)
+    cold_sides = {cold for cold, _ in sides.values()}
     for node_id, node in nodes.items():
+        if node_id in cold_sides:
+            continue  # simulated with its hot side
+        if node_id in sides:
+            merged = _paired_exchanger(
+                process, node_id, sides[node_id], nodes, ins, outs, energy, sim, out, add, at, case
+            )
+            if merged is not None:
+                units.append(merged)
+            continue
         spec = sim.specs.get(node_id, UnitSpec())
         inside = sorted(ins[node_id], key=lambda x: x[0])
         connected = sorted(outs[node_id], key=lambda x: x[0])
@@ -864,6 +879,7 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
             **({"operating_basis": spec.operating_basis} if spec.operating_basis else {}),
         }
         connected_streams = [s for _, _, s in inside + connected]
+        by_port = {p: s for _, p, s in connected}
         values = _spec(
             process,
             node,
@@ -875,6 +891,7 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
             in_ports,
             connected_streams,
             case,
+            [by_port[p] for p in order],
         )
         if values is None:
             continue
@@ -1040,7 +1057,12 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
         {"stream": sid, "guess": _guess(process, streams_by_id[sid], case, comps, sim)}
         for sid in tears
     ]
-    streams += [{"id": e, "kind": "energy", "feed": None} for e in out.energies]
+    exchanged = {u["id"] for u in units if u.get("steps")}
+    streams += [
+        {"id": e, "kind": "energy", "feed": None}
+        for e, (uid, _) in out.energies.items()
+        if uid not in exchanged  # joins an exchanger's sides: its duty, not a DWSIM stream
+    ]
     for u in units:
         if u["type"] in (*REACTORS.values(), KINETIC):
             used |= set(u["spec"].get("components", []))
@@ -1093,6 +1115,7 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
         for c in comps.values()
         if c.id in used
     ]
+    _user_compounds(process, sim, units, compounds, add)
     # no property package of the route models ions: a salt, acid or base in water would be
     # computed as a neutral molecule (electrolytes.yml: apparent_electrolytes, and by formula
     # ionic_elements)
@@ -1161,6 +1184,121 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
             return out
     out.fingerprint = fingerprint(out.model)
     return out
+
+
+def _user_compounds(
+    process: Process,
+    sim: Simulation,
+    units: list[dict[str, Any]],
+    compounds: list[dict[str, Any]],
+    add: Any,
+) -> None:
+    """Give each compound of the model that process/materials.yaml marks
+    ``simulator_compound: user-defined`` its constants (``user_defined``, :mod:`.user_compounds`),
+    or refuse it: a needed constant missing, a property package other than an equation of
+    state, a DWSIM name for it in simulation.yaml as well, an equilibrium without a constant or
+    a Gibbs reactor (which take its Gibbs energy of formation, not given)."""
+    from . import user_compounds as uc
+
+    mine = [
+        c for c in compounds if getattr(process.components()[c["id"]], "simulator_compound", None)
+    ]
+    if not mine:
+        return
+    order = {c.id: k for k, c in enumerate(process.materials.components)}
+    reacting: set[str] = set()
+    for u in units:
+        for r in u["spec"].get("reactions", []):
+            reacting |= set(r["stoichiometry"])
+            if r.get("type") == "equilibrium" and not r.get("ln_k"):
+                for c in mine:
+                    if c["id"] in r["stoichiometry"]:
+                        add(
+                            "error",
+                            "sim-user-compound",
+                            f"{u['id']}: reaction {r['id']} takes its equilibrium constant from "
+                            f"the Gibbs energies of formation, which the user-defined compound "
+                            f"{c['id']} does not have",
+                            (MATERIALS_FILE, ["components", order[c["id"]]]),
+                            [c["id"], u["id"]],
+                            f"give reaction {r['id']} an equilibrium_constant in "
+                            "process/reactions.yaml",
+                        )
+        if u["type"] == "gibbs_reactor":
+            for c in mine:
+                if c["id"] in u["spec"].get("components", []):
+                    add(
+                        "error",
+                        "sim-user-compound",
+                        f"{u['id']} (gibbs_reactor): it minimises the Gibbs energy, which the "
+                        f"user-defined compound {c['id']} does not have",
+                        (MATERIALS_FILE, ["components", order[c["id"]]]),
+                        [c["id"], u["id"]],
+                        "use a conversion reactor, or an equilibrium reactor with the reactions' "
+                        "equilibrium_constant",
+                    )
+    for c in mine:
+        comp = process.components()[c["id"]]
+        where = (MATERIALS_FILE, ["components", order[c["id"]], "simulator_compound"])
+        if sim.property_package not in uc.PACKAGES:
+            add(
+                "error",
+                "sim-user-compound",
+                f"compound {c['id']} is user-defined: the {sim.property_package} package would "
+                "run it without interaction parameters (as an ideal solution) or not at all",
+                where,
+                [c["id"]],
+                "use " + ", ".join(uc.PACKAGES) + " (with interaction_parameters for its pairs "
+                "where they are known), or a compound DWSIM has",
+            )
+            continue
+        if c["name"]:
+            add(
+                "error",
+                "sim-user-compound",
+                f"compound {c['id']} is user-defined and also names the DWSIM compound "
+                f"{c['name']!r} (components: in {SIMULATION_FILE})",
+                where,
+                [c["id"]],
+                "keep one: the DWSIM compound, or the user-defined one",
+            )
+            continue
+        found, lacking, problem = uc.constants(comp, c["id"] in reacting)
+        if lacking:
+            add(
+                "error",
+                "sim-user-compound",
+                f"compound {c['id']} (CAS {c['cas'] or '?'}) is user-defined but lacks "
+                + ", ".join(k.replace("_", " ") for k in lacking)
+                + (
+                    f" ({problem})"
+                    if problem
+                    else " (neither process/materials.yaml nor chemicals/thermo gives it)"
+                ),
+                where,
+                [c["id"]],
+                "record them on the component in process/materials.yaml with their source "
+                "(molar_mass, critical, normal_boiling_point, ideal_gas, vapour_pressure; "
+                "cheme chemistry thermo <CAS> prints ideal_gas and critical)",
+            )
+            continue
+        c["user_defined"] = {"formula": comp.formula, "constants": found}
+        guessed = uc.estimated(found)
+        add(
+            "info",
+            "sim-user-compound",
+            f"compound {c['id']} is registered in DWSIM as a user-defined compound: "
+            + uc.summary(found)
+            + (
+                f"; estimated, not data: {', '.join(k.replace('_', ' ') for k in guessed)}"
+                if guessed
+                else ""
+            ),
+            where,
+            [c["id"]],
+            "the kij of its pairs are 0 unless interaction_parameters gives them; record better "
+            "data on the component in process/materials.yaml to replace a constant",
+        )
 
 
 def _energy(
@@ -1679,6 +1817,241 @@ def _tank_spec(process: Process, node: Any, spec: UnitSpec, fail: Any) -> dict[s
     }
 
 
+def _machine_defaults(
+    node: Any,
+    unit: str,
+    spec: UnitSpec,
+    outlets: list[StreamDef] | None,
+    case: str | None,
+    add: Any,
+    where: tuple[str, list[Any]],
+) -> tuple[Quantity | None, Quantity | None, str]:
+    """A compressor's or pump's outlet pressure, efficiency and path (``""``: adiabatic,
+    ``polytropic``; ``pump-polytropic`` where a pump's step gives a polytropic one): the spec's,
+    else the pressure its outlet stream has in *case* (any provenance but simulate's) and the
+    step's ``efficiency`` in the flowsheet (ADR 0102), each default said by a
+    ``cheme.process-sim-default`` finding (ADR 0106)."""
+    outlet_pressure, eta, path = spec.outlet_pressure, spec.efficiency, ""
+    if outlet_pressure is None and spec.pressure_increase is None and outlets and case:
+        stream = outlets[0]  # a compressor's gas outlet comes first
+        q = getattr(stream.state.get(case), "pressure", None)
+        if q is not None and not ours(q):
+            outlet_pressure = q
+            add(
+                "info",
+                "sim-default",
+                f"{node.id} ({unit}): outlet pressure from its outlet stream {stream.id} "
+                f"({q.value:g}{' ' + q.unit if q.unit else ''}, {q.provenance})",
+                where,
+                [node.id, stream.id],
+                f"give specs.{node.id}.outlet_pressure or pressure_increase to simulate it "
+                "otherwise",
+            )
+    given = getattr(node, "efficiency", None)
+    if eta is None and given is not None:
+        if given.polytropic is not None:
+            if unit == "pump":
+                return outlet_pressure, None, "pump-polytropic"
+            path = "polytropic"
+        value = given.polytropic if given.polytropic is not None else given.isentropic
+        eta = Quantity(value=value, provenance=given.provenance, source=given.source)
+        add(
+            "info",
+            "sim-default",
+            f"{node.id} ({unit}): {'polytropic' if path else 'isentropic'} efficiency "
+            f"{value:g} from the step ({given.provenance})",
+            where,
+            [node.id],
+            f"give specs.{node.id}.efficiency (adiabatic) to simulate it otherwise",
+        )
+    return outlet_pressure, eta, path
+
+
+def _exchanger_sides(
+    nodes: dict[str, Any],
+    ins: dict[str, list[tuple[int, str, StreamDef]]],
+    outs: dict[str, list[tuple[int, str, StreamDef]]],
+    energy: dict[str, list[tuple[int, StreamDef, bool]]],
+    sim: Simulation,
+) -> dict[str, tuple[str, StreamDef]]:
+    """Exchangers drawn as their two sides (ADR 0106): hot step -> (cold step, the energy
+    stream from the hot step into the cold one), where both steps are heaters or coolers with
+    one material stream in and one out. Each step is the side of one exchanger at most."""
+
+    def side(n: str) -> bool:
+        spec = sim.specs.get(n, UnitSpec())
+        kind = spec.unit or reactor_unit(nodes[n]) or unit_of(nodes[n].class_, len(ins[n]))
+        return kind in ("heater", "cooler") and len(ins[n]) == 1 and len(outs[n]) == 1
+
+    ends: dict[str, list[tuple[str, bool, StreamDef]]] = {}
+    for n, attached in energy.items():
+        for _, e, entering in attached:
+            ends.setdefault(e.id, []).append((n, entering, e))
+    found: dict[str, tuple[str, StreamDef]] = {}
+    taken: set[str] = set()
+    for joined in ends.values():
+        if len(joined) != 2 or joined[0][0] == joined[1][0]:
+            continue
+        hot, cold = (joined[1][0], joined[0][0]) if joined[0][1] else (joined[0][0], joined[1][0])
+        if hot in taken or cold in taken or not (side(hot) and side(cold)):
+            continue
+        found[hot] = (cold, joined[0][2])
+        taken |= {hot, cold}
+    return found
+
+
+#: What the steps of an exchanger drawn as two sides may specify.
+_SIDE_SPECS = {"unit", "outlet_temperature", "approach", "duty", "pressure_drop", "min_approach"}
+
+
+def _paired_exchanger(
+    process: Process,
+    hot: str,
+    pair: tuple[str, StreamDef],
+    nodes: dict[str, Any],
+    ins: dict[str, list[tuple[int, str, StreamDef]]],
+    outs: dict[str, list[tuple[int, str, StreamDef]]],
+    energy: dict[str, list[tuple[int, StreamDef, bool]]],
+    sim: Simulation,
+    out: Translation,
+    add: Any,
+    at: Any,
+    case: str,
+) -> dict[str, Any] | None:
+    """The DWSIM heat exchanger of an exchanger drawn as two steps, its *hot* side and the cold
+    side *pair* names with the energy stream joining them (ADR 0106): its id ``<hot>+<cold>``,
+    the hot side's streams first, specified by exactly one of an outlet temperature (on either
+    step), ``approach`` or ``duty``; without any, by the outlet temperature the flowsheet gives
+    one side. None after adding why it cannot be made."""
+    from types import SimpleNamespace
+
+    cold, joining = pair
+    uid = f"{hot}+{cold}"
+    specs = {s: sim.specs.get(s, UnitSpec()) for s in (hot, cold)}
+    failed = []
+
+    def fail(message: str, hint: str, node: str = hot) -> None:
+        add(
+            "error",
+            "sim-spec",
+            f"{uid} (heat_exchanger; the sides {hot} and {cold} joined by {joining.id}): {message}",
+            at(node),
+            [hot, cold],
+            hint,
+        )
+        failed.append(message)
+
+    for s, spec in specs.items():
+        extra = sorted(spec.model_fields_set - _SIDE_SPECS)
+        if extra:
+            fail(
+                f"specs.{s}: {', '.join(extra)} do not apply to a side of an exchanger",
+                f"give specs.{s} outlet_temperature, approach, duty or pressure_drop only",
+                s,
+            )
+    given = [
+        (s, name)
+        for s in (hot, cold)
+        for name in ("outlet_temperature", "approach", "duty")
+        if getattr(specs[s], name) is not None
+    ]
+    temperature = {s: specs[s].outlet_temperature for s in (hot, cold)}
+    hint = (
+        f"give one of specs.{hot}.outlet_temperature (hot side), specs.{cold}.outlet_temperature "
+        f"(cold side), approach or duty (on either step)"
+    )
+    if not given:
+        (_, _, hot_out), (_, _, cold_out) = outs[hot][0], outs[cold][0]
+        from_flowsheet = {
+            s: (stream, q)
+            for s, stream in ((hot, hot_out), (cold, cold_out))
+            if (q := getattr(stream.state.get(case), "temperature", None)) is not None
+            and not ours(q)
+        }
+        if len(from_flowsheet) == 1:
+            ((s, (stream, q)),) = from_flowsheet.items()
+            temperature[s] = q
+            add(
+                "info",
+                "sim-default",
+                f"{uid} (heat_exchanger): the {'hot' if s == hot else 'cold'} side's outlet "
+                f"temperature from stream {stream.id} ({q.value:g}{' ' + q.unit if q.unit else ''}"
+                f", {q.provenance})",
+                at(s),
+                [s, stream.id],
+                hint + " to simulate it otherwise",
+            )
+        else:
+            fail(
+                "nothing fixes the duty"
+                + (": the flowsheet gives both outlet temperatures" if from_flowsheet else ""),
+                hint,
+            )
+    elif len(given) > 1:
+        fail(
+            "give exactly one of the outlet temperatures, approach and duty (given: "
+            + ", ".join(f"{s}.{name}" for s, name in given)
+            + ")",
+            hint,
+        )
+    approach = next((specs[s].approach for s in (hot, cold) if specs[s].approach), None)
+    duty = None
+    for s in (hot, cold):
+        q = specs[s].duty
+        if q is None:
+            continue
+        # heat added to the step's side (negative: removed): the exchanged heat leaves the hot
+        exchanged = -q.value if s == hot else q.value
+        if exchanged <= 0:
+            fail(
+                f"specs.{s}.duty {q.value:g} runs against the energy stream {joining.id}",
+                "the hot side's duty is negative (heat removed), the cold side's positive",
+                s,
+            )
+        duty = q.model_copy(update={"value": abs(q.value)})
+    zero = Quantity(value=0.0, unit="kPa", provenance="assumed")
+    for s in (hot, cold):
+        if specs[s].pressure_drop is None:
+            add(
+                "info",
+                "sim-default",
+                f"{s} ({'hot' if s == hot else 'cold'} side of {uid}): pressure_drop not given, "
+                "0 used",
+                at(s),
+                [s],
+                f"give specs.{s}.pressure_drop",
+            )
+    merged = UnitSpec(
+        hot_outlet_temperature=temperature[hot],
+        cold_outlet_temperature=temperature[cold],
+        duty=duty,
+        approach=approach,
+        hot_pressure_drop=specs[hot].pressure_drop or zero,
+        cold_pressure_drop=specs[cold].pressure_drop or zero,
+    )
+    if failed:
+        return None
+    values = _spec(
+        process, SimpleNamespace(id=uid, ports=[]), "heat_exchanger", merged, [], add, at(hot)
+    )
+    if values is None:
+        return None
+    for s in (hot, cold):  # any other energy stream at a side: not simulated
+        _energy(s, "heat_exchanger", [x for x in energy[s] if x[1].id != joining.id], out, add)
+    out.energies[joining.id] = (uid, "duty_kW")
+    out.bases[uid] = {"basis": UNIT_BASIS["heat_exchanger"]}
+    return {
+        "id": uid,
+        "type": "heat_exchanger",
+        "inlets": [ins[hot][0][2].id, ins[cold][0][2].id],
+        "outlets": [outs[hot][0][2].id, outs[cold][0][2].id],
+        "energies": {},
+        "spec": values,
+        # the steps it is drawn as, the hot side first: the worker checks it is the hotter
+        "steps": [hot, cold],
+    }
+
+
 def _spec(
     process: Process,
     node: Any,
@@ -1690,9 +2063,10 @@ def _spec(
     in_ports: list[str] | None = None,
     streams: list[StreamDef] | None = None,
     case: str | None = None,
+    outlets: list[StreamDef] | None = None,
 ) -> dict[str, Any] | None:
     """The SI specifications of one unit (*out_ports*: the ports of its connected outlets, in
-    order), or None after adding why they do not fit."""
+    order; *outlets*: their streams), or None after adding why they do not fit."""
     fs = process.flowsheet
     ok = True
     here = f"specs.{node.id} in {SIMULATION_FILE}"
@@ -1770,14 +2144,40 @@ def _spec(
 
     values: dict[str, Any] = {}
     if unit in ("compressor", "pump"):
-        one_of("outlet_pressure", "pressure_increase")
-        if spec.efficiency is None:
-            fail("efficiency is not given", f"give specs.{node.id}.efficiency (adiabatic, 0 to 1)")
+        outlet_pressure, eta, path = _machine_defaults(node, unit, spec, outlets, case, add, where)
+        given = [
+            n
+            for n, q in (
+                ("outlet_pressure", outlet_pressure),
+                ("pressure_increase", spec.pressure_increase),
+            )
+            if q is not None
+        ]
+        if len(given) != 1:
+            fail(
+                "give exactly one of outlet_pressure, pressure_increase"
+                + (f" (given: {', '.join(given)})" if given else ""),
+                f"give specs.{node.id}.outlet_pressure, or the pressure of its outlet stream in "
+                "the flowsheet",
+            )
+        if path == "pump-polytropic":
+            fail(
+                "the step's efficiency is polytropic; a pump's is isentropic",
+                f"give the step efficiency: {{isentropic: ...}}, or specs.{node.id}.efficiency",
+            )
+        elif eta is None:
+            fail(
+                "efficiency is not given",
+                f"give specs.{node.id}.efficiency (adiabatic, 0 to 1), or the step's efficiency "
+                "in the flowsheet (isentropic or polytropic)",
+            )
         values = {
-            "outlet_pressure_Pa": pa(spec.outlet_pressure),
+            "outlet_pressure_Pa": pa(outlet_pressure),
             "pressure_increase_Pa": delta_pa(spec.pressure_increase),
-            "efficiency": efficiency(spec.efficiency),
+            "efficiency": efficiency(eta),
         }
+        if path == "polytropic":  # DWSIM's polytropic path; adiabatic models keep their keys
+            values["path"] = "polytropic"
         if unit == "compressor" and (spec.stages or spec.outlet_temperature):
             # a machine with intercoolers: stages of equal pressure ratio, each cooled to the
             # outlet temperature (the last by the aftercooler)
@@ -1824,7 +2224,9 @@ def _spec(
     elif unit == "flash":
         values = {"temperature_K": kelvin(spec.temperature), "pressure_Pa": pa(spec.pressure)}
     elif unit == "heat_exchanger":
-        one_of("hot_outlet_temperature", "cold_outlet_temperature", "duty")
+        one_of("hot_outlet_temperature", "cold_outlet_temperature", "duty", "approach")
+        if spec.approach is not None and spec.approach.value <= 0:
+            fail("approach is the least temperature difference, so positive")
         if spec.duty is not None and spec.duty.value <= 0:
             fail("duty is the heat exchanged, so positive")
         for side in ("hot", "cold"):
@@ -1841,6 +2243,7 @@ def _spec(
             "hot_outlet_temperature_K": kelvin(spec.hot_outlet_temperature),
             "cold_outlet_temperature_K": kelvin(spec.cold_outlet_temperature),
             "duty_kW": kw(spec.duty),
+            "approach_K": delta_k(spec.approach) if spec.approach is not None else None,
             "hot_pressure_drop_Pa": delta_pa(spec.hot_pressure_drop) or 0.0,
             "cold_pressure_drop_Pa": delta_pa(spec.cold_pressure_drop) or 0.0,
         }

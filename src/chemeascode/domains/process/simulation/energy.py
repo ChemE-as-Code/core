@@ -322,7 +322,15 @@ def _exchangers(process, sim, model, out, units, ends, terminals, line) -> dict[
             continue
         uid = u["id"]
         got = units.get(uid) or {}
-        spec = sim.specs.get(uid)
+        # an exchanger drawn as two steps takes min_approach from either (ADR 0106)
+        spec = next(
+            (
+                sim.specs[s]
+                for s in (uid, *u.get("steps", []))
+                if s in sim.specs and sim.specs[s].min_approach is not None
+            ),
+            sim.specs.get(uid),
+        )
         declared = _delta_k(getattr(spec, "min_approach", None)) or _delta_k(sim.min_approach)
         row: dict[str, Any] = {"id": uid, "unit": kind, "min_approach_K": declared}
         sides = []
