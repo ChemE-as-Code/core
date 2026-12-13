@@ -252,10 +252,25 @@ temperature, and neither is guessed: a heat, steam or cold carrier without its t
 steam without its pressure, is reported (info `cheme.lca-carrier-level`). An energy terminal
 without a utility kind gets no carrier (info `cheme.lca-carrier`): the migration of v1's bare
 kWh. An energy product's
-exergy comes from its carrier: 3600 kJ/kWh for electricity, the Carnot factor `1 - T0/T` (cold:
-`T0/T - 1`, T0 = 298.15 K) for heat, steam and cold at a stated temperature, so exported steam
-can share burdens by exergy as a co-product. Linking converts kWh to a factor or activity per MJ
-when the kinds match.
+exergy comes from its carrier, so exported steam can share burdens by exergy as a co-product
+(ADR 0105; T0 = 298.15 K):
+
+- electricity: 3600 kJ/kWh;
+- steam with its pressure: `3600 (1 - T0/Tm)` per kWh, at the mean thermodynamic temperature
+  `Tm = Δh/Δs` at which feed water at the steam's pressure is heated, evaporated and
+  superheated to the supply temperature (IAPWS-IF97 regions 1, 2 and 4, in core without an
+  optional dependency). The feed water is at the utility's `return_temperature` where given,
+  else at an ASSUMED 105 °C deaerator outlet; the exchange's `properties.source` says which. A
+  supply temperature up to 2 K under saturation is read as dry saturated steam. Superheated
+  steam at 115 bar(a) and 520 °C is worth 1704 kJ/kWh (the Carnot factor at 520 °C gave 2247),
+  saturated steam at 15 bar(a) 1279 (1323);
+- heat or cold with a `return_temperature` beyond its supply (a sensible-heat carrier): the
+  Carnot factor at the log-mean of supply and return, `1 - T0/Tm` (cold: `T0/Tm - 1`);
+- otherwise heat, steam (without a pressure, or outside IF97 regions 1, 2 and 4: above
+  165 bar(a), above 800 °C, or well below saturation) and cold at the Carnot factor of the supply
+  temperature `1 - T0/T` (cold: `T0/T - 1`), with the reason in the source.
+
+Linking converts kWh to a factor or activity per MJ when the kinds match.
 
 **Product state.** A material product's `state: {phase, pressure, temperature, purity, basis,
 component, grade}` comes from its streams in the case (what every stream agrees on; gauge

@@ -33,6 +33,7 @@ the plant's life (``operation``: hours per year x life) and shared like the oper
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 
@@ -390,8 +391,9 @@ def inventory(
                     [key],
                 )
             if terminal.kind == "energy":
-                # an energy product's exergy from its carrier (electricity, Carnot factor)
-                exergy, how = _carrier_exergy(carrier)
+                # an energy product's exergy from its carrier (electricity; heat, steam and
+                # cold at the Carnot factor of their mean temperature, ADR 0105)
+                exergy, how = _carrier_exergy(carrier, _return_celsius(process, nodes.get(name)))
             else:
                 exergy = (
                     terminal.exergy / terminal.per_hour
@@ -748,9 +750,35 @@ def _unlevelled(carrier: Carrier) -> str:
     return ", ".join(lacking)
 
 
-def _carrier_exergy(carrier: Carrier | None) -> tuple[float | None, str]:
-    """Exergy per kWh (kJ) of an energy product: 3600 for electricity; heat or steam at T,
-    3600 (1 - T0/T); cold at T < T0, 3600 (T0/T - 1) (the Carnot factor, T0 = 298.15 K)."""
+#: Feed-water temperature (°C) exported steam is raised from where its utility states no return
+#: temperature: ASSUMED, a deaerator outlet (ADR 0105).
+FEED_WATER_C = 105.0
+
+
+def _return_celsius(process: Process, node) -> float | None:
+    """°C: where the utility of an energy terminal leaves (``return_temperature``), if stated."""
+    utility = getattr(node, "utility", None)
+    if utility is None:
+        return None
+    units = process.flowsheet.units
+    return _celsius(getattr(utility, "return_temperature", None), units.temperature)
+
+
+def _carrier_exergy(carrier: Carrier | None, back: float | None = None) -> tuple[float | None, str]:
+    """Exergy per kWh (kJ) of an energy product, and how it was found (ADR 0105).
+
+    - Electricity: 3600.
+    - Steam with its pressure: the kWh are the heat taken up by feed water at the steam's
+      pressure (at *back*, the utility's return temperature, °C, else :data:`FEED_WATER_C`),
+      heated, evaporated and superheated: ``3600 (1 - T0/Tm)`` at the mean thermodynamic
+      temperature ``Tm = Δh/Δs`` of that heating (IAPWS-IF97).
+    - Heat or cold with a return temperature on the far side of the supply (a sensible-heat
+      carrier): ``Tm`` the log-mean of supply and return; heat ``3600 (1 - T0/Tm)``, cold
+      ``3600 (T0/Tm - 1)``.
+    - Otherwise heat, steam or cold at the Carnot factor of their supply temperature T.
+
+    T0 = 298.15 K. No temperature, a fuel, or no exergy above the dead state: None.
+    """
     if carrier is None:
         return None, ""
     if carrier.kind == "electricity":
@@ -758,11 +786,58 @@ def _carrier_exergy(carrier: Carrier | None) -> tuple[float | None, str]:
     if carrier.temperature is None or carrier.kind == "fuel":
         return None, ""
     t = carrier.temperature + 273.15
-    factor = 1 - T0 / t if carrier.kind != "cold" else T0 / t - 1
+    tm, how = t, f"Carnot factor at {carrier.temperature:g} °C, T0 = {T0} K"
+    if carrier.kind == "steam":
+        tm, how = _steam_mean_temperature(carrier, back, how)
+    elif back is not None and (back < carrier.temperature) == (carrier.kind == "heat"):
+        tr = back + 273.15
+        if tr > 0 and tr != t:
+            tm = (t - tr) / math.log(t / tr)
+            how = (
+                f"Carnot factor at the log-mean temperature {tm:.2f} K of {carrier.temperature:g} "
+                f"°C supply and {back:g} °C return, T0 = {T0} K"
+            )
+    factor = 1 - T0 / tm if carrier.kind != "cold" else T0 / tm - 1
     if factor <= 0:
         return None, ""
-    how = f"Carnot factor at {carrier.temperature:g} °C, T0 = {T0} K"
     return round(3600.0 * factor, 6), how
+
+
+def _steam_mean_temperature(carrier: Carrier, back: float | None, carnot: str) -> tuple[float, str]:
+    """``(Tm, how)`` of raising *carrier*'s steam from feed water (ADR 0105); without a pressure
+    or outside IAPWS-IF97 regions 1, 2 and 4: its supply temperature, with *carnot* saying why."""
+    from chemeascode.domains.process.thermodynamics import water
+
+    t = carrier.temperature + 273.15
+    if carrier.pressure is None:
+        return t, (
+            f"{carnot} (steam without a pressure: at its supply temperature, not the mean "
+            "temperature of raising it from feed water)"
+        )
+    feed = FEED_WATER_C if back is None else back
+    try:
+        tm, t_sat, t_steam, t_feed = water.heating_mean_temperature(
+            carrier.pressure / 10, t, feed + 273.15
+        )
+    except water.OutOfRange as failure:
+        return t, f"{carnot} (steam outside the IAPWS-IF97 regions used: {failure})"
+    # within 0.5 K of saturation: a (rounded) saturation temperature
+    state = (
+        f"{carrier.temperature:g} °C"
+        if t_steam - t_sat > 0.5
+        else f"saturated ({t_sat - 273.15:.2f} °C)"
+    )
+    source = "ASSUMED, a deaerator outlet" if back is None else "the utility's return temperature"
+    taken = f"{feed:g} °C ({source}" + (
+        f"; above saturation, taken as saturated liquid at {t_feed - 273.15:.2f} °C)"
+        if t_feed < feed + 273.15
+        else ")"
+    )
+    return tm, (
+        f"Carnot factor at the mean temperature Tm = Δh/Δs = {tm:.2f} K of raising {state} "
+        f"steam at {carrier.pressure:g} bar(a) from feed water at {taken}, IAPWS-IF97, "
+        f"T0 = {T0} K"
+    )
 
 
 def _state(process: Process, case: str, terminal) -> ProductState | None:
