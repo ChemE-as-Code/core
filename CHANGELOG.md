@@ -4,6 +4,15 @@
 
 ### Changed
 
+- `cheme assess lca` prices exported steam at the Carnot factor of the mean temperature at which
+  feed water is heated, evaporated and superheated to it (`Tm = Δh/Δs`, ADR 0105), not of its
+  supply temperature, which overstated its exergy for allocation by 3 % (15 bar(a) saturated) to
+  32 % (115 bar(a), 520 °C). The water properties are IAPWS-IF97 regions 1, 2 and 4 in pure
+  Python (`domains/process/thermodynamics/water.py`, no optional dependency). The feed water is at
+  the utility's `return_temperature`, else an ASSUMED 105 °C deaerator outlet, as the exchange's
+  `properties.source` says. Steam without a pressure keeps the Carnot factor at its supply
+  temperature, and the source says so. Heat and cold with a `return_temperature` take the
+  log-mean of supply and return.
 - `cheme serve` keeps each plant's layout answer in the user cache directory (`$CHEME_CACHE_DIR`,
   else e.g. `~/.cache/cheme-as-code`; ADR 0103), so after a restart the layout page opens at once
   while the plant's files and cheme-as-code are unchanged. Computing it loads each P&ID sheet once
