@@ -4,6 +4,9 @@
 
 ### Changed
 
+- `cheme process simulate`: a DWSIM reactor with one outlet passes its whole effluent, vapour
+  and liquid, on that outlet (ADR 0106), so a flash drawn after it separates them; before, the
+  liquid went to a hidden outlet and failed the run. With two outlets, as before, the vapour and the liquid.
 - `cheme assess lca` prices exported steam at the Carnot factor of the mean temperature at which
   feed water is heated, evaporated and superheated to it (`Tm = Δh/Δs`, ADR 0105), not of its
   supply temperature, which overstated its exergy for allocation by 3 % (15 bar(a) saturated) to
@@ -22,6 +25,18 @@
 
 ### Added
 
+- `cheme process simulate` (DWSIM) takes more from the flowsheet (ADR 0106). A compressor or pump
+  step without specs takes its outlet stream's pressure and the step's `efficiency`
+  (`polytropic` runs DWSIM's polytropic compressor path), each named in a
+  `cheme.process-sim-default` finding. A feed/effluent exchanger drawn as a hot and a cold step
+  joined by one energy stream is one DWSIM heat exchanger (`<hot>+<cold>` in the run record),
+  fixed by one `outlet_temperature`, `approach` (new: DWSIM's pinch-point mode) or `duty` on
+  either step, else by the one outlet temperature the flowsheet gives. A component DWSIM's
+  database lacks is registered from its constants where `process/materials.yaml` marks it
+  `simulator_compound: user-defined` (new field; cubic equations of state only): from the
+  component's own data, else from chemicals and thermo (extra `props`), each constant with its
+  source in the model and in `process/simulation-run.json` (`user_compounds`). A missing
+  constant refuses the case (`cheme.process-sim-user-compound`).
 - The viewer's realistic look draws the plant's surroundings from the site plan: roads with
   kerbs and white edge and centre lines that run on beyond the site, jointed concrete in the paved
   areas, a fence with gates where the roads leave, trees around the site and on its open ground,

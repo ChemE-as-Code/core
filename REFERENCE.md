@@ -2270,6 +2270,31 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   double column). See `examples/process-simulation`
   and `examples/process-separation`.
 
+  From the flowsheet (ADR 0106; `cheme.process-sim-default`, info, names each value taken):
+  a compressor or pump without `outlet_pressure` and `pressure_increase` takes the pressure its
+  outlet stream has in the case (given or assumed), and without `efficiency` the step's
+  `efficiency` (`isentropic`; a compressor's `polytropic` runs DWSIM's polytropic path, a
+  pump refuses one). A heat exchanger drawn as two steps, a hot side and a cold side (each a
+  heater or cooler with one stream in and one out) joined by one energy stream from the hot
+  side to the cold, is one DWSIM heat exchanger `<hot>+<cold>`: exactly one of
+  `outlet_temperature` (on either side's step), `approach` (K, DWSIM's pinch-point mode) or
+  `duty`, else the one outlet temperature the flowsheet gives a side; each step's
+  `pressure_drop` is its side's (0 by default); the energy stream gets the exchanged heat, and a
+  hot side whose inlet is the colder fails the run. A reactor with one outlet passes its whole
+  effluent, vapour and liquid, on it (a flash after it separates them); with two outlets, the
+  vapour and the liquid.
+
+  A component DWSIM's database lacks is registered as a user-defined compound only where
+  `process/materials.yaml` opts in with `simulator_compound: user-defined` on that component:
+  molar mass, critical temperature and pressure, acentric factor, normal boiling point,
+  ideal-gas heat capacity, vapour pressure (and the ideal-gas formation enthalpy where it
+  reacts) from the component's own `molar_mass`, `critical`, `normal_boiling_point`,
+  `ideal_gas` and `vapour_pressure`, else from chemicals and thermo (extra `props`). Each
+  constant is in the model with its source and in the run record (`user_compounds`); an
+  estimated one (Joback) is named in the info finding. A missing constant, an activity-coefficient
+  package, a Gibbs reactor or an equilibrium reaction without `equilibrium_constant` refuses
+  the case (`cheme.process-sim-user-compound`, error, at the component's line).
+
   `simulator: idaes` in `simulation.yaml` (default `dwsim`; ADR 0039) solves the flowsheet in
   the optional IDAES backend instead: the worker runs in the Python `CHEME_IDAES_PYTHON` names
   (with idaes-pse and IPOPT; cheme-as-code never imports IDAES or Pyomo). Its scope is heater,

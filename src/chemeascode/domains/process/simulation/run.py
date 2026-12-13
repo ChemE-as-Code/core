@@ -652,6 +652,12 @@ def _values(
         duty = (out.get("units", {}).get(unit) or {}).get(key)
         if duty is None:
             continue
+        if kinds.get(unit) == "heat_exchanger":
+            # joins the two sides of an exchanger drawn as two steps (ADR 0106): it carries the
+            # heat exchanged, from the hot side to the cold one (the worker checks which is hot)
+            factor = DUTY_UNITS.get(units.duty, 1.0)
+            values[(energy, "duty")] = Quantity(value=_sig(abs(duty) / factor), **stamp)
+            continue
         entering = energy in model.entering
         into = _into_unit(kinds.get(unit, ""), key, duty)
         if into is None:
