@@ -9,7 +9,7 @@ The convention of the plant files (standard library only):
 :func:`convert_units` converts a value between any two units. The units of the convention and
 ``K``, ``°C``, ``Pa``, ``kPa``, ``MPa``, ``bar`` need nothing beyond the standard library, and
 neither does a unit converted to itself (``kg/h`` to ``kg/h``); every other unit goes through Pint
-(extra ``units``). The spellings tools and agents produce are
+(a base dependency, ADR 0107, imported only when needed). The spellings tools and agents produce are
 accepted: ``Celsius``, ``BAR``, ``degrees Fahrenheit``, ``1e5 Pa`` (a numeric factor in the source
 unit), ``m3/h``, ``kg/m3``, ``cm3`` (a power of a length written as a digit). ``Nm3`` (a normal
 cubic metre) is an amount of gas at the normal state the plant declares (the flowsheet's
@@ -88,7 +88,7 @@ def same_unit(left: str, right: str) -> bool:
 TEMPERATURE_UNITS = ("K", "°C")
 
 #: Units converted without Pint: dimension, factor and offset to K, kPa, kg/s or mol/s. The
-#: common mass and molar flows are here so a flow setpoint compares without the ``units`` extra.
+#: common mass and molar flows are here so a flow setpoint compares without loading Pint.
 _LINEAR = {
     "K": ("temperature", 1.0, 0.0),
     "°C": ("temperature", 1.0, 273.15),
@@ -181,12 +181,13 @@ def gas_volume_to_kg(value: float, unit: str, molar_mass: float) -> float:
 
 
 class UnitError(ValueError):
-    """A unit is unknown, malformed or incompatible with the other one, or Pint is missing."""
+    """A unit is unknown, malformed or incompatible with the other one."""
 
 
 class MissingExtra(UnitError):
-    """The conversion needs an optional extra that is not installed (:attr:`extra`, e.g.
-    ``units``); an environment problem, not a wrong unit."""
+    """The conversion needs an optional extra that is not installed (:attr:`extra`); an
+    environment problem, not a wrong unit. Since Pint became a base dependency (ADR 0107) no
+    conversion of this module raises it; it stays for callers that catch it."""
 
     def __init__(self, message: str, extra: str) -> None:
         super().__init__(message)
@@ -290,7 +291,7 @@ def known_unit(unit: Any, choices: Iterable[Any]) -> Any:
     *unit*, so that a UCUM code or another spelling of it is read there (ADR 0096): ``h-1`` is
     ``1/h``, ``kJ/(kg.K)`` is ``kJ/(kg K)``, ``bar{a}`` is ``bar``, ``Cel`` is ``degC``. The same
     unit converts as the identity (0 to 0 and 1 to 1, so ``°C`` is not ``K``) and is not
-    dimensionless (``kg/kg`` is not ``mol/mol``). Anything else, a unit without Pint included, is
+    dimensionless (``kg/kg`` is not ``mol/mol``). Anything else is
     returned as it is, for the caller to refuse."""
     if not isinstance(unit, str):
         return unit
@@ -351,7 +352,7 @@ def convert_units(
     ambient pressure in kPa, needed only between a gauge and an absolute pressure.
 
     Raises :class:`UnitError` (a ``ValueError``) for an unknown or incompatible unit, a gauge
-    conversion without *ambient_kpa*, or a unit that needs Pint when Pint is not installed.
+    conversion without *ambient_kpa*.
     """
     from_unit, to_unit = cheme_unit(from_unit), cheme_unit(to_unit)
     source, source_kind = pressure_kind(from_unit)
@@ -385,16 +386,9 @@ def _convert(value: float, source: str, target: str) -> float:
 
 @functools.cache
 def registry() -> Any:
-    """The one Pint unit registry of the package (extra ``units``)."""
-    try:
-        import pint
-    except ImportError as err:
-        raise MissingExtra(
-            "this unit needs Pint: pip install 'cheme-as-code[units]' (K, °C, Pa, kPa, MPa, bar, "
-            "the (a)/(g) pressure units, kg/s, kg/h, t/h, mol/s, kmol/s and kmol/h work without "
-            "it)",
-            extra="units",
-        ) from err
+    """The one Pint unit registry of the package (Pint is a base dependency, loaded here)."""
+    import pint
+
     ureg = pint.UnitRegistry()
     # a dimension of its own: the amount it stands for depends on the plant's normal conditions
     ureg.define("normal_cubic_meter = [normal_volume]")
@@ -586,7 +580,7 @@ def _convert_pint(value: float, from_unit: str, to_unit: str) -> float:
 
 
 def _convert_pint_as(value: float, from_unit: str, to_unit: str) -> float:
-    ureg = registry()  # first: names the extra when Pint is missing
+    ureg = registry()
     from pint import DimensionalityError, OffsetUnitCalculusError
 
     sources = _parse_both_ways(lambda ci: _parse_source_unit(from_unit, ci))

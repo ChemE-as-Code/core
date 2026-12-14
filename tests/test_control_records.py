@@ -618,7 +618,6 @@ def test_volumetric_flow_units(sep: Path, unit: str):
     ],
 )
 def test_volume_units_written_with_a_digit(unit: str, variable: str, problem: str | None):
-    pytest.importorskip("pint")
     from chemeascode.domains.control.register import unit_problem
 
     assert unit_problem(unit, variable) == problem

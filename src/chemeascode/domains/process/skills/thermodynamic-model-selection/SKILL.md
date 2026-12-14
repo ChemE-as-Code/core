@@ -60,8 +60,7 @@ not in conflict with an activity-coefficient recommendation for the VLE. Do not 
 (`process-design`).
 
 There is no CLI command for the selection itself. Units go through
-`chemeascode.foundation.units`; units other than K, °C, Pa, kPa, MPa, bar and the `(a)`/`(g)`
-pressures need the `units` extra.
+`chemeascode.foundation.units`, which converts any unit Pint knows (no extra needed).
 
 ## Validation and failure handling
 

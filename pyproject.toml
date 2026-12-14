@@ -25,6 +25,10 @@ dependencies = [
     "lxml>=6.1.1",
     # LCA uncertainty (Monte Carlo); already installed with pyDEXPI
     "numpy>=2.0",
+    # foundation.units: every unit conversion beyond its built-in table goes through Pint. A
+    # base dependency, so a converted value, and the gate result it decides, never depends on
+    # the install (ADR 0107, core#92). Imported lazily: a plain import loads no Pint.
+    "pint>=0.24.4",
 ]
 
 [project.optional-dependencies]
@@ -37,8 +41,8 @@ props = ["thermo==0.6.1", "chemicals==1.5.2", "CoolProp==8.0.0"]
 # `cheme process props` with a PC-SAFT package: feos (pinned: its 0.x API and parameter format
 # change between minor versions, ADR 0064).
 saft = ["feos==0.11.0"]
-# foundation.units: conversion between any units through Pint (K, °C and the (a)/(g) pressure
-# units of the process YAML need no extra).
+# Kept so that `cheme-as-code[units]` still installs: Pint is a base dependency (ADR 0107), and
+# the extra repeats it rather than being empty, so every installer sees the extra declared.
 units = ["pint>=0.24.4"]
 # domains/chemistry microkinetics: a mechanism solved by Cantera (a cross-check; the export to
 # Cantera YAML needs no extra); domains/process/furnace: the NASA gas and condensed-phase data
@@ -70,7 +74,6 @@ dev = [
     "chemicals==1.5.2",
     "CoolProp==8.0.0",
     "feos==0.11.0",
-    "pint>=0.24.4",
     "rdkit>=2024.3.5",
     "cantera>=3.2; python_version < '3.15'",
     "pytest-xdist>=3.8",

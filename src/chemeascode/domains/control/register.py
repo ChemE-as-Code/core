@@ -545,26 +545,23 @@ def _time_finding(owner: str, unit: str) -> tuple[Level, str, str]:
 
 
 def not_a_time(unit: str) -> bool:
-    """Whether *unit* is known not to be a time (without Pint only s, ms, min and h are
-    known; any other unit then passes)."""
-    from chemeascode.foundation.units import MissingExtra, UnitError, convert_units
+    """Whether *unit* is not a unit of time."""
+    from chemeascode.foundation.units import UnitError, convert_units
 
     if unit in _TIME_UNITS:
         return False
     try:
         convert_units(1.0, unit, "s")
-    except UnitError as failure:
-        return not isinstance(failure, MissingExtra)
+    except UnitError:
+        return True
     return False
 
 
 def unit_problem(unit: str, variable: str | None) -> str | None:
-    """Why *unit* does not fit a value of *variable*, or None (also when it cannot be told
-    without Pint)."""
+    """Why *unit* does not fit a value of *variable*, or None."""
     from chemeascode.foundation.units import (
         PRESSURE_UNITS,
         TEMPERATURE_UNITS,
-        MissingExtra,
         UnitError,
         convert_units,
     )
@@ -581,8 +578,6 @@ def unit_problem(unit: str, variable: str | None) -> str | None:
     for reference in references:
         try:
             convert_units(1.0, unit, reference)
-            return None
-        except MissingExtra:
             return None
         except UnitError:
             pass

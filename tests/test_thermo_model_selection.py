@@ -4,7 +4,6 @@ Ported from LLM4ChemE (tests/tools/test_ruledb_inference_engine.py,
 test_thermo_model_selection_tool.py and the knowledge-base fixtures of its conftest.py).
 """
 
-from importlib.util import find_spec
 from pathlib import Path
 
 import pytest
@@ -34,12 +33,7 @@ def _run_outside_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ("pressure_value", "pressure_unit", "expected_band"),
     [
         (50.0, "bar", "high"),
-        pytest.param(
-            1.0,
-            "atm",
-            "not_extreme",
-            marks=pytest.mark.skipif(find_spec("pint") is None, reason="needs the units extra"),
-        ),
+        (1.0, "atm", "not_extreme"),
         (10.0, "kPa", "vacuum"),
     ],
 )

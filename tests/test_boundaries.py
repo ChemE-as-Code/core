@@ -45,6 +45,7 @@ LAZY_ONLY = {
     "thermo",
     "chemicals",
     "resvg_py",
+    # a base dependency (ADR 0107), loaded only by a conversion outside foundation.units' table
     "pint",
     "rdkit",
     "bw2data",
@@ -353,7 +354,8 @@ BASIC_IMPORTS = [
     "chemeascode.project.impact",
     "chemeascode.templates.install",
 ]
-#: Optional extras (props, serve, png, units, chemistry) and the CLI library.
+#: Optional extras (props, serve, png, chemistry, ...), the CLI library and the base dependencies
+#: loaded only when needed (Pint, plant_formats).
 OPTIONAL = [
     "thermo",
     "chemicals",

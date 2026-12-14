@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Pint is a base dependency (ADR 0107, core#92): every unit converts on every install, so a
+  finding or gate result no longer depends on whether the `units` extra was installed. The
+  `units` extra stays as an alias and adds nothing; `foundation.units` no longer raises
+  `MissingExtra`.
 - `cheme process simulate`: a DWSIM reactor with one outlet passes its whole effluent, vapour
   and liquid, on that outlet (ADR 0106), so a flash drawn after it separates them; before, the
   liquid went to a hidden outlet and failed the run. With two outlets, as before, the vapour and the liquid.

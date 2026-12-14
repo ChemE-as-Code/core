@@ -249,4 +249,5 @@ nav:
       - "0104 Adiabatic mixer outlet temperature in propagate": adr/0104-adiabatic-mixer-outlet-temperature-in-propagate.md
       - "0105 Exergy of exported steam at its mean temperature": adr/0105-exergy-of-exported-steam-at-its-mean-temperature.md
       - "0106 DWSIM units from the flowsheet and user-defined compounds": adr/0106-dwsim-units-from-the-flowsheet-and-user-defined-compounds.md
+      - "0107 Pint is a base dependency": adr/0107-pint-is-a-base-dependency.md
       - Template: adr/template.md
