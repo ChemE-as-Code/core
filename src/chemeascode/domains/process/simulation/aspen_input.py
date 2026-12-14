@@ -522,7 +522,10 @@ class _Writer:
             (spec["heavy_key_in_distillate"], outs[0], hk, "RECOVH"),
         ):
             ds = self.names("spec", f"{uid}{variable[-1]}")
-            tol = max(abs(target) * 1e-4, 1e-12)
+            # 1 % of the target: near full recovery the key's fraction follows 1 - RECOVL, and a
+            # tighter tolerance asks for RECOVL beyond the secant's step (V14 stopped with
+            # "manipulated parameter not changing" at 1e-4 on methanol-1's C202)
+            tol = max(abs(target) * 1e-2, 1e-12)
             self.specs.append(
                 "\n".join(
                     [
