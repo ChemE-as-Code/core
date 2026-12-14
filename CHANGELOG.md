@@ -42,7 +42,7 @@
   areas, a fence with gates where the roads leave, trees around the site and on its open ground,
   and fields beyond. It is scenery only: not picked, exported or measured. Its haze and bloom are
   lighter, so the plant stays crisp at the site's distance.
-- Railways, car parks and truck loading bays in the site plan (ADR 0107): `railways:` (`points`,
+- Railways, car parks and truck loading bays in the site plan (ADR 0108): `railways:` (`points`,
   `gauge`, `width` kept clear) and the area kinds `parking` and `loading`. `cheme validate` keeps
   equipment and buildings off a railway (`cheme.layout-clash`), and checks its id and that it lies
   in the site. `/api/layout` answers `railways`; the viewer draws each one as a ballast bed with
