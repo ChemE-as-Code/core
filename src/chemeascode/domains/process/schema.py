@@ -2714,8 +2714,19 @@ class MachineEfficiency(Strict):
         return self
 
 
+class Intercooling(Strict):
+    """The gas temperature after each intercooler of a multi-stage compressor (ADR 0102)."""
+
+    temperature: float = Field(
+        gt=0, description="K: the gas leaving each intercooler (the suction of stages 2 to n)."
+    )
+    provenance: Provenance
+    source: str = Field(default="", description="Where it comes from (cooling water + approach).")
+
+
 class Machine(Strict):
-    """The efficiency of a compressor or pump (ADR 0102)."""
+    """The efficiency of a compressor or pump (ADR 0102), a compressor's stages and
+    intercooling."""
 
     efficiency: MachineEfficiency | None = Field(
         default=None,
@@ -2725,6 +2736,27 @@ class Machine(Strict):
         "inlet and both pressures (ideal gas, or the liquid's molar volume).",
         exclude_if=lambda value: value is None,  # a node's dump stays as it was
     )
+    stages: int | None = Field(
+        default=None,
+        ge=1,
+        description="A compressor with efficiency: its number of stages, of equal pressure "
+        "ratio, each at the efficiency; between stages the gas is cooled to "
+        "intercooling.temperature (required from 2 stages).",
+        exclude_if=lambda value: value is None,  # a node's dump stays as it was
+    )
+    intercooling: Intercooling | None = Field(
+        default=None,
+        description="A compressor of 2 or more stages: the gas temperature after each "
+        "intercooler. cheme process propagate writes the intercoolers' heat on the step's one "
+        "heat energy stream (to a cooling utility), else reports it.",
+        exclude_if=lambda value: value is None,  # a node's dump stays as it was
+    )
+
+    @model_validator(mode="after")
+    def _intercooled_stages(self) -> Machine:
+        if self.intercooling is not None and (self.stages or 1) < 2:
+            raise ValueError("intercooling: give stages: 2 or more")
+        return self
 
 
 class Recovery(Strict):

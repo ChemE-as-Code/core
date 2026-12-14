@@ -154,4 +154,5 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0104](0104-adiabatic-mixer-outlet-temperature-in-propagate.md) | Propagate writes the outlet temperature of an adiabatic mixer | Proposed | 2026-12-11 |
 | [0105](0105-exergy-of-exported-steam-at-its-mean-temperature.md) | The exergy of exported steam at the mean temperature of raising it | Proposed | 2026-12-13 |
 | [0106](0106-dwsim-units-from-the-flowsheet-and-user-defined-compounds.md) | DWSIM units from the flowsheet, and user-defined compounds by opt-in | Proposed | 2026-12-13 |
+| [0107](0107-carrier-of-a-steam-utility-product-counted-in-kg.md) | The carrier of a steam utility product counted in kg | Proposed | 2026-12-14 |
 | [0108](0108-pint-is-a-base-dependency.md) | Pint is a base dependency | Accepted | 2026-12-14 |

@@ -586,7 +586,8 @@ def _energy(dataset: LciDataset, masses: dict[str, float] | None = None) -> Ener
                 add(found.inputs, carrier.kind, exchange.amount)
             else:
                 add(found.outputs, f"{carrier.kind} exported", exchange.amount)
-        elif exchange.unit in ("kg", "Nm3") and carrier is not None:
+        elif exchange.unit in ("kg", "Nm3") and carrier is not None and carrier.kind != "steam":
+            # a steam carrier on a material exchange states its grade (ADR 0107), not a fuel
             kg = exchange.amount if exchange.unit == "kg" else (masses or {}).get(exchange.key)
             if kg is None and exchange.unit == "Nm3":
                 # a fuel outside the mass balance (balance_exclusion) still has a molar mass
