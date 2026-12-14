@@ -25,6 +25,8 @@ separate list of railways (chosen).
   strip kept clear along the track for the ballast bed and the rolling stock (default 4 m,
   ASSUMED); `gauge` must be less than `width`.
 - `Area.kind` adds `parking` (a car park) and `loading` (a truck loading bay).
+- A `loading` area may overlap another area (`cheme.layout-area-overlap` skips it, as it
+  skips a bund): a truck loading bay usually lies within the storage area it serves.
 - `cheme validate` treats a railway like a road for placement: equipment and buildings on its
   clear strip are `cheme.layout-clash` errors ("stands on railway RW-1"), a railway outside the
   site is `cheme.layout-outside-site`, a repeated railway id `cheme.layout-duplicate`.
