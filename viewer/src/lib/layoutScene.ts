@@ -49,6 +49,7 @@ export type ItemKind =
   | "building"
   | "area"
   | "road"
+  | "railway"
   | "rack"
   | "nozzle"
   | "envelope"
@@ -113,6 +114,8 @@ export interface SolidSpec {
   clash: boolean;
   /** The item a click on this solid selects (its `kind:id`). */
   item: string;
+  /** Surface hint of the studio and realistic looks (default: by layer). */
+  material?: string | undefined;
 }
 
 export interface LinesSpec {
@@ -196,7 +199,13 @@ export interface SceneSpec {
   /** Generated proposals to review by what they are (`stair`, `ladder`, `penetration`, ...). */
   proposals: Map<string, string[]>;
   /** Roads and paved areas as declared, for the scenery of the realistic look (`layoutSite.ts`). */
-  ground: { roads: { id: string; points: XY[]; width: number }[]; areas: { id: string; box: [number, number, number, number]; kind: string }[] };
+  ground: {
+    roads: { id: string; points: XY[]; width: number }[];
+    areas: { id: string; box: [number, number, number, number]; kind: string }[];
+    railways: { id: string; points: XY[]; gauge: number; width: number }[];
+    /** Outside wall panels of the buildings, where the realistic look puts windows. */
+    walls: WallPanel[];
+  };
 }
 
 export interface Legend {
@@ -224,8 +233,29 @@ export const AREA_COLORS: Record<string, string> = {
   road: "#9aa1a9",
   reserved: "#a066d3",
   building: "#7c8a9c",
+  parking: "#6b7280",
+  loading: "#c2853d",
 };
+/** Surface hints of the area kinds that are not concrete. */
+const AREA_MATERIAL: Record<string, string> = { parking: "asphalt" };
 export const AREA_DEFAULT_COLOR = "#9aa1a9";
+export const RAILWAY_COLOR = "#8b8378";
+export const RAIL_COLOR = "#5f5a55";
+/** A track: ballast bed (`bed` m wider than the gauge, `bedHeight` high), top of the sleepers, rail section, m. */
+export const RAIL = { bed: 1.8, bedHeight: 0.3, sleeperTop: 0.4, rail: 0.1 };
+
+/**
+ * An outside wall panel of a building: centre, full size (along the wall, through it, height),
+ * rotation about +z, the building's centre (which side is inside) and its storeys as
+ * [elevation, height], for the rows of windows.
+ */
+export interface WallPanel {
+  center: Vec3;
+  size: Vec3;
+  rotationZ: number;
+  inside: XY;
+  storeys: [number, number][];
+}
 
 /** Equipment colours by keyword in the type (DEXPI class names or plain words), with the legend's name for each group. Never red. */
 export const TYPE_COLORS: [RegExp, string, string][] = [
@@ -348,6 +378,7 @@ export function clashKeys(layout: Layout): Set<string> {
   for (const e of layout.equipment ?? []) check("equipment", e.tag, e.clash);
   for (const b of layout.buildings ?? []) check("building", b.id, b.clash);
   for (const r of layout.roads ?? []) check("road", r.id, r.clash);
+  for (const r of layout.railways ?? []) check("railway", r.id, r.clash);
   for (const r of layout.racks ?? []) check("rack", r.id, r.clash);
   for (const a of layout.areas ?? []) if (a.kind === "road") check("area", a.id, a.clash);
   return keys;
@@ -374,6 +405,7 @@ const FINDING_KINDS: ItemKind[] = [
   "building",
   "rack",
   "road",
+  "railway",
   "area",
 ];
 
@@ -664,6 +696,7 @@ export function buildScene(layout: Layout, options: { sheets?: Sheet[] | undefin
       opacity: 0.22,
       clash: areaClash,
       item: key,
+      material: AREA_MATERIAL[kind],
     });
     labels.push({ key: `name:${key}`, layer: "areas", toggle: "names", style: "name", text: area.id, position: [(x0 + x1) / 2, (y0 + y1) / 2, AREA_THICKNESS], clash: areaClash, item: key, priority: LABEL_PRIORITY.area });
   }
@@ -691,6 +724,45 @@ export function buildScene(layout: Layout, options: { sheets?: Sheet[] | undefin
     });
     const edges = offsetPolyline(road.points, width / 2);
     for (const [x, y] of [...edges.left, ...edges.right]) extend(bounds, x, y, 0);
+  }
+
+  for (const railway of layout.railways ?? []) {
+    if (railway.points.length < 2) continue;
+    const gauge = positive(railway.gauge, 1.435);
+    const width = positive(railway.width, 4);
+    const key = `railway:${railway.id}`;
+    const railClash = clash.has(key);
+    items.set(
+      key,
+      item("railway", railway.id, { title: railway.title ?? null, details: [["gauge", `${fmt(gauge)} m`], ["clear width", `${fmt(width)} m`], ["points", String(railway.points.length)]], clash: railClash }),
+    );
+    const bed = gauge + RAIL.bed;
+    stripSegments(railway.points, bed / 2).forEach((seg, i) => {
+      solids.push({
+        key: `${key}:${i}`,
+        layer: "roads",
+        shape: "box",
+        axis: "z",
+        center: [seg.center[0], seg.center[1], RAIL.bedHeight / 2],
+        size: [seg.length, bed, RAIL.bedHeight],
+        rotationZ: seg.angle,
+        color: railClash ? CLASH_COLOR : RAILWAY_COLOR,
+        opacity: 1,
+        clash: railClash,
+        item: key,
+        material: "ballast",
+      });
+    });
+    // The two rails, on the sleepers.
+    const rails = offsetPolyline(railway.points, gauge / 2);
+    const z = RAIL.sleeperTop + RAIL.rail / 2;
+    const segments: [Vec3, Vec3][] = [];
+    for (const side of [rails.left, rails.right]) for (let i = 1; i < side.length; i++) segments.push([[...side[i - 1]!, z], [...side[i]!, z]]);
+    lines.push({ key: `${key}:rails`, layer: "roads", color: RAIL_COLOR, segments, clash: railClash, item: key, members: RAIL.rail });
+    const edges = offsetPolyline(railway.points, width / 2);
+    for (const [x, y] of [...edges.left, ...edges.right]) extend(bounds, x, y, 0);
+    const mid = railway.points[Math.floor((railway.points.length - 1) / 2)]!;
+    labels.push({ key: `name:${key}`, layer: "roads", toggle: "names", style: "name", text: railway.id, position: [mid[0], mid[1], RAIL.sleeperTop + 0.3], clash: railClash, item: key, priority: LABEL_PRIORITY.area });
   }
 
   for (const rack of layout.racks ?? []) {
@@ -936,6 +1008,8 @@ export function buildScene(layout: Layout, options: { sheets?: Sheet[] | undefin
     ground: {
       roads: (layout.roads ?? []).filter((r) => r.points.length >= 2).map((r) => ({ id: r.id, points: r.points, width: positive(r.width, 6) })),
       areas: (layout.areas ?? []).map((a) => ({ id: a.id, box: a.box, kind: a.kind ?? "" })),
+      railways: (layout.railways ?? []).filter((r) => r.points.length >= 2).map((r) => ({ id: r.id, points: r.points, gauge: positive(r.gauge, 1.435), width: positive(r.width, 4) })),
+      walls: wallPanels(layout),
     },
   };
 }
@@ -960,7 +1034,63 @@ export function solidPrim(s: SolidSpec): Prim {
 }
 
 function solidMesh(s: SolidSpec): MeshSpec {
-  return { key: s.key, layer: s.layer, item: s.item, prim: solidPrim(s), color: s.color, material: SOLID_MATERIAL[s.layer] ?? "shell", opacity: s.opacity, source: "declared", clash: s.clash };
+  return { key: s.key, layer: s.layer, item: s.item, prim: solidPrim(s), color: s.color, material: s.material ?? SOLID_MATERIAL[s.layer] ?? "shell", opacity: s.opacity, source: "declared", clash: s.clash };
+}
+
+/**
+ * The outside wall panels of the buildings: the model's cladding panels (cut around the doors and
+ * louvres), else the four sides of each enclosed level of the placement boxes. A building that
+ * declares windows of its own gets none drawn for it.
+ */
+export function wallPanels(layout: Layout): WallPanel[] {
+  const out: WallPanel[] = [];
+  const model = layout.model;
+  if (model) {
+    for (const b of model.buildings ?? []) {
+      if ((b.openings ?? []).some((o) => o.kind === "window")) continue;
+      const [x0, y0, x1, y1] = b.footprint;
+      const inside: XY = [(x0 + x1) / 2, (y0 + y1) / 2];
+      const levels = [...b.levels].sort((p, q) => p.elevation - q.elevation);
+      const top = b.heights?.[1] ?? Math.max(...levels.map((l) => l.elevation));
+      const storeys: [number, number][] = [];
+      levels.forEach((l, i) => {
+        if (l.kind === "roof" || l.kind === "platform") return;
+        const next = levels[i + 1]?.elevation ?? top;
+        if (next > l.elevation) storeys.push([l.elevation, next - l.elevation]);
+      });
+      for (const part of b.parts ?? []) {
+        if (part.material !== "cladding" || !part.centre || !part.size || part.size.length < 3) continue;
+        let [sx, sy, sz] = part.size as number[];
+        let angle = deg(part.rotation_deg ?? 0);
+        // Along the wall first.
+        if (sy! > sx!) {
+          [sx, sy] = [sy, sx];
+          angle += Math.PI / 2;
+        }
+        out.push({ center: [part.centre[0], part.centre[1], part.centre[2]], size: [sx!, sy!, sz!], rotationZ: angle, inside, storeys });
+      }
+    }
+    return out;
+  }
+  for (const b of layout.buildings ?? []) {
+    const angle = deg(b.rotation_deg);
+    const inside = rotateXY([b.origin[0] + b.width / 2, b.origin[1] + b.depth / 2], angle, b.origin);
+    for (const level of buildingLevels(b)) {
+      if (level.slab != null) continue;
+      const storeys: [number, number][] = [[level.elevation, level.height]];
+      const z = level.elevation + level.height / 2;
+      for (const [lx, ly, length, along] of [
+        [b.width / 2, 0, b.width, 0],
+        [b.width / 2, b.depth, b.width, 0],
+        [0, b.depth / 2, b.depth, Math.PI / 2],
+        [b.width, b.depth / 2, b.depth, Math.PI / 2],
+      ] as const) {
+        const [cx, cy] = rotateXY([b.origin[0] + lx, b.origin[1] + ly], angle, b.origin);
+        out.push({ center: [cx, cy, z], size: [length, 0, level.height], rotationZ: angle + along, inside, storeys });
+      }
+    }
+  }
+  return out;
 }
 
 /** Walkable building levels from the placement data (when there is no model). */
@@ -981,6 +1111,7 @@ export function legend(layout: Layout): Legend {
     if (kind && !areas.has(kind)) areas.set(kind, AREA_COLORS[kind] ?? AREA_DEFAULT_COLOR);
   }
   if ((layout.roads ?? []).length && !areas.has("road")) areas.set("road", ROAD_COLOR);
+  if ((layout.railways ?? []).length) areas.set("railway", RAILWAY_COLOR);
   if ((layout.racks ?? []).length) areas.set("pipe rack", RACK_COLOR);
   if ((layout.buildings ?? []).length && !areas.has("building")) areas.set("building", BUILDING_COLOR);
   const equipmentTypes: GroupInput[] = (layout.equipment ?? []).map((e) => ({ label: e.type ?? "unknown type", color: equipmentColor(e.type), group: equipmentGroup(e.type) }));

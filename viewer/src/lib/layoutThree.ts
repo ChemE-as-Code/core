@@ -31,7 +31,7 @@ import { declutter, distanceFade, labelRange, type ScreenLabel } from "./labelDe
 import { EYE_HEIGHT, frustumCorners, measure, provenanceColor, REVIEW_COLOR, ringBasis, sectionPlanes, snapFloor, stepFloor, type Box3 } from "./layoutModel";
 import { createPhoto, PHOTO_SUN, photoGrain, setGrain, type Photo } from "./layoutPhoto";
 import { createRealism, GRATING_PITCH, gratingTexture, REAL_SURFACE, type Realism } from "./layoutRealism";
-import { sceneryObject, type SceneryObject } from "./layoutScenery";
+import { SCENERY_LAYERS, sceneryObject, type SceneryObject } from "./layoutScenery";
 import { buildScenery } from "./layoutSite";
 
 export interface Theme {
@@ -251,6 +251,13 @@ export const PHOTO_LIGHT = { sun: 3.8, sunColor: "#fff0d8", environment: 0.28, b
 export const PHOTO_DESATURATE = 0.25;
 /** Photo look: area slabs become concrete paving with a trace of their colour. */
 const PHOTO_AREA = { color: new THREE.Color("#b4b0a6"), mix: 0.9, opacity: 1 };
+/**
+ * Photo look: the building envelope (cladding, roof, doors, louvres, fire walls, and the placement
+ * boxes of buildings without a model) is solid, as built; x-ray still sees through it.
+ */
+const PHOTO_SOLID = new Set(["cladding", "roof", "door", "louvre", "fire_wall"]);
+/** Photo look: paint of the building envelope (sRGB) in place of its diagram colour. */
+const PHOTO_PAINT: Record<string, string> = { cladding: "#d2d5d5", roof: "#7d848a", door: "#5a6a7a", louvre: "#9a9fa4" };
 
 const LOD_NAMES = ["", ":envelope", ":detail"];
 /** Within this distance of the camera (m) the detail (LOD 2) parts draw in `auto` detail. */
@@ -988,10 +995,11 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     if (colorMode === "provenance") return color.set(m.review ? REVIEW_COLOR : provenanceColor(m.source));
     if (m.clash) return color.copy(CLASH);
     if (colorMode === "class" && m.classColor) return color.set(m.classColor);
-    const real = surfaceLook !== "normal" ? REAL_SURFACE[m.material]?.color : undefined;
+    const real = surfaceLook === "realistic" ? (PHOTO_PAINT[m.material] ?? REAL_SURFACE[m.material]?.color) : surfaceLook !== "normal" ? REAL_SURFACE[m.material]?.color : undefined;
     color.set(real ?? m.color);
     if (surfaceLook === "realistic") {
-      if (m.layer === "areas") return color.lerp(PHOTO_AREA.color, PHOTO_AREA.mix);
+      // Concrete paving; car parks (asphalt) keep their own surface.
+      if (m.layer === "areas" && m.material === "area") return color.lerp(PHOTO_AREA.color, PHOTO_AREA.mix);
       const grey = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722;
       color.lerp(greyColor.setRGB(grey, grey, grey), PHOTO_DESATURATE);
     }
@@ -1051,6 +1059,9 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       // damped to a tint, and the ground still reads as a dark-theme ground.
       // The realistic look is daylight in either theme.
       if (batch.layer === "areas" && photo) opacity = PHOTO_AREA.opacity;
+      if (photo && (PHOTO_SOLID.has(batch.material) || (batch.material === "building" && opacity >= 0.15))) opacity = 1;
+      // With a model, its wall panels are the building: the placement boxes would cover the doors.
+      mat.visible = !(photo && spec.hasModel && batch.material === "building");
       if (batch.layer === "areas" && dark && !photo) opacity = real ? opacity * DARK_REAL_AREA_DAMP : Math.min(opacity * DARK_AREA_BOOST, 0.6);
       if (xray && opacity >= 1) opacity = 0.22;
       const transparent = opacity < 1;
@@ -1281,6 +1292,10 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       renderer.render(scene, camera);
     }
   }
+  /** Scenery shows with its layer; the windows not in x-ray, where the walls they sit on fade. */
+  function sceneryVisible(layer: string): boolean {
+    return (groups.get(layer)?.visible ?? true) && !(layer === "buildings" && xray);
+  }
   function setLook(next: Look): void {
     if (next === surfaceLook) return;
     surfaceLook = next;
@@ -1303,7 +1318,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       photo.enable(true);
       if (!scenery) {
         scenery = sceneryObject(buildScenery(spec), plantCentre);
-        for (const layer of ["roads", "areas", "site"]) scenery.setLayer(layer, groups.get(layer)?.visible ?? true);
+        for (const layer of SCENERY_LAYERS) scenery.setLayer(layer, sceneryVisible(layer));
       }
       scene.add(scenery.group);
     } else {
@@ -1490,7 +1505,10 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     const visible = batches.filter((b) => b.mesh.visible && b.mesh.parent?.visible).map((b) => b.mesh);
     const hits = raycaster.intersectObjects(visible, false).filter((h) => !section || insideBox(section, h.point));
     // Prefer solid things over the translucent shells, zones and envelopes around them.
-    const solid = hits.find((h) => batches[h.object.userData.batch as number]!.baseOpacity >= 1);
+    const solid = hits.find((h) => {
+      const mat = batches[h.object.userData.batch as number]!.mesh.material;
+      return mat.visible && mat.opacity >= 1;
+    });
     const hit = solid ?? hits[0];
     if (!hit || !hit.face) return null;
     const batch = batches[hit.object.userData.batch as number]!;
@@ -1667,7 +1685,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       updateLabels();
     } else {
       group(layer).visible = visible;
-      scenery?.setLayer(layer, visible);
+      scenery?.setLayer(layer, sceneryVisible(layer));
     }
     requestRender();
   }
@@ -1738,6 +1756,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     },
     setXray(on) {
       xray = on;
+      scenery?.setLayer("buildings", sceneryVisible("buildings"));
       applyOpacity();
       requestRender();
     },
