@@ -32,6 +32,16 @@
 
 ### Added
 
+- `cheme process aspen-input` drafts an Aspen Plus model from the case's translated flowsheet
+  (ADR 0109). It writes an input file `process/aspen/<plant>.inp` and a drafted `aspen:`
+  section, `<plant>.mapping.yaml`, for review in Aspen before the reviewed `.bkp` is committed
+  and run (ADR 0097). Each block form was run on Aspen Plus V14: two heaters joined by a heat
+  stream for a two-stream exchanger, `DSTWU` with design specs on its key recoveries, only the
+  tears a cycle still needs, and named databanks. What the input language cannot say is refused
+  (`cheme.aspen-input-unsupported`), and what Aspen means differently is flagged
+  (`cheme.aspen-input-review`). New skills: `aspen-plus-input-language` (the draft, its
+  keywords and the batch engine's diagnostics) and `aspen-plus-com-tree` (scripted work on the
+  COM tree).
 - `cheme process propagate`: a compressor with `efficiency:` may have `stages: n` of equal
   pressure ratio with `intercooling: {temperature: K, provenance, source}` (core#411, ADR 0102).
   It writes the stages' total shaft power, the last stage's discharge temperature and the
