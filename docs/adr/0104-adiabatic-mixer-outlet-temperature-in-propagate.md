@@ -1,4 +1,4 @@
-# 0102. Propagate writes the outlet temperature of an adiabatic mixer
+# 0104. Propagate writes the outlet temperature of an adiabatic mixer
 
 - **Status:** Proposed
 - **Date:** 2026-12-11

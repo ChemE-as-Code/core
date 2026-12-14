@@ -30,6 +30,8 @@ from typing import Any
 
 import numpy as np
 
+from chemeascode.domains.assessment.lca.net import net
+
 # the pedigree factors are shared with the reactors' sampling: one table, in foundation
 from chemeascode.foundation.uncertainty import PEDIGREE as PEDIGREE
 from chemeascode.foundation.uncertainty import pedigree_gsd2
@@ -242,9 +244,10 @@ def monte_carlo(inventory, impacts, categories, scope, factors, fu_kg: float) ->
         else:
             quantity = amount(impact.key) * scale
         totals[impact.category] += quantity * impact.factor * background.get(impact.basis, one)
-    deterministic = {c.id: 0.0 for c in categories}
+    terms: dict[str, list[float]] = {c.id: [] for c in categories}
     for impact in impacts:
-        deterministic[impact.category] += impact.value
+        terms[impact.category].append(impact.value)
+    deterministic = {k: net(v) for k, v in terms.items()}
     result = Result(n, settings.seed, varied=sorted(inputs), bases=dict(sorted(bases.items())))
     for category in categories:
         result.statistics.append(

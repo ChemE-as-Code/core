@@ -14,7 +14,7 @@
 
 cheme-as-code runs an Aspen Plus model that your engineers built and reviewed. It can draft
 that model from the flowsheet as an input file
-([below](#drafting-the-model-from-the-flowsheet), ADR 0103), but only the reviewed model runs.
+([below](#drafting-the-model-from-the-flowsheet), ADR 0107), but only the reviewed model runs.
 You commit the model file, and `process/simulation.yaml` declares four things, each with a
 unit:
 
@@ -254,7 +254,7 @@ the stored solution. An unconverged run is recorded in
 ## Drafting the model from the flowsheet
 
 `cheme process aspen-input` writes the case's translated model, the one DWSIM gets, as an Aspen
-Plus input file ([ADR 0103](../adr/0103-generated-aspen-plus-input-files.md)):
+Plus input file ([ADR 0107](../adr/0107-generated-aspen-plus-input-files.md)):
 
 ```console
 $ cheme process aspen-input --case design

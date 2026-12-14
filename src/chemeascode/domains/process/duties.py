@@ -1074,7 +1074,9 @@ def rules(process: Any) -> list[Any]:
                     hint="name the port (kind: energy) of the stream that carries its heat",
                 )
             )
-        elif duty_model(node) is None or (key == "blocks" and process.inside(node.id)):
+        elif (duty_model(node) is None and not _machine(node)) or (
+            key == "blocks" and process.inside(node.id)
+        ):
             findings.append(
                 Finding(
                     FLOWSHEET_FILE,
@@ -1084,11 +1086,18 @@ def rules(process: Any) -> list[Any]:
                     line=line,
                     ids=[node.id],
                     hint="energy_port is for a batch or semi-batch reactor, a still:, a "
-                    "crystallizer:, a conversion, equilibrium or gibbs step (without steps "
-                    "inside); remove it",
+                    "crystallizer:, a conversion, equilibrium or gibbs step, a compressor or "
+                    "pump with efficiency: (without steps inside); remove it",
                 )
             )
     return findings + duty_rules(process)
+
+
+def _machine(node: Any) -> bool:
+    """Whether *node* is a compressor or pump with an ``efficiency:`` (ADR 0102)."""
+    from chemeascode.domains.process.machines import machine_model
+
+    return getattr(node, "efficiency", None) is not None and machine_model(node) is not None
 
 
 def _vessel_metal_rules(process: Any, node: Any, at: list[Any]) -> list[Any]:

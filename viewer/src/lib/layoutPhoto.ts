@@ -117,9 +117,14 @@ export function photoGrain(material: string): Grain | null {
 /** The gravel and compacted ground of the site. */
 export const SITE_GROUND: Grain = { scale: 3, bump: 0.004, rough: 0.04, tint: 0.22, dirt: 0, dust: 0 };
 const SITE_GROUND_COLOR = "#8e8a80";
-/** The land around the site: dry grass and soil in patches. */
-const LAND: Grain = { scale: 1.5, bump: 0.006, rough: 0.04, tint: 0.3, dirt: 0, dust: 0 };
-const LAND_COLOR = "#6f7550";
+/** The land around the site: grass, and further out fields ({@link FIELDS}). */
+const LAND: Grain = { scale: 1.5, bump: 0.006, rough: 0.04, tint: 0.12, dirt: 0, dust: 0 };
+const LAND_COLOR = "#77824f";
+/**
+ * Fields beyond the trees around the site: a grid of plots (m) in a few crop colours (sRGB), each
+ * with rows in its own direction, from `start` m beyond the site's edge.
+ */
+export const FIELDS = { plot: [110, 75] as const, start: 85, colors: ["#a69a62", "#7f8b4c", "#8d7a57", "#6b7f45", "#b3a66f"] };
 
 /** Value noise and its octaves in world space, shared by every patched material. */
 const NOISE = /* glsl */ `
@@ -402,8 +407,35 @@ export function createPhoto(renderer: THREE.WebGLRenderer, scene: THREE.Scene, c
     shader.uniforms.photoCentre = { value: options.centre };
     shader.uniforms.photoHorizon = { value: horizon };
     shader.uniforms.photoReach = { value: reach };
+    shader.uniforms.photoSite = { value: new THREE.Vector4(groundBox.min.x, groundBox.min.y, groundBox.max.x, groundBox.max.y) };
+    shader.uniforms.photoFields = { value: FIELDS.colors.map((c) => new THREE.Color(c)) };
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 photoCentre;\nuniform vec3 photoHorizon;\nuniform float photoReach;")
+      .replace("#include <common>", `#include <common>\nuniform vec3 photoCentre;\nuniform vec3 photoHorizon;\nuniform float photoReach;\nuniform vec4 photoSite;\nuniform vec3 photoFields[${FIELDS.colors.length}];`)
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+{
+  // Fields: the plot's colour and its rows, from a little beyond the trees around the site.
+  vec2 fieldAt = vPhotoWorld.xy - photoSite.xy;
+  // Each row of plots shifted by its own amount, so the fields do not line up as a chequerboard.
+  fieldAt.x += fract(sin(floor(fieldAt.y / ${FIELDS.plot[1]}.0) * 91.7) * 4375.85) * ${FIELDS.plot[0]}.0;
+  vec2 plot = floor(fieldAt / vec2(${FIELDS.plot[0]}.0, ${FIELDS.plot[1]}.0));
+  float pick = fract(sin(dot(plot, vec2(12.9898, 78.233))) * 43758.5453);
+  vec3 crop = photoFields[0];
+  for (int i = 1; i < ${FIELDS.colors.length}; i++) if (pick * ${FIELDS.colors.length}.0 >= float(i)) crop = photoFields[i];
+  float turn = fract(pick * 7.13) * 3.1416;
+  float rows = 0.5 + 0.5 * sin(dot(fieldAt, vec2(cos(turn), sin(turn))) * 2.4);
+  // A dark seam of hedge or track between plots.
+  vec2 inPlot = fract(fieldAt / vec2(${FIELDS.plot[0]}.0, ${FIELDS.plot[1]}.0)) * vec2(${FIELDS.plot[0]}.0, ${FIELDS.plot[1]}.0);
+  float seam = 1.0 - smoothstep(0.0, 2.5, min(min(inPlot.x, inPlot.y), min(${FIELDS.plot[0]}.0 - inPlot.x, ${FIELDS.plot[1]}.0 - inPlot.y)));
+  vec2 out2 = max(photoSite.xy - vPhotoWorld.xy, vPhotoWorld.xy - photoSite.zw);
+  float beyond = max(out2.x, out2.y);
+  float field = smoothstep(${FIELDS.start}.0, ${FIELDS.start + 40}.0, beyond);
+  vec3 fieldColor = crop * (0.88 + 0.12 * rows) * (0.92 + 0.16 * photoBlot);
+  fieldColor = mix(fieldColor, fieldColor * vec3(0.55, 0.62, 0.45), seam * 0.8);
+  diffuseColor.rgb = mix(diffuseColor.rgb, fieldColor, field);
+}`,
+      )
       .replace(
         "#include <fog_fragment>",
         `#include <fog_fragment>
@@ -416,7 +448,8 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, photoHorizon, smoothstep(0.55, 0.98, le
   landMesh.receiveShadow = true;
   const plainGround = options.ground.material;
 
-  const fog = new THREE.FogExp2(horizon.clone(), Math.sqrt(Math.LN2) / 1100);
+  // Aerial perspective: half the light gone at 2.5 km, so the plant itself stays clear.
+  const fog = new THREE.FogExp2(horizon.clone(), Math.sqrt(Math.LN2) / 2500);
 
   // Composer: scene, ambient occlusion, bloom, tone mapping, lens finish.
   const ratio = renderer.getPixelRatio();
@@ -426,7 +459,8 @@ gl_FragColor.rgb = mix(gl_FragColor.rgb, photoHorizon, smoothstep(0.55, 0.98, le
   composer.addPass(renderPass);
   const ao = ambientOcclusion(scene, camera, width, height);
   composer.addPass(ao.pass);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.12, 0.5, 1.1);
+  // Only the sun's glints bloom: a lower threshold lets the bright sky veil the whole picture.
+  const bloom = new UnrealBloomPass(new THREE.Vector2(width, height), 0.08, 0.3, 2.5);
   composer.addPass(bloom);
   const output = new OutputPass();
   composer.addPass(output);

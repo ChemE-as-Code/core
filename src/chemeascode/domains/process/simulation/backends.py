@@ -158,6 +158,13 @@ def model_findings(model: dict[str, Any], sim: Any, sim_doc: Any) -> list[Findin
                 [uid],
                 "mix the inlets in a mixer step before the flash",
             )
+        if kind == "compressor" and u["spec"].get("path") == "polytropic":
+            add(
+                f"{uid} (compressor): the IDAES backend has no polytropic efficiency",
+                where,
+                [uid],
+                f"give specs.{uid}.efficiency (isentropic), or simulate with dwsim",
+            )
         if kind == "compressor" and "stages" in u["spec"]:
             add(
                 f"{uid} (compressor): the IDAES backend has no intercooled compressor",

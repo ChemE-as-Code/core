@@ -538,11 +538,140 @@ def test_an_energy_product_carries_the_exergy_of_its_carrier() -> None:
     from chemeascode.domains.assessment.lca.schemas import Carrier
 
     assert _carrier_exergy(Carrier(kind="electricity"))[0] == 3600
-    mp_steam, how = _carrier_exergy(Carrier(kind="steam", temperature=200.0, pressure=16.0))
-    assert mp_steam == pytest.approx(3600 * (1 - 298.15 / 473.15)) and "Carnot" in how
-    cold, _ = _carrier_exergy(Carrier(kind="cold", temperature=-30.0))
-    assert cold == pytest.approx(3600 * (298.15 / 243.15 - 1))
+    cold, how = _carrier_exergy(Carrier(kind="cold", temperature=-30.0))
+    assert cold == pytest.approx(3600 * (298.15 / 243.15 - 1)) and "Carnot factor at -30" in how
+    heat, how = _carrier_exergy(Carrier(kind="heat", temperature=300.0))
+    assert heat == pytest.approx(3600 * (1 - 298.15 / 573.15)) and "Carnot factor at 300" in how
     assert _carrier_exergy(Carrier(kind="heat"))[0] is None  # no temperature: not guessed
+    assert _carrier_exergy(Carrier(kind="cold", temperature=25.0), 35.0)[0] is None
+
+
+#: Exported steam of process-library entries (bar(a), °C) and its exergy per kWh of heat taken
+#: up from feed water at 105 °C, 3600 (1 - T0/Tm), by IAPWS-95 (CoolProp 8.0 HEOS); the Carnot
+#: factor at the supply temperature gave 2247, 1556, 1550 and 1323 kJ/kWh.
+STEAM_EXPORTS = [
+    (115.0, 520.0, 3600 * 0.47333),  # ethylene-1 SHP
+    (41.0, 251.85, 3600 * 0.40561),  # acrylonitrile-1, saturated
+    (40.0, 250.45, 3600 * 0.40446),  # mto-olefins-1, saturated
+    (15.0, 198.25, 3600 * 0.35530),  # formaldehyde-1, saturated
+]
+
+
+@pytest.mark.parametrize(("bar", "celsius", "exergy"), STEAM_EXPORTS)
+def test_steam_is_priced_at_the_mean_temperature_of_raising_it(
+    bar: float, celsius: float, exergy: float
+) -> None:
+    """ADR 0105: the kWh of steam are the heat feed water takes up below the supply temperature
+    too, so its exergy is the Carnot factor of the mean temperature Δh/Δs, not of T."""
+    from chemeascode.domains.assessment.lca.inventory import _carrier_exergy
+    from chemeascode.domains.assessment.lca.schemas import Carrier
+
+    found, how = _carrier_exergy(Carrier(kind="steam", temperature=celsius, pressure=bar))
+    assert found == pytest.approx(exergy, rel=2e-4)
+    assert found < 3600 * (1 - 298.15 / (celsius + 273.15))
+    assert "mean temperature Tm" in how and "IAPWS-IF97" in how
+    assert "feed water at 105 °C (ASSUMED, a deaerator outlet)" in how
+
+
+def test_steam_takes_its_feed_water_from_the_return_temperature() -> None:
+    from chemeascode.domains.assessment.lca.inventory import _carrier_exergy
+    from chemeascode.domains.assessment.lca.schemas import Carrier
+
+    steam = Carrier(kind="steam", temperature=250.45, pressure=40.0)
+    default = _carrier_exergy(steam)[0]
+    warmer, how = _carrier_exergy(steam, 150.0)
+    assert default < warmer < 3600 * (1 - 298.15 / 523.6)
+    assert "feed water at 150 °C (the utility's return temperature)" in how
+    # returned as saturated condensate: the latent heat alone, at the saturation temperature
+    latent, how = _carrier_exergy(steam, 250.45)
+    assert latent == pytest.approx(3600 * (1 - 298.15 / 523.5), rel=1e-4)
+    assert "taken as saturated liquid" in how
+
+
+@pytest.mark.parametrize(
+    ("carrier", "why"),
+    [
+        ({"temperature": 250.0}, "steam without a pressure"),
+        ({"temperature": 600.0, "pressure": 200.0}, "outside the IAPWS-IF97 regions"),
+        ({"temperature": 150.0, "pressure": 10.0}, "below the saturation temperature"),
+    ],
+)
+def test_steam_without_a_usable_pressure_keeps_the_carnot_factor(carrier: dict, why: str) -> None:
+    from chemeascode.domains.assessment.lca.inventory import _carrier_exergy
+    from chemeascode.domains.assessment.lca.schemas import Carrier
+
+    found, how = _carrier_exergy(Carrier(kind="steam", **carrier))
+    t = carrier["temperature"] + 273.15
+    assert found == pytest.approx(3600 * (1 - 298.15 / t))
+    assert how.startswith(f"Carnot factor at {carrier['temperature']:g} °C") and why in how
+
+
+def test_heat_and_cold_with_a_return_temperature_take_the_log_mean() -> None:
+    import math
+
+    from chemeascode.domains.assessment.lca.inventory import _carrier_exergy
+    from chemeascode.domains.assessment.lca.schemas import Carrier
+
+    heat, how = _carrier_exergy(Carrier(kind="heat", temperature=300.0), 200.0)
+    tm = (573.15 - 473.15) / math.log(573.15 / 473.15)
+    assert heat == pytest.approx(3600 * (1 - 298.15 / tm)) and "log-mean" in how
+    cold, how = _carrier_exergy(Carrier(kind="cold", temperature=-30.0), -20.0)
+    tm = (243.15 - 253.15) / math.log(243.15 / 253.15)
+    assert cold == pytest.approx(3600 * (298.15 / tm - 1)) and "log-mean" in how
+    # a return on the wrong side of the supply is not a sensible-heat carrier: Carnot at T
+    same, how = _carrier_exergy(Carrier(kind="heat", temperature=300.0), 350.0)
+    assert same == pytest.approx(3600 * (1 - 298.15 / 573.15)) and "log-mean" not in how
+
+
+def test_exported_steam_is_allocated_at_its_mean_temperature(blocks: Path) -> None:
+    """An exported steam co-product: the utility's pressure and return temperature reach its
+    exergy (allocation by exergy)."""
+    path = blocks / "process" / "flowsheet.yaml"
+    data = yaml.safe_load(path.read_text())
+    utility = {
+        "kind": "steam",
+        "level": "HP",
+        "pressure": {"value": 4000, "provenance": "assumed"},
+        "supply_temperature": {"value": 523.6, "provenance": "assumed"},
+        "return_temperature": {"value": 393.15, "provenance": "assumed"},
+    }
+    data["products"].append(
+        {
+            "id": "EXPORT",
+            "title": "HP steam export",
+            "category": "utility",
+            "utility": utility,
+            "ports": [{"id": "q", "direction": "in", "kind": "energy"}],
+        }
+    )
+    sep = next(b for b in data["blocks"] if b["id"] == "SEP")
+    sep["ports"].append({"id": "export", "direction": "out", "kind": "energy"})
+    data["streams"].append(
+        {
+            "id": "Q2",
+            "title": "Steam export",
+            "kind": "energy",
+            "from": "SEP.export",
+            "to": "EXPORT.q",
+            "state": {"design": {"duty": {"value": 100, "provenance": "assumed"}}},
+        }
+    )
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+    scope = copy.deepcopy(SCOPE)
+    scope["allocation"].update(
+        coproducts=["WATER", "EXPORT"],
+        method="exergy",
+        properties={"PROD": {"exergy": 20000}, "WATER": {"exergy": 50}},
+    )
+    _write(blocks, scope)
+    report = lca_report(blocks)
+    assert report.loaded, [f.format() for f in report.findings]
+    steam = report.inventory.dataset.product("EXPORT")
+    assert steam.properties.exergy == pytest.approx(1473.70, rel=1e-4)
+    assert "feed water at 120 °C (the utility's return temperature)" in steam.properties.source
+    assert report.inventory.shares["EXPORT"] == pytest.approx(
+        100 * 1473.70 / (400 * 20000 + 600 * 50 + 100 * 1473.70), rel=1e-4
+    )
 
 
 def test_products_carry_their_state(blocks: Path) -> None:

@@ -17,7 +17,7 @@ test.use({ launchOptions: { args: ["--ignore-gpu-blocklist", "--enable-gpu", ...
 
 async function shot(page: Page, url: string, name: string): Promise<void> {
   await page.goto(url);
-  await expect(page.locator("canvas.layout-canvas")).toBeVisible();
+  await expect(page.locator("canvas.layout-canvas")).toBeVisible({ timeout: 60_000 });
   await page.waitForFunction(() => !!(globalThis as unknown as { __layoutRenderer?: unknown }).__layoutRenderer);
   await page.evaluate(TWO_FRAMES);
   await page.waitForTimeout(400);
@@ -40,6 +40,13 @@ test.describe("screenshots", () => {
     await shot(page, `/layout?cam=150,30,14,140,41,10&layers=${NO_ZONES}&look=studio&select=platform:CB-1/stair-to-E20`, "asu-coldbox-stair-proposal");
     await shot(page, `/layout?cam=40,-15,75,110,60,5&layers=${NO_ZONES},buildings,labels&look=studio`, "asu-iso-studio");
     await shot(page, `/layout?cam=40,-15,75,110,60,5&layers=${NO_ZONES},buildings,labels&look=realistic`, "asu-iso-realistic");
+  });
+
+  test("the site in the realistic look", async ({ page }) => {
+    await mockApi(page);
+    await shot(page, `/layout?view=site&layers=${NO_ZONES},buildings&look=realistic`, "asu-site-realistic");
+    await shot(page, `/layout?cam=-40,-60,70,90,60,0&layers=${NO_ZONES},buildings&look=realistic`, "asu-site-oblique-realistic");
+    await shot(page, `/layout?cam=0,-6,9,40,14,2&layers=${NO_ZONES},buildings&look=realistic`, "asu-road-realistic");
   });
 
   test("a wall penetration and an engineering finding", async ({ page }) => {

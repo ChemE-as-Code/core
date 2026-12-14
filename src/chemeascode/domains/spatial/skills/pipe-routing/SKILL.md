@@ -58,7 +58,8 @@ review.
      rule (a `point`) places the other, e.g. the dead end of a header just past its last tee.
      Do not pin such a header by hand: give it intent and pin it only after reviewing it;
    - `local_elevation_m` (the pipe-way of an area), `local_max_m` (longer goes to the rack),
-     `grade_max_m`, `spacing_m`, headroom, `gravity_fluids`;
+     `grade_max_m`, `spacing_m`, headroom, `gravity_fluids`, `liquid_fluids` and
+     `gas_fluids` (the span table's column for fluid codes, below);
    - `vent_rise_m` (default 1 m): how far an open vent or relief end rises above its stub;
      `vents: [{lines: [VNT-*], fluids?, rise_m?, radius_m?, max_rise_m: 20}]` raises the
      outlets of the lines it matches until a sphere of `radius_m` around the outlet (default:
@@ -144,9 +145,13 @@ review.
      the item stands outside the casing (pin the route), or bring it to the casing face with a
      declared `hatch` opening within 1 m and a platform outside (skill `structures-access`);
    - `layout-free-span` (warning) and `layout-support-missing` (info): a level run spans
-     farther between supports than the DN's span (`pipe-spans.yaml`, after ASME B31.1, liquid
-     or gas by the fluid's name), or has no support in the model at all (a local pipe-way
-     without steel). Small lines on a rack with bents 6 m apart usually need intermediate
+     farther between supports than the DN's span (`pipe-spans.yaml`, after ASME B31.1), or has
+     no support in the model at all (a local pipe-way without steel). The liquid or gas
+     column follows the fluid: `liquid_fluids` / `gas_fluids` in the rules (whole name, any
+     case) first, then the words of its name (a liquid word beats a gas word: steam
+     condensate is liquid); a fluid of unknown phase takes the shorter liquid span and the
+     message says so. Plant fluid codes (`CWS`, `IA`, `LPS`) say nothing by themselves:
+     list each code under `liquid_fluids` or `gas_fluids` before the supports are checked. Small lines on a rack with bents 6 m apart usually need intermediate
      steel: declare `intermediate_supports: {spacing_m: 3}` on the rack in
      `layout/site-plan.yaml` (a stringer along each tier's edges and a beam across every
      3 m, optionally only on `levels`), or let them ride on a larger line; record which. Off

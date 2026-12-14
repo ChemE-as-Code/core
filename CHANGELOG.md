@@ -2,10 +2,31 @@
 
 ## Unreleased
 
+### Changed
+
+- `cheme process simulate`: a DWSIM reactor with one outlet passes its whole effluent, vapour
+  and liquid, on that outlet (ADR 0106), so a flash drawn after it separates them; before, the
+  liquid went to a hidden outlet and failed the run. With two outlets, as before, the vapour and the liquid.
+- `cheme assess lca` prices exported steam at the Carnot factor of the mean temperature at which
+  feed water is heated, evaporated and superheated to it (`Tm = Δh/Δs`, ADR 0105), not of its
+  supply temperature, which overstated its exergy for allocation by 3 % (15 bar(a) saturated) to
+  32 % (115 bar(a), 520 °C). The water properties are IAPWS-IF97 regions 1, 2 and 4 in pure
+  Python (`domains/process/thermodynamics/water.py`, no optional dependency). The feed water is at
+  the utility's `return_temperature`, else an ASSUMED 105 °C deaerator outlet, as the exchange's
+  `properties.source` says. Steam without a pressure keeps the Carnot factor at its supply
+  temperature, and the source says so. Heat and cold with a `return_temperature` take the
+  log-mean of supply and return.
+- `cheme serve` keeps each plant's layout answer in the user cache directory (`$CHEME_CACHE_DIR`,
+  else e.g. `~/.cache/cheme-as-code`; ADR 0103), so after a restart the layout page opens at once
+  while the plant's files and cheme-as-code are unchanged. Computing it loads each P&ID sheet once
+  instead of twice. `cheme serve` also imports pyDEXPI in the background, so it starts listening
+  seconds sooner: the overview and the layout answer at once, and the pages that need P&IDs wait
+  for it (an import that fails is reported by those pages).
+
 ### Added
 
 - `cheme process aspen-input` drafts an Aspen Plus model from the case's translated flowsheet
-  (ADR 0103). It writes an input file `process/aspen/<plant>.inp` and a drafted `aspen:`
+  (ADR 0107). It writes an input file `process/aspen/<plant>.inp` and a drafted `aspen:`
   section, `<plant>.mapping.yaml`, for review in Aspen before the reviewed `.bkp` is committed
   and run (ADR 0097). Each block form was run on Aspen Plus V14: two heaters joined by a heat
   stream for a two-stream exchanger, `DSTWU` with design specs on its key recoveries, only the
@@ -14,11 +35,36 @@
   (`cheme.aspen-input-review`). New skills: `aspen-plus-input-language` (the draft, its
   keywords and the batch engine's diagnostics) and `aspen-plus-com-tree` (scripted work on the
   COM tree).
+- `cheme process simulate` (DWSIM) takes more from the flowsheet (ADR 0106). A compressor or pump
+  step without specs takes its outlet stream's pressure and the step's `efficiency`
+  (`polytropic` runs DWSIM's polytropic compressor path), each named in a
+  `cheme.process-sim-default` finding. A feed/effluent exchanger drawn as a hot and a cold step
+  joined by one energy stream is one DWSIM heat exchanger (`<hot>+<cold>` in the run record),
+  fixed by one `outlet_temperature`, `approach` (new: DWSIM's pinch-point mode) or `duty` on
+  either step, else by the one outlet temperature the flowsheet gives. A component DWSIM's
+  database lacks is registered from its constants where `process/materials.yaml` marks it
+  `simulator_compound: user-defined` (new field; cubic equations of state only): from the
+  component's own data, else from chemicals and thermo (extra `props`), each constant with its
+  source in the model and in `process/simulation-run.json` (`user_compounds`). A missing
+  constant refuses the case (`cheme.process-sim-user-compound`).
+- The viewer's realistic look draws the plant's surroundings from the site plan: roads with
+  kerbs and white edge and centre lines that run on beyond the site, jointed concrete in the paved
+  areas, a fence with gates where the roads leave, trees around the site and on its open ground,
+  and fields beyond. It is scenery only: not picked, exported or measured. Its haze and bloom are
+  lighter, so the plant stays crisp at the site's distance.
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
   Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
+- `cheme process propagate` writes the shaft power and the outlet temperature of a
+  `Compressing` or `Pumping` pass-through step that declares `efficiency: {isentropic |
+  polytropic, provenance, source}` (core#411, ADR 0102). A compressor is computed as an ideal
+  gas (`ideal_gas` data, one stage) and a pump as an incompressible liquid
+  (`liquid_molar_volume`). The power goes on its energy stream (`energy_port`, else its one
+  energy stream in that is not heat) as `calculated`. A given value is compared, not
+  overwritten. A compressor or pump with both pressures but no efficiency gets a
+  `cheme.process-duty` info finding; no efficiency is assumed.
 - `cheme process propagate` writes the outlet temperature of an adiabatic mixer (a `Mixing`
   step without an energy stream) from its inlets' enthalpy at the components'
-  `liquid_heat_capacity`, or their ideal-gas enthalpy for vapour (ADR 0102, core#399); what it
+  `liquid_heat_capacity`, or their ideal-gas enthalpy for vapour (ADR 0104, core#399); what it
   lacks (a heat capacity, a phase change, an inlet temperature) is the new info finding
   `cheme.process-mixer-temperature`.
 - `cheme process propagate` passes a material stream through an expander (`DrivingByTurbine`)
@@ -41,6 +87,15 @@
 
 ### Fixed
 
+- The LCA records no longer write a tiny but real number as 0 (regression of 1.17.0, #446):
+  every generated number below 1e-12 in magnitude was written as 0 in `lca/dataset.yaml`,
+  `manifest.json`, `results.csv`, `results.md` and `gaps.csv`, which dropped e.g. a waste
+  incinerator's dioxin emission of 2.8e-13 kg per kg of waste. The records keep 10 significant
+  digits; the float residue of terms that cancel (a fossil carbon content of `1.11022e-16` kg C
+  where the product's carbon is all biogenic) is now set to 0 where the sum is taken, relative to
+  its terms (below 1e-9 of the sum of their magnitudes): the category totals, the PCF lines
+  (fossil, excluding, including, fossil carbon), the carbon residual and the balance residuals.
+  Plant repositories regenerate their LCA records once (`cheme assess lca --write`).
 - Nominal diameters in inches (`24"`, `1 1/2"`, `1-1/2"`, `3/4"`, `1.5 in`, `NPS 24`) are read
   as their DN (600, 40, 40, 20, 40, 600) by the 3D model's pipe and nozzle diameters, the
   routing, insulation and spans, the material take-off, line velocities, the layout gates and
@@ -51,6 +106,28 @@
   inch size that is not a standard nominal pipe size (`4.5"`, `7"`) is not read, as an unknown
   DN is; a metric reducer `100/80` still reads as its first DN. `cheme fragment --dn` and the
   datasheet nozzle check still take metric DN only.
+- The same readers take a node's NominalDiameterStandard into account, as a hint and a
+  fallback only. When the NominalDiameterTypeRepresentation says neither inches nor DN, a bare
+  value that is the size of an inch standard read as an NPS (`3` with `Nps3Artefact`) is that
+  NPS; any other value is read as written, a DN, so a stale standard left on a copied and
+  resized object never changes its size. A node that gives no other size has the standard's
+  size (`Iso6708ObjectDn600`, `Din2448ObjectDn80`, `Nps24Artefact`, `Nps1_1_PER_2Artefact`).
+  An inch size in the text still wins, and the numerical value still comes before the text.
+- NPS 50, 54 and 58 (DN 1250, 1350, 1450) are read: ASME B16.47 covers every even size from
+  NPS 26 to 60, and DEXPI lists NPS 54. The outside-diameter table has rows for the DNs of the
+  inch sizes that had none (NPS 38, 42, 46, 50, 52, 54, 58, 60, 68 and 76, at NPS x 25.4 mm). These
+  took the next larger row, so an NPS 52 pipe was modelled with the 1422 mm outside diameter of
+  DN 1400.
+- The support span check (`cheme.layout-free-span`, `-support-missing`) and the support steel
+  it proposes no longer give a fluid whose name says nothing (a plant code such as `CWS`) the
+  gas column, whose spans are longer. Such a fluid now takes the liquid column, and the message
+  says so. New `liquid_fluids` and `gas_fluids` in the rules of `piping/routing.yaml` (whole
+  name, any case) classify such codes, and are checked first. Then come the phrases and the
+  words of the span table: a liquid word beats a gas word, so steam condensate and liquid
+  nitrogen are liquids. The table has `gas_words` (gas, vapour, steam, air, nitrogen, oxygen,
+  hydrogen, flare, vent, ...), and its `liquid_words` now include liquids, liquefied, LPG, LNG
+  and NGL, so liquefied gases take the liquid column. The message names the fluid and why it
+  took its column.
 - An Aspen Plus server left running by a failed COM activation (`CO_E_SERVER_EXEC_FAILURE`) is
   now attributed to the run and ended by the transport after its identity check. It was left
   running, with a warning to end it by hand.

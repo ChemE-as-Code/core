@@ -29,7 +29,9 @@ Rules (``cheme.layout-...``, level):
   (it discharges into the space of a person standing there);
 - ``free-span`` (warning): a level run of a pipe with steel supports in the model (``supports``)
   spans farther between them, or from an unsupported end or bend to the first, than the DN's
-  span in the table (liquid or gas column by the fluid's name); ``support-missing`` (info): a
+  span in the table (liquid or gas column by ``pipe_data.span_phase``: the routing rules'
+  ``liquid_fluids`` / ``gas_fluids``, else the fluid's name, else liquid, the shorter span);
+  ``support-missing`` (info): a
   level run longer than that span with no support in the model at all (a local pipe-way
   without steel). A span is measured between the supports and from the outer ones to the ends
   of the level run (a bend, a nozzle, the pipe's end), along one pipe (one DEXPI segment); a
@@ -448,7 +450,7 @@ class EngineeringRules:
     # -- supports --------------------------------------------------------------------------
 
     def free_span(self) -> None:
-        from chemeascode.domains.piping.pipe_data import is_liquid, max_span
+        from chemeascode.domains.piping.pipe_data import max_span, span_phase
         from chemeascode.domains.spatial.model_rules import _pipe_box
         from chemeascode.domains.spatial.piping_detail import level_stretches, support_arcs
 
@@ -468,7 +470,12 @@ class EngineeringRules:
             points = [tuple(p) for p in pipe["points"]]
             if len(points) < 2:
                 continue
-            liquid = is_liquid(pipe.get("fluid"))
+            rules = self.base.rules
+            liquid, why = span_phase(
+                pipe.get("fluid"),
+                getattr(rules, "liquid_fluids", ()),
+                getattr(rules, "gas_fluids", ()),
+            )
             limit = max_span(pipe.get("dn"), liquid)
             arcs, stretches = level_stretches(points)
             worst = 0.0
@@ -490,7 +497,8 @@ class EngineeringRules:
                     worst = max(worst, gap)
             dn = pipe.get("dn")
             size = f"DN {dn:g}" if dn else "DN ?"
-            medium = "liquid" if liquid else "gas"
+            fluid = pipe.get("fluid") or "no fluid"
+            medium = f"{'liquid' if liquid else 'gas'}; fluid {fluid}: {why}"
             posts = proposed.get(pipe["id"], [])
             blocked = by_hand.get(pipe["id"], [])
             note = (

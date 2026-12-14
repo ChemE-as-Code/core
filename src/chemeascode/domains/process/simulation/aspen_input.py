@@ -1,4 +1,4 @@
-"""An Aspen Plus input file drafted from the simulator model, for an engineer to review (ADR 0103).
+"""An Aspen Plus input file drafted from the simulator model, for an engineer to review (ADR 0107).
 
 ``cheme process aspen-input`` writes one case of the simulator model (:mod:`.translate`, the
 model DWSIM and IDAES take) in Aspen Plus input language: components and property method, the
@@ -688,7 +688,7 @@ class _Writer:
             f"; {self.plant}, case {self.case}: drafted by cheme process aspen-input from",
             "; process/flowsheet.yaml and process/simulation.yaml (simulator model "
             f"{self.translation.fingerprint}).",
-            "; A draft to review in Aspen Plus, then save as .bkp and commit (ADR 0103).",
+            "; A draft to review in Aspen Plus, then save as .bkp and commit (ADR 0107).",
             *(
                 f"; renamed {kind} {raw} -> {name}"
                 for (kind, raw), name in sorted(self.names.renamed.items())

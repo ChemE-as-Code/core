@@ -17,7 +17,7 @@ covers scripted work on that tree outside the adapter:
 
 To draft a whole model, use `cheme process aspen-input` (skill `aspen-plus-input-language`):
 an input file is reviewable text, and the batch engine reports errors by line. Building a whole
-flowsheet node by node is the route ADR 0097 and ADR 0103 chose against.
+flowsheet node by node is the route ADR 0097 and ADR 0107 chose against.
 
 ## Required inputs and missing inputs
 
@@ -90,7 +90,7 @@ flowsheet node by node is the route ADR 0097 and ADR 0103 chose against.
 
 ## References
 
-- ADR 0097 (reviewed, mapped model files) and ADR 0103 (drafted input files).
+- ADR 0097 (reviewed, mapped model files) and ADR 0107 (drafted input files).
 - `docs/framework/aspen.md` (mapping, units, convergence) and `docs/framework/aspen-verify-live.md`.
 - Skills `aspen-plus-input-language` and `process-simulation`.
 - AspenTech, *Aspen Plus Automation* documentation (shipped with Aspen Plus).

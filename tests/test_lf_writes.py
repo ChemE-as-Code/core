@@ -15,7 +15,7 @@ SRC = Path(__file__).parents[1] / "src" / "chemeascode"
 EXCLUDED = ("templates",)
 # A module of a generator fingerprint (``GENERATOR_MODULES``): editing it marks every plant's
 # output as outdated, so it waits for the next change of that generator.
-KNOWN = {"domains/spatial/model.py:1036: write_text"}
+KNOWN = {"domains/spatial/model.py:1043: write_text"}
 
 
 def _mode(call: ast.Call, position: int) -> str | None:

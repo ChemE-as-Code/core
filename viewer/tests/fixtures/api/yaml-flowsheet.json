@@ -980,6 +980,18 @@
             "default": null,
             "description": "A separator (a Separating, Absorbing, Adsorbing ... step or a generic ProcessStep, without another model): the outlets solved from the share of each component's inlet flow to each outlet port."
           },
+          "efficiency": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MachineEfficiency"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A Compressing or Pumping step with one material stream in and one out: cheme process propagate writes its outlet temperature and its shaft power on its energy stream (energy_port, else its one energy stream in that is not heat) from the inlet and both pressures (ideal gas, or the liquid's molar volume)."
+          },
           "energy_port": {
             "anyOf": [
               {
@@ -4386,6 +4398,63 @@
         "title": "LiquorComposition",
         "type": "object"
       },
+      "MachineEfficiency": {
+        "additionalProperties": false,
+        "description": "The efficiency of a compressor or pump (a ``Compressing`` or ``Pumping`` pass-through\nstep, ADR 0102): one of isentropic or polytropic, a fraction in (0, 1].",
+        "properties": {
+          "isentropic": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The isentropic work over the actual (a pump: v dP over the actual work).",
+            "title": "Isentropic"
+          },
+          "polytropic": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A compressor: the polytropic (small-stage) efficiency, dh = v dP / eta.",
+            "title": "Polytropic"
+          },
+          "provenance": {
+            "enum": [
+              "given",
+              "assumed",
+              "calculated",
+              "specified"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "description": "Where it comes from (vendor, a design rule).",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provenance"
+        ],
+        "title": "MachineEfficiency",
+        "type": "object"
+      },
       "MotherLiquorRecycle": {
         "additionalProperties": false,
         "description": "The fraction of the filtrate returned to the crystallizer's feed (before evaporation);\nthe rest leaves as the purge.",
@@ -5963,6 +6032,18 @@
             ],
             "default": null,
             "description": "A separator (a Separating, Absorbing, Adsorbing ... step or a generic ProcessStep, without another model): the outlets solved from the share of each component's inlet flow to each outlet port."
+          },
+          "efficiency": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/MachineEfficiency"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A Compressing or Pumping step with one material stream in and one out: cheme process propagate writes its outlet temperature and its shaft power on its energy stream (energy_port, else its one energy stream in that is not heat) from the inlet and both pressures (ideal gas, or the liquid's molar volume)."
           },
           "energy_port": {
             "anyOf": [

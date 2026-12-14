@@ -1221,6 +1221,18 @@ class RoutingRules(LayoutModel):
     gravity_fluids: list[str] = Field(
         default_factory=list, description="Fluids that drain by gravity (fall checked)."
     )
+    liquid_fluids: list[str] = Field(
+        default_factory=list,
+        description="Fluids (the line list's fluid, whole name, any case: plant codes such as "
+        "CWS) that take the liquid column of the support span table; checked before the "
+        "table's words. A fluid of unknown phase takes the liquid column too, with a note.",
+    )
+    gas_fluids: list[str] = Field(
+        default_factory=list,
+        description="Fluids (whole name, any case: plant codes such as IA, LPS) that take the "
+        "gas column of the support span table (longer spans); checked before the table's "
+        "words.",
+    )
     vent_rise_m: float = Field(
         default=1.0, description="Rise of an open vent or relief end above its stub, m."
     )
@@ -1249,6 +1261,14 @@ class RoutingRules(LayoutModel):
             _positive("rack_reach_m", self.rack_reach_m)
         if self.spacing_m < 0:
             raise ValueError("spacing_m must not be negative")
+        both = {f.strip().lower() for f in self.liquid_fluids} & {
+            f.strip().lower() for f in self.gas_fluids
+        }
+        if both:
+            raise ValueError(
+                f"liquid_fluids and gas_fluids both name {', '.join(sorted(both))}: one phase "
+                "per fluid"
+            )
         return self
 
 

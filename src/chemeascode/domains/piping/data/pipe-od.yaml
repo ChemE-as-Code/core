@@ -2,7 +2,8 @@
 # B36.10M differs at DN 20 (26.7), 25 (33.4), 32 (42.2), 65 (73.0) and 125 (141.3), and by
 # 0.2 mm or less at DN 300 (323.8) and 450 (457.2 in inches); the line-loss calculation takes
 # the ASME OD with an ASME schedule (domains/process/data/hydraulics.yaml). Above DN 600 the
-# ISO/ASME large-bore ODs. Used by cheme-as-code's router when piping/pipe-specs.yaml gives none. A
+# ISO/ASME large-bore ODs; the DNs of the inch sizes that have no ISO 4200 row (NPS 38, 42, 46,
+# 50, 52, 54, 58, 60, 68 and 76) take the ASME B36.10M OD, NPS x 25.4 mm. Used by cheme-as-code's router when piping/pipe-specs.yaml gives none. A
 # DN not in the table takes the next larger one.
 basis: "ISO 4200 / EN 10220 series 1"
 od_mm:
@@ -35,12 +36,22 @@ od_mm:
   800: 813.0
   850: 864.0
   900: 914.0
+  950: 965.2
   1000: 1016.0
+  1050: 1066.8
   1100: 1118.0
+  1150: 1168.4
   1200: 1219.0
+  1250: 1270.0
+  1300: 1320.8
+  1350: 1371.6
   1400: 1422.0
+  1450: 1473.2
+  1500: 1524.0
   1600: 1626.0
+  1700: 1727.2
   1800: 1829.0
+  1900: 1930.4
   2000: 2032.0
 # Line-list insulation texts that mean the line has no insulation (any case, whitespace
 # collapsed); the whole text must be one of these.

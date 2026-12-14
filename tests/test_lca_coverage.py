@@ -201,6 +201,27 @@ def test_gaps_csv_is_an_output_with_a_header_when_there_is_none(blocks: Path) ->
     assert lca_gate(blocks, ["no-gaps"]) == []
 
 
+def test_tiny_real_results_are_written_and_cancelled_totals_are_zero(blocks: Path) -> None:
+    # #446 regression: a tiny impact is a result, not noise; a total whose contributions cancel
+    # is 0, not the float residue of the cancellation (whose digits depend on the platform)
+    factors = copy.deepcopy(FACTORS)
+    factors["categories"].append({"id": "pcdd", "unit": "kg"})
+    factors["factors"][0]["values"]["pcdd"] = 1.1e-16  # 2500 kg feed: 2.75e-13 kg
+    factors["factors"][0]["values"]["water"] = 0.01
+    factors["factors"][1]["values"]["water"] = 0.0003
+    factors["factors"][1]["values"]["pcdd"] = 0.0
+    factors["factors"][2]["values"]["water"] = -16.841666666666665
+    factors["factors"][2]["values"]["pcdd"] = 0.0
+    report = _report(blocks, factors=factors)
+    water = [i.value for i in report.impacts if i.category == "water"]
+    assert sum(water) != 0 and abs(sum(water)) < 1e-12  # the naive sum leaves a residue
+    assert report.totals()["water"] == 0.0
+    assert report.totals()["pcdd"] == pytest.approx(2.75e-13)
+    text = outputs(report)["lca/results.csv"]
+    assert "baseline,water,m3,total,,,,,0,," in text
+    assert "baseline,pcdd,kg,total,,,,,2.75e-13,1.0000," in text
+
+
 def test_unlinked_dataset_exchanges_travel_as_gaps(blocks: Path) -> None:
     dataset = {
         "schema": "cheme/lca/v1",

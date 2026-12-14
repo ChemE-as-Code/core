@@ -93,4 +93,6 @@ def _isolated_user_data_dir(tmp_path_factory: pytest.TempPathFactory, monkeypatc
     """Fetched datasets (``cheme data fetch``) never come from the developer's own data dir."""
     path = tmp_path_factory.mktemp("cheme-data")
     monkeypatch.setenv("CHEME_DATA_DIR", str(path))
+    # nor does any cache (cheme serve's layout answers) go to, or come from, the developer's own
+    monkeypatch.setenv("CHEME_CACHE_DIR", str(tmp_path_factory.mktemp("cheme-cache")))
     return path

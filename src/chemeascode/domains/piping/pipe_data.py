@@ -37,10 +37,11 @@ _NPS_TO_DN = {
     3.0: 80.0,
     3.5: 90.0,
 }
-#: The standard nominal pipe sizes from NPS 4 up (ASME B36.10M); their DN is 25 x NPS.
-_NPS_LARGE = frozenset(
-    (4, 5, 6, *range(8, 37, 2), *range(38, 49, 2), 52, 56, 60, 64, 68, 72, 76, 80)
-)
+#: The standard nominal pipe sizes from NPS 4 up; their DN is 25 x NPS. ASME B36.10M lists
+#: NPS 4 to 36 (8 and up in steps of 2), 38 to 48 in steps of 2 and 52 to 80 in steps of 4;
+#: ASME B16.47 (large-diameter flanges) covers every even size from NPS 26 to 60, so NPS 50,
+#: 54 and 58 are standard too (DN 1250, 1350, 1450).
+_NPS_LARGE = frozenset((4, 5, 6, *range(8, 61, 2), 64, 68, 72, 76, 80))
 _FRACTIONS = {"½": " 1/2", "¼": " 1/4", "¾": " 3/4", "⅛": " 1/8", "⅜": " 3/8"}
 #: A size in a text: ``24"``, ``1 1/2"``, ``1-1/2"``, ``3/4"``, ``1.5 in``, ``NPS 24``, ``80``,
 #: ``100/80`` (a metric reducer), with its inch mark or ``NPS`` prefix when it has one.
@@ -55,6 +56,20 @@ _SIZE = re.compile(
 )
 #: A NominalDiameterTypeRepresentation that says the numerical value is in inches.
 _INCH_KIND = re.compile(r"^\s*(?:NPS|inch(?:es)?|in|\"|NPS\s*inch)\s*$", re.IGNORECASE)
+#: A NominalDiameterTypeRepresentation that says the numerical value is a metric DN.
+_DN_KIND = re.compile(r"\bDN|\bmm\b|\bmetric\b", re.IGNORECASE)
+#: A DEXPI NominalDiameterStandard value (the enumeration literal, alone or as the end of its
+#: ``Plant/Enumerations.NominalDiameterStandardClassification.`` reference): a metric DN
+#: (``Iso6708ObjectDn600``, ``Din2448ObjectDn80``) or a nominal pipe size (``Nps24Artefact``,
+#: ``Nps1_1_PER_2Artefact``, ``Nps3_PER_4Artefact``).
+_STANDARD_DN = re.compile(r"(?:^|\.)(?:Iso6708|Din2448)ObjectDn(?P<dn>\d+)\s*$", re.IGNORECASE)
+_STANDARD_NPS = re.compile(
+    r"(?:^|\.)Nps(?:(?P<whole>\d+)(?:_(?P<num>\d+)_PER_(?P<den>\d+))?"
+    r"|(?P<fnum>\d+)_PER_(?P<fden>\d+))Artefact\s*$",
+    re.IGNORECASE,
+)
+#: A bare number, with no unit or prefix (``24``, ``1.5``).
+_BARE = re.compile(r"^\s*(?:\d+(?:[.,]\d+)?|[.,]\d+)\s*$")
 
 
 def nps_to_dn(nps: float) -> float | None:
@@ -128,31 +143,82 @@ def parse_dn(text: Any) -> float | None:
     return number if number > 0 else None
 
 
-def node_dn(numeric: Any, text: Any = None, kind: Any = None) -> float | None:
+def standard_dn(standard: Any) -> tuple[float | None, bool]:
+    """The DN a DEXPI NominalDiameterStandard value names, and whether it is an inch size:
+    ``Iso6708ObjectDn600`` -> (600, False), ``Nps24Artefact`` -> (600, True),
+    ``Nps1_1_PER_2Artefact`` -> (40, True); (None, False) for anything else."""
+    if standard is None or isinstance(standard, bool):
+        return None, False
+    text = str(getattr(standard, "value", standard)).strip()
+    metric = _STANDARD_DN.search(text)
+    if metric:
+        dn = float(metric.group("dn"))
+        return (dn if dn > 0 else None), False
+    inch = _STANDARD_NPS.search(text)
+    if not inch:
+        return None, False
+    if inch.group("fnum") is not None:
+        den = int(inch.group("fden"))
+        nps = int(inch.group("fnum")) / den if den else math.inf
+    else:
+        nps = float(inch.group("whole"))
+        if inch.group("num") is not None:
+            den = int(inch.group("den"))
+            nps = nps + int(inch.group("num")) / den if den else math.inf
+    return (nps_to_dn(nps) if math.isfinite(nps) else None), True
+
+
+def node_dn(numeric: Any, text: Any = None, kind: Any = None, standard: Any = None) -> float | None:
     """The DN of a DEXPI piping node, nozzle, segment or system from its
-    NominalDiameterNumericalValueRepresentation *numeric*, NominalDiameterRepresentation *text*
-    and NominalDiameterTypeRepresentation *kind*: a text with an inch size (``24"``) wins; a
-    numerical value is in inches when the kind says so (``NPS``, ``inch``), else a DN; the text
-    when the numerical value gives none."""
+    NominalDiameterNumericalValueRepresentation *numeric*, NominalDiameterRepresentation *text*,
+    NominalDiameterTypeRepresentation *kind* and NominalDiameterStandard *standard*:
+
+    - a text with an inch size (``24"``) wins;
+    - then the numerical value, then the text (a bare text such as ``80`` is read like a
+      numerical value): in inches when the kind says so (``NPS``, ``inch``); a DN when the kind
+      says DN or mm; with a kind that says neither, an inch standard whose size the value is as
+      an NPS (``3`` with ``Nps3Artefact``) makes it that NPS, and any other value is a DN as
+      written;
+    - the standard's own size when neither gives one.
+
+    The standard is a hint and a fallback, never an override: a value that disagrees with it
+    is read as written (copied objects often keep a stale standard when only the size is
+    edited), and it never turns a kind that says DN into inches."""
     if text is not None and not isinstance(text, bool):
         found = _sizes(str(text))
         if any(_is_inch(m) for m in found):
             from_text = parse_dn(text)
             if from_text is not None:
                 return from_text
-    if numeric is not None and not isinstance(numeric, bool):
-        if kind is not None and _INCH_KIND.match(str(kind)):
+    from_standard, standard_inch = standard_dn(standard)
+    kind_text = "" if kind is None or isinstance(kind, bool) else str(kind)
+    kind_inch = bool(_INCH_KIND.match(kind_text))
+    kind_dn = not kind_inch and bool(_DN_KIND.search(kind_text))
+    for value, is_text in ((numeric, False), (text, True)):
+        if value is None or isinstance(value, bool):
+            continue
+        written = str(value).strip().replace(",", ".")
+        bare = bool(_BARE.match(written))
+        if is_text and not bare:
+            dn = parse_dn(value)
+        elif kind_inch:
             try:
-                from_inches = nps_to_dn(float(str(numeric).strip().replace(",", ".")))
+                dn = nps_to_dn(float(written))
             except ValueError:
-                from_inches = parse_dn(f'{numeric}"')
-            if from_inches is not None:
-                return from_inches
+                dn = parse_dn(f'{value}"')
+        elif (
+            bare
+            and not kind_dn
+            and standard_inch
+            and from_standard is not None
+            and nps_to_dn(float(written)) == from_standard
+        ):
+            dn = from_standard
         else:
-            from_number = parse_dn(numeric)
-            if from_number is not None:
-                return from_number
-    return parse_dn(text)
+            dn = parse_dn(value)
+        if dn is not None:
+            return dn
+    return from_standard
 
 
 def outside_diameter(dn: float | None) -> float:
@@ -227,18 +293,48 @@ def span_table() -> dict[str, Any]:
     return yaml.safe_load(SPANS.read_text(encoding="utf-8"))
 
 
-def is_liquid(fluid: str | None) -> bool:
-    """Whether a line's *fluid* counts as a liquid for :func:`max_span` (a word of the table's
-    ``liquid_words`` in its name, any case)."""
-    if not fluid:
-        return False
-    name = fluid.lower()
-    words = set(re.findall(r"[a-z0-9]+", name))
-    for word in span_table()["liquid_words"]:
-        word = str(word).lower()
-        if (" " in word and word in name) or word in words:
-            return True
-    return False
+#: Where to declare a fluid's phase for the span table when its name does not say it.
+PHASE_RULES = "liquid_fluids or gas_fluids in the rules of piping/routing.yaml"
+
+
+def span_phase(
+    fluid: str | None,
+    liquid_fluids: Any = (),
+    gas_fluids: Any = (),
+) -> tuple[bool, str]:
+    """Whether a line's *fluid* takes the ``liquid`` column of :func:`max_span`, and why.
+
+    In this order: the fluid named in *liquid_fluids* or *gas_fluids* (the routing rules'
+    lists, whole name, any case); a phrase of the table's ``liquid_words`` or ``gas_words``
+    (``rich liquid``, ``water vapour``) in its name; a single liquid word (``water``,
+    ``condensate``); a single gas word (``steam``, ``air``); else unknown, read as liquid, the
+    shorter and so conservative span. A liquid word beats a gas word: ``steam condensate`` and
+    ``liquid nitrogen`` are liquids."""
+    name = (fluid or "").strip().lower()
+    if name:
+        if name in {str(f).strip().lower() for f in liquid_fluids or ()}:
+            return True, "liquid_fluids of piping/routing.yaml"
+        if name in {str(f).strip().lower() for f in gas_fluids or ()}:
+            return False, "gas_fluids of piping/routing.yaml"
+        table = span_table()
+        liquid = [str(w).lower() for w in table.get("liquid_words", [])]
+        gas = [str(w).lower() for w in table.get("gas_words", [])]
+        words = set(re.findall(r"[a-z0-9]+", name))
+        for phrases, is_liq in ((liquid, True), (gas, False)):
+            for phrase in phrases:
+                if " " in phrase and phrase in name:
+                    return is_liq, f"'{phrase}' in its name"
+        for candidates, is_liq in ((liquid, True), (gas, False)):
+            for word in candidates:
+                if " " not in word and word in words:
+                    return is_liq, f"'{word}' in its name"
+    return True, f"phase not known, read as liquid (the shorter span): set it in {PHASE_RULES}"
+
+
+def is_liquid(fluid: str | None, liquid_fluids: Any = (), gas_fluids: Any = ()) -> bool:
+    """Whether a line's *fluid* takes the ``liquid`` column of :func:`max_span`
+    (:func:`span_phase`; a fluid of unknown phase does)."""
+    return span_phase(fluid, liquid_fluids, gas_fluids)[0]
 
 
 def max_span(dn: float | None, liquid: bool) -> float:

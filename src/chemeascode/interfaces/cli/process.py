@@ -1026,7 +1026,7 @@ def aspen_input(
         typer.Option(help="ID=ALIAS: the Aspen alias of a component (repeatable)."),
     ] = None,
 ) -> None:
-    """Draft an Aspen Plus input file (.inp) from the simulator model of a case (ADR 0103).
+    """Draft an Aspen Plus input file (.inp) from the simulator model of a case (ADR 0107).
 
     Writes the case's flowsheet, feeds, unit specifications, property method and recycle tears
     in Aspen Plus input language, and beside it the drafted `aspen:` section of
@@ -1074,7 +1074,7 @@ def aspen_input(
     mapping = target.with_name(f"{target.stem}.mapping.yaml")
     mapping.write_text(
         "# The drafted aspen: section of process/simulation.yaml (cheme process aspen-input).\n"
-        "# Review it with the model in Aspen Plus before you use it (ADR 0097, ADR 0103).\n"
+        "# Review it with the model in Aspen Plus before you use it (ADR 0097, ADR 0107).\n"
         + "".join(
             f"# not read back (authored in case {case}): {', '.join(chunk)}\n"
             for chunk in (result.skipped[i : i + 8] for i in range(0, len(result.skipped), 8))

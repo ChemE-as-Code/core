@@ -225,6 +225,8 @@ def unit_rows(
                 ],
                 "coupling": coupled[uid]["coupling"] if uid in coupled else "native",
                 **({"outer_loop": coupled[uid]} if uid in coupled else {}),
+                # an exchanger drawn as two steps: the steps, hot side first (ADR 0106)
+                **({"steps": list(u["steps"])} if u.get("steps") else {}),
             }
         )
     rows += [
@@ -280,6 +282,11 @@ def make_entry(
         entry["notes"] = list(out["notes"])
     if energy is not None:
         entry["energy"] = energy
+    registered = {
+        c["id"]: c["user_defined"] for c in model.get("compounds", []) if c.get("user_defined")
+    }
+    if registered:  # compounds DWSIM lacks, registered from their constants (ADR 0106)
+        entry["user_compounds"] = registered
     AdapterResult.model_validate(entry)  # the shared shape; the file keeps its own keys
     return entry
 
@@ -347,6 +354,11 @@ def view(
         if found.model is not None:
             current = found.fingerprint
             model_units = {u["id"]: u for u in found.model["units"] if not u.get("internal")}
+            # each step of an exchanger drawn as two shows the exchanger (ADR 0106)
+            for u in list(model_units.values()):
+                for step in u.get("steps", []):
+                    model_units[step] = u
+                    bases.setdefault(step, bases.get(u["id"]) or {})
         left_out = excluded(process, sim)
     elif case is None:
         recorded = sorted((data or {}).get("cases", {}))
@@ -386,7 +398,7 @@ def view(
                 reason = "not in the flowsheet"
             else:
                 reason = "the simulator model was not made" if current is None else ""
-        row = ran.get(uid) or {}
+        row = ran.get(uid) or ran.get((model_units.get(uid) or {}).get("id", "")) or {}
         units.append(
             {
                 "id": uid,

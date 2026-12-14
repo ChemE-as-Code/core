@@ -149,5 +149,9 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0099](0099-relief-device-classes-in-the-pid-authoring-api.md) | Relief devices in the P&ID authoring API: the DEXPI safety-valve and breather-valve classes | Accepted | 2026-12-10 |
 | [0100](0100-split-fractions-as-quantities.md) | Splitter fractions in simulation.yaml are quantities with provenance | Proposed | 2026-12-11 |
 | [0101](0101-line-flow-shares-in-the-design-basis.md) | The design basis may state the share of a stream's flow a line carries | Proposed | 2026-12-11 |
-| [0102](0102-adiabatic-mixer-outlet-temperature-in-propagate.md) | Propagate writes the outlet temperature of an adiabatic mixer | Proposed | 2026-12-11 |
-| [0103](0103-generated-aspen-plus-input-files.md) | Draft the Aspen Plus model as an input file from the flowsheet | Proposed | 2026-12-11 |
+| [0102](0102-compressor-and-pump-shaft-power-in-propagate.md) | Propagate writes a compressor's and a pump's shaft power and outlet temperature | Proposed | 2026-12-11 |
+| [0103](0103-serve-keeps-layout-answers-in-the-user-cache.md) | `cheme serve` keeps layout answers in the user cache directory | Accepted | 2026-12-11 |
+| [0104](0104-adiabatic-mixer-outlet-temperature-in-propagate.md) | Propagate writes the outlet temperature of an adiabatic mixer | Proposed | 2026-12-11 |
+| [0105](0105-exergy-of-exported-steam-at-its-mean-temperature.md) | The exergy of exported steam at the mean temperature of raising it | Proposed | 2026-12-13 |
+| [0106](0106-dwsim-units-from-the-flowsheet-and-user-defined-compounds.md) | DWSIM units from the flowsheet, and user-defined compounds by opt-in | Proposed | 2026-12-13 |
+| [0107](0107-generated-aspen-plus-input-files.md) | Draft the Aspen Plus model as an input file from the flowsheet | Proposed | 2026-12-11 |
