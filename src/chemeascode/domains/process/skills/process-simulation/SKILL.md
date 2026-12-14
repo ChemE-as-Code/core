@@ -10,7 +10,9 @@ description: Run process simulations through DWSIM, bounded IDAES or a registere
 For a registered project-worker adapter, the same command stages its native inputs and publishes
 validated results. QSDsan and Aspen Plus (a reviewed `.bkp`, ADR 0097) are implemented;
 HYSYS and Dymola are not yet supported. A first Aspen Plus model can be drafted from the
-flowsheet (skill `aspen-plus-input-language`). Report execution completion, numerical convergence, dynamic interval completion,
+flowsheet (skill `aspen-plus-input-language`). A second simulator can cross-check a case
+without filling any plant value: `cheme process crosscheck <label>` with
+`process/simulation.<label>.yaml` (ADR 0110). Report execution completion, numerical convergence, dynamic interval completion,
 steady-state evidence and plant validation separately. The molecular workflow below remains
 the existing DWSIM/IDAES route.
 

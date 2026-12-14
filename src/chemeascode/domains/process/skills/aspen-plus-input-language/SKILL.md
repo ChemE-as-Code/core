@@ -64,6 +64,22 @@ Building or editing blocks through COM is skill `aspen-plus-com-tree`.
    - Cells authored in the case are not mapped. The mapping file's header lists them.
 6. Run `cheme process simulate` (skill `process-simulation`).
 
+To keep the plant's values from another simulator (DWSIM) and use the Aspen model as a
+**cross-check** instead (ADR 0110), skip steps 5 and 6:
+
+- Save the model as `process/aspen/<plant>.bkp`. Without COM, the batch engine writes one:
+  `aspen <plant>.inp /mmbackup` (input only; the worker runs it again anyway).
+- Remove the user name from the `.bkp`: its header holds `USER "<name>"`. Replace the name with
+  spaces inside the quotes, so the line keeps its length. A full `.bkp` saved by the GUI also
+  holds the user and machine names in its `RUN-STATUS` record. `cheme process crosscheck`
+  refuses a model file that still names this user or machine
+  (`cheme.process-crosscheck-identity`).
+- Write `process/simulation.aspen-plus.yaml`: `kind: simulation`, `simulator: aspen-plus` and
+  the drafted `aspen:` section. The outputs may target cells another simulator calculated: the
+  cross-check clears them in its copy of the plant.
+- `cheme process crosscheck aspen-plus --record --case <case>`, then commit the `.bkp`, the
+  `.inp`, the YAML and `process/simulation-run.aspen-plus.json` and `.md`. CI runs `--check`.
+
 ### Block forms (V14, as observed)
 
 | cheme unit | Aspen block and keywords |
