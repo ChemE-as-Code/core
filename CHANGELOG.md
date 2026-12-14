@@ -4,6 +4,13 @@
 
 ### Changed
 
+- `cheme assess lca --write`: a product that is a steam utility counted in kg (`category:
+  utility`, `utility.kind: steam`) gets the carrier `{kind: steam, pressure, temperature, level}`
+  from its streams' state, bar(a) and °C (ADR 0107, core#444), so a consumer is linked only
+  inside its operating range; the product stays in kg. Without a pressure or temperature it gets
+  none and the info `cheme.lca-carrier-steam`. The energy closure no longer counts a steam
+  carrier on a kg exchange as a fuel without an LHV. A committed dataset with such a product
+  fails `--check` until rewritten.
 - `cheme process simulate`: a DWSIM reactor with one outlet passes its whole effluent, vapour
   and liquid, on that outlet (ADR 0106), so a flash drawn after it separates them; before, the
   liquid went to a hidden outlet and failed the run. With two outlets, as before, the vapour and the liquid.
