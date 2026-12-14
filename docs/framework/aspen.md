@@ -284,7 +284,8 @@ Forms that differ from the obvious mapping, all observed on V14:
 - A two-stream heat exchanger is two `HEATER` blocks joined by a heat stream. On V14, a block
   on `HEATX`'s cold outlet stops the batch engine without a message.
 - A shortcut column is `DSTWU` with two design specs on its key recoveries. They start from the
-  case's filled column products.
+  case's filled column products and converge to 1 % of their target. At a tighter tolerance,
+  V14's secant stopped with "manipulated parameter not changing" near full recovery.
 - Only the tears that a cycle still needs are written: Aspen refuses a redundant tear.
 - The databanks are named (`PURE40`, `AQUEOUS`, `SOLIDS`, `INORGANIC`, `NOASPENPCD`). Without
   them V14 finds no binary parameters.
@@ -292,6 +293,43 @@ Forms that differ from the obvious mapping, all observed on V14:
 Components take their alias from the formula of their CAS number (the `props` extra). Give
 `--alias <component>=<ALIAS>` for isomers. The skills `aspen-plus-input-language` and
 `aspen-plus-com-tree` hold the keyword table and the COM-tree notes.
+
+## Cross-checking the plant in Aspen Plus
+
+A plant whose values come from DWSIM can keep an Aspen Plus model next to it as a cross-check
+([ADR 0110](../adr/0110-cross-checking-a-case-in-a-second-simulator.md)). The Aspen model then
+fills no plant value. It is solved in a copy of the plant and compared with the plant's values:
+
+1. Draft the model (above), save it as `process/aspen/<plant>.bkp`, and remove the user and
+   machine names Aspen writes into the `.bkp` (its `RUN-STATUS` and `USER` records).
+2. Write `process/simulation.aspen-plus.yaml`: `kind: simulation`, `simulator: aspen-plus` and
+   the drafted `aspen:` section. In the copy, every `calculated` value of the case is cleared,
+   so the drafted outputs may fill any value the case does not author.
+3. Record and commit:
+
+```console
+$ cheme process crosscheck aspen-plus --record --case design
+process/simulation.aspen-plus.yaml: case design solved in a copy of the plant (52 calculated value(s) cleared there)
+process/simulation-run.aspen-plus.json: case design, 150 value(s) compared
+  temperature: 8 compared, largest difference +1.71 K (S8)
+  duty: 9 compared, largest difference -10.7 % (Q7), 2 beyond the listing threshold
+```
+
+`process/simulation-run.aspen-plus.json` keeps every compared value with the plant's value and
+its provenance. `process/simulation-run.aspen-plus.md` shows them as tables. `cheme process
+crosscheck aspen-plus --check` runs nothing, so it also works without Aspen. It warns when the
+record is missing or was made from other inputs, and lists values beyond 5 %, 5 K or 0.01 in a
+fraction as info. The label is free: `process/simulation.dwsim.yaml` with `crosscheck dwsim`
+cross-checks an Aspen plant in DWSIM the same way.
+
+| Rule | Level | Meaning |
+|---|---|---|
+| `cheme.process-crosscheck-identity` | error | a model file names this user or machine; remove them first |
+| `cheme.process-crosscheck-no-plant-run` | error | no `simulate --fill` run of the case to compare with |
+| `cheme.process-crosscheck-missing-record` | warning | the case has no cross-check record |
+| `cheme.process-crosscheck-stale` | warning | the second file, a model file or the plant run changed since |
+| `cheme.process-crosscheck-not-converged` | warning | the second simulator did not converge |
+| `cheme.process-crosscheck-deviation` | info | a value differs beyond the listing threshold |
 
 ## Aspen Dynamics (later release)
 

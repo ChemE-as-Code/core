@@ -1014,6 +1014,56 @@ def simulate(
         raise typer.Exit(3)
 
 
+@process_app.command("crosscheck")
+def crosscheck(
+    label: Annotated[str, typer.Argument(help="The cross-check: process/simulation.<label>.yaml.")],
+    record_run: Annotated[
+        bool,
+        typer.Option("--record", help="Solve the case with it in a copy and record the result."),
+    ] = False,
+    check: Annotated[
+        bool, typer.Option("--check", help="Report a missing or stale record; run nothing.")
+    ] = False,
+    case: Annotated[str | None, typer.Option(help="Case id (default: the default case).")] = None,
+) -> None:
+    """Cross-check a case in a second simulator (ADR 0110).
+
+    process/simulation.<label>.yaml is a second simulation file, for any simulator. --record
+    solves the case with it in a temporary copy of the plant, with the case's calculated values
+    cleared there, and compares each value it gave with the plant's: it writes
+    process/simulation-run.<label>.json and .md and never the plant's values. --check runs
+    nothing: it reports a missing record, one made from other inputs, and the values that
+    differ beyond 5 %, 5 K or 0.01 in a fraction (info). Exits 1 on an error or, with --check,
+    a warning; 3 when the second simulator did not converge."""
+    from chemeascode.domains.process.simulation.crosscheck import (
+        check_crosscheck,
+        record_crosscheck,
+    )
+
+    if record_run == check:
+        typer.echo("give --record or --check", err=True)
+        raise typer.Exit(2)
+    workspace = _workspace()
+    process = _process(workspace)
+    case = case or process.flowsheet.default_case()
+    if case not in {c.id for c in process.flowsheet.cases}:
+        typer.echo(f"unknown case {case!r}", err=True)
+        raise typer.Exit(2)
+    if record_run:
+        result = record_crosscheck(workspace.root, case, label)
+    else:
+        result = check_crosscheck(workspace.root, case, label)
+    for line in result.lines:
+        typer.echo(line)
+    for finding in result.findings:
+        typer.echo(finding.format())
+    levels = {f.level for f in result.findings}
+    if "error" in levels or (check and "warning" in levels):
+        raise typer.Exit(1)
+    if result.not_converged:
+        raise typer.Exit(3)
+
+
 @process_app.command("aspen-input")
 def aspen_input(
     case: Annotated[str | None, typer.Option(help="Case id (default: the default case).")] = None,

@@ -24,6 +24,23 @@ from chemeascode.domains.process.simulation.aspen_input import (
 from chemeascode.domains.process.simulation.translate import load, translate
 from chemeascode.interfaces.cli import app
 
+
+def _as_column(model):
+    """The splitter X1 drawn as a shortcut column: N2 over the top, O2 below."""
+    x1 = next(u for u in model["units"] if u["id"] == "X1")
+    x1["type"] = "shortcut_column"
+    x1["spec"] = {
+        "light_key": "N2",
+        "heavy_key": "O2",
+        "light_key_in_bottoms": 5e-5,
+        "heavy_key_in_distillate": 0.002,
+        "reflux_ratio": 1.5,
+        "condenser": "total",
+        "condenser_pressure_Pa": 110000.0,
+        "reboiler_pressure_Pa": 130000.0,
+    }
+
+
 EXAMPLE = Path(__file__).parent.parent / "examples" / "process-simulation"
 ALIASES = {"N2": "N2", "O2": "O2", "AR": "AR"}
 
@@ -304,3 +321,16 @@ def test_cli_refuses_a_bad_alias(tmp_path, monkeypatch):
     monkeypatch.chdir(plant)
     result = CliRunner().invoke(app, ["process", "aspen-input", "--alias", "N2"])
     assert result.exit_code == 2
+
+
+def test_a_shortcut_column_is_dstwu_with_design_specs_at_one_percent(air):
+    """Near full recovery a key's fraction follows 1 - RECOVL: a tolerance of 1e-4 of the target
+    stopped V14's secant on methanol-1's C202 ("manipulated parameter not changing"), 1 %
+    converged every spec."""
+    result = _draft(air, _as_column)
+    assert result.ok, result.findings
+    text = result.text
+    assert "BLOCK X1 DSTWU" in text and "LIGHTKEY=N2" in text and "HEAVYKEY=O2" in text
+    assert 'SPEC "X" TO "5E-05"\n    TOL-SPEC "5E-07"' in text
+    assert 'SPEC "X" TO "0.002"\n    TOL-SPEC "2E-05"' in text
+    assert text.count('LIMITS "1E-10" "0.9999999999"') == 2

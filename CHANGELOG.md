@@ -32,6 +32,17 @@
 
 ### Added
 
+- `cheme process crosscheck <label> --record|--check` cross-checks a case in a second simulator
+  (ADR 0110). `process/simulation.<label>.yaml` is a second simulation file, for example an
+  Aspen Plus model next to the plant's DWSIM one. `--record` solves the case with it in a
+  temporary copy of the plant and compares each value with the plant's, with its provenance:
+  `process/simulation-run.<label>.json` and `.md`. It never writes the plant's values.
+  `--check` runs nothing: a missing or stale record warns, values beyond 5 %, 5 K or 0.01 in a
+  fraction are listed. A model file naming the user or the machine is refused
+  (`cheme.process-crosscheck-identity`). In a cross-check only, an Aspen unit block that finished
+  with errors but has results (status 8352, e.g. `DSTWU`'s negative minimum reflux) is a warning,
+  not a refused run. `cheme process aspen-input` drafts design specs to 1 % of their target
+  (V14's secant stopped at 1e-4 near full recovery).
 - `cheme process aspen-input` drafts an Aspen Plus model from the case's translated flowsheet
   (ADR 0109). It writes an input file `process/aspen/<plant>.inp` and a drafted `aspen:`
   section, `<plant>.mapping.yaml`, for review in Aspen before the reviewed `.bkp` is committed
