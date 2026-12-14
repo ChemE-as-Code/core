@@ -52,7 +52,7 @@ afb07d1742339f3aad658452f693f08787271ecbd52fd61bf7aec243b96806db  .claude/skills
 1dca44118c5a137e2683edca25bec10283945cd0f40a7e1f0a758f52508013a3  .claude/skills/heat-integration-stream-data/SKILL.md
 b4501bae6311d50624d78a093c72fd7a3e12a53a14b405070dc458c2c58f1afc  .claude/skills/heat-integration/SKILL.md
 da952010dd8ea1038d24c9d4643b36e9df2928b3b7f76bb30e8627a0b9088535  .claude/skills/hvac-ducts/SKILL.md
-884b728378689dfb05a747d47c6225492b2a9f4ce560d355262622b54b49f925  .claude/skills/layout-yaml/SKILL.md
+eaef7a235e39faa82cf06d14077d17eb27cc7a52154a1cbf4cc5d82d5ba0a8ac  .claude/skills/layout-yaml/SKILL.md
 8e7bea228675efc2dcc48a089de874581ba4d853ac12d5c803a586273e699679  .claude/skills/lca/SKILL.md
 0e9a218768187cb3b8a23e50035a8cd1378818c5c03f937730840caa34565986  .claude/skills/lci-estimate/SKILL.md
 9b7123d2efdcdc1d633d569f36dd4e6921971c13c88af8e71103a3dd6573f7a0  .claude/skills/lists-sync/SKILL.md

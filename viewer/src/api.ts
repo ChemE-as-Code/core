@@ -1092,7 +1092,8 @@ export interface LayoutSite {
   name?: string | null;
 }
 
-export type AreaKind = "process" | "utilities" | "storage" | "road" | "reserved" | "building";
+/** `parking` is a car park, `loading` a truck loading bay. */
+export type AreaKind = "process" | "utilities" | "storage" | "road" | "reserved" | "building" | "bund" | "parking" | "loading";
 
 export interface LayoutArea {
   id: string;
@@ -1108,6 +1109,18 @@ export interface LayoutRoad {
   id: string;
   title?: string | null;
   points: XY[];
+  width?: number | null;
+  clash?: boolean;
+}
+
+/** A railway track (`site-plan.yaml` `railways`): a siding for rail cars. */
+export interface LayoutRailway {
+  id: string;
+  title?: string | null;
+  points: XY[];
+  /** Track gauge, m (1.435 standard). */
+  gauge?: number | null;
+  /** Clear width kept along the track, m. */
   width?: number | null;
   clash?: boolean;
 }
@@ -1153,6 +1166,8 @@ export interface LayoutBuilding {
   heights?: [number, number] | null;
   /** What the building is for (the building spacing table's key). */
   use?: string | null;
+  /** Clad sides (own frame): `all`, `none` or a list of `north`, `east`, `south`, `west`; older servers leave it out. */
+  walls?: "all" | "none" | string[] | null;
   clash?: boolean;
 }
 
@@ -1994,6 +2009,8 @@ export interface Layout {
   site: LayoutSite | null;
   areas: LayoutArea[];
   roads: LayoutRoad[];
+  /** Railway sidings; older servers leave it out. */
+  railways?: LayoutRailway[];
   racks: LayoutRack[];
   buildings: LayoutBuilding[];
   equipment: PlacedEquipment[];

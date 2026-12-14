@@ -82,6 +82,20 @@ export const reactionsBedFailed = reactionsBedFailedJson;
 export const reactionsBedSim = reactionsBedSimJson;
 export const simulationBedStale = simulationBedStaleJson;
 export const layout = layoutJson;
+/**
+ * The ASU with a car park by the control building, a truck loading bay on the truck lane (Z-TRUCK)
+ * and a rail siding north of the central road: the scenery of the realistic look (not the plant's
+ * own site plan).
+ */
+export const layoutWithVehicles = {
+  ...layoutJson,
+  areas: [
+    ...layoutJson.areas,
+    { id: "CP1", title: "Car park", box: [13, 83, 43, 99], kind: "parking", clash: false },
+    { id: "TL1", title: "Truck loading LOX/LIN", box: [118, 133, 160, 140], kind: "loading", clash: false },
+  ],
+  railways: [{ id: "RW1", title: "Rail siding", points: [[0, 118], [100, 118]], gauge: 1.435, width: 4, clash: false }],
+};
 export const mepLayout = mepJson;
 export const mtoAsu = mtoAsuJson;
 export const lcaAsu = lcaAsuJson;
