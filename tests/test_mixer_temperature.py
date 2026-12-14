@@ -214,7 +214,7 @@ blocks:
     split: {recycle: 0.5}
     ports: [{id: in, direction: in}, {id: recycle, direction: out}, {id: product, direction: out}]
   - id: V
-    class: RegulatingFlow
+    class: TransportingMaterial
     ports: [{id: in, direction: in}, {id: out, direction: out}]
 streams:
   - id: S1
@@ -254,7 +254,7 @@ def _assumed(kelvin):
 
 def _loop(tmp_path, cls="Cooling", cooled=None, mixed=None):
     """Feed 1 kmol/h water at 300 K, mixed with the recycle (M), through E (*cls*, its outlet
-    at *cooled* K when given; the mixer's at *mixed*), half split back (X) through a valve (V);
+    at *cooled* K when given; the mixer's at *mixed*), half split back (X) through a pipe (V);
     torn at S6."""
     text = (
         LOOP.replace("CLASS", cls)
@@ -272,8 +272,8 @@ def _loop(tmp_path, cls="Cooling", cooled=None, mixed=None):
     return ws, states, mixer
 
 
-def test_a_splitter_and_a_valve_carry_the_temperature_round_a_recycle(tmp_path):
-    """The cooled 290 K reaches the mixer through the splitter and the valve; the recycle is
+def test_a_splitter_and_a_pipe_carry_the_temperature_round_a_recycle(tmp_path):
+    """The cooled 290 K reaches the mixer through the splitter and the pipe; the recycle is
     the feed's 1 kmol/h, so the mixer gives (300 + 290) / 2 = 295 K."""
     ws, states, mixer = _loop(tmp_path, cooled=290)
     assert not mixer
@@ -305,18 +305,21 @@ def test_an_adiabatic_loop_is_not_iterated_on_temperature(tmp_path):
     assert "the temperature of inlet(s) S6" in finding.message
 
 
-@pytest.mark.parametrize("cls", ["Cooling", "Compressing", "ExchangingThermalEnergy"])
+@pytest.mark.parametrize(
+    "cls", ["Cooling", "Compressing", "ExchangingThermalEnergy", "RegulatingFlow", "LimitingFlow"]
+)
 def test_a_step_that_changes_temperature_carries_none(tmp_path, cls):
-    """The mixer's outlet temperature does not pass a cooler, a compressor (no efficiency) or
-    an exchanger."""
-    states = _loop(tmp_path, cls=cls)[1]
+    """The mixer's assumed outlet temperature does not pass a cooler, a compressor (no
+    efficiency), an exchanger or a valve (isenthalpic: a gas cools, a liquid may flash)."""
+    states = _loop(tmp_path, cls=cls, mixed=305)[1]
+    assert states["S3"]["temperature"]["value"] == 305
     assert "temperature" not in states["S4"]
 
 
-@pytest.mark.parametrize("cls", ["Filtering", "TransportingMaterial", "LimitingFlow"])
+@pytest.mark.parametrize("cls", ["Filtering", "TransportingMaterial"])
 def test_an_isothermal_step_carries_the_temperature(tmp_path, cls):
-    """A filter, a pipe or a restriction orifice: the mixer's assumed 305 K passes it, the
-    splitter and the valve round to the mixer's recycle inlet."""
+    """A filter or a pipe: the mixer's assumed 305 K passes it, the splitter and the pipe
+    round to the mixer's recycle inlet."""
     _, states, mixer = _loop(tmp_path, cls=cls, mixed=305)
     assert not mixer
     assert states["S3"]["temperature"]["value"] == 305
@@ -326,7 +329,7 @@ def test_an_isothermal_step_carries_the_temperature(tmp_path, cls):
 
 
 def test_no_temperature_to_an_outlet_of_another_phase(tmp_path):
-    """A let-down valve whose outlet is said to be vapour (it flashes): the liquid's temperature
+    """A pipe whose outlet is said to be vapour (it flashes): the liquid's temperature
     is not carried."""
     flowsheet = (
         """\
@@ -339,7 +342,7 @@ products:
   - {id: P, ports: [{id: in, direction: in}]}
 blocks:
   - id: V
-    class: RegulatingFlow
+    class: TransportingMaterial
     ports: [{id: in, direction: in}, {id: out, direction: out}]
 streams:
   - id: S1

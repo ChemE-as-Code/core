@@ -5,8 +5,8 @@
 ### Changed
 
 - `cheme process propagate` carries a stream's temperature through a splitter (every outlet) and
-  through a valve, pipe, conveyor or filter (not coolers, heaters, exchangers, compressors, pumps
-  or expanders), as `calculated`, so that an adiabatic mixer in a recycle loop gets its recycle's
+  through a pipe, conveyor or filter (not coolers, heaters, exchangers, compressors, pumps,
+  expanders or valves, which are isenthalpic), as `calculated`, so that an adiabatic mixer in a recycle loop gets its recycle's
   temperature where a step in the loop has a known one (ADR 0104 amended, core#399). A loop that
   would need iterating on temperature is not iterated: its mixer keeps
   `cheme.process-mixer-temperature`.

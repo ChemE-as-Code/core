@@ -5,8 +5,8 @@ is fully determined by their streams, by the DEXPI class:
 
 - pass-through (compressing, expanding in a turbine, cooling, heating, pumping, filtering,
   transporting, flow control; heat exchanging with one material stream in and one out): the
-  outlet keeps the inlet's composition and flow, and the other way round; past a valve, a pipe
-  or conveyor (``TransportingMaterial``) or a filter also the inlet's temperature (ADR 0104);
+  outlet keeps the inlet's composition and flow, and the other way round; past a pipe or conveyor
+  (``TransportingMaterial``) or a filter also the inlet's temperature (ADR 0104);
 - mixers (``Mixing`` and subclasses): the outlet flow is the sum of the inlet mass flows, its
   composition the flow-weighted mix (mole fractions where every molar mass is known); without an
   energy stream, its outlet temperature from the adiabatic balance of its inlets
@@ -193,10 +193,11 @@ def behaviour(class_name: str) -> str | None:
     return None
 
 
-#: Pass-through classes (and subclasses) whose outlet keeps the inlet's temperature: valves,
-#: pipes and conveyors, filters (core#399, ADR 0104). Not coolers, heaters, exchangers,
-#: compressors, pumps or expanders (``GeneratingFlow`` is the base of pumps and compressors).
-ISOTHERMAL = ("Filtering", "TransportingMaterial", "SteeringFlow")
+#: Pass-through classes (and subclasses) whose outlet keeps the inlet's temperature: pipes and
+#: conveyors, filters (core#399, ADR 0104). Not coolers, heaters, exchangers, compressors, pumps
+#: or expanders (``GeneratingFlow`` is the base of pumps and compressors), nor valves
+#: (``SteeringFlow``): isenthalpic, a gas cools (Joule-Thomson) and a liquid may flash.
+ISOTHERMAL = ("Filtering", "TransportingMaterial")
 
 
 def isothermal(class_name: str) -> bool:
@@ -872,7 +873,7 @@ def _swept(
     def carried(node: Any, src: StreamDef, outs: list[StreamDef]) -> bool:
         """The inlet's temperature on each outlet of a splitter or an isothermal pass-through
         (core#399, ADR 0104), so that an adiabatic mixer's recycle has one; never over a value
-        the outlet has, nor to an outlet said to be of another phase (a let-down that flashes)."""
+        the outlet has, nor to an outlet said to be of another phase."""
         kind = kinds[node.id]
         q = get(src, "temperature")
         if q is None:

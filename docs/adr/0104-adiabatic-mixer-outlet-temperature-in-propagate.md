@@ -43,17 +43,20 @@ outlet's temperature. A mixer whose inlets have no temperature at all says nothi
 
 A mixer in a recycle loop needs the recycle's temperature, which propagate did not carry. It now
 writes the inlet's temperature on every outlet of a splitter (`SplittingMaterial`) and on the
-outlet of a pass-through step that leaves it unchanged: a valve (`SteeringFlow` and subclasses),
-a pipe or conveyor (`TransportingMaterial`), a filter (`Filtering`). Not past coolers, heaters,
-heat exchangers, compressors, pumps or expanders (a compressor or pump with an efficiency gets
-its discharge temperature from ADR 0102). The value is `calculated` (source `cheme process
-propagate: splitter|pass-through <id> from <inlet>`, fingerprint: the inlet's flow, composition
-and temperature) and never overwrites a given or assumed one; one that differs from the inlet's
-is left as it is (a valve's Joule-Thomson effect, a heat loss). Carried inlet to outlet only, not
-back, and not to an outlet said to be of another phase than the inlet (`phase:`). A valve is
-isenthalpic: the same temperature is exact for an ideal gas and close for a liquid that does not
-flash; a let-down that flashes (or a real gas's Joule-Thomson cooling) needs its outlet's phase
-or temperature given. Pressure is not carried: valves, pipes and filters drop it.
+outlet of a pass-through step that leaves it unchanged: a pipe or conveyor
+(`TransportingMaterial`), a filter (`Filtering`). Not past coolers, heaters, heat exchangers,
+compressors, pumps or expanders (a compressor or pump with an efficiency gets its discharge
+temperature from ADR 0102), nor past valves (`SteeringFlow` and subclasses: control valves,
+restriction orifices, check valves): a valve is isenthalpic, not isothermal. A gas let down
+cools by the Joule-Thomson effect, tens of K at large pressure drops, and a liquid may flash
+whether or not its outlet's `phase:` says so; the inlet's temperature would be a wrong
+`calculated` value. A valve's outlet temperature from a Joule-Thomson or flash calculation is
+left for later; until then a valve in a recycle needs its outlet temperature given. The value is
+`calculated` (source `cheme process propagate: splitter|pass-through <id> from <inlet>`,
+fingerprint: the inlet's flow, composition and temperature) and never overwrites a given or
+assumed one; one that differs from the inlet's is left as it is (a heat loss). Carried inlet to
+outlet only, not back, and not to an outlet said to be of another phase than the inlet
+(`phase:`). Pressure is not carried: pipes and filters drop it.
 
 Temperatures are not iterated with the tears (only flows and compositions are, ADR 0060): a
 torn recycle's temperature is the one the node it leaves writes, in the same sweep. A loop with
