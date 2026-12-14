@@ -251,7 +251,13 @@ steam, its `pressure` (`utility: {kind: steam, level: MP, supply_temperature: ..
 temperature, and neither is guessed: a heat, steam or cold carrier without its temperature, or
 steam without its pressure, is reported (info `cheme.lca-carrier-level`). An energy terminal
 without a utility kind gets no carrier (info `cheme.lca-carrier`): the migration of v1's bare
-kWh. An energy product's
+kWh. A material product that is a steam utility (a product terminal `category: utility`,
+`utility: {kind: steam}`, counted in kg) carries the carrier `{kind: steam, pressure,
+temperature, level}` too, the pressure (bar(a)) and temperature (°C) from its streams' state in
+the case, so that a consumer of its steam is linked only inside its operating range (ADR 0107);
+the product stays in kg and the carrier is not counted as a fuel in the energy closure. A state
+without its pressure or temperature gives no carrier (info `cheme.lca-carrier-steam`), never a
+guessed one. An energy product's
 exergy comes from its carrier, so exported steam can share burdens by exergy as a co-product
 (ADR 0105; T0 = 298.15 K):
 

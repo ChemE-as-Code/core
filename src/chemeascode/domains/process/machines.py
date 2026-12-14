@@ -17,8 +17,14 @@ flow and composition. With an ``efficiency:`` it is also a machine:
 The shaft power ``P = n w`` (kW from kmol/h) is the step's duty into it, written by propagate
 on its energy stream (``energy_port``, else its one energy stream in that is not heat: from
 the electricity utility or a driver), like a model's duty (ADR 0059); ``T2`` goes on the
-outlet stream as ``calculated``. One stage, no intercooling; no check of condensation in the
-suction.
+outlet stream as ``calculated``. No check of condensation in the suction.
+
+A compressor may have ``stages: n`` of equal pressure ratio ``(P2 / P1)^(1/n)``, each at the
+efficiency, with ``intercooling: {temperature}`` (required from 2 stages: never assumed): stage
+1 from ``T1``, stages 2 to n from the intercooler temperature ``Tc``. The power is the sum of
+the stages', ``T2`` the last stage's discharge, and the intercoolers remove ``n sum_k (h(T_k) -
+h(Tc))`` (``T_k`` the discharge of stage k < n); propagate writes that heat on the step's one
+heat energy stream (to a cooling utility), else reports it. A pump's stages change nothing.
 """
 
 from __future__ import annotations
@@ -30,6 +36,10 @@ from typing import Any
 from chemeascode.foundation.provenance import NOT_INPUTS
 
 COMPRESSOR_BASIS = "compressor: ideal gas, {how} efficiency {eta:g}, one stage"
+STAGED_BASIS = (
+    "compressor: ideal gas, {how} efficiency {eta:g}, {n} stages of pressure ratio {ratio:.4g}, "
+    "intercooled to {cooled:g} K; stage discharges {discharges} K"
+)
 PUMP_BASIS = "pump: incompressible liquid (liquid_molar_volume), efficiency {eta:g}"
 
 
@@ -42,6 +52,10 @@ class Machine:
     temperature: float | None = None  # K, the outlet's
     basis: str = ""
     missing: list[str] = field(default_factory=list)
+    #: kW the intercoolers of a multi-stage compressor remove (None: one stage)
+    intercooler_kW: float | None = None
+    #: K, each stage's discharge (a compressor)
+    discharges: list[float] = field(default_factory=list)
     #: what the result depends on besides the inlet's flow and composition (the fingerprint)
     inputs: dict[str, Any] = field(default_factory=dict, repr=False)
 
@@ -86,6 +100,21 @@ def target(process: Any, node: Any) -> tuple[Any, str]:
             + "): name the drive's in energy_port"
         )
     return None, ""
+
+
+def cooler_target(process: Any, node: Any) -> tuple[Any, str]:
+    """The energy stream a multi-stage compressor's intercooler heat goes on: its one heat
+    stream (to or from a heating or cooling utility, not at ``energy_port``); None and why."""
+    from chemeascode.domains.process.duties import Target, _energy_ends, is_heat
+
+    port = getattr(node, "energy_port", None)
+    heat = [e for e in _energy_ends(process, node) if e[1] != port and is_heat(process, e[3])]
+    if len(heat) == 1:
+        stream, at_port, into, _ = heat[0]
+        return Target(stream, at_port, into, "its one heat stream"), ""
+    if heat:
+        return None, (f"{len(heat)} heat streams at it (" + ", ".join(e[0].id for e in heat) + ")")
+    return None, "it has no heat energy stream (to a cooling utility)"
 
 
 def _bisect(f: Any, lo: float, hi: float) -> float:
@@ -169,7 +198,19 @@ def solve(process: Any, node: Any, case: str, inlet: Any, outlet: Any) -> Machin
             if phase in ("liquid", "two-phase"):
                 found.missing = [f"a vapour inlet ({inlet.id} is said to be {phase})"]
                 return found
-            _compress(process, found, moles, t1, p1, p2, eff)  # type: ignore[arg-type]
+            stages = getattr(node, "stages", None) or 1
+            cooling = getattr(node, "intercooling", None)
+            if stages > 1:
+                found.inputs["stages"] = stages
+                if cooling is None:
+                    found.missing = [
+                        f"the intercoolers' outlet temperature of its {stages} stages "
+                        "(intercooling: {temperature: K, provenance, source})"
+                    ]
+                    return found
+                found.inputs["intercooling"] = cooling.model_dump(mode="json", exclude=NOT_INPUTS)
+            cooled = cooling.temperature if stages > 1 else t1  # type: ignore[union-attr]
+            _compress(process, found, moles, t1, p1, p2, eff, stages, cooled)  # type: ignore[arg-type]
         else:
             if phase in ("vapor", "two-phase"):
                 found.missing = [f"a liquid inlet ({inlet.id} is said to be {phase})"]
@@ -188,7 +229,11 @@ def _compress(
     p1: float,
     p2: float,
     eff: Any,
+    stages: int = 1,
+    cooled: float | None = None,
 ) -> None:
+    """One stage, or *stages* of equal pressure ratio with the gas cooled to *cooled* K
+    between them."""
     from chemeascode.domains.chemistry.thermochemistry import R, missing, outside
 
     data = process.ideal_gas()
@@ -206,22 +251,48 @@ def _compress(
     def s(t: float) -> float:  # R int cp/R / T dT, the temperature part of the entropy
         return sum(y[n] * data[n].entropy(t) for n in names)
 
-    lift = R * math.log(p2 / p1)
+    lift = R * math.log(p2 / p1) / stages  # each stage's: equal pressure ratios
     if eff.isentropic is not None:
         eta, how = eff.isentropic, "isentropic"
-        t2s = _bisect(lambda t: s(t) - s(t1) - lift, t1, 2.0 * t1)
-        work = (h(t2s) - h(t1)) / eta
-        t2 = _bisect(lambda t: h(t) - h(t1) - work, t1, 2.0 * t1)
     else:
         eta, how = eff.polytropic, "polytropic"
-        t2 = _bisect(lambda t: s(t) - s(t1) - lift / eta, t1, 2.0 * t1)
-        work = h(t2) - h(t1)
-    if beyond := sorted({*outside(names, data, t1), *outside(names, data, t2)}):
+
+    def stage(ts: float) -> tuple[float, float]:
+        """The discharge temperature and work (kJ/kmol) of one stage from suction *ts*."""
+        if eff.isentropic is not None:
+            t2s = _bisect(lambda t: s(t) - s(ts) - lift, ts, 2.0 * ts)
+            work = (h(t2s) - h(ts)) / eta
+            return _bisect(lambda t: h(t) - h(ts) - work, ts, 2.0 * ts), work
+        t2 = _bisect(lambda t: s(t) - s(ts) - lift / eta, ts, 2.0 * ts)
+        return t2, h(t2) - h(ts)
+
+    work, cooling, suction, discharges = 0.0, 0.0, t1, []
+    for k in range(stages):
+        if k:
+            cooling += h(discharges[-1]) - h(suction)
+        t2, w = stage(suction)
+        work += w
+        discharges.append(t2)
+        suction = cooled if cooled is not None else t1
+    temperatures = {t1, *discharges, *([cooled] if stages > 1 else [])}
+    if beyond := sorted({n for t in temperatures for n in outside(names, data, t)}):  # type: ignore[arg-type]
         found.missing = ["a temperature inside the ideal_gas range of " + ", ".join(beyond)]
         return
     found.power_kW = total * work / 3600.0
-    found.temperature = t2
-    found.basis = COMPRESSOR_BASIS.format(how=how, eta=eta)
+    found.temperature = discharges[-1]
+    found.discharges = discharges
+    if stages == 1:
+        found.basis = COMPRESSOR_BASIS.format(how=how, eta=eta)
+        return
+    found.intercooler_kW = total * cooling / 3600.0
+    found.basis = STAGED_BASIS.format(
+        how=how,
+        eta=eta,
+        n=stages,
+        ratio=(p2 / p1) ** (1.0 / stages),
+        cooled=cooled,
+        discharges=", ".join(f"{t:.5g}" for t in discharges),
+    )
 
 
 def _pump(

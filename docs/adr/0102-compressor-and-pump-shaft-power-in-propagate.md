@@ -23,7 +23,7 @@ The discharge temperature then reaches the next step's duty only through a hand-
   - compressor: ideal gas on each component's `ideal_gas` heat capacity. Isentropic: `T2s` at
     the inlet's entropy and the outlet pressure, `w = (h(T2s) - h(T1)) / eta_s`, `T2` from
     `h(T2) = h(T1) + w`. Polytropic: `int cp / T dT = R ln(P2 / P1) / eta_p`, `w = h(T2) -
-    h(T1)`. One stage.
+    h(T1)`. One stage unless the step says `stages:` (below).
   - pump: incompressible liquid, `w = v dP / eta` on the `liquid_molar_volume`s (ideal mixing);
     `T2 = T1 + v dP (1 / eta - 1) / cp` where every `liquid_heat_capacity` is known.
 - Propagate writes `T2` on the outlet's `temperature` and the shaft power `n w` on the energy
@@ -33,6 +33,22 @@ The discharge temperature then reaches the next step's duty only through a hand-
   temperature, both pressures, the efficiency and the property data. A given or assumed
   outlet temperature or duty is compared (`cheme.process-duty` warning) and never overwritten,
   as for the models of ADR 0059.
+- Multi-stage compression (amended, core#411): a compressor may give `stages: n` (an integer
+  >= 1) and, from 2 stages, `intercooling: {temperature: K, provenance, source}` (`Machine`,
+  `Intercooling`; `intercooling` with fewer than 2 stages is a schema error). The stages have
+  equal pressure ratios `(P2 / P1)^(1/n)`, each at the step's efficiency, with the gas cooled to
+  the intercooling temperature before stages 2 to n. The shaft power is the stages' sum, the
+  outlet temperature the last stage's discharge, and the intercoolers remove `n sum_(k<n)
+  (h(T_k) - h(Tc))`. Propagate writes that heat (out of the step) on its one heat energy
+  stream that is not at `energy_port` (to or from a heating or cooling utility terminal), as
+  `calculated` with source `cheme process propagate: compressor intercooler duty ...` and the
+  compressor's fingerprint (with `stages` and `intercooling` in it), compared and never
+  overwritten where given or assumed. Without such a stream, or with several, the heat and
+  the stage discharges are reported in a `cheme.process-duty` info finding and not written:
+  the intercoolers are drawn as one heat stream of the compressor step, not as separate
+  steps. No default intercooler temperature: `stages: 2` or more without `intercooling` is a
+  `cheme.process-duty` info finding naming the missing input, and nothing is written. A pump's
+  `stages` change nothing (the same `v dP / eta`).
 - No default efficiency. A compressor or pump whose two pressures are known and rise, but
   that has no `efficiency:`, gets a `cheme.process-duty` info finding naming the missing input.
   So does a machine lacking a pressure, the inlet temperature, the `ideal_gas` data or the
@@ -44,12 +60,12 @@ The discharge temperature then reaches the next step's duty only through a hand-
 
 - Positive: compressor and pump power and the discharge temperature come from the flowsheet's
   own data and go stale when they change. Plants no longer need balance scripts for one-stage
-  machines.
+  machines, nor for intercooled multi-stage compressors of equal stage ratios.
 - Negative: ideal gas only. Real-gas compressors (high pressure, near the dew point) are off by
   the compressibility. A plant then gives the values itself.
-- Known limitations and follow-ups (core#411): multi-stage compression with intercoolers and
-  their duty, and a warning for a condensable in the suction, are not done. Expanders are
-  core#407.
+- Known limitations and follow-ups (core#411): unequal stage pressure ratios or efficiencies,
+  interstage pressure drop, the condensate knocked out in an intercooler, and a warning for a
+  condensable in the suction, are not done. Expanders are core#407.
 
 ## Evidence
 

@@ -4,6 +4,13 @@
 
 ### Changed
 
+- `cheme assess lca --write`: a product that is a steam utility counted in kg (`category:
+  utility`, `utility.kind: steam`) gets the carrier `{kind: steam, pressure, temperature, level}`
+  from its streams' state, bar(a) and °C (ADR 0107, core#444), so a consumer is linked only
+  inside its operating range; the product stays in kg. Without a pressure or temperature it gets
+  none and the info `cheme.lca-carrier-steam`. The energy closure no longer counts a steam
+  carrier on a kg exchange as a fuel without an LHV. A committed dataset with such a product
+  fails `--check` until rewritten.
 - `cheme process simulate`: a DWSIM reactor with one outlet passes its whole effluent, vapour
   and liquid, on that outlet (ADR 0106), so a flash drawn after it separates them; before, the
   liquid went to a hidden outlet and failed the run. With two outlets, as before, the vapour and the liquid.
@@ -25,6 +32,12 @@
 
 ### Added
 
+- `cheme process propagate`: a compressor with `efficiency:` may have `stages: n` of equal
+  pressure ratio with `intercooling: {temperature: K, provenance, source}` (core#411, ADR 0102).
+  It writes the stages' total shaft power, the last stage's discharge temperature and the
+  intercoolers' heat on the step's one heat energy stream (to a cooling utility), else reports
+  that heat in a `cheme.process-duty` info finding. Stages without an intercooler temperature are
+  reported as a missing input, never assumed.
 - `cheme process simulate` (DWSIM) takes more from the flowsheet (ADR 0106). A compressor or pump
   step without specs takes its outlet stream's pressure and the step's `efficiency`
   (`polytropic` runs DWSIM's polytropic compressor path), each named in a
@@ -70,6 +83,10 @@
 - `cheme process propagate` passes a material stream through an expander (`DrivingByTurbine`)
   like a compressor: the outlet keeps the inlet's flow and composition (and the other way
   round); its shaft stream is left as it is (#407).
+- `cheme process propagate` passes a material stream through a size-reduction step
+  (`ReducingParticleSize`: `Crushing`, `Cutting`, `Grinding`, `Milling`) with one material
+  stream in and one out: the outlet keeps the inlet's flow and composition; its temperature is
+  not carried (#407).
 
 ### Changed
 

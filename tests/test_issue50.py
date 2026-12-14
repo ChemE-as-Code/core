@@ -198,6 +198,61 @@ def test_expander_passes_its_material_stream_through(tmp_path):
     assert _state(ws, "W1") == {}
 
 
+MILL = """\
+schema: cheme/process/v1
+kind: flowsheet
+feeds:
+  - {id: ORE, ports: [{id: a, direction: out}]}
+products:
+  - {id: FINES, ports: [{id: a, direction: in}]}
+blocks:
+  - id: M
+    class: Milling
+    ports:
+      - {id: in, direction: in}
+      - {id: out, direction: out}
+streams:
+  - id: S1
+    from: ORE.a
+    to: M.in
+    template: air
+    state:
+      design:
+        flow: {value: 500, provenance: assumed}
+        composition: {basis: mole_fraction, values: {N2: 0.9, O2: 0.1}, provenance: assumed}
+  - id: S2
+    from: M.out
+    to: FINES.a
+    template: air
+"""
+
+
+def test_size_reduction_passes_its_material_stream_through(tmp_path):
+    """#407: crushing, cutting, grinding and milling (ReducingParticleSize) keep flow and
+    composition with one material stream in and one out; with two outlets nothing is derived."""
+    for name in ("ReducingParticleSize", "Crushing", "Cutting", "Grinding", "Milling"):
+        assert behaviour(name) == "pass-through"
+    ws = _plant(tmp_path / "one", MILL)
+    _run(ws)
+    s2 = _state(ws, "S2")
+    assert s2["flow"]["value"] == 500
+    assert s2["composition"]["values"] == {"N2": 0.9, "O2": 0.1}
+    assert s2["flow"]["source"] == "cheme process propagate: pass-through M from S1"
+    assert "temperature" not in s2
+
+    two = MILL.replace(
+        "  - {id: FINES, ports: [{id: a, direction: in}]}\n",
+        "  - {id: FINES, ports: [{id: a, direction: in}]}\n"
+        "  - {id: COARSE, ports: [{id: a, direction: in}]}\n",
+    ).replace(
+        "      - {id: out, direction: out}\n",
+        "      - {id: out, direction: out}\n      - {id: out2, direction: out}\n",
+    ) + ("  - id: S3\n    from: M.out2\n    to: COARSE.a\n    template: air\n")
+    ws = _plant(tmp_path / "two", two)
+    _run(ws)
+    assert "flow" not in _state(ws, "S2")
+
+
 def test_mixer_combines_flows_and_compositions(tmp_path):
     ws = _plant(tmp_path)
     _run(ws)
