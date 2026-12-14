@@ -25,6 +25,12 @@
 
 ### Added
 
+- `cheme process propagate`: a compressor with `efficiency:` may have `stages: n` of equal
+  pressure ratio with `intercooling: {temperature: K, provenance, source}` (core#411, ADR 0102).
+  It writes the stages' total shaft power, the last stage's discharge temperature and the
+  intercoolers' heat on the step's one heat energy stream (to a cooling utility), else reports
+  that heat in a `cheme.process-duty` info finding. Stages without an intercooler temperature are
+  reported as a missing input, never assumed.
 - `cheme process simulate` (DWSIM) takes more from the flowsheet (ADR 0106). A compressor or pump
   step without specs takes its outlet stream's pressure and the step's `efficiency`
   (`polytropic` runs DWSIM's polytropic compressor path), each named in a
