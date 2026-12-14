@@ -5,14 +5,15 @@ is fully determined by their streams, by the DEXPI class:
 
 - pass-through (compressing, expanding in a turbine, cooling, heating, pumping, filtering,
   transporting, flow control; heat exchanging with one material stream in and one out): the
-  outlet keeps the inlet's composition and flow, and the other way round;
+  outlet keeps the inlet's composition and flow, and the other way round; past a valve, a pipe
+  or conveyor (``TransportingMaterial``) or a filter also the inlet's temperature (ADR 0104);
 - mixers (``Mixing`` and subclasses): the outlet flow is the sum of the inlet mass flows, its
   composition the flow-weighted mix (mole fractions where every molar mass is known); without an
   energy stream, its outlet temperature from the adiabatic balance of its inlets
   (:mod:`.mixer_temperature`, ADR 0104);
-- splitters (``SplittingMaterial``): every outlet keeps the inlet composition; an outlet's flow
-  is the inlet flow times its ``split:`` fraction (step key, outlet port -> fraction), else the
-  one missing flow is the remainder of the mass balance.
+- splitters (``SplittingMaterial``): every outlet keeps the inlet composition and temperature;
+  an outlet's flow is the inlet flow times its ``split:`` fraction (step key, outlet port ->
+  fraction), else the one missing flow is the remainder of the mass balance.
 
 - conversion reactors (a step or block with ``reactions:``, each with a conversion: the node's
   ``conversion:`` or the reaction's own, and a key component): the outlet is the inlets'
@@ -64,8 +65,8 @@ Derived values get provenance ``calculated``, source ``cheme process propagate: 
 <step> from <streams>`` and an input fingerprint. They never overwrite a given or assumed value
 and become stale (``cheme.process-calculated-stale``) when their inputs change. The YAML is
 edited in place: only the ``composition:`` and ``flow:`` entries of a state change (a fixed bed's
-outlet temperature and pressure, an adiabatic mixer's outlet temperature, an energy stream's
-``duty:``).
+outlet temperature and pressure, an adiabatic mixer's, a splitter's or an isothermal
+pass-through's outlet temperature, an energy stream's ``duty:``).
 """
 
 from __future__ import annotations
@@ -190,6 +191,21 @@ def behaviour(class_name: str) -> str | None:
         if issubclass(cls, bases):
             return kind
     return None
+
+
+#: Pass-through classes (and subclasses) whose outlet keeps the inlet's temperature: valves,
+#: pipes and conveyors, filters (core#399, ADR 0104). Not coolers, heaters, exchangers,
+#: compressors, pumps or expanders (``GeneratingFlow`` is the base of pumps and compressors).
+ISOTHERMAL = ("Filtering", "TransportingMaterial", "SteeringFlow")
+
+
+def isothermal(class_name: str) -> bool:
+    """Whether a pass-through step of DEXPI class *class_name* keeps its inlet's temperature."""
+    from chemeascode.domains.process.build import C, step_class
+
+    cls = step_class(class_name)
+    bases = tuple(b for b in (getattr(C, n, None) for n in ISOTHERMAL) if b is not None)
+    return cls is not None and bool(bases) and issubclass(cls, bases)
 
 
 def ours(value: Any) -> bool:
@@ -853,6 +869,24 @@ def _swept(
         extra = {"inlet": converted, "mixing": inputs}
         return put(out, "temperature", q, "mixer", node.id, ins, extra)
 
+    def carried(node: Any, src: StreamDef, outs: list[StreamDef]) -> bool:
+        """The inlet's temperature on each outlet of a splitter or an isothermal pass-through
+        (core#399, ADR 0104), so that an adiabatic mixer's recycle has one; never over a value
+        the outlet has, nor to an outlet said to be of another phase (a let-down that flashes)."""
+        kind = kinds[node.id]
+        q = get(src, "temperature")
+        if q is None:
+            return False
+        extra = {"temperature": q.model_dump(mode="json", exclude=NOT_INPUTS)}
+        phase = getattr(get(src, "phase"), "value", None)
+        changed = False
+        for s in outs:
+            other = getattr(get(s, "phase"), "value", None)
+            if phase is not None and other is not None and other != phase:
+                continue
+            changed |= put(s, "temperature", q, kind, node.id, [src], extra)
+        return changed
+
     def step(node: Any) -> bool:
         kind = kinds[node.id]
         ins = [s for s, _ in at[node.id][0]]
@@ -881,6 +915,8 @@ def _swept(
                 elif get(b, name) is not None:
                     changed |= put(a, name, get(b, name), kind, node.id, [b])
             changed |= discharge(node, a, b)
+            if isothermal(node.class_):
+                changed |= carried(node, a, [b])
         elif kind == "mixer" and ins and len(outs) == 1:
             out = outs[0][0]
             flows = [stream_flows(work, s, case) for s in ins]
@@ -1021,6 +1057,7 @@ def _swept(
                 others = [s for s, _ in outs]
                 converted = _converted(work, case, others)
                 changed |= put(src, "flow", kg_h(total), kind, node.id, others, converted)
+            changed |= carried(node, src, [s for s, _ in outs])
         return changed
 
     for _ in range(len(streams) + 1):

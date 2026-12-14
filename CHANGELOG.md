@@ -4,6 +4,12 @@
 
 ### Changed
 
+- `cheme process propagate` carries a stream's temperature through a splitter (every outlet) and
+  through a valve, pipe, conveyor or filter (not coolers, heaters, exchangers, compressors, pumps
+  or expanders), as `calculated`, so that an adiabatic mixer in a recycle loop gets its recycle's
+  temperature where a step in the loop has a known one (ADR 0104 amended, core#399). A loop that
+  would need iterating on temperature is not iterated: its mixer keeps
+  `cheme.process-mixer-temperature`.
 - `cheme process simulate`: a DWSIM reactor with one outlet passes its whole effluent, vapour
   and liquid, on that outlet (ADR 0106), so a flash drawn after it separates them; before, the
   liquid went to a hidden outlet and failed the run. With two outlets, as before, the vapour and the liquid.
