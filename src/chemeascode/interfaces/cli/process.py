@@ -912,7 +912,8 @@ def propagate(
     ] = False,
 ) -> None:
     """Derive missing compositions and flows through steps their streams fully determine:
-    pass-through steps (compressors, expanders, coolers, heaters, pumps, filters), mixers, splitters
+    pass-through steps (compressors, expanders, coolers, heaters, pumps, filters, mills and
+    crushers with one material stream in and one out), mixers, splitters
     (`split:` fractions per outlet port, else the mass balance remainder), component
     separators with `recovery:` (each component's fraction per outlet, ADR 0070), and recycle
     loops torn at the flowsheet's `tears:` (Wegstein or substitution, `convergence:`).
@@ -1026,7 +1027,7 @@ def aspen_input(
         typer.Option(help="ID=ALIAS: the Aspen alias of a component (repeatable)."),
     ] = None,
 ) -> None:
-    """Draft an Aspen Plus input file (.inp) from the simulator model of a case (ADR 0107).
+    """Draft an Aspen Plus input file (.inp) from the simulator model of a case (ADR 0109).
 
     Writes the case's flowsheet, feeds, unit specifications, property method and recycle tears
     in Aspen Plus input language, and beside it the drafted `aspen:` section of
@@ -1074,7 +1075,7 @@ def aspen_input(
     mapping = target.with_name(f"{target.stem}.mapping.yaml")
     mapping.write_text(
         "# The drafted aspen: section of process/simulation.yaml (cheme process aspen-input).\n"
-        "# Review it with the model in Aspen Plus before you use it (ADR 0097, ADR 0107).\n"
+        "# Review it with the model in Aspen Plus before you use it (ADR 0097, ADR 0109).\n"
         + "".join(
             f"# not read back (authored in case {case}): {', '.join(chunk)}\n"
             for chunk in (result.skipped[i : i + 8] for i in range(0, len(result.skipped), 8))

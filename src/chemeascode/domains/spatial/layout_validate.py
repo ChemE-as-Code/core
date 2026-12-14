@@ -788,7 +788,7 @@ class _Rules:
         groups: list[tuple[str, str, list[str]]] = []
         if self.layout.site_plan is not None:
             plan = self.layout.site_plan
-            for key in ("areas", "roads", "racks"):
+            for key in ("areas", "roads", "railways", "racks"):
                 groups.append(("site_plan", key, [item.id for item in getattr(plan, key)]))
         if self.layout.buildings is not None:
             groups.append(
@@ -833,7 +833,11 @@ class _Rules:
             candidates.append(
                 ("site_plan", ("areas", i), f"area {area.id}", [box_polygon(area.box)])
             )
-        for key, items in (("roads", plan.roads), ("racks", plan.racks)):
+        for key, items in (
+            ("roads", plan.roads),
+            ("railways", plan.railways),
+            ("racks", plan.racks),
+        ):
             for i, item in enumerate(items):
                 label = f"{key[:-1]} {item.id}"
                 candidates.append(("site_plan", (key, i), label, strip(item.points, item.width)))
@@ -1128,6 +1132,15 @@ class _Rules:
                         "keep equipment off the road footprint",
                         "road",
                     )
+            for railway_id, polygons in self.railways():
+                if any(polygons_overlap(outline, p) for p in polygons):
+                    self.clash(
+                        i,
+                        f"{item.tag} {_fmt(box)} stands on railway {railway_id}",
+                        [item.tag, railway_id],
+                        "keep equipment off the track's clear width",
+                        "railway",
+                    )
             for rack in plan.racks:
                 low, high = rack_heights(rack)
                 if not _overlap(box[2], box[5], low, high):
@@ -1152,6 +1165,13 @@ class _Rules:
         found = [(r.id, strip(r.points, r.width)) for r in plan.roads]
         return found + [(a.id, [box_polygon(a.box)]) for a in plan.areas if a.kind == "road"]
 
+    def railways(self) -> list[tuple[str, list[Polygon]]]:
+        """Each railway of the site plan with the strip kept clear along it."""
+        plan = self.layout.site_plan
+        if plan is None:
+            return []
+        return [(r.id, strip(r.points, r.width)) for r in plan.railways]
+
     def building_clashes(self, buildings: list[Building]) -> None:
         """Buildings against roads, racks and each other."""
         plan = self.layout.site_plan
@@ -1166,6 +1186,15 @@ class _Rules:
                         [building.id, road_id],
                         "move the building off the road, or reroute the road",
                         "road",
+                    )
+            for railway_id, polygons in self.railways():
+                if any(polygons_overlap(corners[i], p) for p in polygons):
+                    self.add_building_clash(
+                        i,
+                        f"building {building.id} stands on railway {railway_id}",
+                        [building.id, railway_id],
+                        "move the building off the track, or reroute the siding",
+                        "railway",
                     )
             for rack in plan.racks if plan is not None else []:
                 if not _overlap(*heights[i], *rack_heights(rack)):

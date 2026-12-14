@@ -65,6 +65,10 @@ A dimension not known yet may be estimated: mark it `notes: ASSUMED ...` (step 2
      `wall_height` (inside the storage area); a building that has an overhead crane declares
      `crane: {capacity_t, rail_elevation?}` in `layout/building.yaml` (the model adds the
      runway, bridge and hook, and the roof, doors and louvres of a clad building);
+   - a car park is an area of `kind: parking`, a truck loading bay one of `kind: loading`; a
+     rail siding goes under `railways:` in the site plan (`points`, `gauge` default 1.435 m,
+     `width` the strip kept clear along it, default 4 m) and, like a road, must stay clear of
+     equipment and buildings (`cheme.layout-clash`);
    - `shape` only overrides what the dimensions give (`box`, `vertical_cylinder`,
      `horizontal_cylinder`, `sphere`); `size` is a stop-gap for an item without dimensions
      (`layout-size-from-placement`, info) and is ignored next to them (`layout-size-ignored`);

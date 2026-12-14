@@ -1,5 +1,5 @@
 """``cheme process aspen-input``: the drafted Aspen Plus input file and ``aspen:`` section
-(ADR 0107). The text is checked here; the forms it writes were run on Aspen Plus V14 by hand."""
+(ADR 0109). The text is checked here; the forms it writes were run on Aspen Plus V14 by hand."""
 
 from __future__ import annotations
 

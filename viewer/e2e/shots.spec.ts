@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { asuFiles } from "./asuFiles";
-import { mepLayout, mockApi, mtoMep, reactionsBedCooled, reactionsUnbalanced, simulationStale, streamsSimulation, teaAsu, teaBlocks } from "./fixtures";
+import { layoutWithVehicles, mepLayout, mockApi, mtoMep, reactionsBedCooled, reactionsUnbalanced, simulationStale, streamsSimulation, teaAsu, teaBlocks } from "./fixtures";
 
 /**
  * Screenshots for checking by eye, only with `LAYOUT_SHOTS=<dir>`: a pump close up, the tank's
@@ -47,6 +47,16 @@ test.describe("screenshots", () => {
     await shot(page, `/layout?view=site&layers=${NO_ZONES},buildings&look=realistic`, "asu-site-realistic");
     await shot(page, `/layout?cam=-40,-60,70,90,60,0&layers=${NO_ZONES},buildings&look=realistic`, "asu-site-oblique-realistic");
     await shot(page, `/layout?cam=0,-6,9,40,14,2&layers=${NO_ZONES},buildings&look=realistic`, "asu-road-realistic");
+  });
+
+  test("buildings, vehicles and a siding in the realistic look", async ({ page }) => {
+    await mockApi(page, { layout: layoutWithVehicles });
+    await shot(page, `/layout?cam=22,-6,22,52,34,6&layers=${NO_ZONES},buildings&look=realistic`, "asu-buildings-realistic");
+    await shot(page, `/layout?cam=-4,66,22,30,94,0&layers=${NO_ZONES},buildings&look=realistic`, "asu-car-park-realistic");
+    await shot(page, `/layout?cam=124,162,18,142,136,1&layers=${NO_ZONES},buildings&look=realistic`, "asu-loading-realistic");
+    await shot(page, `/layout?cam=-18,104,14,40,119,1&layers=${NO_ZONES},buildings&look=realistic`, "asu-siding-realistic");
+    await shot(page, `/layout?cam=-18,104,14,40,119,1&layers=${NO_ZONES},buildings`, "asu-siding");
+    await shot(page, `/layout?cam=-40,-60,70,90,60,0&layers=${NO_ZONES},buildings&look=realistic`, "asu-site-vehicles-realistic");
   });
 
   test("a wall penetration and an engineering finding", async ({ page }) => {

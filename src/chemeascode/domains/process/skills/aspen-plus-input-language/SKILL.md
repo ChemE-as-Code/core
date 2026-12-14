@@ -9,7 +9,7 @@ description: Draft an Aspen Plus model as an input file (.inp) from the plant's 
 
 `cheme process aspen-input` writes the case's translated model, the same model DWSIM gets, as
 an Aspen Plus input file `process/aspen/<plant>.inp`. Next to it, it writes a drafted `aspen:`
-section, `<plant>.mapping.yaml` (ADR 0107). The draft is a starting point. The model that runs
+section, `<plant>.mapping.yaml` (ADR 0109). The draft is a starting point. The model that runs
 is the `.bkp` an engineer reviewed and committed (ADR 0097, skill `process-simulation`).
 
 Use this skill to:
@@ -135,7 +135,7 @@ Building or editing blocks through COM is skill `aspen-plus-com-tree`.
 
 ## References
 
-- ADR 0107 (drafted input files) and ADR 0097 (the reviewed, mapped model file).
+- ADR 0109 (drafted input files) and ADR 0097 (the reviewed, mapped model file).
 - `docs/framework/aspen.md`, section "Drafting the model from the flowsheet".
 - Skills `process-simulation`, `aspen-plus-com-tree`, `thermodynamic-model-selection`.
 - AspenTech, *Aspen Plus Input Language Guide* (shipped with Aspen Plus): the authority for

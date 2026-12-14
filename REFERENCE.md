@@ -2075,8 +2075,8 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   balances.
 - **`cheme process propagate --fill | --check [--case C] [--json]`** derives missing compositions and flows
   through steps whose streams determine them: pass-through classes (compressing, pumping,
-  expanding in a turbine, cooling, heating, filtering, transporting, flow control; heat exchanging with one stream in
-  and one out) keep composition and flow, mixers combine, splitters keep the composition and
+  expanding in a turbine, cooling, heating, filtering, transporting, flow control; heat exchanging
+  and size reduction (crushing, cutting, grinding, milling) with one stream in and one out) keep composition and flow, mixers combine, splitters keep the composition and
   split by `split: {outlet port: fraction}` (else the one missing outlet flow is the mass
   balance remainder), and a reactor solves by its model: conversions (a step naming
   `reactions:`, each with a conversion, converts its fraction of each key component's inlet

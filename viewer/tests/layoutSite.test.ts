@@ -5,8 +5,8 @@
 import { describe, expect, it } from "vitest";
 import type { Layout, XY } from "@/api";
 import type { Box3 } from "@/lib/layoutModel";
-import { buildScene } from "@/lib/layoutScene";
-import { BELT, buildScenery, FENCE, freeStretches, KERB, polylineDistance, random, roadExits, type Slab } from "@/lib/layoutSite";
+import { buildScene, wallPanels } from "@/lib/layoutScene";
+import { BELT, buildScenery, carPark, FENCE, freeStretches, KERB, LOADING, loadingBay, panelWindows, PARKING, polylineDistance, random, RAILCAR, roadExits, type Slab, WINDOW } from "@/lib/layoutSite";
 import asuJson from "./fixtures/layout-asu.json";
 
 const asu = asuJson as unknown as Layout;
@@ -144,7 +144,7 @@ describe("other plots", () => {
   type Ground = Parameters<typeof buildScenery>[0];
   const plot = (roads: { id: string; points: XY[]; width: number }[], extra: Partial<Ground> = {}): Ground => ({
     site: { width: 200, depth: 150, name: null },
-    ground: { roads, areas: [] },
+    ground: { roads, areas: [], railways: [], walls: [] },
     itemBounds: new Map(),
     ...extra,
   });
@@ -186,9 +186,135 @@ describe("other plots", () => {
       width: 7,
     }));
     const started = performance.now();
-    const s = buildScenery({ site: { width: 1000, depth: 1000, name: null }, ground: { roads, areas: [{ id: "A", box: [0, 0, 1000, 1000], kind: "process" }] }, itemBounds: new Map() });
+    const s = buildScenery({ site: { width: 1000, depth: 1000, name: null }, ground: { roads, areas: [{ id: "A", box: [0, 0, 1000, 1000], kind: "process" }], railways: [], walls: [] }, itemBounds: new Map() });
     expect(s.kerbs.length).toBeGreaterThan(100);
     expect(performance.now() - started).toBeLessThan(4000);
+  });
+});
+
+describe("windows", () => {
+  // A 12 m wall along x at y = 0, 0.2 m thick, 4 m high; the building is to the north.
+  const wall = { center: [6, 0, 2] as [number, number, number], size: [12, 0.2, 4] as [number, number, number], rotationZ: 0, inside: [6, 10] as XY, storeys: [[0, 4]] as [number, number][] };
+
+  it("puts a row per storey on the outside face", () => {
+    const out = panelWindows(wall);
+    expect(out).toHaveLength(Math.floor((12 - 2 * WINDOW.margin + WINDOW.pitch - WINDOW.width) / WINDOW.pitch));
+    for (const w of out) {
+      expect(w.center[1]).toBeLessThan(-0.1); // south of the wall: away from the inside
+      expect(w.center[2] - w.size[2] / 2).toBeCloseTo(WINDOW.sill);
+      expect(Math.abs(w.center[0] - 6) + w.size[0] / 2).toBeLessThanOrEqual(6);
+    }
+    const north = panelWindows({ ...wall, inside: [6, -10] });
+    for (const w of north) expect(w.center[1]).toBeGreaterThan(0.1);
+  });
+
+  it("gives a tall hall a high band and none on the strip over a door", () => {
+    const hall = panelWindows({ ...wall, center: [6, 0, 6], size: [12, 0.2, 12], storeys: [[0, 12]] });
+    expect(hall.length).toBeGreaterThan(0);
+    for (const w of hall) expect(w.center[2] + w.size[2] / 2).toBeCloseTo(12 - WINDOW.bandTop);
+    expect(panelWindows({ ...wall, center: [6, 0, 3.5], size: [12, 0.2, 1], storeys: [[0, 4]] })).toEqual([]);
+  });
+
+  it("glazes the ASU's buildings from their wall panels, outside the footprint", () => {
+    const panels = spec.ground.walls;
+    expect(panels.length).toBeGreaterThan(10);
+    expect(scenery.windows.length).toBeGreaterThan(10);
+    const footprints = (asu.model?.buildings ?? []).map((b) => b.footprint);
+    for (const w of scenery.windows) {
+      const inside = footprints.some(([x0, y0, x1, y1]) => w.center[0] > x0 + 0.05 && w.center[0] < x1 - 0.05 && w.center[1] > y0 + 0.05 && w.center[1] < y1 - 0.05);
+      expect(inside).toBe(false);
+    }
+  });
+});
+
+describe("buildings without a model", () => {
+  const building = (walls?: "all" | "none" | string[]) => ({ id: "B", origin: [10, 10] as XY, width: 12, depth: 8, levels: [{ id: "GF", elevation: 0, height: 4 }], ...(walls ? { walls } : {}) });
+  const plain = (b: ReturnType<typeof building>) => ({ ...asu, model: null, buildings: [b] }) as unknown as Layout;
+
+  it("glazes only the clad sides", () => {
+    expect(wallPanels(plain(building("all")))).toHaveLength(4);
+    expect(wallPanels(plain(building(["north", "east"])))).toHaveLength(2);
+    expect(wallPanels(plain(building("none")))).toEqual([]);
+    expect(wallPanels(plain(building()))).toHaveLength(4); // an older server: clad all round
+  });
+
+  it("marks open and modelled buildings, which the realistic look keeps see-through or hides", () => {
+    const open = buildScene(plain(building("none"))).meshes.filter((m) => m.item === "building:B");
+    expect(open.length).toBeGreaterThan(0);
+    expect(open.every((m) => m.material === "building_open")).toBe(true);
+    const modelled = spec.meshes.filter((m) => m.material === "building_modelled");
+    expect(new Set(modelled.map((m) => m.item))).toEqual(new Set((asu.model?.buildings ?? []).map((b) => `building:${b.id}`)));
+  });
+});
+
+describe("railways", () => {
+  const ground = (extra: Partial<Parameters<typeof buildScenery>[0]["ground"]> = {}) =>
+    buildScenery({
+      site: { width: 200, depth: 150, name: null },
+      ground: { roads: [{ id: "R", points: [[100, 0], [100, 150]], width: 6 }], areas: [], railways: [{ id: "RW", points: [[0, 40], [200, 40]], gauge: 1.435, width: 4 }], walls: [], ...extra },
+      itemBounds: new Map(),
+    });
+  const s = ground();
+  const rail = [[0, 40], [200, 40]] as XY[];
+
+  it("lays sleepers along the siding and on beyond the site both ways", () => {
+    expect(s.sleepers.length).toBeGreaterThan((200 + 2 * 600) / 0.65 - 10);
+    expect(s.ballast).toHaveLength(2);
+    expect(s.rails).toHaveLength(4);
+  });
+
+  it("opens the fence and the road's kerbs where the track crosses", () => {
+    const fence = s.fencePanels.filter((p) => ends(p).some((e) => polylineDistance(e, rail) < 1));
+    expect(fence).toEqual([]);
+    const kerbsOnTrack = s.kerbs.filter((k) => ends(k).some(([x, y]) => Math.abs(x - 100) < 4 && Math.abs(y - 40) < 1.5));
+    expect(kerbsOnTrack).toEqual([]);
+  });
+
+  it("stands a few tank cars on the track, and keeps trees off it", () => {
+    const cars = s.vehicles.filter((v) => v.kind === "railcar");
+    expect(cars.length).toBe(RAILCAR.most);
+    for (const c of cars) expect(Math.abs(c.y - 40)).toBeLessThan(1e-9);
+    expect(s.trees.filter((t) => polylineDistance([t.x, t.y], rail) < 3)).toEqual([]);
+  });
+
+  it("has no tank cars on a short spur", () => {
+    const spur = ground({ railways: [{ id: "S", points: [[0, 40], [15, 40]], gauge: 1.435, width: 4 }] });
+    expect(spur.vehicles).toEqual([]);
+  });
+});
+
+describe("car parks and loading bays", () => {
+  it("parks cars in rows across an aisle, inside the area", () => {
+    const box: [number, number, number, number] = [10, 20, 40, 36];
+    const { markings, vehicles } = carPark(box, random(3));
+    const bays = Math.floor(29 / PARKING.bay);
+    expect(markings).toHaveLength(2 * (bays + 1));
+    expect(vehicles.length).toBeGreaterThan(0);
+    expect(vehicles.length).toBeLessThanOrEqual(2 * bays);
+    for (const v of vehicles) {
+      expect(v.kind).toBe("car");
+      expect(v.x).toBeGreaterThan(10);
+      expect(v.x).toBeLessThan(40);
+      // In a row of bays, not in the aisle between them.
+      expect(v.y < 20 + PARKING.depth || v.y > 36 - PARKING.depth).toBe(true);
+    }
+    expect(carPark(box, random(3))).toEqual({ markings, vehicles });
+  });
+
+  it("draws nothing in a car park too short for a bay", () => {
+    expect(carPark([0, 0, 3, 20], random(1))).toEqual({ markings: [], vehicles: [] });
+  });
+
+  it("puts a tanker in the first lane of a loading bay", () => {
+    const { markings, vehicles } = loadingBay([0, 0, 9.5, 22], random(5));
+    expect(markings).toHaveLength(3);
+    expect(vehicles[0]!.kind).toBe("tanker");
+    for (const v of vehicles) {
+      expect(Math.abs(Math.sin(v.heading))).toBeCloseTo(1); // along the long (north) side
+      expect(v.y - LOADING.tanker / 2).toBeGreaterThanOrEqual(0);
+      expect(v.y + LOADING.tanker / 2).toBeLessThanOrEqual(22);
+    }
+    expect(loadingBay([0, 0, 9.5, 12], random(5)).vehicles).toEqual([]);
   });
 });
 

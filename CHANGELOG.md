@@ -4,6 +4,13 @@
 
 ### Changed
 
+- `cheme assess lca --write`: a product that is a steam utility counted in kg (`category:
+  utility`, `utility.kind: steam`) gets the carrier `{kind: steam, pressure, temperature, level}`
+  from its streams' state, bar(a) and °C (ADR 0107, core#444), so a consumer is linked only
+  inside its operating range; the product stays in kg. Without a pressure or temperature it gets
+  none and the info `cheme.lca-carrier-steam`. The energy closure no longer counts a steam
+  carrier on a kg exchange as a fuel without an LHV. A committed dataset with such a product
+  fails `--check` until rewritten.
 - `cheme process simulate`: a DWSIM reactor with one outlet passes its whole effluent, vapour
   and liquid, on that outlet (ADR 0106), so a flash drawn after it separates them; before, the
   liquid went to a hidden outlet and failed the run. With two outlets, as before, the vapour and the liquid.
@@ -26,7 +33,7 @@
 ### Added
 
 - `cheme process aspen-input` drafts an Aspen Plus model from the case's translated flowsheet
-  (ADR 0107). It writes an input file `process/aspen/<plant>.inp` and a drafted `aspen:`
+  (ADR 0109). It writes an input file `process/aspen/<plant>.inp` and a drafted `aspen:`
   section, `<plant>.mapping.yaml`, for review in Aspen before the reviewed `.bkp` is committed
   and run (ADR 0097). Each block form was run on Aspen Plus V14: two heaters joined by a heat
   stream for a two-stream exchanger, `DSTWU` with design specs on its key recoveries, only the
@@ -35,6 +42,12 @@
   (`cheme.aspen-input-review`). New skills: `aspen-plus-input-language` (the draft, its
   keywords and the batch engine's diagnostics) and `aspen-plus-com-tree` (scripted work on the
   COM tree).
+- `cheme process propagate`: a compressor with `efficiency:` may have `stages: n` of equal
+  pressure ratio with `intercooling: {temperature: K, provenance, source}` (core#411, ADR 0102).
+  It writes the stages' total shaft power, the last stage's discharge temperature and the
+  intercoolers' heat on the step's one heat energy stream (to a cooling utility), else reports
+  that heat in a `cheme.process-duty` info finding. Stages without an intercooler temperature are
+  reported as a missing input, never assumed.
 - `cheme process simulate` (DWSIM) takes more from the flowsheet (ADR 0106). A compressor or pump
   step without specs takes its outlet stream's pressure and the step's `efficiency`
   (`polytropic` runs DWSIM's polytropic compressor path), each named in a
@@ -52,6 +65,16 @@
   areas, a fence with gates where the roads leave, trees around the site and on its open ground,
   and fields beyond. It is scenery only: not picked, exported or measured. Its haze and bloom are
   lighter, so the plant stays crisp at the site's distance.
+- Railways, car parks and truck loading bays in the site plan (ADR 0108): `railways:` (`points`,
+  `gauge`, `width` kept clear) and the area kinds `parking` and `loading`. `cheme validate` keeps
+  equipment and buildings off a railway (`cheme.layout-clash`), and checks its id and that it lies
+  in the site. `/api/layout` answers `railways`; the viewer draws each one as a ballast bed with
+  rails.
+- The viewer's realistic look shows the buildings as built: their cladding, roofs, doors and
+  louvres are solid (x-ray still sees through), with rows of windows on each storey, or a high
+  band in a tall hall, unless a building declares windows of its own. It also shows cars in the
+  car parks, tankers in the loading bays, and sleepers and rail tank cars on the railways, with
+  the track running on beyond the site.
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
   Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
 - `cheme process propagate` writes the shaft power and the outlet temperature of a
@@ -70,6 +93,10 @@
 - `cheme process propagate` passes a material stream through an expander (`DrivingByTurbine`)
   like a compressor: the outlet keeps the inlet's flow and composition (and the other way
   round); its shaft stream is left as it is (#407).
+- `cheme process propagate` passes a material stream through a size-reduction step
+  (`ReducingParticleSize`: `Crushing`, `Cutting`, `Grinding`, `Milling`) with one material
+  stream in and one out: the outlet keeps the inlet's flow and composition; its temperature is
+  not carried (#407).
 
 ### Changed
 

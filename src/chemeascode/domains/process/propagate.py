@@ -4,7 +4,8 @@ Derives missing stream values through steps (and blocks without steps inside) wh
 is fully determined by their streams, by the DEXPI class:
 
 - pass-through (compressing, expanding in a turbine, cooling, heating, pumping, filtering,
-  transporting, flow control; heat exchanging with one material stream in and one out): the
+  transporting, flow control; heat exchanging and size reduction, i.e. crushing, cutting,
+  grinding and milling, with one material stream in and one out): the
   outlet keeps the inlet's composition and flow, and the other way round;
 - mixers (``Mixing`` and subclasses): the outlet flow is the sum of the inlet mass flows, its
   composition the flow-weighted mix (mole fractions where every molar mass is known); without an
@@ -35,7 +36,8 @@ is fully determined by their streams, by the DEXPI class:
 
 - compressors and pumps (a ``Compressing`` or ``Pumping`` pass-through with ``efficiency:``,
   ADR 0102): the outlet temperature and the shaft power on the energy stream that drives it
-  (:mod:`.machines`); one with both pressures but no efficiency is reported.
+  (:mod:`.machines`), a multi-stage compressor's intercooler heat on its one heat stream;
+  one with both pressures but no efficiency is reported.
 
 - component separators (a block or step with ``recovery:``, ADR 0070): each listed outlet takes
   its fraction of every component's inlet flow, the one outlet left out the rest
@@ -155,6 +157,8 @@ BEHAVIOUR = (
             "ShuttingOffFlow",
             "SteeringFlow",
             "GeneratingFlow",
+            # size reduction (Crushing, Cutting, Grinding, Milling): the solid only gets finer
+            "ReducingParticleSize",
         ),
     ),
     ("mixer", ("Mixing",)),
@@ -1310,6 +1314,7 @@ def _machine_duties(
                 )
             )
             continue
+        offers = []
         goal, why = machines.target(work, node)
         if goal is None:
             if why:
@@ -1322,14 +1327,41 @@ def _machine_duties(
                         "info",
                     )
                 )
-            continue
-        power = result.power_kW
-        duty = duties.ModelDuty(node.id, result.model, power, {"shaft power": power}, result.basis)
-        candidate = _candidate(
-            work, node, case, goal, duty, label, result.model, [inlet], result.inputs, found
-        )
-        if candidate is not None:
-            candidates.append(candidate)
+        else:
+            power = result.power_kW
+            terms = {"shaft power": power}
+            offers.append((goal, duties.ModelDuty(node.id, result.model, power, terms), label))
+        if result.intercooler_kW is not None:  # a multi-stage compressor (ADR 0102)
+            cooler, why = machines.cooler_target(work, node)
+            heat = -result.intercooler_kW
+            if cooler is None:
+                found.duties.append(
+                    (
+                        node.id,
+                        "info",
+                        f"{label}: its intercoolers remove {result.intercooler_kW:.6g} kW "
+                        f"({result.basis}); not written: {why}",
+                        "connect one energy stream from the step to a cooling utility (e.g. "
+                        "cooling_water) for the intercoolers' heat, or give it yourself",
+                        "info",
+                    )
+                )
+            else:
+                terms = {"intercoolers": heat}
+                offers.append(
+                    (
+                        cooler,
+                        duties.ModelDuty(node.id, "compressor intercooler", heat, terms),
+                        f"{node.id} (intercoolers)",
+                    )
+                )
+        for goal, duty, title in offers:
+            duty.basis = result.basis
+            candidate = _candidate(
+                work, node, case, goal, duty, title, duty.model, [inlet], result.inputs, found
+            )
+            if candidate is not None:
+                candidates.append(candidate)
     return candidates
 
 
