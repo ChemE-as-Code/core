@@ -58,8 +58,9 @@
 - Railways, car parks and truck loading bays in the site plan (ADR 0108): `railways:` (`points`,
   `gauge`, `width` kept clear) and the area kinds `parking` and `loading`. `cheme validate` keeps
   equipment and buildings off a railway (`cheme.layout-clash`), and checks its id and that it lies
-  in the site. `/api/layout` answers `railways`; the viewer draws each one as a ballast bed with
-  rails.
+  in the site. A `loading` area may lie within the storage area it serves (no
+  `cheme.layout-area-overlap`, as for a bund). `/api/layout` answers `railways`; the viewer draws
+  each one as a ballast bed with rails.
 - The viewer's realistic look shows the buildings as built: their cladding, roofs, doors and
   louvres are solid (x-ray still sees through), with rows of windows on each storey, or a high
   band in a tall hall, unless a building declares windows of its own. It also shows cars in the
