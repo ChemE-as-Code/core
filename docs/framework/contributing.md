@@ -100,7 +100,7 @@ no longer needed, so remove it when you fix the cause.
   `pyproject.toml` (today `props`, `saft`, `serve`, `png`, `chemistry`, `cantera`, `lca`).
 - A small, pure-Python library whose absence would change a check's result, not only disable a
   command, is a base dependency instead: Pint, because unit conversion decides findings and gate
-  results (ADR 0108). The `units` extra stays as an alias so `cheme-as-code[units]` installs.
+  results (ADR 0110). The `units` extra stays as an alias so `cheme-as-code[units]` installs.
   Import such a library lazily all the same when a plain import does not need it (it stays in
   `LAZY_ONLY` and `OPTIONAL` of `tests/test_boundaries.py`).
 - Import an optional library inside the function that uses it, never at module level, and

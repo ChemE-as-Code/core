@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Pint is a base dependency (ADR 0108, core#92): every unit converts on every install, so a
+- Pint is a base dependency (ADR 0110, core#92): every unit converts on every install, so a
   finding or gate result no longer depends on whether the `units` extra was installed. The
   `units` extra stays as an alias and adds nothing; `foundation.units` no longer raises
   `MissingExtra`.
@@ -36,6 +36,16 @@
 
 ### Added
 
+- `cheme process aspen-input` drafts an Aspen Plus model from the case's translated flowsheet
+  (ADR 0109). It writes an input file `process/aspen/<plant>.inp` and a drafted `aspen:`
+  section, `<plant>.mapping.yaml`, for review in Aspen before the reviewed `.bkp` is committed
+  and run (ADR 0097). Each block form was run on Aspen Plus V14: two heaters joined by a heat
+  stream for a two-stream exchanger, `DSTWU` with design specs on its key recoveries, only the
+  tears a cycle still needs, and named databanks. What the input language cannot say is refused
+  (`cheme.aspen-input-unsupported`), and what Aspen means differently is flagged
+  (`cheme.aspen-input-review`). New skills: `aspen-plus-input-language` (the draft, its
+  keywords and the batch engine's diagnostics) and `aspen-plus-com-tree` (scripted work on the
+  COM tree).
 - `cheme process propagate`: a compressor with `efficiency:` may have `stages: n` of equal
   pressure ratio with `intercooling: {temperature: K, provenance, source}` (core#411, ADR 0102).
   It writes the stages' total shaft power, the last stage's discharge temperature and the
@@ -59,6 +69,16 @@
   areas, a fence with gates where the roads leave, trees around the site and on its open ground,
   and fields beyond. It is scenery only: not picked, exported or measured. Its haze and bloom are
   lighter, so the plant stays crisp at the site's distance.
+- Railways, car parks and truck loading bays in the site plan (ADR 0108): `railways:` (`points`,
+  `gauge`, `width` kept clear) and the area kinds `parking` and `loading`. `cheme validate` keeps
+  equipment and buildings off a railway (`cheme.layout-clash`), and checks its id and that it lies
+  in the site. `/api/layout` answers `railways`; the viewer draws each one as a ballast bed with
+  rails.
+- The viewer's realistic look shows the buildings as built: their cladding, roofs, doors and
+  louvres are solid (x-ray still sees through), with rows of windows on each storey, or a high
+  band in a tall hall, unless a building declares windows of its own. It also shows cars in the
+  car parks, tankers in the loading bays, and sleepers and rail tank cars on the railways, with
+  the track running on beyond the site.
 - The pound-mole (`lbmol`, 0.45359237 kmol) in cheme's units, and Aspen's `lbmol/hr` in the
   Aspen Plus alias table, so models in Aspen's ENG unit set map their mole flows.
 - `cheme process propagate` writes the shaft power and the outlet temperature of a

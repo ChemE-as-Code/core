@@ -1,7 +1,7 @@
 """foundation.units: the one unit converter (ported from LLM4ChemE's unit conversion tests).
 
 Unit strings often come from tool calls, so the converter accepts the usual spellings and
-capitalisation variants of temperature and pressure units. Pint is a base dependency (ADR 0108);
+capitalisation variants of temperature and pressure units. Pint is a base dependency (ADR 0110);
 the plant-file convention ((a)/(g) pressures, K, °C) converts without loading it.
 """
 
@@ -374,7 +374,7 @@ def test_the_process_domain_reexports_the_convention():
 
 def test_the_convention_needs_no_pint():
     """K, °C and the (a)/(g) pressures convert without Pint, and so does any unit to itself;
-    Pint (a base dependency, ADR 0108) is not even loaded for them."""
+    Pint (a base dependency, ADR 0110) is not even loaded for them."""
     code = (
         "import sys; sys.modules['pint'] = None\n"
         "from chemeascode.foundation.units import UnitError, convert_units\n"

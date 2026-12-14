@@ -27,6 +27,7 @@
     }
   ],
   "roads": [],
+  "railways": [],
   "racks": [
     {
       "id": "PR-1",
@@ -265,7 +266,7 @@
     "provenance": {
       "generator": "cheme layout build",
       "generator_version": "2",
-      "generator_sha256": "c80fd8a4af6814f0048d6866a4754d5ffe492a8a03d2c8494255a3b0828a59d3",
+      "generator_sha256": "c63b1c3192cefb02a334727f19c963ffe87939bdf94d3d652460b5189b66010f",
       "sources": {
         "control/instrument-list.yaml": "sha256:b9cdb56012ee7243a1435945ca4794430b43afa08045501de5e5b8bd04adc408",
         "electrical/electrical-list.yaml": "sha256:fb64e97d71ee025320d56ecd84b2b682f77e27b8138bd5292dc9a84b3abbde18",

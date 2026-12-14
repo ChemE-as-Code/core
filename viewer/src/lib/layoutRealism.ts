@@ -49,6 +49,8 @@ export const REAL_SURFACE: Record<string, { color?: string; roughness: number; m
   wall: { roughness: 0.85, metalness: 0.05 },
   cladding: { roughness: 0.6, metalness: 0.35 },
   building: { roughness: 0.75, metalness: 0.1 },
+  building_modelled: { roughness: 0.75, metalness: 0.1 },
+  building_open: { roughness: 0.75, metalness: 0.1 },
   roof: { roughness: 0.6, metalness: 0.35 },
   door: { roughness: 0.5, metalness: 0.3 },
   glass: { roughness: 0.05, metalness: 0.1 },
@@ -56,6 +58,8 @@ export const REAL_SURFACE: Record<string, { color?: string; roughness: number; m
   crane: { roughness: 0.45, metalness: 0.25 },
   fire_wall: { color: "#b5ada0", roughness: 0.95, metalness: 0 },
   road: { color: "#5d6166", roughness: 0.95, metalness: 0 },
+  asphalt: { color: "#55585c", roughness: 0.95, metalness: 0 },
+  ballast: { color: "#857d74", roughness: 1, metalness: 0 },
   area: { roughness: 1, metalness: 0 },
   sleeve: { roughness: 0.5, metalness: 0.2 },
   // Trays and ducts keep their system's colour (power or instrument, supply or extract air) on a sheet-metal surface.

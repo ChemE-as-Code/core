@@ -6,10 +6,11 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { setGrain, type Grain } from "./layoutPhoto";
-import type { Scenery, Slab, Tree } from "./layoutSite";
+import type { Scenery, Slab, Tree, Vehicle } from "./layoutSite";
 
 /** Which layer toggle shows a part of the scenery. */
-export type SceneryLayer = "roads" | "areas" | "site";
+export type SceneryLayer = "roads" | "areas" | "site" | "buildings";
+export const SCENERY_LAYERS: readonly SceneryLayer[] = ["roads", "areas", "site", "buildings"];
 
 export interface SceneryObject {
   group: THREE.Group;
@@ -26,7 +27,20 @@ const COLORS = {
   post: "#8f969c",
   panel: "#7d858c",
   trunk: "#5a4634",
+  glass: "#2a3540",
+  ballast: "#857d74",
+  sleeper: "#8d8881",
+  rail: "#6d665f",
+  tyre: "#1d1f21",
+  chassis: "#2b2d30",
+  carGlass: "#1c232b",
 };
+/** Car paints (sRGB): mostly white, silver, grey and black, a few colours. */
+const CAR_PAINT = ["#e9e9e6", "#e9e9e6", "#b9bcbf", "#b9bcbf", "#6e7378", "#25272a", "#25272a", "#1f3550", "#7b1f22", "#3d4a3a"];
+/** Tractor cab paints; rail tank car paints. */
+const CAB_PAINT = ["#e9e9e6", "#2c5a9e", "#b8322b", "#e9e9e6", "#3f6b3a"];
+const RAILCAR_PAINT = ["#2a2b2d", "#c9ccce", "#3b3f44", "#d8d9d6", "#5a3a2a"];
+const BALLAST: Grain = { scale: 9, bump: 0.006, rough: 0.05, tint: 0.3, dirt: 0, dust: 0 };
 /** Foliage colours from a dark conifer green to a light, dry broadleaf green. */
 const FOLIAGE = { conifer: ["#2f4428", "#3a5230", "#2c3f2a"], broadleaf: ["#4b6630", "#5d7638", "#6b7d3c", "#55702f", "#7a8540"] };
 
@@ -152,11 +166,120 @@ function treeMeshes(trees: readonly Tree[], origin: THREE.Vector3, materials: TH
   return out;
 }
 
+/** A box from its min and max corner (local frame: x ahead, y left, z up). */
+function box(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+  g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  return g.toNonIndexed();
+}
+
+/** A cylinder along x from `x0` to `x1`, radius `r`, its axis at height `z` (and `y`). */
+function barrel(x0: number, x1: number, r: number, z: number, y = 0, segments = 16): THREE.BufferGeometry {
+  const g = new THREE.CylinderGeometry(r, r, x1 - x0, segments, 1);
+  g.rotateZ(Math.PI / 2);
+  g.translate((x0 + x1) / 2, y, z);
+  return g.toNonIndexed();
+}
+
+/** Wheels (axles across y) at the given x, radius `r`, track `track`. */
+function wheels(xs: readonly number[], r: number, track: number, width = 0.25): THREE.BufferGeometry[] {
+  const out: THREE.BufferGeometry[] = [];
+  for (const x of xs)
+    for (const y of [-track / 2, track / 2]) {
+      const g = new THREE.CylinderGeometry(r, r, width, 12, 1);
+      g.translate(x, y, r);
+      out.push(g.toNonIndexed());
+    }
+  return out;
+}
+
+function merged(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const g = mergeGeometries(parts);
+  for (const p of parts) p.dispose();
+  return g;
+}
+
+/**
+ * The parts of each kind of vehicle, by what colours them: `paint` takes the instance colour,
+ * the others a fixed material. Sizes of a typical car (4.5 m), a road tanker (16.5 m articulated)
+ * and a rail tank car (15 m over buffers).
+ */
+function vehicleParts(kind: Vehicle["kind"]): { paint: THREE.BufferGeometry; glass?: THREE.BufferGeometry; dark: THREE.BufferGeometry; metal?: THREE.BufferGeometry } {
+  if (kind === "car")
+    return {
+      paint: merged([box(-2.25, -0.88, 0.3, 2.25, 0.88, 0.95), box(-1.25, -0.8, 1.42, 0.85, 0.8, 1.48)]),
+      glass: merged([box(-1.3, -0.78, 0.95, 0.95, 0.78, 1.42)]),
+      dark: merged(wheels([-1.4, 1.4], 0.32, 1.55, 0.22)),
+    };
+  if (kind === "tanker")
+    return {
+      // The tractor's cab and the tank's end caps.
+      paint: merged([box(5.9, -1.25, 1.1, 8.25, 1.25, 3.7)]),
+      glass: merged([box(8.22, -1.15, 2.5, 8.28, 1.15, 3.4)]),
+      dark: merged([box(-8.25, -1.15, 0.85, 7.8, 1.15, 1.15), ...wheels([7.1, 4.9, 3.6, -5.2, -6.5, -7.8], 0.5, 2.0, 0.5)]),
+      metal: merged([barrel(-8.1, 5.4, 1.25, 2.4, 0, 20), box(-0.6, -0.15, 3.6, 0.6, 0.15, 3.8)]),
+    };
+  return {
+    paint: merged([barrel(-6.3, 6.3, 1.45, 2.25, 0, 20), box(-0.5, -0.5, 3.6, 0.5, 0.5, 3.85)]),
+    dark: merged([
+      box(-7.5, -1.3, 0.75, 7.5, 1.3, 1.0),
+      box(-6.3, -1.2, 0, -3.7, 1.2, 0.85),
+      box(3.7, -1.2, 0, 6.3, 1.2, 0.85),
+      barrel(-7.5, -7.2, 0.2, 0.9, -0.85, 8),
+      barrel(-7.5, -7.2, 0.2, 0.9, 0.85, 8),
+      barrel(7.2, 7.5, 0.2, 0.9, -0.85, 8),
+      barrel(7.2, 7.5, 0.2, 0.9, 0.85, 8),
+    ]),
+  };
+}
+
+function vehicleMeshes(list: readonly Vehicle[], origin: THREE.Vector3, materials: THREE.Material[]): THREE.InstancedMesh[] {
+  const out: THREE.InstancedMesh[] = [];
+  const paint = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.35, metalness: 0.45 });
+  const glass = new THREE.MeshStandardMaterial({ color: COLORS.carGlass, roughness: 0.08, metalness: 0.6 });
+  const dark = new THREE.MeshStandardMaterial({ color: COLORS.chassis, roughness: 0.8, metalness: 0.2 });
+  const metal = new THREE.MeshStandardMaterial({ color: "#dfe3e6", roughness: 0.38, metalness: 0.5 });
+  materials.push(paint, glass, dark, metal);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const z = new THREE.Vector3(0, 0, 1);
+  const one = new THREE.Vector3(1, 1, 1);
+  const color = new THREE.Color();
+  for (const kind of ["car", "tanker", "railcar"] as const) {
+    const of = list.filter((v) => v.kind === kind);
+    if (!of.length) continue;
+    const parts = vehicleParts(kind);
+    const palette = kind === "car" ? CAR_PAINT : kind === "tanker" ? CAB_PAINT : RAILCAR_PAINT;
+    for (const [name, geometry, material] of [
+      ["paint", parts.paint, paint],
+      ["glass", parts.glass, glass],
+      ["dark", parts.dark, dark],
+      ["metal", parts.metal, metal],
+    ] as const) {
+      if (!geometry) continue;
+      const mesh = new THREE.InstancedMesh(geometry, material, of.length);
+      mesh.name = `${kind}-${name}`;
+      of.forEach((v, i) => {
+        q.setFromAxisAngle(z, v.heading);
+        m.compose(new THREE.Vector3(v.x - origin.x, v.y - origin.y, v.z), q, one);
+        mesh.setMatrixAt(i, m);
+        if (name === "paint") mesh.setColorAt(i, color.set(palette[Math.floor(v.shade * palette.length) % palette.length]!));
+      });
+      mesh.position.set(origin.x, origin.y, 0);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      out.push(mesh);
+    }
+  }
+  return out;
+}
+
 /** The three.js objects of a scenery; `origin` keeps the instance coordinates small. */
 export function sceneryObject(scenery: Scenery, origin: THREE.Vector3): SceneryObject {
   const group = new THREE.Group();
   group.name = "scenery";
-  const layers: Record<SceneryLayer, THREE.Group> = { roads: new THREE.Group(), areas: new THREE.Group(), site: new THREE.Group() };
+  const layers: Record<SceneryLayer, THREE.Group> = { roads: new THREE.Group(), areas: new THREE.Group(), site: new THREE.Group(), buildings: new THREE.Group() };
   for (const [name, g] of Object.entries(layers)) {
     g.name = `scenery:${name}`;
     group.add(g);
@@ -174,6 +297,7 @@ export function sceneryObject(scenery: Scenery, origin: THREE.Vector3): SceneryO
   add("roads", slabs("asphalt", scenery.asphalt, material(COLORS.asphalt, {}, ASPHALT), origin, { cast: false, receive: true }));
   add("roads", slabs("kerbs", scenery.kerbs, material(COLORS.kerb, {}, KERB_GRAIN), origin, { cast: true, receive: true }));
   add("roads", slabs("markings", scenery.markings, material(COLORS.marking, { roughness: 0.7, ...decal }), origin, { cast: false, receive: true }));
+  add("areas", slabs("bay-lines", scenery.bayLines, material(COLORS.marking, { roughness: 0.7, ...decal }), origin, { cast: false, receive: true }));
   add("areas", slabs("joints", scenery.joints, material(COLORS.joint, { roughness: 1, ...decal }), origin, { cast: false, receive: true }));
   add("site", slabs("fence-posts", scenery.fencePosts, material(COLORS.post, { metalness: 0.5, roughness: 0.5 }), origin, { cast: true, receive: true }));
   add(
@@ -181,6 +305,13 @@ export function sceneryObject(scenery: Scenery, origin: THREE.Vector3): SceneryO
     slabs("fence-mesh", scenery.fencePanels, material(COLORS.panel, { transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide, metalness: 0.4, roughness: 0.6 }), origin, { cast: false, receive: false }),
   );
   if (scenery.trees.length) for (const mesh of treeMeshes(scenery.trees, origin, materials)) layers.site.add(mesh);
+  // Glass a little proud of the cladding: it reflects the sky.
+  add("buildings", slabs("windows", scenery.windows, material(COLORS.glass, { roughness: 0.06, metalness: 0.7, envMapIntensity: 1.4 }), origin, { cast: false, receive: true }));
+  add("roads", slabs("ballast", scenery.ballast, material(COLORS.ballast, { roughness: 1 }, BALLAST), origin, { cast: false, receive: true }));
+  add("roads", slabs("sleepers", scenery.sleepers, material(COLORS.sleeper, {}, KERB_GRAIN), origin, { cast: true, receive: true }));
+  add("roads", slabs("rails", scenery.rails, material(COLORS.rail, { roughness: 0.4, metalness: 0.8 }), origin, { cast: true, receive: true }));
+  for (const mesh of vehicleMeshes(scenery.vehicles.filter((v) => v.kind === "railcar"), origin, materials)) layers.roads.add(mesh);
+  for (const mesh of vehicleMeshes(scenery.vehicles.filter((v) => v.kind !== "railcar"), origin, materials)) layers.areas.add(mesh);
   return {
     group,
     setLayer(layer, visible) {

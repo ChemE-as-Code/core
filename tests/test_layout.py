@@ -356,6 +356,59 @@ def test_a_road_area_counts_as_road():
     assert rules(layout) == ["cheme.layout-clash"] and "A-R" in layout.findings[0].ids
 
 
+RAIL = SITE.replace("racks:\n", "railways:\n  - {id: RW-1, points: [[0, 4], [60, 4]]}\nracks:\n")
+
+
+def test_equipment_and_buildings_stay_off_a_railway():
+    # RW-1 keeps y 2..6 clear (the default 4 m width); a declared siding alone is clean.
+    assert rules(run(site=RAIL)) == []
+    on_track = place("{tag: V1, position: [30, 5.5, 0], size: [1, 1, 1]}")
+    layout = run(site=RAIL, placement=on_track, equipment=listed("V1"))
+    assert rules(layout) == ["cheme.layout-clash"] and layout.findings[0].ids == ["V1", "RW-1"]
+    assert "stands on railway RW-1" in layout.findings[0].message
+    beside = place("{tag: V1, position: [30, 7, 0], size: [1, 1, 1]}")
+    assert rules(run(site=RAIL, placement=beside, equipment=listed("V1"))) == []
+    through = SITE.replace(
+        "racks:\n", "railways:\n  - {id: RW-2, points: [[52, 0], [52, 40]], width: 3}\nracks:\n"
+    )
+    layout = run(site=through, placement=None)
+    found = [f for f in layout.findings if f.rule == "cheme.layout-clash"]
+    assert any(f.ids == ["B-1", "RW-2"] for f in found) is False  # B-1 is x 26..40
+    moved = through.replace("[[52, 0], [52, 40]]", "[[33, 0], [33, 40]]")
+    found = [f for f in run(site=moved, placement=None).findings if f.rule == "cheme.layout-clash"]
+    assert any(f.ids == ["B-1", "RW-2"] and "railway" in f.message for f in found)
+
+
+@pytest.mark.parametrize(
+    ("railway", "message"),
+    [
+        ("{id: RW-1, points: [[0, 4]]}", "a railway needs at least two points"),
+        ("{id: RW-1, points: [[0, 4], [9, 4]], gauge: 5}", "gauge must be less than its width"),
+        ("{id: RW-1, points: [[0, 4], [9, 4]], width: 0}", "width"),
+    ],
+)
+def test_a_railway_needs_a_track(railway, message):
+    site = SITE.replace("racks:\n", f"railways:\n  - {railway}\nracks:\n")
+    layout = run(site=site)
+    assert any(message in f.message for f in layout.findings if f.rule == "yaml.schema")
+
+
+def test_railways_are_named_once_and_stay_in_the_site():
+    twice = RAIL.replace("racks:\n", "  - {id: RW-1, points: [[0, 1], [9, 1]]}\nracks:\n")
+    assert "cheme.layout-duplicate" in rules(run(site=twice))
+    outside = RAIL.replace("[[0, 4], [60, 4]]", "[[0, 4], [70, 4]]")
+    assert "cheme.layout-outside-site" in rules(run(site=outside))
+
+
+def test_parking_and_loading_are_area_kinds():
+    site = SITE.replace(
+        "areas:\n",
+        "areas:\n  - {id: CP, box: [0, 30, 8, 38], kind: parking}\n"
+        "  - {id: TL, box: [0, 20, 8, 28], kind: loading}\n",
+    )
+    assert rules(run(site=site)) == []
+
+
 def test_a_diagonal_road_is_tested_as_a_strip_not_its_bounding_box():
     road = strip([(0, 0), (10, 10)], 1)
     corner = [(8, 0), (10, 0), (10, 2), (8, 2)]  # inside the road's bounding box, off the road

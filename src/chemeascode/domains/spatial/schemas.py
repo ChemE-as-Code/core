@@ -97,14 +97,23 @@ BUND_WALL_HEIGHT = 1.0
 
 class Area(LayoutModel):
     """A plot area of the site. A ``bund`` (a containment around tanks, inside a storage
-    area) has walls of ``wall_height`` (default 1 m, ASSUMED) along its box."""
+    area) has walls of ``wall_height`` (default 1 m, ASSUMED) along its box. ``parking`` (a car
+    park) and ``loading`` (a truck loading bay) are paved areas for vehicles."""
 
     id: Id
     title: str = ""
     box: tuple[float, float, float, float] = Field(description="[x0, y0, x1, y1], m.")
-    kind: Literal["process", "utilities", "storage", "road", "reserved", "building", "bund"] = (
-        "process"
-    )
+    kind: Literal[
+        "process",
+        "utilities",
+        "storage",
+        "road",
+        "reserved",
+        "building",
+        "bund",
+        "parking",
+        "loading",
+    ] = "process"
     wall_height: float | None = Field(
         default=None, description="A bund's wall height above grade, m (default 1, ASSUMED)."
     )
@@ -132,6 +141,35 @@ class Road(LayoutModel):
     @model_validator(mode="after")
     def _check(self) -> "Road":
         _path("a road", self.points, self.width)
+        return self
+
+
+#: Standard track gauge, m.
+STANDARD_GAUGE = 1.435
+#: Clear width along a track (ballast bed and the rolling stock's kinematic gauge), m (ASSUMED).
+RAILWAY_WIDTH = 4.0
+
+
+class Railway(LayoutModel):
+    """A railway track along a polyline: a siding for rail tank cars or hopper wagons.
+    ``width`` is the strip kept clear along it: equipment and buildings must stay off it."""
+
+    id: Id
+    title: str = ""
+    points: list[Point] = Field(description="Track centreline [[x, y], ...], m.")
+    gauge: float = Field(default=STANDARD_GAUGE, description="Track gauge, m (default 1.435).")
+    width: float = Field(
+        default=RAILWAY_WIDTH,
+        description="Clear width along the track (ballast bed, rolling stock), m "
+        "(default 4, ASSUMED).",
+    )
+
+    @model_validator(mode="after")
+    def _check(self) -> "Railway":
+        _path("a railway", self.points, self.width)
+        _positive("gauge", self.gauge)
+        if self.gauge >= self.width:
+            raise ValueError("a railway's gauge must be less than its width")
         return self
 
 
@@ -375,11 +413,14 @@ class LayoutCriteria(LayoutModel):
 
 
 class SitePlan(LayoutModel, optional_schema("site_plan")):
-    """The site plan: boundary, plot areas, roads and pipe racks."""
+    """The site plan: boundary, plot areas, roads, railways and pipe racks."""
 
     site: Site
     areas: list[Area] = Field(default_factory=list)
     roads: list[Road] = Field(default_factory=list)
+    railways: list[Railway] = Field(
+        default_factory=list, description="Railway tracks: sidings for rail cars."
+    )
     racks: list[Rack] = Field(default_factory=list)
     max_unsupported_length: float = Field(
         default=30.0,

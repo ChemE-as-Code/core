@@ -1487,6 +1487,10 @@ def create_app(
                 {**road.model_dump(), "clash": ("road", road.id) in refs}
                 for road in (plan.roads if plan else [])
             ],
+            "railways": [
+                {**railway.model_dump(), "clash": ("railway", railway.id) in refs}
+                for railway in (plan.railways if plan else [])
+            ],
             "racks": [
                 {**rack.model_dump(), "clash": ("rack", rack.id) in refs}
                 for rack in (plan.racks if plan else [])
