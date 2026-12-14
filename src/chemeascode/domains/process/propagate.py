@@ -4,8 +4,9 @@ Derives missing stream values through steps (and blocks without steps inside) wh
 is fully determined by their streams, by the DEXPI class:
 
 - pass-through (compressing, expanding in a turbine, cooling, heating, pumping, filtering,
-  transporting, flow control; heat exchanging with one material stream in and one out): the
-  outlet keeps the inlet's composition and flow, and the other way round; past a pipe or conveyor
+  transporting, flow control; heat exchanging and size reduction, i.e. crushing, cutting,
+  grinding and milling, with one material stream in and one out): the outlet keeps the inlet's
+  composition and flow, and the other way round; past a pipe or conveyor
   (``TransportingMaterial``) or a filter also the inlet's temperature (ADR 0104);
 - mixers (``Mixing`` and subclasses): the outlet flow is the sum of the inlet mass flows, its
   composition the flow-weighted mix (mole fractions where every molar mass is known); without an
@@ -156,6 +157,8 @@ BEHAVIOUR = (
             "ShuttingOffFlow",
             "SteeringFlow",
             "GeneratingFlow",
+            # size reduction (Crushing, Cutting, Grinding, Milling): the solid only gets finer
+            "ReducingParticleSize",
         ),
     ),
     ("mixer", ("Mixing",)),

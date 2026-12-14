@@ -10,6 +10,13 @@
   temperature where a step in the loop has a known one (ADR 0104 amended, core#399). A loop that
   would need iterating on temperature is not iterated: its mixer keeps
   `cheme.process-mixer-temperature`.
+- `cheme assess lca --write`: a product that is a steam utility counted in kg (`category:
+  utility`, `utility.kind: steam`) gets the carrier `{kind: steam, pressure, temperature, level}`
+  from its streams' state, bar(a) and °C (ADR 0107, core#444), so a consumer is linked only
+  inside its operating range; the product stays in kg. Without a pressure or temperature it gets
+  none and the info `cheme.lca-carrier-steam`. The energy closure no longer counts a steam
+  carrier on a kg exchange as a fuel without an LHV. A committed dataset with such a product
+  fails `--check` until rewritten.
 - `cheme process simulate`: a DWSIM reactor with one outlet passes its whole effluent, vapour
   and liquid, on that outlet (ADR 0106), so a flash drawn after it separates them; before, the
   liquid went to a hidden outlet and failed the run. With two outlets, as before, the vapour and the liquid.
@@ -66,6 +73,10 @@
 - `cheme process propagate` passes a material stream through an expander (`DrivingByTurbine`)
   like a compressor: the outlet keeps the inlet's flow and composition (and the other way
   round); its shaft stream is left as it is (#407).
+- `cheme process propagate` passes a material stream through a size-reduction step
+  (`ReducingParticleSize`: `Crushing`, `Cutting`, `Grinding`, `Milling`) with one material
+  stream in and one out: the outlet keeps the inlet's flow and composition; its temperature is
+  not carried (#407).
 
 ### Changed
 
