@@ -60,6 +60,10 @@
 - `cheme process propagate` passes a material stream through an expander (`DrivingByTurbine`)
   like a compressor: the outlet keeps the inlet's flow and composition (and the other way
   round); its shaft stream is left as it is (#407).
+- `cheme process propagate` passes a material stream through a size-reduction step
+  (`ReducingParticleSize`: `Crushing`, `Cutting`, `Grinding`, `Milling`) with one material
+  stream in and one out: the outlet keeps the inlet's flow and composition; its temperature is
+  not carried (#407).
 
 ### Changed
 
