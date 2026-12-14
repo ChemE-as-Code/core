@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Layout, XY } from "@/api";
 import type { Box3 } from "@/lib/layoutModel";
-import { buildScene } from "@/lib/layoutScene";
+import { buildScene, wallPanels } from "@/lib/layoutScene";
 import { BELT, buildScenery, carPark, FENCE, freeStretches, KERB, LOADING, loadingBay, panelWindows, PARKING, polylineDistance, random, RAILCAR, roadExits, type Slab, WINDOW } from "@/lib/layoutSite";
 import asuJson from "./fixtures/layout-asu.json";
 
@@ -227,6 +227,26 @@ describe("windows", () => {
   });
 });
 
+describe("buildings without a model", () => {
+  const building = (walls?: "all" | "none" | string[]) => ({ id: "B", origin: [10, 10] as XY, width: 12, depth: 8, levels: [{ id: "GF", elevation: 0, height: 4 }], ...(walls ? { walls } : {}) });
+  const plain = (b: ReturnType<typeof building>) => ({ ...asu, model: null, buildings: [b] }) as unknown as Layout;
+
+  it("glazes only the clad sides", () => {
+    expect(wallPanels(plain(building("all")))).toHaveLength(4);
+    expect(wallPanels(plain(building(["north", "east"])))).toHaveLength(2);
+    expect(wallPanels(plain(building("none")))).toEqual([]);
+    expect(wallPanels(plain(building()))).toHaveLength(4); // an older server: clad all round
+  });
+
+  it("marks open and modelled buildings, which the realistic look keeps see-through or hides", () => {
+    const open = buildScene(plain(building("none"))).meshes.filter((m) => m.item === "building:B");
+    expect(open.length).toBeGreaterThan(0);
+    expect(open.every((m) => m.material === "building_open")).toBe(true);
+    const modelled = spec.meshes.filter((m) => m.material === "building_modelled");
+    expect(new Set(modelled.map((m) => m.item))).toEqual(new Set((asu.model?.buildings ?? []).map((b) => `building:${b.id}`)));
+  });
+});
+
 describe("railways", () => {
   const ground = (extra: Partial<Parameters<typeof buildScenery>[0]["ground"]> = {}) =>
     buildScenery({
@@ -279,6 +299,10 @@ describe("car parks and loading bays", () => {
       expect(v.y < 20 + PARKING.depth || v.y > 36 - PARKING.depth).toBe(true);
     }
     expect(carPark(box, random(3))).toEqual({ markings, vehicles });
+  });
+
+  it("draws nothing in a car park too short for a bay", () => {
+    expect(carPark([0, 0, 3, 20], random(1))).toEqual({ markings: [], vehicles: [] });
   });
 
   it("puts a tanker in the first lane of a loading bay", () => {

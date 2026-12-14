@@ -297,6 +297,7 @@ export function sceneryObject(scenery: Scenery, origin: THREE.Vector3): SceneryO
   add("roads", slabs("asphalt", scenery.asphalt, material(COLORS.asphalt, {}, ASPHALT), origin, { cast: false, receive: true }));
   add("roads", slabs("kerbs", scenery.kerbs, material(COLORS.kerb, {}, KERB_GRAIN), origin, { cast: true, receive: true }));
   add("roads", slabs("markings", scenery.markings, material(COLORS.marking, { roughness: 0.7, ...decal }), origin, { cast: false, receive: true }));
+  add("areas", slabs("bay-lines", scenery.bayLines, material(COLORS.marking, { roughness: 0.7, ...decal }), origin, { cast: false, receive: true }));
   add("areas", slabs("joints", scenery.joints, material(COLORS.joint, { roughness: 1, ...decal }), origin, { cast: false, receive: true }));
   add("site", slabs("fence-posts", scenery.fencePosts, material(COLORS.post, { metalness: 0.5, roughness: 0.5 }), origin, { cast: true, receive: true }));
   add(

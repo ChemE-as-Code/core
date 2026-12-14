@@ -736,7 +736,7 @@ export function buildScene(layout: Layout, options: { sheets?: Sheet[] | undefin
       key,
       item("railway", railway.id, { title: railway.title ?? null, details: [["gauge", `${fmt(gauge)} m`], ["clear width", `${fmt(width)} m`], ["points", String(railway.points.length)]], clash: railClash }),
     );
-    const bed = gauge + RAIL.bed;
+    const bed = Math.min(gauge + RAIL.bed, width);
     stripSegments(railway.points, bed / 2).forEach((seg, i) => {
       solids.push({
         key: `${key}:${i}`,
@@ -822,10 +822,14 @@ export function buildScene(layout: Layout, options: { sheets?: Sheet[] | undefin
     });
   }
 
+  const modelled = new Set((layout.model?.buildings ?? []).map((b) => b.id));
   for (const b of layout.buildings ?? []) {
     const angle = deg(b.rotation_deg);
     const center = rotateXY([b.origin[0] + b.width / 2, b.origin[1] + b.depth / 2], angle, b.origin);
     const levels = buildingLevels(b);
+    // The realistic look tells them apart: a modelled building's walls are the model's panels, an
+    // open one (no clad side) is no solid box.
+    const material = modelled.has(b.id) ? "building_modelled" : cladSides(b).size ? "building" : "building_open";
     const key = `building:${b.id}`;
     const isClash = clash.has(key);
     items.set(
@@ -850,6 +854,7 @@ export function buildScene(layout: Layout, options: { sheets?: Sheet[] | undefin
         color: isClash ? CLASH_COLOR : BUILDING_COLOR,
         clash: isClash,
         item: key,
+        material,
       };
       const id = level.id || level.kind;
       if (level.slab == null) {
@@ -1048,6 +1053,7 @@ export function wallPanels(layout: Layout): WallPanel[] {
   if (model) {
     for (const b of model.buildings ?? []) {
       if ((b.openings ?? []).some((o) => o.kind === "window")) continue;
+      const wall = b.wall_material || "cladding";
       const [x0, y0, x1, y1] = b.footprint;
       const inside: XY = [(x0 + x1) / 2, (y0 + y1) / 2];
       const levels = [...b.levels].sort((p, q) => p.elevation - q.elevation);
@@ -1059,7 +1065,7 @@ export function wallPanels(layout: Layout): WallPanel[] {
         if (next > l.elevation) storeys.push([l.elevation, next - l.elevation]);
       });
       for (const part of b.parts ?? []) {
-        if (part.material !== "cladding" || !part.centre || !part.size || part.size.length < 3) continue;
+        if (part.material !== wall || !part.centre || !part.size || part.size.length < 3) continue;
         let [sx, sy, sz] = part.size as number[];
         let angle = deg(part.rotation_deg ?? 0);
         // Along the wall first.
@@ -1075,22 +1081,31 @@ export function wallPanels(layout: Layout): WallPanel[] {
   for (const b of layout.buildings ?? []) {
     const angle = deg(b.rotation_deg);
     const inside = rotateXY([b.origin[0] + b.width / 2, b.origin[1] + b.depth / 2], angle, b.origin);
+    const clad = cladSides(b);
     for (const level of buildingLevels(b)) {
       if (level.slab != null) continue;
       const storeys: [number, number][] = [[level.elevation, level.height]];
       const z = level.elevation + level.height / 2;
-      for (const [lx, ly, length, along] of [
-        [b.width / 2, 0, b.width, 0],
-        [b.width / 2, b.depth, b.width, 0],
-        [0, b.depth / 2, b.depth, Math.PI / 2],
-        [b.width, b.depth / 2, b.depth, Math.PI / 2],
+      for (const [side, lx, ly, length, along] of [
+        ["south", b.width / 2, 0, b.width, 0],
+        ["north", b.width / 2, b.depth, b.width, 0],
+        ["west", 0, b.depth / 2, b.depth, Math.PI / 2],
+        ["east", b.width, b.depth / 2, b.depth, Math.PI / 2],
       ] as const) {
+        if (!clad.has(side)) continue;
         const [cx, cy] = rotateXY([b.origin[0] + lx, b.origin[1] + ly], angle, b.origin);
         out.push({ center: [cx, cy, z], size: [length, 0, level.height], rotationZ: angle + along, inside, storeys });
       }
     }
   }
   return out;
+}
+
+/** The clad sides of a building (own frame); an older server's building, without `walls`, is clad all round. */
+function cladSides(b: LayoutBuilding): Set<string> {
+  const all = ["north", "east", "south", "west"];
+  const walls = b.walls ?? "all";
+  return new Set(walls === "all" ? all : walls === "none" ? [] : walls);
 }
 
 /** Walkable building levels from the placement data (when there is no model). */

@@ -277,9 +277,11 @@ changes the architecture adds an ADR there.
   the railways, which run on beyond the site like the roads, and a short train of tank cars on
   each siding's longest straight; cars in the bays of `parking` areas (rows of 2.5 x 5 m bays
   across 6 m aisles) and tankers in the 4.5 m lanes of `loading` areas. The look makes the building
-  envelope (cladding, roof, door, louvre and fire wall parts, or a model-less building's placement
-  boxes) opaque and hides the placement boxes of a modelled building, whose wall panels already
-  are the building; a click prefers what is drawn opaque. The land shader adds the fields (plots in a few crop
+  envelope (cladding, roof, door, louvre and fire wall parts, or the placement boxes of a building
+  the model does not have and that has a clad side; an open one, `walls: none`, stays see-through)
+  opaque and hides the placement boxes of a modelled building, whose wall panels already are the
+  building; a click prefers what was solid before x-ray and the envelope the look draws opaque
+  (not gratings or area slabs). The land shader adds the fields (plots in a few crop
   colours with rows, `FIELDS`). Exponential fog in
   the sky's horizon colour (off in the orthographic plan view), GTAO, bloom, ACES filmic tone mapping and a lens-finish pass complete it. `e2e/realism.spec.ts`
   measures the frame rate at full detail on the ASU fixture (`LAYOUT_SHOTS=<dir>` saves

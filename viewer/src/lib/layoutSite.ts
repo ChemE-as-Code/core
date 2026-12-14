@@ -50,6 +50,8 @@ export interface Scenery {
   kerbs: Slab[];
   /** Edge and centre lines. */
   markings: Slab[];
+  /** Bay and lane lines of the car parks and loading bays. */
+  bayLines: Slab[];
   /** Joints in the concrete of the paved areas. */
   joints: Slab[];
   fencePosts: Slab[];
@@ -289,6 +291,7 @@ export function carPark(box: readonly [number, number, number, number], rand: ()
   }
   const start = (short - used) / 2;
   const n = Math.floor((long - 1) / PARKING.bay);
+  if (n < 1) return { markings, vehicles };
   const first = (long - n * PARKING.bay) / 2;
   // Plan point from (along, across) in the area's frame.
   const at = (a: number, c: number): XY => (alongX ? [x0 + a, y0 + c] : [x0 + c, y0 + a]);
@@ -333,7 +336,7 @@ export function loadingBay(box: readonly [number, number, number, number], rand:
 
 /** The scenery of a scene (see the module comment); `seed` varies the trees, cars and rail cars. */
 export function buildScenery(spec: Pick<SceneSpec, "site" | "ground" | "itemBounds">, seed = 1): Scenery {
-  const out: Scenery = { asphalt: [], kerbs: [], markings: [], joints: [], fencePosts: [], fencePanels: [], trees: [], windows: [], ballast: [], rails: [], sleepers: [], vehicles: [] };
+  const out: Scenery = { asphalt: [], kerbs: [], markings: [], joints: [], fencePosts: [], fencePanels: [], trees: [], bayLines: [], windows: [], ballast: [], rails: [], sleepers: [], vehicles: [] };
   const roads: Road[] = spec.ground.roads.filter((r) => r.points.length >= 2 && r.width > 0);
   const railways = (spec.ground.railways ?? []).filter((r) => r.points.length >= 2 && r.gauge > 0);
   const site = spec.site;
@@ -342,7 +345,7 @@ export function buildScenery(spec: Pick<SceneSpec, "site" | "ground" | "itemBoun
   for (const panel of spec.ground.walls ?? []) out.windows.push(...panelWindows(panel));
 
   // The railways: sleepers along them, inside the site and where they run on beyond it.
-  const beds: Road[] = railways.map((r) => ({ id: `rail:${r.id}`, points: r.points, width: r.gauge + RAIL.bed }));
+  const beds: Road[] = railways.map((r) => ({ id: `rail:${r.id}`, points: r.points, width: Math.min(r.gauge + RAIL.bed, r.width) }));
   const railRuns: Road[] = (site ? roadExits(beds, site) : []).map(({ road, at, direction }) => ({
     id: `${road.id}:run`,
     points: [at, [at[0] + direction[0] * ROAD_RUN, at[1] + direction[1] * ROAD_RUN]],
@@ -389,7 +392,7 @@ export function buildScenery(spec: Pick<SceneSpec, "site" | "ground" | "itemBoun
   for (const area of spec.ground.areas) {
     const placed = area.kind === "parking" ? carPark(area.box, vehicles) : area.kind === "loading" ? loadingBay(area.box, vehicles) : null;
     if (!placed) continue;
-    out.markings.push(...placed.markings);
+    out.bayLines.push(...placed.markings);
     out.vehicles.push(...placed.vehicles);
   }
 

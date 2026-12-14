@@ -1166,6 +1166,8 @@ export interface LayoutBuilding {
   heights?: [number, number] | null;
   /** What the building is for (the building spacing table's key). */
   use?: string | null;
+  /** Clad sides (own frame): `all`, `none` or a list of `north`, `east`, `south`, `west`; older servers leave it out. */
+  walls?: "all" | "none" | string[] | null;
   clash?: boolean;
 }
 

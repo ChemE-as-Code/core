@@ -103,6 +103,8 @@ export const PHOTO_GRAIN: Record<string, Grain | null> = {
   fire_wall: MASONRY,
   wall: MASONRY,
   building: MASONRY,
+  building_modelled: MASONRY,
+  building_open: MASONRY,
   road: { scale: 5, bump: 0.002, rough: 0.05, tint: 0.2, dirt: 0, dust: 0 },
   asphalt: { scale: 6, bump: 0.002, rough: 0.05, tint: 0.16, dirt: 0, dust: 0 },
   ballast: { scale: 9, bump: 0.006, rough: 0.05, tint: 0.3, dirt: 0, dust: 0 },

@@ -49,6 +49,8 @@ export const REAL_SURFACE: Record<string, { color?: string; roughness: number; m
   wall: { roughness: 0.85, metalness: 0.05 },
   cladding: { roughness: 0.6, metalness: 0.35 },
   building: { roughness: 0.75, metalness: 0.1 },
+  building_modelled: { roughness: 0.75, metalness: 0.1 },
+  building_open: { roughness: 0.75, metalness: 0.1 },
   roof: { roughness: 0.6, metalness: 0.35 },
   door: { roughness: 0.5, metalness: 0.3 },
   glass: { roughness: 0.05, metalness: 0.1 },

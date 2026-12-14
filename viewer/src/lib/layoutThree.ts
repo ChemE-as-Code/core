@@ -287,6 +287,8 @@ const SURFACE: Record<string, [number, number]> = {
   area: [1, 0],
   road: [0.95, 0],
   building: [0.85, 0.05],
+  building_modelled: [0.85, 0.05],
+  building_open: [0.85, 0.05],
   handrail: [0.5, 0.3],
   cage: [0.5, 0.3],
   cladding: [0.85, 0.05],
@@ -567,6 +569,8 @@ interface Batch {
   material: string;
   ranges: Range[];
   baseOpacity: number;
+  /** Preferred by a click over what lies in front of it: drawn opaque in the look, before x-ray. */
+  pickSolid: boolean;
   instanced: boolean;
   /** Level of detail: 0 always drawn, 1 the envelope (from afar), 2 the detail (close up). */
   lod: number;
@@ -812,7 +816,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
           edges.name = `${layer}:${material}:edges`;
           group(layer).add(edges);
         }
-        addBatch({ mesh, layer, material, ranges, baseOpacity: opacity, instanced: false, lod, cell, edges });
+        addBatch({ mesh, layer, material, ranges, baseOpacity: opacity, pickSolid: opacity >= 1, instanced: false, lod, cell, edges });
       });
     }
     for (const [key, list] of instancedBuckets) {
@@ -832,7 +836,7 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       mesh.computeBoundingBox();
       mesh.name = `${layer}:${material}:instanced${LOD_NAMES[lod]}`;
       track({ dispose: () => mesh.dispose() });
-      addBatch({ mesh, layer, material, ranges, baseOpacity: opacity, instanced: true, lod, cell, edges: null });
+      addBatch({ mesh, layer, material, ranges, baseOpacity: opacity, pickSolid: opacity >= 1, instanced: true, lod, cell, edges: null });
       });
     }
     for (const [cell, box] of cellBoxes) cellSpheres.set(cell, box.getBoundingSphere(new THREE.Sphere()));
@@ -1059,9 +1063,13 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
       // damped to a tint, and the ground still reads as a dark-theme ground.
       // The realistic look is daylight in either theme.
       if (batch.layer === "areas" && photo) opacity = PHOTO_AREA.opacity;
-      if (photo && (PHOTO_SOLID.has(batch.material) || (batch.material === "building" && opacity >= 0.15))) opacity = 1;
-      // With a model, its wall panels are the building: the placement boxes would cover the doors.
-      mat.visible = !(photo && spec.hasModel && batch.material === "building");
+      const envelope = photo && (PHOTO_SOLID.has(batch.material) || (batch.material === "building" && opacity >= 0.15));
+      if (envelope) opacity = 1;
+      // A click keeps preferring what was solid (not gratings, cut by their pattern, nor the area
+      // slabs), and the building envelope the realistic look draws opaque.
+      batch.pickSolid = batch.baseOpacity >= 1 || envelope;
+      // A modelled building's wall panels are the building: its placement boxes would cover the doors.
+      mat.visible = !(photo && batch.material === "building_modelled");
       if (batch.layer === "areas" && dark && !photo) opacity = real ? opacity * DARK_REAL_AREA_DAMP : Math.min(opacity * DARK_AREA_BOOST, 0.6);
       if (xray && opacity >= 1) opacity = 0.22;
       const transparent = opacity < 1;
@@ -1502,13 +1510,10 @@ export function createLayoutRenderer(container: HTMLElement, spec: SceneSpec, op
     if (nav !== "orbit" && look.isLocked) pointer.set(0, 0);
     else pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1);
     raycaster.setFromCamera(pointer, camera);
-    const visible = batches.filter((b) => b.mesh.visible && b.mesh.parent?.visible).map((b) => b.mesh);
+    const visible = batches.filter((b) => b.mesh.visible && b.mesh.parent?.visible && b.mesh.material.visible).map((b) => b.mesh);
     const hits = raycaster.intersectObjects(visible, false).filter((h) => !section || insideBox(section, h.point));
     // Prefer solid things over the translucent shells, zones and envelopes around them.
-    const solid = hits.find((h) => {
-      const mat = batches[h.object.userData.batch as number]!.mesh.material;
-      return mat.visible && mat.opacity >= 1;
-    });
+    const solid = hits.find((h) => batches[h.object.userData.batch as number]!.pickSolid);
     const hit = solid ?? hits[0];
     if (!hit || !hit.face) return null;
     const batch = batches[hit.object.userData.batch as number]!;
