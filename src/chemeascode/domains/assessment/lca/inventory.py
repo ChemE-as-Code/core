@@ -345,6 +345,8 @@ def inventory(
     nodes = {n.id: n for n in [*fs.feeds, *fs.products]}
     ambiguous: list[str] = []
     unlevelled: list[str] = []
+    #: steam utility products counted in kg whose stream state lacks a pressure or temperature
+    unsteamed: list[str] = []
     #: what each material input is (its state, and the CAS number of its main component)
     taken_as: dict[str, tuple[ProductState, str]] = {}
     for key, terminal in terminals.items():
@@ -401,6 +403,17 @@ def inventory(
                     else None
                 )
                 how = f"exergy from {FLOWSHEET_FILE} (cheme process props --fill)"
+            state = _state(process, case, terminal) if terminal.kind == "material" else None
+            if terminal.kind == "material" and _steam_utility(nodes.get(name)):
+                # a steam utility counted in kg: its carrier from the stream state (ADR 0107)
+                common["carrier"] = _steam_carrier(nodes[name], state, case)
+                if common["carrier"] is None:
+                    lacking = [
+                        what
+                        for what in ("pressure", "temperature")
+                        if state is None or getattr(state, what) is None
+                    ]
+                    unsteamed.append(f"{key} ({', '.join(lacking)})")
             exchanges.append(
                 DatasetExchange(
                     **common,
@@ -408,7 +421,7 @@ def inventory(
                     properties=ProductProperties(exergy=exergy, source=how)
                     if exergy is not None
                     else None,
-                    state=_state(process, case, terminal) if terminal.kind == "material" else None,
+                    state=state,
                 )
             )
             continue
@@ -557,6 +570,18 @@ def inventory(
             f"pressure and level (LP, MP, HP) in {FLOWSHEET_FILE}: the background to link and "
             "the exergy of an energy product depend on them",
             [u.split(" ", 1)[0] for u in unlevelled],
+        )
+    if unsteamed:
+        note(
+            "info",
+            "cheme.lca-carrier-steam",
+            f"steam utility products counted in kg without a carrier, their stream state "
+            f"lacks: {'; '.join(unsteamed)}",
+            unsteamed[0].split(" ", 1)[0].split(":", 1)[1],
+            f"give the product's streams their pressure and temperature in {FLOWSHEET_FILE} "
+            f"(case {case}): the carrier states the steam's operating range (the pressure and "
+            "temperature a consumer can take it at) and is never guessed",
+            [u.split(" ", 1)[0] for u in unsteamed],
         )
     _flow_findings(note, exchanges, unspecified, unidentified)
     _completeness(process, scope, terminals, mapping, equipment, note)
@@ -737,6 +762,27 @@ def _carrier(process: Process, node) -> Carrier | None:
         pressure=None if pressure is None or pressure <= 0 else round(pressure, 6),
         level=utility.level if kind != "electricity" else "",
         source=f"utility of {node.id} in {FLOWSHEET_FILE}",
+    )
+
+
+def _steam_utility(node) -> bool:
+    """A terminal that is a steam utility (``category: utility``, ``utility.kind: steam``)."""
+    utility = getattr(node, "utility", None)
+    return getattr(node, "category", None) == "utility" and getattr(utility, "kind", "") == "steam"
+
+
+def _steam_carrier(node, state: ProductState | None, case: str) -> Carrier | None:
+    """The carrier of a steam utility product counted in kg (ADR 0107): its pressure (bar(a))
+    and temperature (°C) from the stream state of *case* (:func:`_state`), the level from its
+    utility; None where the state lacks either (never guessed, nor taken from elsewhere)."""
+    if state is None or state.pressure is None or state.temperature is None:
+        return None
+    return Carrier(
+        kind="steam",
+        temperature=state.temperature,
+        pressure=state.pressure,
+        level=node.utility.level,
+        source=f"stream state of {node.id} in {FLOWSHEET_FILE} (case {case}), a steam utility",
     )
 
 

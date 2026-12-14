@@ -2416,7 +2416,9 @@ class DatasetExchange(Strict):
         default=None, ge=1, description="Basic gsd2 under the pedigree, by exchange type."
     )
     carrier: Carrier | None = Field(
-        default=None, description="An energy exchange's carrier and quality (kWh exchanges)."
+        default=None,
+        description="An energy exchange's carrier and quality (kWh exchanges, a fuel by mass or "
+        "Nm3, a steam utility product in kg).",
     )
     state: ProductState | None = Field(
         default=None, description="A product's phase, pressure, temperature and purity."

@@ -533,6 +533,64 @@ def test_heat_carriers_get_their_level_and_no_pressure(blocks: Path) -> None:
     assert not [f for f in report.findings if f.rule == "cheme.lca-carrier-level"]
 
 
+def _with_steam_product(root: Path, temperature: bool) -> None:
+    """PROD becomes a steam utility product (counted in kg); S3 has 110 kPa(a), with
+    *temperature* 400 K."""
+    path = root / "process" / "flowsheet.yaml"
+    text = path.read_text()
+    old = "  - {id: PROD, title: Ethanol product, ports: [{id: in, direction: in}]}"
+    new = (
+        "  - {id: PROD, title: Ethanol product, ports: [{id: in, direction: in}], "
+        "category: utility, utility: {kind: steam, level: LP}}"
+    )
+    assert old in text
+    text = text.replace(old, new)
+    if temperature:
+        old = "        pressure: {value: 110, provenance: assumed}\n"
+        assert old in text
+        text = text.replace(
+            old, old + "        temperature: {value: 400, provenance: assumed}\n", 1
+        )
+    path.write_text(text)
+
+
+def test_a_steam_utility_product_in_kg_gets_its_carrier_from_the_stream_state(
+    blocks: Path,
+) -> None:
+    """ADR 0107: the carrier of a steam utility counted in kg, from its stream state."""
+    _write(blocks, SCOPE)
+    _with_steam_product(blocks, temperature=True)
+    report = lca_report(blocks)
+    dataset = report.inventory.dataset
+    product = next(e for e in dataset.exchanges if e.key == "product:PROD")
+    assert product.unit == "kg"
+    carrier = product.carrier
+    assert (carrier.kind, carrier.level) == ("steam", "LP")
+    assert carrier.pressure == pytest.approx(1.1) and carrier.temperature == pytest.approx(126.85)
+    assert "stream state of PROD" in carrier.source
+    assert not [f for f in report.findings if f.rule == "cheme.lca-carrier-steam"]
+    # written into the dataset, and not counted as a fuel in the energy closure
+    assert "kind: steam" in dataset_yaml(report)
+    from chemeascode.domains.assessment.lca.balance import _energy
+
+    assert "product:PROD" not in _energy(dataset).unclassified
+    # the other material product, no utility, gets none
+    water = next(e for e in dataset.exchanges if e.key == "product:WATER")
+    assert water.carrier is None
+
+
+def test_a_steam_utility_product_without_its_temperature_gets_no_carrier(blocks: Path) -> None:
+    _write(blocks, SCOPE)
+    _with_steam_product(blocks, temperature=False)
+    report = lca_report(blocks)
+    product = next(e for e in report.inventory.dataset.exchanges if e.key == "product:PROD")
+    assert product.carrier is None  # never guessed
+    found = next(f for f in report.findings if f.rule == "cheme.lca-carrier-steam")
+    assert found.level == "info" and found.ids == ["product:PROD"]
+    assert "temperature" in found.message and "pressure" not in found.message.split("lacks:")[1]
+    assert found.file == "lca/lca.yaml" and found.line is not None and found.hint
+
+
 def test_an_energy_product_carries_the_exergy_of_its_carrier() -> None:
     from chemeascode.domains.assessment.lca.inventory import _carrier_exergy
     from chemeascode.domains.assessment.lca.schemas import Carrier
