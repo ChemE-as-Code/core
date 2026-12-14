@@ -268,3 +268,11 @@ def test_a_block_with_errors_and_results_is_a_warning_only_in_a_crosscheck(
     assert ok is converged
     assert [f["level"] for f in findings if "C1" in f["message"]] == [level]
     assert aspen.TOLERATE_BLOCK_ERRORS.get() is False  # simulate never tolerates
+
+
+def test_a_crlf_checkout_reads_as_current(plant):
+    record_crosscheck(plant, "design", LABEL, runner=_runner({}))
+    path = plant / model_file(LABEL)
+    path.write_bytes(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    found = check_crosscheck(plant, "design", LABEL).findings
+    assert not [f for f in found if f.level != "info"]

@@ -25,7 +25,6 @@ A model file that names the user or the machine it was saved on (Aspen Plus writ
 from __future__ import annotations
 
 import datetime as _dt
-import hashlib
 import json
 import math
 import os
@@ -87,7 +86,10 @@ def _finding(file: str, level: str, rule: str, message: str, hint: str = "", ids
 
 
 def _sha(path: Path) -> str:
-    return "sha256:" + hashlib.sha256(path.read_bytes()).hexdigest()
+    """Line endings normalised, so a checkout with CRLF reads the same (provenance)."""
+    from chemeascode.foundation.provenance import file_fingerprint
+
+    return file_fingerprint(path)
 
 
 def _load_second(root: Path, label: str) -> tuple[Any, list[Finding]]:
