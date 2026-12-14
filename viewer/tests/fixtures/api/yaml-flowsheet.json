@@ -992,6 +992,32 @@
             "default": null,
             "description": "A Compressing or Pumping step with one material stream in and one out: cheme process propagate writes its outlet temperature and its shaft power on its energy stream (energy_port, else its one energy stream in that is not heat) from the inlet and both pressures (ideal gas, or the liquid's molar volume)."
           },
+          "stages": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A compressor with efficiency: its number of stages, of equal pressure ratio, each at the efficiency; between stages the gas is cooled to intercooling.temperature (required from 2 stages).",
+            "title": "Stages"
+          },
+          "intercooling": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Intercooling"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A compressor of 2 or more stages: the gas temperature after each intercooler. cheme process propagate writes the intercoolers' heat on the step's one heat energy stream (to a cooling utility), else reports it."
+          },
           "energy_port": {
             "anyOf": [
               {
@@ -4155,6 +4181,40 @@
         "title": "Initiation",
         "type": "object"
       },
+      "Intercooling": {
+        "additionalProperties": false,
+        "description": "The gas temperature after each intercooler of a multi-stage compressor (ADR 0102).",
+        "properties": {
+          "temperature": {
+            "description": "K: the gas leaving each intercooler (the suction of stages 2 to n).",
+            "exclusiveMinimum": 0,
+            "title": "Temperature",
+            "type": "number"
+          },
+          "provenance": {
+            "enum": [
+              "given",
+              "assumed",
+              "calculated",
+              "specified"
+            ],
+            "title": "Provenance",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "description": "Where it comes from (cooling water + approach).",
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "temperature",
+          "provenance"
+        ],
+        "title": "Intercooling",
+        "type": "object"
+      },
       "JouybanAcree": {
         "additionalProperties": false,
         "description": "The Jouyban-Acree model of a solubility in a binary solvent mixture (Jouyban 2008, J.\nPharm. Pharm. Sci. 11(1):32-58): ``ln s_m = f1 ln s1 + f2 ln s2 + (f1 f2 / T) sum_i J_i\n(f1 - f2)^i``, with ``f1`` the antisolvent's mass fraction in the solute-free solvent\nmixture, ``f2 = 1 - f1``, ``s1`` and ``s2`` the solubilities in the neat antisolvent and the\nneat solvent at ``T`` (the table's columns at fractions 1 and 0) and ``J_i`` in K, fitted on\nthe table's unit (ADR 0091). A source whose solvent 1 is water (the solvent here) gives the\nodd ``J_i`` with the opposite sign.",
@@ -6044,6 +6104,32 @@
             ],
             "default": null,
             "description": "A Compressing or Pumping step with one material stream in and one out: cheme process propagate writes its outlet temperature and its shaft power on its energy stream (energy_port, else its one energy stream in that is not heat) from the inlet and both pressures (ideal gas, or the liquid's molar volume)."
+          },
+          "stages": {
+            "anyOf": [
+              {
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A compressor with efficiency: its number of stages, of equal pressure ratio, each at the efficiency; between stages the gas is cooled to intercooling.temperature (required from 2 stages).",
+            "title": "Stages"
+          },
+          "intercooling": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Intercooling"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A compressor of 2 or more stages: the gas temperature after each intercooler. cheme process propagate writes the intercoolers' heat on the step's one heat energy stream (to a cooling utility), else reports it."
           },
           "energy_port": {
             "anyOf": [
