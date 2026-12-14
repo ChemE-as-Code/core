@@ -257,7 +257,7 @@ implemented now.
   checks `sys.modules` after the import.
 - Optional libraries are imported inside the function that needs them and stay in their extras:
   `serve` (fastapi, uvicorn), `png` (resvg-py), `props` (thermo, chemicals) and `chemistry`
-  (RDKit, for SMILES checks in `integrations/rdkit.py`). Pint is a base dependency (ADR 0107),
+  (RDKit, for SMILES checks in `integrations/rdkit.py`). Pint is a base dependency (ADR 0108),
   still imported lazily by `foundation.units` for units beyond its built-in table. A missing extra produces a finding or
   error that names the extra.
 - New heavy dependencies, such as simulators, CAD or ML models, go into a new extra and an

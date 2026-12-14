@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Pint is a base dependency (ADR 0107, core#92): every unit converts on every install, so a
+- Pint is a base dependency (ADR 0108, core#92): every unit converts on every install, so a
   finding or gate result no longer depends on whether the `units` extra was installed. The
   `units` extra stays as an alias and adds nothing; `foundation.units` no longer raises
   `MissingExtra`.
