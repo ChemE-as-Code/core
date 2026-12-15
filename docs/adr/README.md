@@ -159,3 +159,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0109](0109-generated-aspen-plus-input-files.md) | Draft the Aspen Plus model as an input file from the flowsheet | Proposed | 2026-12-11 |
 | [0110](0110-cross-checking-a-case-in-a-second-simulator.md) | Cross-check a case in a second simulator | Proposed | 2026-12-14 |
 | [0111](0111-pint-is-a-base-dependency.md) | Pint is a base dependency | Accepted | 2026-12-14 |
+| [0112](0112-aspen-input-for-rigorous-columns-cooled-compressors-and-boundary-feeds.md) | Aspen input for rigorous columns, cooled compressors and boundary feeds | Proposed | 2026-12-15 |

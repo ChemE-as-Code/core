@@ -244,7 +244,12 @@ fails (`cheme.aspen-not-converged`). So does a run from which no block could be 
 
 Only the loops of cheme's own flowsheet are seen. A loop that exists only inside the Aspen model
 (a pumparound drawn as separate blocks where cheme has one step, say) is not detected, so
-define its convergence block explicitly, too.
+define its convergence block explicitly, too. The reverse case, a loop of cheme's flowsheet
+that Aspen's blocks do not close (it runs only through exchanger sides Aspen solves on their
+own: a two-stream exchanger drafted as two heaters, an MHEATX side with an outlet
+temperature), is declared with `acyclic: true` in the
+`aspen:` section. `cheme process aspen-input` writes it only where its drafted blocks hold no
+cycle (ADR 0112).
 
 The engine is reinitialised before each run. With `keep_estimates: true` the stored results
 are kept as initial estimates instead; V14 re-executes every block after a write, starting from
@@ -286,13 +291,38 @@ Forms that differ from the obvious mapping, all observed on V14:
 - A shortcut column is `DSTWU` with two design specs on its key recoveries. They start from the
   case's filled column products and converge to 1 % of their target. At a tighter tolerance,
   V14's secant stopped with "manipulated parameter not changing" near full recovery.
+- A rigorous column is `RADFRAC` ([ADR 0112](../adr/0112-aspen-input-for-rigorous-columns-cooled-compressors-and-boundary-feeds.md)):
+  - stage 1 is the condenser; feeds go `ON-STAGE`;
+  - the pressure profile is linear from the condenser to the reboiler pressure;
+  - side draws are `PRODUCTS` entries with their flow;
+  - reflux ratio, product flow and duty specs become `COL-SPECS`;
+  - a partial condenser is `PARTIAL-V-L`, its distillate the vapour plus the liquid flow, and
+    `RDV` the vapour share;
+  - a mole-fraction or temperature spec is refused, because it needs a design spec.
+- A compressor with coolers is one `MCOMPR`:
+  - each stage's discharge pressure is written, set from the case's inlet pressure as DWSIM
+    sets it; MCOMPR's own equal ratio leaves the coolers' pressure drops out;
+  - a condensate outlet is its `GLOBAL L` product;
+  - the power is `WNET` (brake, with `MEFF`) and the cooling `QNET`.
+- A multi-stream exchanger is `MHEATX`, with a block id of at most four characters. Its sides
+  are hot or cold by their outlet temperature, and the free side's by the case's value. Aspen
+  joins the sides only in the free side's heater, so a recycle through a specified side needs no
+  tear.
+- A reactor with a vapour and a liquid outlet is followed by an adiabatic `FLASH2`. An isothermal
+  reactor is written at its inlet's temperature in the case (a review warning).
 - Only the tears that a cycle still needs are written: Aspen refuses a redundant tear.
 - The databanks are named (`PURE40`, `AQUEOUS`, `SOLIDS`, `INORGANIC`, `NOASPENPCD`). Without
   them V14 finds no binary parameters.
+- Every component of `process/materials.yaml` is an Aspen component, including one in no feed.
+  A feed value that is `calculated` (a boundary stream `propagate` filled) is not written: the
+  input file keeps its drafted value, and the mapping's header lists it under `# not written`.
 
-Components take their alias from the formula of their CAS number (the `props` extra). Give
-`--alias <component>=<ALIAS>` for isomers. The skills `aspen-plus-input-language` and
-`aspen-plus-com-tree` hold the keyword table and the COM-tree notes.
+Components take their alias from the formula of their CAS number (the `props` extra). For
+isomers whose formula Aspen gives to another compound, a table of aliases seen on V14 is used:
+for example, ethylbenzene is `C8H10-4`, cumene `C9H12-2` and propylene `C3H6-2`, and the bare
+formula `C12H18` is 1,3,5-triethylbenzene. Give `--alias <component>=<ALIAS>` for any other
+isomer. The skills `aspen-plus-input-language` and `aspen-plus-com-tree` hold the keyword table
+and the COM-tree notes.
 
 ## Cross-checking the plant in Aspen Plus
 
@@ -303,8 +333,10 @@ fills no plant value. It is solved in a copy of the plant and compared with the 
 1. Draft the model (above), save it as `process/aspen/<plant>.bkp`, and remove the user and
    machine names Aspen writes into the `.bkp` (its `RUN-STATUS` and `USER` records).
 2. Write `process/simulation.aspen-plus.yaml`: `kind: simulation`, `simulator: aspen-plus` and
-   the drafted `aspen:` section. In the copy, every `calculated` value of the case is cleared,
-   so the drafted outputs may fill any value the case does not author.
+   the drafted `aspen:` section, with the same `exclude:` list as the plant's
+   `simulation.yaml`. In the copy, every `calculated` value of the case is cleared, so the
+   drafted outputs may fill any value the case does not author. The streams leaving an
+   excluded step (boundary feeds `propagate` filled) keep theirs.
 3. Record and commit:
 
 ```console

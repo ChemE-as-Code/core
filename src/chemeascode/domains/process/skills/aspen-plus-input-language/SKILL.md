@@ -28,9 +28,12 @@ Building or editing blocks through COM is skill `aspen-plus-com-tree`.
   shortcut column's key recoveries from the column products. Without them it starts from
   0.999 / 0.01 and warns.
 - Component aliases. The draft takes the Hill formula from the CAS number in
-  `process/materials.yaml` (needs the `props` extra). Isomers share a formula: give
-  `--alias <component>=<ALIAS>` for each. Formulas with four or more carbons get a review
-  note, since the databank's alias for the formula may be another isomer.
+  `process/materials.yaml` (needs the `props` extra). For isomers it knows, it takes the alias
+  seen on V14 instead (`KNOWN_ALIASES`: ethylbenzene `C8H10-4`, cumene `C9H12-2`, propylene
+  `C3H6-2`, and a few more). For any other isomer, give `--alias <component>=<ALIAS>`. Other
+  formulas with four or more carbons get a review note, since the databank's alias for the
+  formula may be another isomer: the bare `C12H18` is 1,3,5-triethylbenzene. A batch run
+  shows the names Aspen found in the `.rep` file's COMPONENTS table.
 - A supported release (`--release V14`, the only one verified). Another release is refused.
 - Aspen Plus on Windows to check the draft. Without it, stop after the draft and say the model
   is unchecked.
@@ -39,8 +42,8 @@ Building or editing blocks through COM is skill `aspen-plus-com-tree`.
 
 1. `cheme process aspen-input --case <case>`. Read every finding:
    - `cheme.aspen-input-unsupported` (error): nothing is written. Change the model (for
-     example split a multistage compressor into stages with coolers) or build that part in
-     Aspen yourself after drafting the rest.
+     example give a column a reflux ratio or flow spec instead of a mole fraction) or build
+     that part in Aspen yourself after drafting the rest.
    - `cheme.aspen-input-review` (warning): the block is written, but Aspen's meaning differs.
      The same text is a `; REVIEW` line in the file's header. Check each in Aspen.
    - `cheme.aspen-input-renamed`: an id longer than 8 characters or with characters other
@@ -75,8 +78,10 @@ To keep the plant's values from another simulator (DWSIM) and use the Aspen mode
   refuses a model file that still names this user or machine
   (`cheme.process-crosscheck-identity`).
 - Write `process/simulation.aspen-plus.yaml`: `kind: simulation`, `simulator: aspen-plus` and
-  the drafted `aspen:` section. The outputs may target cells another simulator calculated: the
-  cross-check clears them in its copy of the plant.
+  the drafted `aspen:` section, and copy the `exclude:` list of `process/simulation.yaml`.
+  The outputs may target calculated cells: the cross-check clears them in its copy of the
+  plant, except on the streams leaving an excluded step (boundary feeds). The mapping does
+  not write calculated feeds (`# not written`).
 - `cheme process crosscheck aspen-plus --record --case <case>`, then commit the `.bkp`, the
   `.inp`, the YAML and `process/simulation-run.aspen-plus.json` and `.md`. CI runs `--check`.
 
@@ -85,6 +90,7 @@ To keep the plant's values from another simulator (DWSIM) and use the Aspen mode
 | cheme unit | Aspen block and keywords |
 |---|---|
 | compressor | `COMPR`, `PARAM TYPE=ISENTROPIC PRES= \| DELP= SEFF= MEFF=` |
+| compressor with coolers | `MCOMPR`, `PARAM NSTAGE= TYPE=ISENTROPIC PRES=`, `FEEDS s 1`, `PRODUCTS gas n / cond GLOBAL L`, `COMPR-SPECS k PRES= SEFF= MEFF=` (each stage's discharge, DWSIM's ratio with the coolers' drops), `COOLER-SPECS k TEMP= PDROP=`; power `WNET`, cooling `QNET` |
 | expander | `COMPR` with `MODEL-TYPE=TURBINE`, `DELP=` the positive pressure drop |
 | pump | `PUMP`, `PARAM PRES= \| DELP= EFF= DEFF=` |
 | heater, cooler | `HEATER`, `TEMP= \| DUTY=` with `PRES=` (`0.` no drop, negative a drop); `FLASH2` with a condensate outlet |
@@ -94,8 +100,10 @@ To keep the plant's values from another simulator (DWSIM) and use the Aspen mode
 | flash | `FLASH2`, `TEMP PRES`, `PRES DUTY=0.` or `DUTY PRES` (not `TEMP` with `DUTY`); vapour outlet first |
 | heat exchanger | two `HEATER` blocks `<id>-H` and `<id>-C` joined by heat stream `Q<id>` |
 | shortcut column | `DSTWU`, `LIGHTKEY RECOVL HEAVYKEY RECOVH PTOP PBOT RR`, `RDV=1.` for a partial condenser; two `DESIGN-SPEC`s vary `RECOVL` and `RECOVH` |
+| distillation column | `RADFRAC`, `PARAM NSTAGE=`, `COL-CONFIG CONDENSER=TOTAL \| PARTIAL-V-L \| NONE [REBOILER=NONE]`, `FEEDS s n ON-STAGE`, `PRODUCTS s 1 V / s 1 L / s N L / draw k L MASS-FLOW=`, `P-SPEC 1 p / N p`, `COL-SPECS MOLE-RR= MASS-D= MOLE-B= Q1= QN= MASS-RDV=`; duties `COND_DUTY`, `REB_DUTY` |
+| multi-stream exchanger | `MHEATX` (block id at most 4 characters), `HOT-SIDE in out TEMP= PRES= / ...`, `COLD-SIDE ...`; the side without `TEMP` takes the balance |
 | component separator | `SEP`, `FRAC STREAM= SUBSTREAM=MIXED COMPS= FRACS=` |
-| conversion reactor | `RSTOIC`, `STOIC n MIXED c nu / ...`, `CONV n MIXED c f`; `TEMP` or `DUTY=0.` |
+| conversion reactor | `RSTOIC`, `STOIC n MIXED c nu / ...`, `CONV n MIXED c f`; `TEMP` or `DUTY=0.`; with vapour and liquid outlets an adiabatic `FLASH2` `<id>-F` after it |
 | equilibrium reactor | `REQUIL`, `PARAM NREAC=`, `STOIC n c nu * / ...`, `TAPP-SPEC`; two outlets (vapour, liquid) |
 | Gibbs reactor | `RGIBBS`, `PARAM TEMP= \| DUTY=0. PRES=` |
 
@@ -109,7 +117,11 @@ To keep the plant's values from another simulator (DWSIM) and use the Aspen mode
   `NOASPENPCD`.
 - **Redundant tears:** Aspen refuses a tear that lies on no remaining cycle. The draft keeps
   only the tears a cycle still needs.
-- **`RSTOIC` and `REQUIL` have no `DELT`:** an isothermal-by-difference reactor is refused.
+- **`RSTOIC` and `REQUIL` have no `DELT`:** an isothermal reactor is written at the case's
+  inlet temperature, with a review note; several inlets at different temperatures are refused.
+- **`MHEATX` ids:** V14 refuses a block id over four characters (`MHTCHK.1`). Aspen runs it as
+  a heater per specified side and one for the free side, so a tear through a specified side is
+  not needed.
 - **Numbers:** at most 10 significant digits, always with a decimal point (`150000.`).
 - **Ids:** blocks, streams and components take at most 8 characters, `A-Z`, `0-9` and `-`.
 
@@ -148,6 +160,8 @@ To keep the plant's values from another simulator (DWSIM) and use the Aspen mode
   engineer's decision), and how a difference between the two simulators is resolved.
 - Replacing shortcut forms (`DSTWU`, `SEP`, two heaters) with rigorous ones (`RADFRAC`,
   `HEATX`) is a design step for the engineer, recorded in the plant's `DESIGN.md`.
+- A reboiler heated by another column's condenser (`heat_integration`) is two independent
+  `RADFRAC`s in the draft: compare their duties, or join them with a heat stream in Aspen.
 
 ## References
 
