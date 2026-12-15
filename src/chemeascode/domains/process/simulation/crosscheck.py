@@ -162,11 +162,17 @@ def identity_leaks(root: Path, paths: list[str]) -> list[str]:
     return leaks
 
 
-def clear_calculated(flowsheet: dict[str, Any], case: str) -> int:
+def clear_calculated(
+    flowsheet: dict[str, Any], case: str, keep: set[str] | frozenset[str] = frozenset()
+) -> int:
     """Remove every ``calculated`` stream value of *case* from the flowsheet data (in place),
-    so the second simulator fills them; return how many."""
+    so the second simulator fills them; return how many. The streams in *keep* stay: boundary
+    streams from a step the simulation leaves out, whose values (``cheme process propagate``'s)
+    are the simulators' input (ADR 0112)."""
     cleared = 0
     for stream in flowsheet.get("streams") or []:
+        if (stream or {}).get("id") in keep:
+            continue
         state = ((stream or {}).get("state") or {}).get(case)
         if not isinstance(state, dict):
             continue
@@ -303,13 +309,28 @@ def _clean(text: str, hide: list[str]) -> str:
     return text
 
 
-def _copy(root: Path, target: Path, label: str, case: str) -> int:
+def boundary_streams(process: Any, sim: Any) -> set[str]:
+    """The material streams that come from a step or block *sim* leaves out (``exclude:``):
+    feeds of the simulated part, whatever their provenance. An energy stream from there is
+    not one: its duty is the simulated unit's it enters (a shaft power, a heat duty)."""
+    left_out = set(record.excluded(process, sim))
+    found = set()
+    for stream in process.flowsheet.streams:
+        if getattr(stream, "kind", "material") != "material":
+            continue
+        start, _ = process.ends(stream)
+        if start is not None and start.node in left_out:
+            found.add(stream.id)
+    return found
+
+
+def _copy(root: Path, target: Path, label: str, case: str, keep: set[str]) -> int:
     shutil.copytree(root, target, ignore=_IGNORE)
     shutil.copyfile(root / model_file(label), target / SIMULATION_FILE)
     (target / record.RUN_FILE).unlink(missing_ok=True)
     path = target / FLOWSHEET_FILE
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    cleared = clear_calculated(data, case)
+    cleared = clear_calculated(data, case, keep)
     path.write_text(
         yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n"
     )
@@ -371,7 +392,7 @@ def record_crosscheck(
         from .run import run as runner
     with tempfile.TemporaryDirectory(prefix="cheme-crosscheck-") as tmp:
         copy = Path(tmp) / "plant"
-        cleared = _copy(root, copy, label, case)
+        cleared = _copy(root, copy, label, case, boundary_streams(process, sim))
         result.lines.append(
             f"{model_file(label)}: case {case} solved in a copy of the plant "
             f"({cleared} calculated value(s) cleared there)"

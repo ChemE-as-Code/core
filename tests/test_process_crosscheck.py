@@ -14,6 +14,7 @@ from typer.testing import CliRunner
 
 from chemeascode.domains.process.simulation import record
 from chemeascode.domains.process.simulation.crosscheck import (
+    boundary_streams,
     check_crosscheck,
     clear_calculated,
     model_file,
@@ -37,7 +38,12 @@ def plant(tmp_path, monkeypatch):
     data = yaml.safe_load(flowsheet.read_text(encoding="utf-8"))
     s2 = next(s for s in data["streams"] if s["id"] == "S2")
     s2.setdefault("state", {})["design"] = {
-        "temperature": {"value": 400.0, "provenance": "calculated", "source": "first simulator"},
+        "temperature": {
+            "value": 400.0,
+            "provenance": "calculated",
+            "source": "first simulator",
+            "origin": "simulated",
+        },
         "pressure": {"value": 500.0, "provenance": "given", "source": "design basis"},
     }
     flowsheet.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
@@ -107,25 +113,48 @@ def _runner(seen):
     return run
 
 
-def test_clear_calculated_keeps_authored_values():
+def test_clear_calculated_keeps_authored_values_and_boundary_streams():
+    calc = {"provenance": "calculated"}
     data = {
         "streams": [
             {
                 "id": "S",
                 "state": {
                     "design": {
-                        "temperature": {"value": 1, "provenance": "calculated"},
+                        "temperature": {"value": 1, **calc, "origin": "simulated"},
                         "pressure": {"value": 2, "provenance": "given"},
+                        "flow": {"value": 3, **calc},  # propagate's, inside: cleared too
                     },
-                    "other": {"temperature": {"value": 1, "provenance": "calculated"}},
+                    "other": {"temperature": {"value": 1, **calc}},
                 },
-            }
+            },
+            # a boundary feed from an excluded step: its values are the simulators' input
+            {"id": "B", "state": {"design": {"flow": {"value": 3, **calc}}}},
         ]
     }
-    assert clear_calculated(data, "design") == 1
+    assert clear_calculated(data, "design", {"B"}) == 2
     state = data["streams"][0]["state"]
-    assert "temperature" not in state["design"] and "pressure" in state["design"]
-    assert "temperature" in state["other"]
+    assert set(state["design"]) == {"pressure"} and "temperature" in state["other"]
+    assert "flow" in data["streams"][1]["state"]["design"]
+
+
+def test_boundary_streams_come_from_excluded_steps(plant):
+    from chemeascode.domains.process.model import load as load_process
+    from chemeascode.domains.process.simulation.schema import Simulation
+
+    head = {"schema": "cheme/simulation/v1", "kind": "simulation", "simulator": "dwsim"}
+    process, _ = load_process(plant)
+    first = next(s for s in process.flowsheet.streams if s.id == "S2")
+    start, _ = process.ends(first)
+    sim = Simulation.model_validate({**head, "exclude": [start.node]})
+    assert "S2" in boundary_streams(process, sim)
+    # an energy stream from an excluded step is the duty of the unit it enters, not a feed
+    energy = [s for s in process.flowsheet.streams if getattr(s, "kind", "") == "energy"]
+    assert energy
+    every = [n.id for n in process.flowsheet.steps]
+    kept = boundary_streams(process, Simulation.model_validate({**head, "exclude": every}))
+    assert kept and not kept & {s.id for s in energy}
+    assert boundary_streams(process, Simulation.model_validate(head)) == set()
 
 
 def test_record_compares_the_second_run_with_the_plant(plant):

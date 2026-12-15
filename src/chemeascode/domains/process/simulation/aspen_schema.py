@@ -210,6 +210,14 @@ class AspenConfiguration(WorkerConfiguration):
         description="Run without reinitialising first (only once verify-live item 18 shows "
         "that a run re-executes every block).",
     )
+    acyclic: bool = Field(
+        default=False,
+        description="The model's own flowsheet has no cycle although the plant's has one, so "
+        "Aspen needs no tear convergence block: its loops pass only through exchanger sides "
+        "Aspen solves on their own (two heaters, an MHEATX side with an outlet temperature). "
+        "Written by cheme process aspen-input only "
+        "where its drafted blocks leave no cycle (ADR 0112).",
+    )
 
     @field_validator("input")
     @classmethod

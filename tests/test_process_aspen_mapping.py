@@ -534,6 +534,13 @@ def test_schema_defaults():
     assert config.keep_estimates is False and config.worker is None
 
 
+def test_an_aspen_simulation_may_leave_steps_out_and_nothing_else():
+    """Its outlets are the drafted model's boundary feeds (ADR 0112)."""
+    assert Simulation.model_validate({**spec(), "exclude": ["H101"]}).exclude == ["H101"]
+    with pytest.raises(ValidationError, match="Unsupported fields for aspen-plus: tear_streams"):
+        Simulation.model_validate({**spec(), "tear_streams": ["S1"]})
+
+
 def test_aspen_section_needs_the_aspen_simulator():
     data = spec()
     data["simulator"] = "dwsim"
@@ -564,6 +571,19 @@ def test_plan_converts_into_aspen_units_and_keys_lines(plant):
     assert flow["require"] == [{"path": f"{FEED}\\Input\\FLOWBASE\\MIXED", "token": "MASS"}]
     assert [w["value"] for w in plan["writes"][3:]] == [0.7812, 0.2096, 0.0092]
     assert len(plan["outputs"]) == 4 * 3 + 4 * 3
+
+    # Aspen uses each written fraction over their sum: the used check expects that (ADR 0112)
+    value = aspen._value
+
+    def off_by_one_percent(doc, units, stream, case, quantity, component=None):
+        got = value(doc, units, stream, case, quantity, component)
+        return got * 1.01 if quantity == "composition" else got
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(aspen, "_value", off_by_one_percent)
+        writes = aspen.build_plan(config, process, "design", sim_doc)["writes"][3:]
+    assert [w["value"] for w in writes] == pytest.approx([0.789012, 0.211696, 0.009292])
+    assert [w["used"]["expected"] for w in writes] == pytest.approx([0.7812, 0.2096, 0.0092])
     first = plan["outputs"][0]
     assert first["key"] == "outputs[0]/S2" and first["stream"] == "HOT"
     assert first["target_unit"] == "K"
@@ -687,6 +707,14 @@ def test_recycle_follows_the_flowsheet_topology():
     loop = Path(__file__).resolve().parents[1] / "examples/process-purge-loop"
     process, _ = load(loop)
     assert aspen.recycle(process) == ["S2", "S3", "S5"]
+    # a loop through a step the simulation leaves out, or its block, is no loop of the model
+    assert aspen.recycle(process, ["R1"]) == []
+    assert aspen.recycle(process, ["RXN"]) == []
+    # the plan reads exclude: from the YAML node the simulation file loads as
+    node = yaml.compose("schema: cheme/simulation/v1\nexclude: [R1, X1]\n")
+    assert aspen._excluded(node) == ["R1", "X1"]
+    assert aspen._excluded({"exclude": ["R1"]}) == ["R1"]
+    assert aspen._excluded(yaml.compose("kind: simulation\n")) == [] == aspen._excluded(None)
     process, _ = load(EXAMPLE)
     assert aspen.recycle(process) == []
 

@@ -106,7 +106,9 @@ PATH_KINDS: dict[str, list[tuple[re.Pattern[str], str, str | None]]] = {
             "mass_fraction",
         ),
         (
-            re.compile(rf"^{_BLOCK}\\Output\\(?:QCALC|BRAKE_POWER|REB_DUTY|COND_DUTY)$"),
+            # MCOMPR's WNET (power row) and QNET (enthalpy-flow row): checked as item 12 on
+            # 2026-12-15 under SI, MET and ENG (ADR 0112)
+            re.compile(rf"^{_BLOCK}\\Output\\(?:QCALC|BRAKE_POWER|REB_DUTY|COND_DUTY|WNET|QNET)$"),
             "duty",
             None,
         ),
@@ -373,9 +375,14 @@ def _deepest(process, end) -> str:
     return end.node
 
 
-def recycle(process) -> list[str]:
+def recycle(process, exclude: list[str] | tuple[str, ...] = ()) -> list[str]:
     """The material streams that lie on a loop of the flowsheet: a model that has one needs a
-    tear convergence block Aspen can show (ADR 0097)."""
+    tear convergence block Aspen can show (ADR 0097). A loop through a step the simulation file
+    leaves out (*exclude*, a step or a block around it) is no loop of the model (ADR 0112)."""
+
+    def left_out(node: str) -> bool:
+        return any(process.within(node, x) for x in exclude)
+
     edges: list[tuple[str, str, str]] = []
     for stream in process.flowsheet.streams:
         if getattr(stream, "kind", "material") != "material":
@@ -383,7 +390,10 @@ def recycle(process) -> list[str]:
         a, b = process.ends(stream)
         if a is None or b is None:
             continue
-        edges.append((stream.id, _deepest(process, a), _deepest(process, b)))
+        a, b = _deepest(process, a), _deepest(process, b)
+        if left_out(a) or left_out(b):
+            continue
+        edges.append((stream.id, a, b))
     after: dict[str, set[str]] = {}
     for _, a, b in edges:
         after.setdefault(a, set()).add(b)
@@ -705,6 +715,19 @@ def _value(doc, units, stream, case, quantity, component=None) -> float:
     return float(cell["value"]), cell.get("unit") or units[quantity]
 
 
+def _excluded(sim_doc: Any) -> list[str]:
+    """The steps and blocks the simulation file's ``exclude:`` leaves out. *sim_doc* is the
+    file's YAML node (as ``translate.load`` gives it) or a plain mapping."""
+    if hasattr(sim_doc, "get"):
+        found = sim_doc.get("exclude")
+        return [str(x) for x in found] if isinstance(found, list) else []
+    pairs = getattr(sim_doc, "value", None)
+    for key, value in pairs if isinstance(pairs, list) else []:
+        if getattr(key, "value", None) == "exclude" and isinstance(value.value, list):
+            return [str(item.value) for item in value.value]
+    return []
+
+
 def build_plan(config, process, case: str, sim_doc: Any = None) -> dict[str, Any]:
     """The resolved request for the worker: values in Aspen units, paths expanded, each entry
     keyed to its YAML line. The worker converts nothing and decides nothing beyond its stops."""
@@ -730,7 +753,7 @@ def build_plan(config, process, case: str, sim_doc: Any = None) -> dict[str, Any
         "results_incompatible_bit": RESULTS_INCOMPATIBLE,
         "licence_hresults": list(LICENCE_HRESULTS),
         "status_only_convergence": STATUS_ONLY_CONVERGENCE,
-        "recycle": recycle(process),
+        "recycle": [] if config.acyclic else recycle(process, _excluded(sim_doc)),
         "tolerate_block_errors": TOLERATE_BLOCK_ERRORS.get(),
     }
     for entry in entries:
@@ -782,6 +805,15 @@ def _plan_writes(entry, doc, units, case) -> list[dict[str, Any]]:
             used_path, used_unit = _default_used(path, item, entry.native)
             tolerance = None
         expected = value
+        if item.literal is None and source.quantity == "composition" and item.used is None:
+            # Aspen normalises a feed's fractions: what it uses is each over their sum (seen on
+            # V14: 0.009247 of fractions summing to about 1.000001 was used as 0.00924699075)
+            total = sum(
+                _value(doc, units, entry.stream, source.case or case, "composition", c) or 0.0
+                for c in entry.paths
+            )
+            if total > 0:
+                expected = value / total
         if used_unit is not None and item.unit is not None and used_unit != item.unit:
             expected = convert_units(value, aspen_unit(item.unit), aspen_unit(used_unit))
         rows.append(

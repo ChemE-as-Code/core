@@ -406,7 +406,12 @@ class Simulation(Strict):
             name = backend.adapter.configuration_name
             if getattr(self, name) is None:
                 raise ValueError(f"simulator: {self.simulator} requires the {name} configuration")
-            other = self.model_fields_set - {"schema_", "kind", "simulator", name}
+            allowed = {"schema_", "kind", "simulator", name}
+            if name == "aspen":
+                # the steps the drafted model leaves out, as in the plant's own simulation
+                # file: their outlets are boundary feeds (ADR 0112)
+                allowed.add("exclude")
+            other = self.model_fields_set - allowed
             if other:
                 raise ValueError(
                     f"Unsupported fields for {self.simulator}: {', '.join(sorted(other))}"
