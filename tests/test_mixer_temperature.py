@@ -190,3 +190,175 @@ def test_a_given_outlet_temperature_or_an_energy_stream_is_left_alone(tmp_path):
     # a mixer with heat is not adiabatic: nothing written, nothing said
     _, state, mixer = _run(tmp_path / "b", _flowsheet(s1, s2, energy=True))
     assert "temperature" not in state and not mixer
+
+
+LOOP = """\
+schema: cheme/process/v1
+kind: flowsheet
+units: {flow: kmol/h}
+tears:
+  - stream: S6
+feeds:
+  - {id: F1, ports: [{id: out, direction: out}]}
+products:
+  - {id: P, ports: [{id: in, direction: in}]}
+blocks:
+  - id: M
+    class: Mixing
+    ports: [{id: a, direction: in}, {id: b, direction: in}, {id: out, direction: out}]
+  - id: E
+    class: CLASS
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+  - id: X
+    class: SplittingMaterial
+    split: {recycle: 0.5}
+    ports: [{id: in, direction: in}, {id: recycle, direction: out}, {id: product, direction: out}]
+  - id: V
+    class: TransportingMaterial
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+streams:
+  - id: S1
+    from: F1.out
+    to: M.a
+FEED  - id: S3
+    from: M.out
+    to: E.in
+    template: liquid
+MIXED  - id: S4
+    from: E.out
+    to: X.in
+    template: liquid
+COOLED  - id: S5
+    from: X.recycle
+    to: V.in
+    template: liquid
+  - id: S6
+    from: V.out
+    to: M.b
+    template: liquid
+  - id: S7
+    from: X.product
+    to: P.in
+    template: liquid
+"""
+
+
+def _assumed(kelvin):
+    if kelvin is None:
+        return ""
+    return (
+        "    state:\n      design:\n"
+        f"        temperature: {{value: {kelvin}, provenance: assumed}}\n"
+    )
+
+
+def _loop(tmp_path, cls="Cooling", cooled=None, mixed=None):
+    """Feed 1 kmol/h water at 300 K, mixed with the recycle (M), through E (*cls*, its outlet
+    at *cooled* K when given; the mixer's at *mixed*), half split back (X) through a pipe (V);
+    torn at S6."""
+    text = (
+        LOOP.replace("CLASS", cls)
+        .replace("FEED", _state(300, 1, "{W: 1.0}"))
+        .replace("COOLED", _assumed(cooled))
+        .replace("MIXED", _assumed(mixed))
+    )
+    ws = _plant(tmp_path, text)
+    process, found = load(ws.root)
+    assert process is not None, [f.format() for f in found]
+    result = run(ws, process, "design", write=True)
+    data = yaml.safe_load((ws.root / "process/flowsheet.yaml").read_text())
+    states = {s["id"]: s.get("state", {}).get("design", {}) for s in data["streams"]}
+    mixer = [f for f in result.findings if f.rule == "cheme.process-mixer-temperature"]
+    return ws, states, mixer
+
+
+def test_a_splitter_and_a_pipe_carry_the_temperature_round_a_recycle(tmp_path):
+    """The cooled 290 K reaches the mixer through the splitter and the pipe; the recycle is
+    the feed's 1 kmol/h, so the mixer gives (300 + 290) / 2 = 295 K."""
+    ws, states, mixer = _loop(tmp_path, cooled=290)
+    assert not mixer
+    for sid, source in (("S5", "splitter X from S4"), ("S7", "splitter X from S4")):
+        t = states[sid]["temperature"]
+        assert t["value"] == 290 and t["provenance"] == "calculated"
+        assert t["source"] == f"cheme process propagate: {source}" and t["fingerprint"]
+    assert states["S6"]["temperature"]["value"] == 290
+    assert states["S3"]["temperature"]["value"] == pytest.approx(295.0, abs=1e-4)
+    assert states["S3"]["flow"]["value"] == pytest.approx(36.0, rel=1e-5)  # 2 kmol/h water
+    # written once, then current; a colder outlet makes the carried values stale
+    process, _ = load(ws.root)
+    assert not [f for f in rules(process) if f.rule == "cheme.process-calculated-stale"]
+    again = run(ws, process, "design", write=False)
+    assert not [f for f in again.findings if f.rule == "cheme.process-propagate-not-filled"]
+    path = ws.root / "process/flowsheet.yaml"
+    path.write_text(path.read_text().replace("value: 290", "value: 280", 1))
+    process, _ = load(ws.root)
+    stale = {i for f in rules(process) if f.rule == "cheme.process-calculated-stale" for i in f.ids}
+    assert {"S5", "S6", "S7"} <= stale
+
+
+def test_an_adiabatic_loop_is_not_iterated_on_temperature(tmp_path):
+    """Nothing in the loop sets a temperature: the mixer's needs the recycle's, which would be
+    its own; nothing is written, and the mixer says what it lacks."""
+    _, states, mixer = _loop(tmp_path, cooled=None)
+    assert all("temperature" not in states[s] for s in ("S3", "S4", "S5", "S6", "S7"))
+    (finding,) = mixer
+    assert "the temperature of inlet(s) S6" in finding.message
+
+
+@pytest.mark.parametrize(
+    "cls", ["Cooling", "Compressing", "ExchangingThermalEnergy", "RegulatingFlow", "LimitingFlow"]
+)
+def test_a_step_that_changes_temperature_carries_none(tmp_path, cls):
+    """The mixer's assumed outlet temperature does not pass a cooler, a compressor (no
+    efficiency), an exchanger or a valve (isenthalpic: a gas cools, a liquid may flash)."""
+    states = _loop(tmp_path, cls=cls, mixed=305)[1]
+    assert states["S3"]["temperature"]["value"] == 305
+    assert "temperature" not in states["S4"]
+
+
+@pytest.mark.parametrize("cls", ["Filtering", "TransportingMaterial"])
+def test_an_isothermal_step_carries_the_temperature(tmp_path, cls):
+    """A filter or a pipe: the mixer's assumed 305 K passes it, the splitter and the pipe
+    round to the mixer's recycle inlet."""
+    _, states, mixer = _loop(tmp_path, cls=cls, mixed=305)
+    assert not mixer
+    assert states["S3"]["temperature"]["value"] == 305
+    t = states["S4"]["temperature"]
+    assert t["value"] == 305 and t["source"] == "cheme process propagate: pass-through E from S3"
+    assert states["S6"]["temperature"]["value"] == 305
+
+
+def test_no_temperature_to_an_outlet_of_another_phase(tmp_path):
+    """A pipe whose outlet is said to be vapour (it flashes): the liquid's temperature
+    is not carried."""
+    flowsheet = (
+        """\
+schema: cheme/process/v1
+kind: flowsheet
+units: {flow: kmol/h}
+feeds:
+  - {id: F1, ports: [{id: out, direction: out}]}
+products:
+  - {id: P, ports: [{id: in, direction: in}]}
+blocks:
+  - id: V
+    class: TransportingMaterial
+    ports: [{id: in, direction: in}, {id: out, direction: out}]
+streams:
+  - id: S1
+    from: F1.out
+    to: V.in
+"""
+        + _state(300, 1, "{W: 1.0}", phase="liquid")
+        + """\
+  - id: S3
+    from: V.out
+    to: P.in
+    template: liquid
+    state:
+      design:
+        phase: {value: vapor, provenance: assumed}
+"""
+    )
+    _, state, _ = _run(tmp_path, flowsheet)
+    assert "temperature" not in state and state["flow"]["value"] == 1.0

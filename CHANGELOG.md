@@ -4,6 +4,12 @@
 
 ### Changed
 
+- `cheme process propagate` carries a stream's temperature through a splitter (every outlet) and
+  through a pipe, conveyor or filter (not coolers, heaters, exchangers, compressors, pumps,
+  expanders or valves, which are isenthalpic), as `calculated`, so that an adiabatic mixer in a recycle loop gets its recycle's
+  temperature where a step in the loop has a known one (ADR 0104 amended, core#399). A loop that
+  would need iterating on temperature is not iterated: its mixer keeps
+  `cheme.process-mixer-temperature`.
 - `cheme assess lca --write`: a product that is a steam utility counted in kg (`category:
   utility`, `utility.kind: steam`) gets the carrier `{kind: steam, pressure, temperature, level}`
   from its streams' state, bar(a) and °C (ADR 0107, core#444), so a consumer is linked only

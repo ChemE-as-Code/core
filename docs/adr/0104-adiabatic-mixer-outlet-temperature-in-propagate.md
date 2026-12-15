@@ -39,6 +39,36 @@ what is missing (the heat capacity of named components, the latent heat of named
 the temperature of named inlets when some inlets have one), and the hint to give the data or the
 outlet's temperature. A mixer whose inlets have no temperature at all says nothing.
 
+### Amendment: temperatures carried to a recycle
+
+A mixer in a recycle loop needs the recycle's temperature, which propagate did not carry. It now
+writes the inlet's temperature on every outlet of a splitter (`SplittingMaterial`) and on the
+outlet of a pass-through step that leaves it unchanged: a pipe or conveyor
+(`TransportingMaterial`), a filter (`Filtering`). Not past coolers, heaters, heat exchangers,
+compressors, pumps or expanders (a compressor or pump with an efficiency gets its discharge
+temperature from ADR 0102), nor past valves (`SteeringFlow` and subclasses: control valves,
+restriction orifices, check valves): a valve is isenthalpic, not isothermal. A gas let down
+cools by the Joule-Thomson effect, tens of K at large pressure drops, and a liquid may flash
+whether or not its outlet's `phase:` says so; the inlet's temperature would be a wrong
+`calculated` value. A valve's outlet temperature from a Joule-Thomson or flash calculation is
+left for later; until then a valve in a recycle needs its outlet temperature given. The value is
+`calculated` (source `cheme process propagate: splitter|pass-through <id> from <inlet>`,
+fingerprint: the inlet's flow, composition and temperature) and never overwrites a given or
+assumed one; one that differs from the inlet's is left as it is (a heat loss). Carried inlet to
+outlet only, not back, and not to an outlet said to be of another phase than the inlet
+(`phase:`). Pressure is not carried: pipes and filters drop it.
+
+Temperatures are not iterated with the tears (only flows and compositions are, ADR 0060): a
+torn recycle's temperature is the one the node it leaves writes, in the same sweep. A loop with
+a stream of known temperature (a cooler's or reactor's given outlet, a model's) closes without
+iteration. A loop of only a mixer, splitters and isothermal steps would need the mixer's own
+outlet temperature for its recycle: nothing is written there and the mixer keeps its
+`cheme.process-mixer-temperature` finding (give the recycle's or the outlet's temperature). The
+same holds where the loop passes a step that writes no temperature: a conversion reactor or a
+component separator (`recovery:`) as in `examples/process-purge-loop`,
+`examples/process-design-spec`, or a column's side draw as in `examples/process-nested`; their
+mixers still report the finding.
+
 ## Consequences
 
 - The mixers' balance scripts can be dropped where a constant liquid heat capacity or ideal
