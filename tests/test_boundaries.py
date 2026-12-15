@@ -45,7 +45,7 @@ LAZY_ONLY = {
     "thermo",
     "chemicals",
     "resvg_py",
-    # a base dependency (ADR 0110), loaded only by a conversion outside foundation.units' table
+    # a base dependency (ADR 0111), loaded only by a conversion outside foundation.units' table
     "pint",
     "rdkit",
     "bw2data",

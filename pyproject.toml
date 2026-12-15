@@ -27,7 +27,7 @@ dependencies = [
     "numpy>=2.0",
     # foundation.units: every unit conversion beyond its built-in table goes through Pint. A
     # base dependency, so a converted value, and the gate result it decides, never depends on
-    # the install (ADR 0110, core#92). Imported lazily: a plain import loads no Pint.
+    # the install (ADR 0111, core#92). Imported lazily: a plain import loads no Pint.
     "pint>=0.24.4",
 ]
 
@@ -41,7 +41,7 @@ props = ["thermo==0.6.1", "chemicals==1.5.2", "CoolProp==8.0.0"]
 # `cheme process props` with a PC-SAFT package: feos (pinned: its 0.x API and parameter format
 # change between minor versions, ADR 0064).
 saft = ["feos==0.11.0"]
-# Kept so that `cheme-as-code[units]` still installs: Pint is a base dependency (ADR 0110), and
+# Kept so that `cheme-as-code[units]` still installs: Pint is a base dependency (ADR 0111), and
 # the extra repeats it rather than being empty, so every installer sees the extra declared.
 units = ["pint>=0.24.4"]
 # domains/chemistry microkinetics: a mechanism solved by Cantera (a cross-check; the export to

@@ -880,8 +880,10 @@ class _Rules:
         areas = self.layout.site_plan.areas
         for i, a in enumerate(areas):
             for b in areas[i + 1 :]:
-                if "road" in (a.kind, b.kind) or "bund" in (a.kind, b.kind):
-                    continue  # roads cross areas; a bund lies within its storage area
+                if {"road", "bund", "loading"} & {a.kind, b.kind}:
+                    # roads cross areas; a bund lies within its storage area, and a truck
+                    # loading bay within or beside the area it serves
+                    continue
                 if _overlap(a.box[0], a.box[2], b.box[0], b.box[2]) and _overlap(
                     a.box[1], a.box[3], b.box[1], b.box[3]
                 ):

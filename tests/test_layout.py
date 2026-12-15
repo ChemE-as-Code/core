@@ -400,6 +400,13 @@ def test_railways_are_named_once_and_stay_in_the_site():
     assert "cheme.layout-outside-site" in rules(run(site=outside))
 
 
+def test_a_loading_bay_may_lie_within_its_storage_area():
+    site = SITE.replace("areas:\n", "areas:\n  - {id: TL, box: [50, 34, 56, 38], kind: loading}\n")
+    assert "cheme.layout-area-overlap" not in rules(run(site=site))
+    parking = site.replace("kind: loading", "kind: parking")
+    assert "cheme.layout-area-overlap" in rules(run(site=parking))
+
+
 def test_parking_and_loading_are_area_kinds():
     site = SITE.replace(
         "areas:\n",

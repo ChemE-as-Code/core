@@ -4,10 +4,16 @@
 
 ### Changed
 
-- Pint is a base dependency (ADR 0110, core#92): every unit converts on every install, so a
+- Pint is a base dependency (ADR 0111, core#92): every unit converts on every install, so a
   finding or gate result no longer depends on whether the `units` extra was installed. The
   `units` extra stays as an alias and adds nothing; `foundation.units` no longer raises
   `MissingExtra`.
+- `cheme process propagate` carries a stream's temperature through a splitter (every outlet) and
+  through a pipe, conveyor or filter (not coolers, heaters, exchangers, compressors, pumps,
+  expanders or valves, which are isenthalpic), as `calculated`, so that an adiabatic mixer in a recycle loop gets its recycle's
+  temperature where a step in the loop has a known one (ADR 0104 amended, core#399). A loop that
+  would need iterating on temperature is not iterated: its mixer keeps
+  `cheme.process-mixer-temperature`.
 - `cheme assess lca --write`: a product that is a steam utility counted in kg (`category:
   utility`, `utility.kind: steam`) gets the carrier `{kind: steam, pressure, temperature, level}`
   from its streams' state, bar(a) and °C (ADR 0107, core#444), so a consumer is linked only
@@ -36,6 +42,17 @@
 
 ### Added
 
+- `cheme process crosscheck <label> --record|--check` cross-checks a case in a second simulator
+  (ADR 0110). `process/simulation.<label>.yaml` is a second simulation file, for example an
+  Aspen Plus model next to the plant's DWSIM one. `--record` solves the case with it in a
+  temporary copy of the plant and compares each value with the plant's, with its provenance:
+  `process/simulation-run.<label>.json` and `.md`. It never writes the plant's values.
+  `--check` runs nothing: a missing or stale record warns, values beyond 5 %, 5 K or 0.01 in a
+  fraction are listed. A model file naming the user or the machine is refused
+  (`cheme.process-crosscheck-identity`). In a cross-check only, an Aspen unit block that finished
+  with errors but has results (status 8352, e.g. `DSTWU`'s negative minimum reflux) is a warning,
+  not a refused run. `cheme process aspen-input` drafts design specs to 1 % of their target
+  (V14's secant stopped at 1e-4 near full recovery).
 - `cheme process aspen-input` drafts an Aspen Plus model from the case's translated flowsheet
   (ADR 0109). It writes an input file `process/aspen/<plant>.inp` and a drafted `aspen:`
   section, `<plant>.mapping.yaml`, for review in Aspen before the reviewed `.bkp` is committed
@@ -72,8 +89,9 @@
 - Railways, car parks and truck loading bays in the site plan (ADR 0108): `railways:` (`points`,
   `gauge`, `width` kept clear) and the area kinds `parking` and `loading`. `cheme validate` keeps
   equipment and buildings off a railway (`cheme.layout-clash`), and checks its id and that it lies
-  in the site. `/api/layout` answers `railways`; the viewer draws each one as a ballast bed with
-  rails.
+  in the site. A `loading` area may lie within the storage area it serves (no
+  `cheme.layout-area-overlap`, as for a bund). `/api/layout` answers `railways`; the viewer draws
+  each one as a ballast bed with rails.
 - The viewer's realistic look shows the buildings as built: their cladding, roofs, doors and
   louvres are solid (x-ray still sees through), with rows of windows on each storey, or a high
   band in a tall hall, unless a building declares windows of its own. It also shows cars in the

@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -121,6 +122,12 @@ PATH_KINDS: dict[str, list[tuple[re.Pattern[str], str, str | None]]] = {
 #: and 160 (errors, a loop at its cap), 2105474 (not run), 2105410 (input incomplete).
 STATUS_CODES = {8321: "ok", 9345: "ok", 129: "ok", 513: "ok", 8324: "warning", 132: "warning"}
 RESULTS_INCOMPATIBLE = 16
+#: A unit block that finished with errors but has results (8352, e.g. DSTWU's "minimum reflux
+#: is less than 0, reset to .1"). The plant's run fails on it; a cross-check (ADR 0110), which
+#: publishes nothing to the plant, records it as a warning.
+ERRORS_WITH_RESULTS = frozenset({8352})
+#: Set by ``cheme process crosscheck`` around its run (:mod:`.crosscheck`), never by simulate.
+TOLERATE_BLOCK_ERRORS: ContextVar[bool] = ContextVar("tolerate_block_errors", default=False)
 #: COM errors that mean "no licence" (verify-live item 5 could not provoke one; empty until a
 #: machine without a reachable licence server shows it).
 LICENCE_HRESULTS: tuple[int, ...] = ()
@@ -724,6 +731,7 @@ def build_plan(config, process, case: str, sim_doc: Any = None) -> dict[str, Any
         "licence_hresults": list(LICENCE_HRESULTS),
         "status_only_convergence": STATUS_ONLY_CONVERGENCE,
         "recycle": recycle(process),
+        "tolerate_block_errors": TOLERATE_BLOCK_ERRORS.get(),
     }
     for entry in entries:
         item = entry.item
@@ -950,6 +958,23 @@ def _convergence(reads, plan, findings, lines) -> bool:
             continue
         kind = classify(block.get("code"), block.get("has_results"), plan)
         text = "; ".join(str(m) for m in block.get("messages") or [] if m)
+        if (
+            kind == "failed"
+            and plan.get("tolerate_block_errors") is True
+            and block.get("kind", "block") == "block"
+            and block.get("code") in ERRORS_WITH_RESULTS
+            and block.get("has_results") is True
+        ):
+            findings.append(
+                _worker_finding(
+                    "cheme.aspen-block-warning",
+                    f"{name} completed with errors (status {block.get('code')})"
+                    + (f": {text}" if text else "")
+                    + "; recorded by the cross-check, never published to the plant (ADR 0110)",
+                    level="warning",
+                )
+            )
+            continue
         if kind == "warning":
             findings.append(
                 _worker_finding(
