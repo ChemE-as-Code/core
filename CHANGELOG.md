@@ -4,6 +4,10 @@
 
 ### Changed
 
+- Pint is a base dependency (ADR 0111, core#92): every unit converts on every install, so a
+  finding or gate result no longer depends on whether the `units` extra was installed. The
+  `units` extra stays as an alias and adds nothing; `foundation.units` no longer raises
+  `MissingExtra`.
 - `cheme process propagate` carries a stream's temperature through a splitter (every outlet) and
   through a pipe, conveyor or filter (not coolers, heaters, exchangers, compressors, pumps,
   expanders or valves, which are isenthalpic), as `calculated`, so that an adiabatic mixer in a recycle loop gets its recycle's

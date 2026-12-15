@@ -441,7 +441,8 @@ def test_the_lci_units_live_in_foundation_units() -> None:
 
 
 def test_the_lci_unit_factors_agree_with_pint() -> None:
-    pint = pytest.importorskip("pint")
+    import pint
+
     from chemeascode.foundation.units import LCI_UNITS
 
     ureg = pint.UnitRegistry()

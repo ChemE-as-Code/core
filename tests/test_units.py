@@ -1,8 +1,8 @@
 """foundation.units: the one unit converter (ported from LLM4ChemE's unit conversion tests).
 
 Unit strings often come from tool calls, so the converter accepts the usual spellings and
-capitalisation variants of temperature and pressure units. The tests that need Pint skip without
-the ``units`` extra; the plant-file convention ((a)/(g) pressures, K, °C) works without it.
+capitalisation variants of temperature and pressure units. Pint is a base dependency (ADR 0111);
+the plant-file convention ((a)/(g) pressures, K, °C) converts without loading it.
 """
 
 import subprocess
@@ -20,8 +20,6 @@ from chemeascode.foundation.units import (
     to_kelvin,
     to_kpa_abs,
 )
-
-pytest.importorskip("pint")
 
 TEMPERATURE_UNITS_25 = {
     # Spelling -> 25 <spelling> expressed in kelvin
@@ -376,7 +374,7 @@ def test_the_process_domain_reexports_the_convention():
 
 def test_the_convention_needs_no_pint():
     """K, °C and the (a)/(g) pressures convert without Pint, and so does any unit to itself;
-    another unit names the extra."""
+    Pint (a base dependency, ADR 0111) is not even loaded for them."""
     code = (
         "import sys; sys.modules['pint'] = None\n"
         "from chemeascode.foundation.units import UnitError, convert_units\n"
@@ -388,24 +386,18 @@ def test_the_convention_needs_no_pint():
         # the common mass and molar flows are built in (core#92)
         "assert abs(convert_units(3.6, 't/h', 'kg/s') - 1.0) < 1e-12\n"
         "assert abs(convert_units(1, 'kmol/h', 'mol/s') - 1 / 3.6) < 1e-12\n"
-        "from chemeascode.foundation.units import MissingExtra\n"
+        # a mass flow is not a molar flow: refused by the built-in table alone
         "try:\n"
         "    convert_units(1, 'kg/h', 'kmol/h')\n"
-        "except MissingExtra:\n"
-        "    raise\n"
         "except UnitError:\n"
         "    pass\n"
-        "try:\n"
-        "    convert_units(1, 'psi', 'Pa')\n"
-        "except MissingExtra as err:\n"
-        "    assert err.extra == 'units'\n"
-        "    print(err)\n"
+        "else:\n"
+        "    raise AssertionError('kg/h -> kmol/h converted')\n"
     )
     result = subprocess.run(
         [sys.executable, "-W", "error", "-c", code], check=False, capture_output=True, text=True
     )
     assert result.returncode == 0, result.stderr
-    assert "cheme-as-code[units]" in result.stdout
 
 
 @pytest.mark.parametrize(

@@ -136,7 +136,7 @@ b5d39e6ac8d2ff27e69fbfa1bd30f3530baaac9d22c7b52474f707779764f74a  .claude/skills
 919aea9798b68b95d97be294462059770993c594c2924e68650d8f5e9bf8c9e3  .claude/skills/tech-refining-residue-upgrading/SKILL.md
 d2c4a794a7e76275ad7d1cc184fdab9016165595b6ba4cb09d11671aab5786b3  .claude/skills/tech-refining-treating-and-blending/SKILL.md
 7346d8f328093f3a4e907a51d759796a814a8a5caf804db7796358feaa01e854  .claude/skills/tech-refining/SKILL.md
-573c402c980fa196898e194c5a5e0b1265a4de026a6110cb86b06a7a9a20cb2c  .claude/skills/thermodynamic-model-selection/SKILL.md
+fc0ebe83d4873201cd1a99392b1a18b5a36ce7b2657f744d3da14b3aa1d94c53  .claude/skills/thermodynamic-model-selection/SKILL.md
 ce5246c1cdcd0d2f586cd045d2f3ec7725268c2ece8e04c246af1805614b02d5  .claude/skills/unit-operations/SKILL.md
 cde3dce36b5b1d1a913486b978ddbf609e2953f741f1577f7e9c79ec4d6707c5  .claude/skills/unit-ops-absorption-and-stripping/SKILL.md
 b885872f38133a679df7562fc3c4875a4016e076236bfe934010d5d4e3f727ff  .claude/skills/unit-ops-adsorption-and-drying/SKILL.md

@@ -256,9 +256,9 @@ implemented now.
   `__init__` import no Typer, FastAPI, uvicorn, thermo, chemicals or resvg. A subprocess test
   checks `sys.modules` after the import.
 - Optional libraries are imported inside the function that needs them and stay in their extras:
-  `serve` (fastapi, uvicorn), `png` (resvg-py), `props` (thermo, chemicals), `units` (Pint,
-  used lazily by `foundation.units` for units beyond the plant-file convention) and `chemistry`
-  (RDKit, for SMILES checks in `integrations/rdkit.py`). A missing extra produces a finding or
+  `serve` (fastapi, uvicorn), `png` (resvg-py), `props` (thermo, chemicals) and `chemistry`
+  (RDKit, for SMILES checks in `integrations/rdkit.py`). Pint is a base dependency (ADR 0111),
+  still imported lazily by `foundation.units` for units beyond its built-in table. A missing extra produces a finding or
   error that names the extra.
 - New heavy dependencies, such as simulators, CAD or ML models, go into a new extra and an
   `integrations/` adapter, never into the base dependencies. A program that needs its own

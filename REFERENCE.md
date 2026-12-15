@@ -70,8 +70,7 @@ Needs Python 3.12+. pyDEXPI comes from PyPI, pinned to one version in `pyproject
 `uv tool install 'cheme-as-code[png] @ git+https://github.com/ChemE-as-Code/core.git'`.
 Stream properties (`cheme process props`) and the phase calculations of
 `chemeascode.domains.process.thermodynamics` need the `props` extra (thermo and chemicals,
-pinned), and a PC-SAFT property package the `saft` extra (feos, pinned); the viewer API (`cheme serve`) the `serve` extra; unit conversion beyond K, °C and
-the pressure units of the process YAML (`chemeascode.foundation.units`) the `units` extra (Pint);
+pinned), and a PC-SAFT property package the `saft` extra (feos, pinned); the viewer API (`cheme serve`) the `serve` extra;
 SMILES checks in `chemeascode.domains.chemistry` the `chemistry` extra (RDKit). Extras combine:
 `cheme-as-code[png,props,serve]`.
 

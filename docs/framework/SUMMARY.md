@@ -35,7 +35,7 @@ Pre-1.0, the old import paths were then removed rather than kept.
   serialization; none of it is implemented.
 - **LLM4ChemE migration** (cleared under AGPL by its owner; see
   [llm4cheme-migration.md](llm4cheme-migration.md)):
-  - units (`foundation.units`, with Pint optional);
+  - units (`foundation.units`, with Pint; a base dependency since ADR 0111);
   - thermodynamic model selection, phase calculations, separation method selection and pinch
     analysis (`domains/process`);
   - property retrieval and kinetics (`domains/chemistry`, adapters in `integrations/`);

@@ -97,7 +97,12 @@ no longer needed, so remove it when you fix the cause.
 
 - Base dependencies are what `import chemeascode` and a plain `cheme validate` need. Anything
   heavy (thermodynamics, simulators, CAD, ML models, web servers) goes into an extra in
-  `pyproject.toml` (today `props`, `saft`, `serve`, `png`, `units`, `chemistry`, `lca`).
+  `pyproject.toml` (today `props`, `saft`, `serve`, `png`, `chemistry`, `cantera`, `lca`).
+- A small, pure-Python library whose absence would change a check's result, not only disable a
+  command, is a base dependency instead: Pint, because unit conversion decides findings and gate
+  results (ADR 0111). The `units` extra stays as an alias so `cheme-as-code[units]` installs.
+  Import such a library lazily all the same when a plain import does not need it (it stays in
+  `LAZY_ONLY` and `OPTIONAL` of `tests/test_boundaries.py`).
 - Import an optional library inside the function that uses it, never at module level, and
   only from `integrations/` or the domain function that needs it. When it is missing, return
   a finding or raise an error that names the extra (`pip install 'cheme-as-code[props]'`).

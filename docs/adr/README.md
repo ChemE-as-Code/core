@@ -158,3 +158,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0108](0108-railways-car-parks-and-loading-bays-in-the-site-plan.md) | Railways, car parks and truck loading bays in the site plan | Accepted | 2026-12-14 |
 | [0109](0109-generated-aspen-plus-input-files.md) | Draft the Aspen Plus model as an input file from the flowsheet | Proposed | 2026-12-11 |
 | [0110](0110-cross-checking-a-case-in-a-second-simulator.md) | Cross-check a case in a second simulator | Proposed | 2026-12-14 |
+| [0111](0111-pint-is-a-base-dependency.md) | Pint is a base dependency | Accepted | 2026-12-14 |
