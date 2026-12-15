@@ -1130,6 +1130,15 @@ def aspen_input(
             f"# not read back (authored in case {case}): {', '.join(chunk)}\n"
             for chunk in (result.skipped[i : i + 8] for i in range(0, len(result.skipped), 8))
         )
+        + "".join(
+            f"# not written (calculated in case {case}, the input file's value): "
+            f"{', '.join(chunk)}\n"
+            for chunk in (result.unwritten[i : i + 8] for i in range(0, len(result.unwritten), 8))
+        )
+        + "".join(
+            f"# not read back (no flow in case {case}, so no state in Aspen): {', '.join(chunk)}\n"
+            for chunk in (result.stateless[i : i + 8] for i in range(0, len(result.stateless), 8))
+        )
         + yaml.safe_dump({"aspen": result.mapping}, sort_keys=False, width=100),
         encoding="utf-8",
         newline="\n",
