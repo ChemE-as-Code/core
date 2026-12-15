@@ -14,10 +14,14 @@ from typer.testing import CliRunner
 
 from chemeascode.domains.process.model import load as load_process
 from chemeascode.domains.process.simulation.aspen_input import (
+    KNOWN_ALIASES,
     RENAMED,
     REVIEW,
     UNSUPPORTED,
     _cyclic,
+    _Names,
+    _stage_discharges,
+    _Writer,
     draft,
     num,
 )
@@ -111,6 +115,18 @@ def test_the_example_mapping_writes_the_feed_and_reads_the_outlets(air):
     ]
 
 
+def test_an_outlet_without_flow_reads_back_its_flow_only(air, monkeypatch):
+    """Aspen gives an empty stream no state: its RES_TEMP reads None (seen on V14)."""
+    monkeypatch.setattr(_Writer, "_no_flow", lambda self, s: s == "S4")
+    result = _draft(air)
+    reads = {
+        o["path"].rsplit("\\", 1)[1]: o["to"].get("streams", []) for o in result.mapping["outputs"]
+    }
+    assert "S4" in reads["RES_MASSFLOW"]
+    assert "S4" not in reads["RES_TEMP"] and "S4" not in reads["RES_PRES"]
+    assert "S4.temperature" in result.stateless
+
+
 def test_authored_cells_are_not_mapped_and_are_listed(air):
     process, translation = air
     authored = [
@@ -143,13 +159,48 @@ def test_a_long_id_is_renamed_and_reported(air):
     assert "; renamed block COMPRESSOR1 -> " + name in result.text
 
 
-def test_an_intercooled_compressor_is_refused_and_nothing_written(air):
-    def stages(model):
-        model["units"][0]["spec"]["stages"] = 2
+def _cooled(model, stages=2, outlets=None):
+    k1 = model["units"][0]
+    k1["spec"] |= {"stages": stages, "outlet_temperature_K": 313.15}
+    k1["spec"]["cooler_pressure_drop_Pa"] = 10000.0
+    k1["energies"] = {"energy": "W1", "cooling": "Q1"}
+    if outlets:
+        model["streams"] += [{"id": s, "kind": "material", "feed": None} for s in outlets]
+        k1["outlets"] = [k1["outlets"][0], *outlets]
 
-    result = _draft(air, stages)
-    assert not result.ok and result.text == ""
-    assert UNSUPPORTED in _rules(result)
+
+def test_stage_discharges_take_the_coolers_drops_as_dwsim():
+    p = _stage_discharges(100000.0, 800000.0, 10000.0, 2)
+    assert p is not None and len(p) == 2
+    ratio = p[0] / 100000.0
+    assert p[1] == pytest.approx((p[0] - 10000.0) * ratio)
+    assert p[1] - 10000.0 == pytest.approx(800000.0)
+    assert _stage_discharges(800000.0, 100000.0, 0.0, 2) is None
+
+
+def test_a_cooled_compressor_is_mcompr_with_its_stage_pressures(air):
+    result = _draft(air, lambda m: _cooled(m, outlets=["S9"]))
+    assert result.ok, [f.format() for f in result.findings]
+    text = result.text
+    start = air[1].model["streams"][0]["feed"]["pressure_Pa"]
+    p = _stage_discharges(start, 800000.0, 10000.0, 2)
+    assert f"BLOCK K1 MCOMPR\n    PARAM NSTAGE=2 TYPE=ISENTROPIC PRES={num(p[1])}" in text
+    assert f"COMPR-SPECS 1 PRES={num(p[0])} SEFF=0.78 / &\n        2 PRES=" in text
+    assert "COOLER-SPECS 1 TEMP=313.15 PDROP=10000." in text
+    # the condensate of every cooler leaves by the second outlet
+    assert "PRODUCTS S2 2 / S9 GLOBAL L" in text
+    outputs = {o["path"]: o for o in result.mapping["outputs"]}
+    assert outputs[r"\Data\Blocks\K1\Output\WNET"]["to"] == {"stream": "W1", "quantity": "duty"}
+    cooling = outputs[r"\Data\Blocks\K1\Output\QNET"]
+    assert cooling["sign"] == -1 and cooling["to"]["stream"] == "Q1"
+
+
+def test_a_polytropic_cooled_compressor_is_refused(air):
+    def poly(model):
+        _cooled(model)
+        model["units"][0]["spec"]["path"] = "polytropic"
+
+    assert UNSUPPORTED in _rules(_draft(air, poly))
 
 
 def test_an_unknown_release_is_refused(air):
@@ -214,26 +265,61 @@ def test_a_heat_exchanger_without_inlet_temperatures_is_refused(air):
     assert UNSUPPORTED in _rules(result)
 
 
-def test_an_isothermal_equilibrium_reactor_is_refused(air):
-    def reactor(model):
+def _reactor(kind, inlets, outlets, spec):
+    def change(model):
+        model["streams"] += [
+            {"id": s, "kind": "material", "feed": None}
+            for s in outlets
+            if s not in {x["id"] for x in model["streams"]}
+        ]
         model["units"].append(
             {
                 "id": "R1",
-                "type": "equilibrium_reactor",
-                "inlets": ["S5"],
-                "outlets": ["S9"],
+                "type": kind,
+                "inlets": inlets,
+                "outlets": outlets,
                 "roles": [],
                 "energies": {},
-                "spec": {
-                    "mode": "isothermal",
-                    "pressure_Pa": 7e5,
-                    "reactions": [{"stoichiometry": {"N2": -1, "O2": -1}}],
-                },
+                "spec": spec,
             }
         )
 
-    result = _draft(air, reactor)
-    assert UNSUPPORTED in _rules(result)
+    return change
+
+
+EQUILIBRIUM = {"mode": "isothermal", "reactions": [{"stoichiometry": {"N2": -1, "O2": -1}}]}
+
+
+def test_an_isothermal_reactor_is_written_at_its_inlet_temperature(air):
+    t = air[1].model["streams"][0]["feed"]["temperature_K"]
+    result = _draft(air, _reactor("equilibrium_reactor", ["S1"], ["S9"], EQUILIBRIUM))
+    assert result.ok, [f.format() for f in result.findings]
+    assert f"BLOCK R1 REQUIL\n    PARAM NREAC=1 TEMP={num(t)}" in result.text
+    assert [f.ids for f in result.findings if f.rule == REVIEW] == [["R1"]]
+
+
+def test_an_isothermal_reactor_of_two_inlet_temperatures_is_refused(air):
+    def two(model):
+        model["streams"].append(
+            {"id": "S6", "kind": "material", "feed": {**model["streams"][0]["feed"]}}
+        )
+        model["streams"][-1]["feed"]["temperature_K"] = 420.0
+        _reactor("equilibrium_reactor", ["S1", "S6"], ["S9"], EQUILIBRIUM)(model)
+
+    assert UNSUPPORTED in _rules(_draft(air, two))
+
+
+def test_a_reactor_with_vapour_and_liquid_outlets_is_followed_by_a_flash(air):
+    spec = {
+        "mode": "adiabatic",
+        "reactions": [{"stoichiometry": {"N2": -1, "O2": -1}, "base": "O2", "conversion": 0.1}],
+    }
+    result = _draft(air, _reactor("conversion_reactor", ["S5"], ["S9", "S10"], spec))
+    assert result.ok, [f.format() for f in result.findings]
+    text = result.text
+    assert "BLOCK R1 IN=S5 OUT=R1P" in text
+    assert "BLOCK R1-F IN=R1P OUT=S9 S10" in text
+    assert "BLOCK R1-F FLASH2\n    PARAM PRES=0. DUTY=0." in text
 
 
 def test_cyclic_sees_a_loop_through_a_heat_stream():
@@ -334,3 +420,191 @@ def test_a_shortcut_column_is_dstwu_with_design_specs_at_one_percent(air):
     assert 'SPEC "X" TO "5E-05"\n    TOL-SPEC "5E-07"' in text
     assert 'SPEC "X" TO "0.002"\n    TOL-SPEC "2E-05"' in text
     assert text.count('LIMITS "1E-10" "0.9999999999"') == 2
+
+
+def _rigorous(**spec):
+    """The splitter X1 drawn as a rigorous column (its outlets distillate S4, bottoms S5)."""
+
+    def change(model):
+        x1 = next(u for u in model["units"] if u["id"] == "X1")
+        x1["type"] = "distillation_column"
+        x1["energies"] = {"condenser": "QC", "reboiler": "QR"}
+        x1["spec"] = {
+            "stages": 10,
+            "feed_stages": [5],
+            "condenser_pressure_Pa": 110000.0,
+            "reboiler_pressure_Pa": 130000.0,
+            "condenser": "total",
+            "reboiler": True,
+            "condenser_spec": {"type": "Stream_Ratio", "value": 1.5, "unit": "", "component": None},
+            "reboiler_spec": {
+                "type": "Product_Mass_Flow_Rate",
+                "value": 360.0,
+                "unit": "kg/h",
+                "component": None,
+            },
+            "vapor_flow": None,
+            "side_draws": [],
+            **spec,
+        }
+
+    return change
+
+
+def test_a_rigorous_column_is_radfrac(air):
+    result = _draft(air, _rigorous())
+    assert result.ok, [f.format() for f in result.findings]
+    text = result.text
+    assert "BLOCK X1 RADFRAC\n    PARAM NSTAGE=10\n    COL-CONFIG CONDENSER=TOTAL\n" in text
+    assert "FEEDS S3 5 ON-STAGE" in text
+    assert "PRODUCTS S4 1 L / S5 10 L" in text
+    assert "P-SPEC 1 110000. / 10 130000." in text
+    assert "COL-SPECS MOLE-RR=1.5 MASS-B=0.1" in text  # 360 kg/h in kg/s
+    paths = {o["path"] for o in result.mapping["outputs"]}
+    assert {r"\Data\Blocks\X1\Output\COND_DUTY", r"\Data\Blocks\X1\Output\REB_DUTY"} <= paths
+
+
+def test_a_partial_condenser_takes_the_vapour_share_and_side_draws_their_flow(air):
+    def partial(model):
+        _rigorous(
+            condenser="partial",
+            reboiler=False,
+            condenser_spec={
+                "type": "Product_Mass_Flow_Rate",
+                "value": 300.0,
+                "unit": "kg/h",
+                "component": None,
+            },
+            reboiler_spec=None,
+            vapor_flow={"value": 100.0, "basis": "mass"},
+            side_draws=[{"stage": 2, "phase": "liquid", "value": 36.0, "basis": "mass"}],
+        )(model)
+        model["streams"] += [{"id": s, "kind": "material", "feed": None} for s in ("S8", "S9")]
+        x1 = next(u for u in model["units"] if u["id"] == "X1")
+        x1["outlets"] = ["S8", "S4", "S5", "S9"]  # vapour, distillate, bottoms, side draw
+
+    result = _draft(air, partial)
+    assert result.ok, [f.format() for f in result.findings]
+    text = result.text
+    assert "COL-CONFIG CONDENSER=PARTIAL-V-L REBOILER=NONE" in text
+    assert "PRODUCTS S8 1 V / S4 1 L / S5 10 L / S9 2 L MASS-FLOW=0.01" in text
+    assert "COL-SPECS MASS-D=0.1111111111 MASS-RDV=0.25" in text
+
+
+def test_a_column_spec_needing_a_design_spec_is_refused(air):
+    fraction = {"type": "Component_Fraction", "value": 0.99, "unit": "M", "component": "N2"}
+    assert UNSUPPORTED in _rules(_draft(air, _rigorous(condenser_spec=fraction)))
+
+
+def test_a_multi_stream_exchanger_is_mheatx_of_four_characters(air, monkeypatch):
+    def exchanger(model):
+        feed = model["streams"][0]["feed"]
+        for sid, t in (("S6", 420.0), ("S7", 250.0)):
+            model["streams"].append(
+                {"id": sid, "kind": "material", "feed": {**feed, "temperature_K": t}}
+            )
+        model["streams"] += [
+            {"id": s, "kind": "material", "feed": None} for s in ("S8", "S9", "S10")
+        ]
+        model["units"].append(
+            {
+                "id": "E3101",
+                "type": "multi_stream_exchanger",
+                "inlets": ["S6", "S7", "S1"],
+                "outlets": ["S8", "S9", "S10"],
+                "roles": [],
+                "energies": {},
+                "spec": {
+                    "sides": [
+                        {"outlet_temperature_K": 300.0, "pressure_drop_Pa": 10000.0},
+                        {"outlet_temperature_K": 280.0, "pressure_drop_Pa": 0.0},
+                        {"outlet_temperature_K": None, "pressure_drop_Pa": 0.0},
+                    ]
+                },
+            }
+        )
+
+    temperatures = {"S6": 420.0, "S7": 250.0, "S1": 290.0, "S10": 330.0}
+    monkeypatch.setattr(_Writer, "_temperature", lambda self, sid: temperatures.get(sid))
+    result = _draft(air, exchanger)
+    assert result.ok, [f.format() for f in result.findings]
+    text = result.text
+    # S6 cools to 300 K, S7 warms to 280 K, S1 takes the balance and warms (330 K in the case)
+    assert "BLOCK E310 IN=S6 S7 S1 OUT=S8 S9 S10" in text
+    assert "HOT-SIDE S6 S8 TEMP=300. PRES=-10000." in text
+    assert "COLD-SIDE S7 S9 TEMP=280. PRES=0. / &\n        S1 S10 PRES=0." in text
+    # Aspen joins the sides only in the free side's heater: no cycle through S6 -> S8
+    assert ("E310#2", ["S1", "E310#Q0", "E310#Q1"], ["S10"]) in _edges(air, exchanger)
+    assert "acyclic" not in result.mapping
+    # a loop of the plant through S6 -> S8 that Aspen's flowsheet does not have
+    from chemeascode.domains.process.simulation import aspen
+
+    monkeypatch.setattr(aspen, "recycle", lambda process, exclude=(): ["S6", "S8"])
+    looped = _draft(air, exchanger)
+    assert looped.mapping["acyclic"] is True and "CONVERGENCE" not in looped.text
+
+    del temperatures["S10"]  # the free side's direction comes from the case
+    assert UNSUPPORTED in _rules(_draft(air, exchanger))
+
+
+def _edges(air, change):
+    process, translation = air
+    model = copy.deepcopy(translation.model)
+    change(model)
+    writer = _Writer(
+        process,
+        dataclasses.replace(translation, model=model),
+        model,
+        "design",
+        "air",
+        "V14",
+        ALIASES,
+    )
+    writer.run()
+    return writer.edges
+
+
+def test_names_keep_an_mheatx_id_to_four_characters():
+    names = _Names()
+    assert names("block", "E3101", 4) == "E310"
+    assert names("block", "E3102", 4) == "E311"
+    assert names("block", "E1", 4) == "E1"
+
+
+def test_known_aliases_name_the_isomers_seen_on_v14():
+    assert KNOWN_ALIASES["100-41-4"] == "C8H10-4"  # ethylbenzene, not a xylene
+    assert KNOWN_ALIASES["98-82-8"] == "C9H12-2"  # cumene
+
+
+def test_cli_writes_no_calculated_feed_value_and_every_component(tmp_path, monkeypatch):
+    """A feed value calculated outside the simulated part (propagate's boundary stream) stays
+    the input file's: the mapping writes only authored values. A component in no feed is still
+    an Aspen component, since the mapping lists every one of materials.yaml."""
+    plant = tmp_path / "air"
+    shutil.copytree(EXAMPLE, plant)
+    flowsheet = plant / "process" / "flowsheet.yaml"
+    text = flowsheet.read_text(encoding="utf-8")
+    text = text.replace(
+        "flow: {value: 1000, provenance: given, source: basis of design}",
+        "flow: {value: 1000, provenance: calculated, source: 'cheme process propagate'}",
+    )
+    flowsheet.write_text(text, encoding="utf-8")
+    materials = plant / "process" / "materials.yaml"
+    text = materials.read_text(encoding="utf-8").replace(
+        "templates:",
+        '  - {id: H2O, name: Water, formula: H2O, cas: 7732-18-5, chebi: "CHEBI:15377", '
+        "molar_mass: 18.015, normal_boiling_point: 373.12}\ntemplates:",
+    )
+    materials.write_text(text, encoding="utf-8")
+    monkeypatch.chdir(plant)
+    aliases = {**ALIASES, "H2O": "H2O"}
+    args = ["process", "aspen-input"] + [f"--alias={k}={v}" for k, v in aliases.items()]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    text = (plant / "process" / "aspen" / "air.mapping.yaml").read_text(encoding="utf-8")
+    assert "# not written (calculated in case design, the input file's value): S1.flow" in text
+    mapping = yaml.safe_load(text)["aspen"]
+    assert not any("TOTFLOW" in w["path"] for w in mapping["writes"])
+    assert mapping["components"] == aliases
+    inp = (plant / "process" / "aspen" / "air.inp").read_text(encoding="ascii")
+    assert "    H2O H2O" in inp

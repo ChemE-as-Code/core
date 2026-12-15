@@ -2,6 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-11
+- **Amended by:** [0112](0112-aspen-input-for-rigorous-columns-cooled-compressors-and-boundary-feeds.md) (more blocks, every component, no calculated feed written)
 - **Builds on:** [0097](0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) (a
   reviewed, mapped model file is what runs), [0014](0014-dwsim-as-an-out-of-process-simulation-worker.md)
   (one translated model for every simulator)

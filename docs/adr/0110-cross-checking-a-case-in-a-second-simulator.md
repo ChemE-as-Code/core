@@ -2,6 +2,7 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-14
+- **Amended by:** [0112](0112-aspen-input-for-rigorous-columns-cooled-compressors-and-boundary-feeds.md) (only values a simulator calculated are cleared)
 - **Builds on:** [0097](0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) (a
   mapped Aspen Plus model runs through the project worker),
   [0109](0109-generated-aspen-plus-input-files.md) (cheme drafts that model from the flowsheet),
@@ -15,7 +16,7 @@ records itself in `process/simulation-run.json`. Each value that run calculated 
 ADR 0097 refuses an output onto a cell another producer calculated
 (`cheme.aspen-mapping-target-protected`).
 
-Since ADR 0107, an Aspen Plus model of a library plant can be drafted in seconds, and it is
+Since ADR 0109, an Aspen Plus model of a library plant can be drafted in seconds, and it is
 worth running next to the plant's DWSIM model. Two simulators with their own property data and
 unit models are a check on each other. On methanol-1, Aspen and DWSIM agreed within 1 % on
 shaft powers and most duties and differed by 5–11 % on one column, which points at that column.

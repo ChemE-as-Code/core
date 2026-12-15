@@ -4,6 +4,27 @@
 
 ### Changed
 
+- `cheme process aspen-input` drafts more of a plant (ADR 0112). Each new form was run on Aspen
+  Plus V14:
+  - a rigorous column becomes `RADFRAC`, with a total, partial or no condenser, without a
+    reboiler, with side draws, and with reflux ratio, flow or duty specs;
+  - a compressor with coolers becomes `MCOMPR`, with DWSIM's stage pressures and a condensate
+    outlet;
+  - a multi-stream exchanger becomes `MHEATX`;
+  - a reactor with vapour and liquid outlets gets an adiabatic `FLASH2` after it;
+  - an isothermal reactor is written at the case's inlet temperature;
+  - isomers take aliases seen on V14 (ethylbenzene `C8H10-4`, cumene `C9H12-2` and others).
+
+  Every component of `process/materials.yaml` is now an Aspen component, and a feed value that
+  is `calculated` is not written: the input file keeps it. `cheme process crosscheck --record`
+  keeps the calculated values of the streams that leave a step the simulation excludes
+  (boundary feeds `propagate` filled), and clears the rest as before. A recycle that passes
+  through an excluded step needs no convergence block, and a written composition is compared
+  after Aspen's normalisation. MCOMPR's `WNET` and `QNET` are trusted read nodes. An
+  `aspen-plus` simulation file accepts `exclude:`, and an outlet without flow reads back its
+  flow only. An energy stream from an excluded step is cleared like any other result. The
+  `aspen:` section takes `acyclic: true`, which the draft writes where its blocks leave the
+  plant's loops without a cycle (exchangers drafted as heaters, MHEATX), so the worker asks for no convergence block.
 - Pint is a base dependency (ADR 0111, core#92): every unit converts on every install, so a
   finding or gate result no longer depends on whether the `units` extra was installed. The
   `units` extra stays as an alias and adds nothing; `foundation.units` no longer raises

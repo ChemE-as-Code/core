@@ -31,7 +31,7 @@ from typing import Any
 
 from chemeascode.domains.process.simulation import SIMULATION_FILE
 from chemeascode.foundation.findings import Finding
-from chemeascode.foundation.units import to_kelvin
+from chemeascode.foundation.units import to_kelvin, to_kpa_abs
 
 #: Release -> (databank prefix, pure-component bank). Only V14 has been run.
 RELEASES = {"V14": ("APV140", "PURE40")}
@@ -54,11 +54,29 @@ BLOCKS = {
     "splitter": "FSPLIT",
     "flash": "FLASH2",
     "heat_exchanger": "HEATER",
+    "multi_stream_exchanger": "MHEATX",
     "shortcut_column": "DSTWU",
+    "distillation_column": "RADFRAC",
     "component_separator": "SEP",
     "conversion_reactor": "RSTOIC",
     "equilibrium_reactor": "REQUIL",
     "gibbs_reactor": "RGIBBS",
+}
+#: CAS -> the Aspen alias seen to name that compound on V14, for formulas isomers share: the
+#: formula alone names another isomer or none (C12H18 is 1,3,5-triethylbenzene; C8H10 and
+#: C10H14 are no aliases), and the draft asks for no review of these.
+KNOWN_ALIASES = {
+    "71-43-2": "C6H6",  # benzene
+    "108-88-3": "C7H8",  # toluene
+    "100-42-5": "C8H8",  # styrene
+    "92-52-4": "C12H10",  # biphenyl (Aspen: diphenyl)
+    "115-07-1": "C3H6-2",  # propylene
+    "100-41-4": "C8H10-4",  # ethylbenzene
+    "98-82-8": "C9H12-2",  # cumene (isopropylbenzene)
+    "105-05-5": "C10H14-8",  # 1,4-diethylbenzene
+    "100-18-5": "C12H18-D2",  # 1,4-diisopropylbenzene
+    "717-74-8": "C15H24-D1",  # 1,3,5-triisopropylbenzene
+    "605-01-6": "C16H26-D1",  # pentaethylbenzene
 }
 UNSUPPORTED = "cheme.aspen-input-unsupported"
 REVIEW = "cheme.aspen-input-review"
@@ -78,6 +96,10 @@ class AspenDraft:
     renamed: dict[tuple[str, str], str] = field(default_factory=dict)
     #: stream.quantity cells of the case that are authored, so the mapping reads nothing into
     skipped: list[str] = field(default_factory=list)
+    #: feed stream.quantity cells that are calculated, so the mapping writes nothing from them
+    unwritten: list[str] = field(default_factory=list)
+    #: stream.quantity cells of outlets without flow in the case: Aspen gives them no state
+    stateless: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
@@ -98,18 +120,24 @@ class _Names:
         self.used: dict[str, set[str]] = {}
         self.renamed: dict[tuple[str, str], str] = {}
 
-    def __call__(self, kind: str, raw: str) -> str:
+    def __call__(self, kind: str, raw: str, width: int = 8) -> str:
+        """The Aspen id of *raw*; *width*: its most characters (an MHEATX's id takes four on
+        V14)."""
         key = (kind, raw)
         if key in self.ids:
             return self.ids[key]
         used = self.used.setdefault(kind, set())
         name = raw.upper()
-        if not _ID.match(name) or name in used:
+
+        def fits(name: str) -> bool:
+            return bool(_ID.match(name)) and len(name) <= width and name not in used
+
+        if not fits(name):
             base = re.sub(r"[^A-Z0-9-]", "-", raw.upper()).strip("-") or "X"
-            name, n = base[:8], 1
-            while not _ID.match(name) or name in used:
+            name, n = base[:width], 1
+            while not fits(name):
                 suffix = str(n)
-                name, n = base[: 8 - len(suffix)].rstrip("-") + suffix, n + 1
+                name, n = base[: width - len(suffix)].rstrip("-") + suffix, n + 1
         if name != raw:
             self.renamed[key] = name
         used.add(name)
@@ -162,6 +190,8 @@ def draft(
         out.text = writer.text()
         out.mapping = writer.mapping()
         out.skipped = writer.skipped
+        out.unwritten = writer.unwritten
+        out.stateless = writer.stateless
     return out
 
 
@@ -184,6 +214,11 @@ class _Writer:
         self.energy_outputs: list[dict[str, Any]] = []
         #: stream.quantity cells of the case that are authored, so not read back from Aspen
         self.skipped: list[str] = []
+        #: stream.quantity cells of a feed that are calculated, so not written (the input
+        #: file's value stands)
+        self.unwritten: list[str] = []
+        #: outlet stream.quantity cells not read back: the stream has no flow in the case
+        self.stateless: list[str] = []
         #: (block, inlets, outlets) as written, for the tears Aspen needs
         self.edges: list[tuple[str, list[str], list[str]]] = []
         self.components: dict[str, str] = {}
@@ -226,7 +261,7 @@ class _Writer:
             if s["kind"] == "material":
                 self.names("stream", s["id"])
         for u in self.model["units"]:
-            self.names("block", u["id"])
+            self.names("block", u["id"], 4 if u["type"] == "multi_stream_exchanger" else 8)
         for u in self.model["units"]:
             self._unit(u)
         if self.model.get("interaction_parameters"):
@@ -241,8 +276,21 @@ class _Writer:
     def _components(self) -> None:
         formulas: dict[str, str] = {}
         missing = []
-        for c in self.model["compounds"]:
-            alias = self.aliases.get(c["id"]) or _formula(c["cas"])
+        checked: set[str] = set()  # aliases from KNOWN_ALIASES
+        # every component of process/materials.yaml, not only the model's (those in a feed): the
+        # mapping lists them all (ADR 0097), and Aspen reads a mole fraction only of its own
+        used = [c["id"] for c in self.model["compounds"]]
+        cas = {c["id"]: c["cas"] for c in self.model["compounds"]}
+        for cid, comp in self.process.components().items():
+            if cid not in cas:
+                used.append(cid)
+                cas[cid] = getattr(comp, "cas", None) or ""
+        self.all_components = used
+        for c in ({"id": cid, "cas": cas[cid]} for cid in used):
+            known = KNOWN_ALIASES.get(c["cas"])
+            if known and c["id"] not in self.aliases:
+                checked.add(c["id"])
+            alias = self.aliases.get(c["id"]) or known or (_formula(c["cas"]) if c["cas"] else None)
             if alias is None:
                 missing.append(c["id"])
                 continue
@@ -268,7 +316,11 @@ class _Writer:
         for cid in formulas:
             self.components[cid] = self.names("component", cid)
         self.formulas = {cid: alias.upper() for cid, alias in formulas.items()}
-        isomeric = [cid for cid, a in formulas.items() if _carbons(a) >= 4]
+        isomeric = [
+            cid
+            for cid, a in formulas.items()
+            if cid not in checked and cid not in self.aliases and _carbons(a) >= 4
+        ]
         if isomeric:
             self.review(
                 f"{', '.join(isomeric)}: the alias is the formula, which isomers share",
@@ -305,6 +357,21 @@ class _Writer:
         state = stream.state.get(self.case) if stream is not None else None
         q = getattr(state, "temperature", None)
         return to_kelvin(q.value, q.unit or fs.units.temperature) if q is not None else None
+
+    def _pressure(self, sid: str) -> float | None:
+        """A stream's pressure (Pa) in the case, as :meth:`_temperature`."""
+        for s in self.model["streams"]:
+            if s["id"] == sid and s.get("feed"):
+                return s["feed"]["pressure_Pa"]
+        for r in self.model.get("recycles", []):
+            if r["stream"] == sid and r["guess"].get("pressure_Pa") is not None:
+                return r["guess"]["pressure_Pa"]
+        fs = self.process.flowsheet
+        stream = next((s for s in fs.streams if s.id == sid), None)
+        state = stream.state.get(self.case) if stream is not None else None
+        q = getattr(state, "pressure", None)
+        kpa = to_kpa_abs(q.value, q.unit or fs.units.pressure) if q is not None else None
+        return kpa * 1000.0 if kpa is not None else None
 
     def _block(
         self,
@@ -352,12 +419,15 @@ class _Writer:
     # -- units ---------------------------------------------------------------------------------
 
     def _compressor(self, u, uid, spec, ins, outs) -> None:
-        if "stages" in spec or len(outs) != 1:
+        if "stages" in spec:
+            self._cooled_compressor(u, uid, spec, ins, outs)
+            return
+        if len(outs) != 1:
             self.refuse(
-                f"{uid} (compressor): an intercooled machine (stages, condensate outlet) is not "
-                "drafted",
+                f"{uid} (compressor): a condensate outlet needs coolers (stages, "
+                "outlet_temperature)",
                 [uid],
-                "model it as compressors and coolers, or use MCOMPR in Aspen",
+                "give the compressor its coolers, or remove the second outlet",
             )
             return
         body = [
@@ -367,6 +437,66 @@ class _Writer:
             body[0] += f" MEFF={num(spec['drive_efficiency'])}"
         bid = self._block(uid, "COMPR", ins, outs, body)
         self._energy(u, "energy", bid, "BRAKE_POWER")
+
+    def _cooled_compressor(self, u, uid, spec, ins, outs) -> None:
+        """A compressor with coolers as one MCOMPR: DWSIM's stages of equal pressure ratio,
+        each cooled to the outlet temperature with the cooler's pressure drop, the ratio such
+        that the gas leaves the last cooler at the outlet pressure. MCOMPR's own equal ratio
+        leaves the coolers' drops out, so each stage's discharge pressure is written."""
+        if spec.get("path") == "polytropic":
+            self.refuse(
+                f"{uid} (compressor): the polytropic path of a cooled compressor is not drafted",
+                [uid],
+                "give an isentropic efficiency, or set MCOMPR's polytropic model in Aspen",
+            )
+            return
+        n, drop = int(spec["stages"]), spec.get("cooler_pressure_drop_Pa") or 0.0
+        start = self._pressure(u["inlets"][0])
+        target = spec.get("outlet_pressure_Pa")
+        if start is not None and target is None:
+            target = start + spec["pressure_increase_Pa"]
+        if start is None or target is None:
+            self.refuse(
+                f"{uid} (compressor): no inlet pressure in case {self.case} to set the stage "
+                "pressures from",
+                [uid],
+                "run cheme process simulate --fill first, or give the inlet pressure",
+            )
+            return
+        discharges = _stage_discharges(start, target, drop, n)
+        if discharges is None:
+            self.refuse(
+                f"{uid} (compressor): the outlet pressure is below the inlet less the coolers' "
+                "pressure drops",
+                [uid],
+                "check outlet_pressure and pressure_drop",
+            )
+            return
+        meff = f" MEFF={num(spec['drive_efficiency'])}" if spec.get("drive_efficiency") else ""
+        stages = [
+            f"{k} PRES={num(p)} SEFF={num(spec['efficiency'])}{meff}"
+            for k, p in enumerate(discharges, 1)
+        ]
+        coolers = [
+            f"{k} TEMP={num(spec['outlet_temperature_K'])} PDROP={num(drop)}"
+            for k in range(1, n + 1)
+        ]
+        products = f"{outs[0]} {n}" + (f" / {outs[1]} GLOBAL L" if len(outs) == 2 else "")
+        body = [
+            f"PARAM NSTAGE={n} TYPE=ISENTROPIC PRES={num(discharges[-1])}",
+            f"FEEDS {ins[0]} 1",
+            f"PRODUCTS {products}",
+            "COMPR-SPECS " + " / &\n        ".join(stages),
+            "COOLER-SPECS " + " / &\n        ".join(coolers),
+        ]
+        bid = self._block(uid, "MCOMPR", ins, outs, body)
+        self._energy(u, "energy", bid, "WNET")  # the stages' brake power, so MEFF included
+        self._energy(u, "cooling", bid, "QNET")
+        self.comments.append(
+            f"{uid}: MCOMPR of {n} stage(s), the discharge pressures from the inlet pressure of "
+            f"case {self.case} ({num(start)} Pa)"
+            + ("; each cooler's liquid leaves by " + outs[1] if len(outs) == 2 else "")
+        )
 
     def _pressure_set(self, spec: dict[str, Any]) -> str:
         if "outlet_pressure_Pa" in spec:
@@ -545,6 +675,151 @@ class _Writer:
         self._energy(u, "reboiler", bid, "REB_DUTY")
         self._energy(u, "condenser", bid, "COND_DUTY")
 
+    def _distillation_column(self, u, uid, spec, ins, outs) -> None:
+        """A rigorous column as RADFRAC: stage 1 the condenser (where there is one), the last
+        the reboiler; the feeds on their stages; the condenser and reboiler pressures with a
+        linear profile between; the side draws at their flows; the two specs as COL-SPECS."""
+        n, condenser, reboiler = spec["stages"], spec["condenser"], spec["reboiler"]
+        cspec, rspec, vapor = spec.get("condenser_spec"), spec.get("reboiler_spec"), None
+        roles = {"partial": 3, "none": 2}.get(condenser, 2)
+        main, draws = outs[:roles], outs[roles:]
+        if condenser == "partial":  # vapour, liquid distillate, bottoms
+            products = [f"{main[0]} 1 V", f"{main[1]} 1 L", f"{main[2]} {n} L"]
+        elif condenser == "none":  # the top stage's vapour, bottoms
+            products = [f"{main[0]} 1 V", f"{main[1]} {n} L"]
+        else:
+            products = [f"{main[0]} 1 L", f"{main[1]} {n} L"]
+        for sid, draw in zip(draws, spec.get("side_draws") or [], strict=True):
+            phase = "V" if draw["phase"] == "vapor" else "L"
+            basis = "MASS" if draw["basis"] == "mass" else "MOLE"
+            products.append(
+                f"{sid} {draw['stage']} {phase} {basis}-FLOW={num(draw['value'] / 3600.0)}"
+            )
+        col: list[str] = []
+        if condenser == "partial":
+            vapor = spec["vapor_flow"]
+            flow = _flow_spec(cspec)
+            if flow is None or flow[0] != vapor["basis"]:
+                self.refuse(
+                    f"{uid} (distillation column): a partial condenser is drafted with a "
+                    "distillate flow of the vapour product's basis only",
+                    [uid],
+                    "give condenser_spec.flow in the vapor_flow's basis (mass or molar), or set "
+                    "the condenser in Aspen",
+                )
+                return
+            basis = "MASS" if vapor["basis"] == "mass" else "MOLE"
+            total = flow[1] + vapor["value"]
+            col += [
+                f"{basis}-D={num(total / 3600.0)}",
+                f"{basis}-RDV={num(vapor['value'] / total)}",
+            ]
+        elif condenser != "none":
+            col.append(self._col_spec(uid, cspec, "condenser"))
+        if reboiler:
+            col.append(self._col_spec(uid, rspec, "reboiler"))
+        if any(c is None for c in col):
+            return
+        feeds = " / ".join(
+            f"{sid} {stage} ON-STAGE" for sid, stage in zip(ins, spec["feed_stages"], strict=True)
+        )
+        aspen_condenser = {"total": "TOTAL", "partial": "PARTIAL-V-L"}.get(condenser, "NONE")
+        config = f"CONDENSER={aspen_condenser}"
+        if not reboiler:
+            config += " REBOILER=NONE"
+        body = [
+            f"PARAM NSTAGE={n}",
+            f"COL-CONFIG {config}",
+            f"FEEDS {feeds}",
+            "PRODUCTS " + " / ".join(products),
+            f"P-SPEC 1 {num(spec['condenser_pressure_Pa'])} / {n} "
+            f"{num(spec['reboiler_pressure_Pa'])}",
+            "COL-SPECS " + " ".join(col),  # type: ignore[arg-type]
+        ]
+        bid = self._block(uid, "RADFRAC", ins, outs, body)
+        if condenser != "none":
+            self._energy(u, "condenser", bid, "COND_DUTY")
+        if reboiler:
+            self._energy(u, "reboiler", bid, "REB_DUTY")
+        link = spec.get("heat_integration")
+        if link:
+            self.review(
+                f"{uid} (distillation column): its reboiler is heated by the condenser of "
+                f"{link['condenser_of']}; RADFRAC solves both columns on their own specs",
+                [uid, link["condenser_of"]],
+                "compare the two duties, or join them with a heat stream in Aspen",
+            )
+
+    def _col_spec(self, uid: str, given: dict[str, Any] | None, end: str) -> str | None:
+        """One end's spec as a COL-SPECS keyword (SI: kg/s, kmol/s, W), or None (refused)."""
+        kind, value = (given or {}).get("type"), (given or {}).get("value")
+        product = "D" if end == "condenser" else "B"
+        if kind == "Stream_Ratio":
+            return f"MOLE-RR={num(value)}"
+        if kind == "Product_Mass_Flow_Rate":
+            return f"MASS-{product}={num(value / 3600.0)}"
+        if kind == "Product_Molar_Flow_Rate":
+            return f"MOLE-{product}={num(value / 3600.0)}"
+        if kind == "Heat_Duty":
+            return (
+                f"Q1={num(-value * 1000.0)}" if end == "condenser" else f"QN={num(value * 1000.0)}"
+            )
+        self.refuse(
+            f"{uid} (distillation column): a {end} spec of type {kind} needs a design spec; the "
+            "draft writes reflux ratio, product flow and duty",
+            [uid],
+            f"give the {end} a reflux ratio, flow or duty, or add the design spec in Aspen",
+        )
+        return None
+
+    def _multi_stream_exchanger(self, u, uid, spec, ins, outs) -> None:
+        """MHEATX, each inlet paired with its outlet: a side with an outlet temperature is hot
+        when that is below its inlet's, the side without one is hot or cold as the case's
+        outlet temperature says; the energy balance gives that side's outlet."""
+        hot, cold, unknown = [], [], []
+        for i, side in enumerate(spec["sides"]):
+            t_in = self._temperature(u["inlets"][i])
+            t_out = side.get("outlet_temperature_K")
+            given = t_out is not None
+            if t_out is None:
+                t_out = self._temperature(u["outlets"][i])
+            if t_in is None or t_out is None or t_in == t_out:
+                unknown.append(u["inlets"][i])
+                continue
+            text = f"{ins[i]} {outs[i]}" + (f" TEMP={num(t_out)}" if given else "")
+            text += f" {self._pres(side)}"
+            (hot if t_out < t_in else cold).append(text)
+        if unknown or not hot or not cold:
+            self.refuse(
+                f"{uid} (multi-stream exchanger): cannot tell the hot and the cold sides"
+                + (
+                    f" ({', '.join(unknown)} without inlet or outlet temperature)"
+                    if unknown
+                    else ""
+                ),
+                [uid],
+                "run cheme process simulate --fill first, or give the outlet temperatures",
+            )
+            return
+        body = [
+            "HOT-SIDE " + " / &\n        ".join(hot),
+            "COLD-SIDE " + " / &\n        ".join(cold),
+        ]
+        bid = self._block(uid, "MHEATX", ins, outs, body)
+        # Aspen solves MHEATX as a heater per side with an outlet temperature and one for the
+        # side without, which takes their heat: only that one joins the streams, so a recycle
+        # through a specified side has no cycle in Aspen's flowsheet (tear pruning, _needed)
+        self.edges.pop()
+        heats = []
+        for i, side in enumerate(spec["sides"]):
+            if side.get("outlet_temperature_K") is not None:
+                heats.append(f"{bid}#Q{i}")
+                self.edges.append((f"{bid}#{i}", [ins[i]], [outs[i], heats[-1]]))
+        for i, side in enumerate(spec["sides"]):
+            if side.get("outlet_temperature_K") is None:
+                self.edges.append((f"{bid}#{i}", [ins[i], *heats], [outs[i]]))
+        self.comments.append(f"{uid}: MHEATX without a zone analysis (no approach check)")
+
     def _recovery(self, u: dict[str, Any], cid: str) -> float | None:
         """The share of *cid* that goes to a column's distillate (its first outlet) in the
         case's stream values, or None where they are not given."""
@@ -565,7 +840,7 @@ class _Writer:
 
     def _component_separator(self, u, uid, spec, ins, outs) -> None:
         target = outs[spec.get("recovery_outlet", 0)]
-        comps = [c["id"] for c in self.model["compounds"]]
+        comps = self.all_components
         recoveries = spec["recoveries"]
         body = [
             f"FRAC STREAM={target} SUBSTREAM=MIXED COMPS={' '.join(self._cid(c) for c in comps)} "
@@ -580,29 +855,53 @@ class _Writer:
                 "map the separator's duty yourself if the study needs it",
             )
 
-    def _reactor_heat(self, uid: str, kind: str, spec: dict[str, Any]) -> str | None:
+    def _reactor_heat(self, u: dict[str, Any], kind: str, spec: dict[str, Any]) -> str | None:
+        uid = u["id"]
         mode = spec.get("mode")
         if mode == "outlet_temperature":
             return f"TEMP={num(spec['outlet_temperature_K'])}"
         if mode == "adiabatic":
             return "DUTY=0."
+        # isothermal: the outlet at the inlet temperature, which Aspen's reactors have no
+        # keyword for; the case's inlet temperature is written
+        found = {self._temperature(s) for s in u["inlets"]}
+        if len(found) == 1 and None not in found:
+            t = found.pop()
+            self.review(
+                f"{uid} ({kind}): isothermal, written as the outlet temperature {num(t)} K, the "
+                f"inlet's in case {self.case}",
+                [uid],
+                "keep the reactor temperature with its inlet if the inlet changes (a "
+                "Calculator block, or rerun the draft)",
+            )
+            return f"TEMP={num(t)}"
         self.refuse(
-            f"{uid} ({kind}): mode isothermal (outlet at the inlet temperature) has no Aspen "
-            "keyword in this block",
+            f"{uid} ({kind}): mode isothermal needs one inlet temperature in case {self.case}, "
+            "to write as the outlet temperature",
             [uid],
-            f"give specs.{uid}.mode: outlet_temperature with outlet_temperature",
+            f"give specs.{uid}.mode: outlet_temperature with outlet_temperature, or run cheme "
+            "process simulate --fill first",
         )
         return None
 
+    def _with_flash(self, uid: str, model: str, ins, outs, body: list[str]) -> str:
+        """A reactor block with one outlet; two outlets (vapour, liquid) are its product
+        flashed adiabatically at the reactor's outlet pressure, as DWSIM's reactor splits
+        them. Returns the reactor's block id."""
+        if len(outs) == 1:
+            return self._block(uid, model, ins, outs, body)
+        mid = self.names("stream", f"{uid}P")
+        bid = self._block(uid, model, ins, [mid], body)
+        fid = self.names("block", f"{uid}-F")
+        self._block(uid, "FLASH2", [mid], outs, ["PARAM PRES=0. DUTY=0."], bid=fid)
+        self.comments.append(
+            f"{uid}: {model} {bid}, its product {mid} split into vapour and liquid by the "
+            f"adiabatic flash {fid}"
+        )
+        return bid
+
     def _conversion_reactor(self, u, uid, spec, ins, outs) -> None:
-        heat = self._reactor_heat(uid, "conversion reactor", spec)
-        if len(outs) != 1:
-            self.refuse(
-                f"{uid} (conversion reactor): RSTOIC has one outlet; the step has {len(outs)}",
-                [uid],
-                "give the reactor one outlet and a flash after it",
-            )
-            return
+        heat = self._reactor_heat(u, "conversion reactor", spec)
         if heat is None:
             return
         body = [f"PARAM {heat} {self._pres(spec)}"]
@@ -618,11 +917,11 @@ class _Writer:
                 [uid],
                 "set Reactions > Reactions occur in series where the model means them in turn",
             )
-        bid = self._block(uid, "RSTOIC", ins, outs, body)
+        bid = self._with_flash(uid, "RSTOIC", ins, outs, body)
         self._energy(u, "energy", bid, "QCALC")
 
     def _equilibrium_reactor(self, u, uid, spec, ins, outs) -> None:
-        heat = self._reactor_heat(uid, "equilibrium reactor", spec)
+        heat = self._reactor_heat(u, "equilibrium reactor", spec)
         if heat is None:
             return
         reactions = spec["reactions"]
@@ -647,7 +946,7 @@ class _Writer:
         self._energy(u, "energy", bid, "QCALC")
 
     def _gibbs_reactor(self, u, uid, spec, ins, outs) -> None:
-        heat = self._reactor_heat(uid, "Gibbs reactor", spec)
+        heat = self._reactor_heat(u, "Gibbs reactor", spec)
         if heat is None:
             return
         if len(outs) != 1:
@@ -658,14 +957,14 @@ class _Writer:
             )
             return
         products = set(spec.get("components") or [])
-        if products and products != {c["id"] for c in self.model["compounds"]}:
+        if products and products != set(self.all_components):
             self.review(
                 f"{uid}: RGIBBS considers every component a product; the model names "
                 f"{', '.join(sorted(products))}",
                 [uid],
                 "restrict the products (Products tab) to the model's components",
             )
-        bid = self._block(uid, "RGIBBS", ins, outs, [f"PARAM {heat} {self._pres(spec)}"])
+        bid = self._with_flash(uid, "RGIBBS", ins, outs, [f"PARAM {heat} {self._pres(spec)}"])
         self._energy(u, "energy", bid, "QCALC")
 
     # -- output --------------------------------------------------------------------------------
@@ -745,18 +1044,38 @@ class _Writer:
                 )
         return keep
 
-    def _authored(self, stream: str, quantity: str) -> bool:
-        """Whether the case's *quantity* of *stream* is the engineer's value (any provenance
-        but calculated): the draft reads no Aspen result into it, and lists it in
-        :attr:`skipped`, since ``cheme validate`` refuses an output onto it."""
+    def _cell(self, stream: str, quantity: str) -> dict[str, Any] | None:
         for s in self.process.flowsheet.streams:
             if s.id == stream:
                 cell = s.model_dump(mode="json", by_alias=True, exclude_defaults=True)
                 cell = ((cell.get("state") or {}).get(self.case) or {}).get(quantity)
-                if isinstance(cell, dict) and cell.get("provenance") != "calculated":
-                    self.skipped.append(f"{stream}.{quantity}")
-                    return True
+                return cell if isinstance(cell, dict) else None
+        return None
+
+    def _authored(self, stream: str, quantity: str) -> bool:
+        """Whether the case's *quantity* of *stream* is the engineer's value (any provenance
+        but calculated): the draft reads no Aspen result into it, and lists it in
+        :attr:`skipped`, since ``cheme validate`` refuses an output onto it."""
+        cell = self._cell(stream, quantity)
+        if cell is not None and cell.get("provenance") != "calculated":
+            self.skipped.append(f"{stream}.{quantity}")
+            return True
         return False
+
+    def _no_flow(self, stream: str) -> bool:
+        cell = self._cell(stream, "flow")
+        return cell is not None and cell.get("value") == 0
+
+    def _writable(self, stream: str, quantity: str) -> bool:
+        """Whether a feed's *quantity* can be written from the case: the mapping writes only
+        authored values (ADR 0097). A feed value calculated outside the simulated part (by
+        ``cheme process propagate``, as a boundary stream from an excluded step) stays the
+        input file's value, listed in :attr:`unwritten`."""
+        cell = self._cell(stream, quantity)
+        if cell is not None and cell.get("provenance") == "calculated":
+            self.unwritten.append(f"{stream}.{quantity}")
+            return False
+        return True
 
     def mapping(self) -> dict[str, Any]:
         """The drafted ``aspen:`` section: components, the feeds as writes, every simulated
@@ -771,7 +1090,7 @@ class _Writer:
                 continue
             sid, aid = s["id"], self._sid(s["id"])
             base = f"\\Data\\Streams\\{aid}\\Input"
-            writes += [
+            items = [
                 {
                     "path": f"{base}\\TEMP\\MIXED",
                     "unit": "K",
@@ -784,7 +1103,7 @@ class _Writer:
                 },
             ]
             if mass:
-                writes.append(
+                items.append(
                     {
                         "path": f"{base}\\TOTFLOW\\MIXED",
                         "unit": "kg/sec",
@@ -792,7 +1111,7 @@ class _Writer:
                         "from": {"stream": sid, "quantity": "flow"},
                     }
                 )
-            writes.append(
+            items.append(
                 {
                     "path": f"{base}\\FLOW\\MIXED\\{{component}}",
                     "basis": "mole_fraction",
@@ -800,7 +1119,11 @@ class _Writer:
                     "from": {"stream": sid, "quantity": "composition"},
                 }
             )
+            writes += [w for w in items if self._writable(sid, w["from"]["quantity"])]
         outputs: list[dict[str, Any]] = []
+        # a stream without flow in the case (an all-liquid reactor's vapour outlet) has no state
+        # in Aspen: RES_TEMP reads None (seen on V14), so only its flow is read back
+        empty = {s for s in self.translation.outlets if self._no_flow(s)}
         for quantity, node, unit in (
             ("temperature", "RES_TEMP", "K"),
             ("pressure", "RES_PRES", "N/sqm"),
@@ -808,6 +1131,9 @@ class _Writer:
             ("composition", "MOLEFRAC\\MIXED\\{component}", None),
         ):
             free = [s for s in self.translation.outlets if not self._authored(s, quantity)]
+            if quantity != "flow":
+                self.stateless += [f"{s}.{quantity}" for s in free if s in empty]
+                free = [s for s in free if s not in empty]
             plain = [s for s in free if self._sid(s) == s]
             groups = [("{stream}", plain)] if plain else []
             groups += [(self._sid(s), [s]) for s in free if s not in plain]
@@ -831,7 +1157,56 @@ class _Writer:
             "components": dict(self.components),
             "writes": writes,
             "outputs": outputs,
+            # the plant's loops pass only through exchanger sides Aspen solves on their own
+            # (HEATER pairs, MHEATX): the model needs no tear, so the worker expects no
+            # convergence block (ADR 0112)
+            **({"acyclic": True} if self._acyclic() else {}),
         }
+
+    def _acyclic(self) -> bool:
+        from .aspen import recycle
+
+        if not self.edges or _cyclic(self.edges, set()):
+            return False
+        simulated = {u["id"] for u in self.model["units"]}
+        left_out = [s.id for s in self.process.flowsheet.steps if s.id not in simulated]
+        return bool(recycle(self.process, left_out))
+
+
+def _flow_spec(given: dict[str, Any] | None) -> tuple[str, float] | None:
+    """A column end's flow spec as (basis, kg/h or kmol/h), or None when it is no flow."""
+    kind = (given or {}).get("type")
+    if kind == "Product_Mass_Flow_Rate":
+        return "mass", given["value"]  # type: ignore[index]
+    if kind == "Product_Molar_Flow_Rate":
+        return "mole", given["value"]  # type: ignore[index]
+    return None
+
+
+def _stage_discharges(start: float, target: float, drop: float, n: int) -> list[float] | None:
+    """The discharge pressures of *n* compressor stages of one pressure ratio, each followed by
+    a cooler of pressure drop *drop*, so that the gas leaves the last cooler at *target* (as
+    DWSIM's worker sets them); None where *target* is below what the drops leave of *start*."""
+
+    def end(ratio: float) -> float:
+        p = start
+        for _ in range(n):
+            p = p * ratio - drop
+        return p
+
+    if end(1.0) > target + 1.0:
+        return None
+    lo, hi = 1.0, 2.0
+    while end(hi) < target:
+        hi *= 2.0
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if end(mid) < target else (lo, mid)
+    out, p = [], start
+    for _ in range(n):
+        out.append(p * hi)
+        p = p * hi - drop
+    return out
 
 
 def _cyclic(edges: list[tuple[str, list[str], list[str]]], torn: set[str]) -> bool:
