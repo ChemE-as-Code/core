@@ -1,0 +1,7 @@
+schema: cheme/plant/v1
+name: control-mtp
+description: A dosing module whose automation interface is declared as a Module Type Package (cheme mtp, ADR 0117)
+stage: concept
+stages:
+  - {id: concept, title: Concept and feasibility}
+  - {id: basic, title: Basic engineering}

@@ -28,6 +28,7 @@ LIST_FILES = {
     "interlocks": "control/cause-effect.yaml",
     "loops": "control/loops.yaml",
     "sequences": "control/sequences.yaml",
+    "mtp": "control/mtp.yaml",
     "checks": "checks/checks.yaml",
     "rates": "estimate/rates.yaml",
     "cost_basis": "estimate/cost-basis.yaml",

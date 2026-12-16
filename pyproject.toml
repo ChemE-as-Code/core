@@ -52,6 +52,11 @@ cantera = ["cantera>=3.2; python_version < '3.15'"]
 # domains/chemistry: SMILES validation and canonicalisation through RDKit (the web adapters in
 # integrations/ need no extra).
 chemistry = ["rdkit>=2024.3.5"]
+# `cheme mtp build --verify`: the written module type package read back by MTPPy2.0, the PNO
+# reference implementation (ADR 0117). Writing one needs no extra -- core writes the container
+# itself -- and no code path imports mtppy. MTPPy2.0 requires Python 3.13 or newer, above this
+# package's own floor, which is one more reason it cannot be a dependency.
+mtp = ["MTPPy2.0>=0.5.1; python_version >= '3.13'"]
 # `cheme assess lca` with backend brightway: characterisation from a Brightway 2.5 project
 # (ecoinvent or an open database, premise scenario databases). No wheels for Python 3.15 yet.
 lca = [

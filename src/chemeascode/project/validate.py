@@ -1674,6 +1674,14 @@ def validate_workspace(
 
         report.findings += interlock_time_findings(workspace, parsed)
 
+    if targets is None and "mtp" in parsed:  # the declared automation interface (ADR 0117)
+        from chemeascode.domains.control.mtp.check import mtp_findings
+
+        report.findings += mtp_findings(workspace, parsed)
+        report.compared["cross_checks"].append(
+            "module type packages vs the control register and the lists"
+        )
+
     if targets is None and "electrical" in parsed:  # the electrical list (motors, rooms, JBs)
         from chemeascode.domains.control.electrical import cross_check_electrical
 

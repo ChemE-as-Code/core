@@ -1,0 +1,4 @@
+schema: cheme/equipment/v1
+equipment:
+  - {tag: T-201, type: Tank, service: Caustic day tank}
+  - {tag: P-201, type: MeteringPump, service: Caustic dosing pump}

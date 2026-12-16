@@ -1,0 +1,6 @@
+schema: cheme/instruments/v1
+instruments:
+  - {tag: FT-201, service: Caustic dosing flow}
+  - {tag: FIC-201, service: Caustic dosing flow control to P-201}
+  - {tag: LT-202, service: T-201 level}
+  - {tag: LIC-202, service: T-201 level control}

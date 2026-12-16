@@ -71,7 +71,9 @@ Needs Python 3.12+. pyDEXPI comes from PyPI, pinned to one version in `pyproject
 Stream properties (`cheme process props`) and the phase calculations of
 `chemeascode.domains.process.thermodynamics` need the `props` extra (thermo and chemicals,
 pinned), and a PC-SAFT property package the `saft` extra (feos, pinned); the viewer API (`cheme serve`) the `serve` extra;
-SMILES checks in `chemeascode.domains.chemistry` the `chemistry` extra (RDKit). Extras combine:
+SMILES checks in `chemeascode.domains.chemistry` the `chemistry` extra (RDKit); reading a written
+module type package back with MTPPy2.0 (`cheme mtp build --verify`) the `mtp` extra, which needs
+Python 3.13 or newer (writing one needs nothing). Extras combine:
 `cheme-as-code[png,props,serve]`.
 
 The ChemSep SRK interaction parameters (`kij`) of the Redlich-Kwong-Soave phase calculation are
@@ -113,6 +115,8 @@ cheme set Line_101 FluidCode=Nitrogen         # a data value and the labels that
 cheme status [--json]                         # sheets, findings by sheet, gates, sign-offs
 cheme check                                   # engineering-step gates (checks/checks.yaml)
 cheme cause-effect                            # build/cause-effect.html + .csv
+cheme mtp propose                             # the control/mtp.yaml the control register supports
+cheme mtp build [--verify]                    # build/mtp/<instance>.mtp (--verify: read back by MTPPy2.0)
 cheme process build                           # BFD and PFD from process/materials.yaml + flowsheet.yaml
 cheme process streams [--md]                  # stream table with provenance, block balances
 cheme process propagate --fill                # compositions/flows through mixers, splitters, reactors, separators (recovery:); recycles at tears:, feeds for specs:
@@ -286,7 +290,24 @@ of one interlock on one tag; the matrix shows both actions), and
 (`TSLL-4114`), or instrument-list notes saying it trips -- that is in no interlock, as its
 cause or in its `logic` (info up to the concept stage, a warning from `basic` on).
 `cheme cause-effect [-o FILE]` writes the matrix, causes by effect tags, to
-`build/cause-effect.html` and `.csv`. An entry listed twice is
+`build/cause-effect.html` and `.csv`.
+
+`control/mtp.yaml` (kind `mtp`, ADR 0117) declares the automation interface of the plant's
+modules as Module Type Packages (VDI/VDE/NAMUR 2658, IEC 63280): `typical:` the module types,
+each with its `services` (procedures, procedure parameters, report values), `process_values` and
+`alarms`, and `instances:` the plant's modules of each type, with their equipment tags, OPC UA
+endpoint, namespace and node-identifier prefix. It is **declared, not derived**: an MTP is an
+interface contract, so `cheme mtp propose` only *proposes* from the control register (a service
+per sequence, a parameter per setpoint a step writes, a process value per loop, an alarm per loop
+alarm and interlock), each entry with the evidence for it, and a person accepts what crosses the
+boundary. Every element carries `from:`, the plant item it answers to, which is what validation
+checks and what `build` ignores. `cheme mtp build [-o DIR] [--instance ID] [--verify]` writes the
+AutomationML container per instance; `cheme mtp items` lists its node identifiers. Findings:
+`cheme.mtp-ref` (error, an instance of an undeclared type), `-duplicate` (error, one node
+identifier addressed twice), `-unknown` (warning, a `from:` naming nothing), `-incomplete`,
+`-difference` (info, an element the plant supports and the interface does not expose -- an
+interface may be narrower on purpose), `-unused`, `-unresolved`, `-stale`. See
+docs/framework/mtp.md and `examples/control-mtp`. An entry listed twice is
 `cheme.line-duplicate` / `instrument-duplicate` / `equipment-duplicate`, and each entry is
 checked on its own line. Numbers, tags and DNs need no quotes (`number: 47121` is read as
 `'47121'`) and surrounding blanks are ignored.
