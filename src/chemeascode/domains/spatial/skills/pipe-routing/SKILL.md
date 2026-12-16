@@ -41,7 +41,16 @@ review.
    rack run too short`, ...), the battery limit ends and the rack fill. `--json` gives the same
    per line. `direct` and `rack+direct` routes are fallbacks (`review_needed`): treat each as a
    finding; most come from crowded nozzles (give them room with nozzle overrides) or an end
-   boxed in by steel and pipes.
+   boxed in by steel and pipes. The report then lists the **ten routes that climb farthest over
+   their own ends and the ten longest**, each with its top, the higher of its ends and the climb
+   between them: read both lists every time. A plant's genuinely high routes stand out because
+   their *ends* are high (a stack, a vent riser, a line to a nozzle up a structure) and they
+   climb nothing; a route whose ends are both low and whose top is far above them is going over
+   the plant, and `cheme.layout-pipe-rise` says so. Two screens that do **not** work: ranking by
+   elevation (in the plant this comes from, the DN 100 line at 21.1 m with both ends at 6.1 m
+   was only the eleventh highest, below ten sound ones), and comparing a route's length with the
+   distance between its ends (the 267 m route over that plant was 1.6 times it, while nine sound
+   rack routes were 2.7 to 4.8 times theirs).
 2. **Rules, in `piping/routing.yaml` `rules:`**:
    - `tiers`: which service runs on which tier, by `fluids` or line-number prefix (`lines`),
      optionally per `rack`. Typical: large process lines low, utilities and small lines high,
@@ -56,7 +65,16 @@ review.
      the rack of its `rack` intent (else of the rule, else the nearest to its branches), on its
      tier or at its `elevation` intent. One matching rule places one end; a second matching
      rule (a `point`) places the other, e.g. the dead end of a header just past its last tee.
-     Do not pin such a header by hand: give it intent and pin it only after reviewing it;
+     Do not pin such a header by hand: give it intent and pin it only after reviewing it.
+     **Anchor a utility header in the area it serves, not only where it enters the plot.** A
+     header whose single anchor is a far battery limit is laid along the rack at *that* end,
+     however far that is from the equipment it feeds; its branches then cross the plant to reach
+     it, and a branch that finds no rack path at all goes `direct`, over the top of everything.
+     Two plants in a row have had a utility line of a few hundred metres at tens of metres of
+     elevation from exactly this, which is what `cheme.layout-pipe-rise` now reports. Give each
+     header a `battery_limit` (or a `rack`) at the area whose equipment it serves, and read
+     where the tees come out: they stand where the branches leave the header, so a header on the
+     wrong rack puts every one of them in the wrong place;
    - `local_elevation_m` (the pipe-way of an area), `local_max_m` (longer goes to the rack),
      `grade_max_m`, `spacing_m`, headroom, `gravity_fluids`, `liquid_fluids` and
      `gas_fluids` (the span table's column for fluid codes, below);
@@ -171,6 +189,12 @@ review.
      standing on another line's T-post: carry the pipe from steel close below (a bracket off a
      column), or give it a post from grade or a frame of its own. The supports themselves (shoes,
      guides) are generated where a pipe rests on a beam or a declared crossbar;
+   - `layout-pipe-rise` (warning): a route whose top is more than `pipe_rise_m` (5 m, ASSUMED)
+     above everything that entitles it to be there -- its own two ends, the top tier of every
+     rack it runs on, `local_elevation_m`, `headroom_road_m`, and the `elevation`, `tier`, `via`
+     or pinned `route` its line asks for. Fix what anchors the line (its `battery_limits` and
+     `rack`, above) rather than pinning the symptom; pin or accept only a route that must be
+     that high and say why;
    - `layout-operability`: a manual valve's handwheel or lever more than 1.8 m above the floor
      below it (a transmitter more than 2 m), with no floor within 0.6 m in plan, or no free
      standing space there (a stair flight or steel in front of it). Move the valve on the route

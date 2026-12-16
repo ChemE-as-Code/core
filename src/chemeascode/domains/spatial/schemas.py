@@ -337,6 +337,11 @@ class LayoutCriteria(LayoutModel):
         description="The tallest support stub on steel (a proposal stands on steel only this "
         "close below; a declared stub taller than this is a finding), m.",
     )
+    pipe_rise_m: float | None = Field(
+        default=None,
+        description="How far a route may climb above its own ends, the racks it runs on, the "
+        "pipe-way, the headroom over a road and its own routing intent, m.",
+    )
     casing_reach_m: float | None = Field(
         default=None,
         description="An item inside a casing is worked through a declared hatch this close, m.",

@@ -49,6 +49,9 @@ criteria:
   support_stub_max_m:
     value: 1.5
     basis: "A stub (a short post welded on the steel below a pipe) is at most about 1.5 m tall and stands on a beam of a rack or structure, or on its own line's support steel; a taller column, or one on the crossbar of another line's T-post, is a support of its own that needs its own design, bracing and the carrying steel checked for the load (ASSUMED screening value; the piping support standard sets it)."
+  pipe_rise_m:
+    value: 5.0
+    basis: "A pipe rises above both of its ends only to cross something: a rack it runs on, the area's pipe-way, a road. More than about 5 m above the highest of those, and above what the line's own routing intent asks for, is no crossing but a route the router took because it found no path at the elevation the line belongs at (ASSUMED screening value; raise it on a site whose lines genuinely cross tall structures, and accept the single route that must)."
   casing_reach_m:
     value: 1.0
     basis: "An item inside a casing (a cold box) is worked from outside only through a declared access hatch within 1.0 m of it (an extended bonnet or spindle to the casing face; ASSUMED)."

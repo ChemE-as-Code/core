@@ -59,6 +59,8 @@ def layout_report(
     rules = Counter(f.rule for f in findings)
     return {
         "lines": sorted(lines.values(), key=lambda e: e["line"]),
+        "climbing": _extremes(model, "rise"),
+        "longest": _extremes(model, "length"),
         "rack_fill": (model.get("routing") or {}).get("rack_fill", []),
         "methods": (model.get("routing") or {}).get("methods", {}),
         "reasons": (model.get("routing") or {}).get("reasons", {}),
@@ -71,6 +73,41 @@ def layout_report(
             if p.get("review_needed")
         ),
     }
+
+
+#: Routes listed per extreme (climbing farthest over their ends, longest).
+EXTREMES = 10
+
+
+def _extremes(model: dict[str, Any], by: str) -> list[dict[str, Any]]:
+    """The :data:`EXTREMES` routes that climb farthest over their own ends, or the longest ones:
+    each with its top, the higher of its two ends and the climb between them.
+
+    Ranked by the climb and not by the elevation, because a plant's highest routes are the ones
+    whose *ends* are high (a stack, a nozzle up a structure) and they crowd out the route that
+    is high for no reason: in the plant this came from, a DN 100 line at 21.1 m with both ends
+    at 6.1 m was only the eleventh highest. ``cheme.layout-pipe-rise`` is the rule; this list is
+    what a reviewer reads to see whether anything is near it.
+    """
+    rows = []
+    for pipe in model.get("pipes", []):
+        points = list(pipe.get("points") or [])
+        if len(points) < 2:
+            continue
+        top = max(p[2] for p in points)
+        ends = max(points[0][2], points[-1][2])
+        rows.append(
+            {
+                "pipe": pipe["id"],
+                "line": pipe["line"],
+                "top": round(top, 2),
+                "ends": round(ends, 2),
+                "rise": round(top - ends, 2),
+                "length": round(pipe.get("length", 0.0), 1),
+                "method": pipe.get("method"),
+            }
+        )
+    return sorted(rows, key=lambda r: -r[by])[:EXTREMES]
 
 
 def format_report(report: dict[str, Any]) -> list[str]:
@@ -92,6 +129,18 @@ def format_report(report: dict[str, Any]) -> list[str]:
         if report.get(key):
             out.append(f"{title}:")
             out += [f"  {k}: {v}" for k, v in report[key].items()]
+    for title, key in (
+        ("routes climbing over their ends", "climbing"),
+        ("longest routes", "longest"),
+    ):
+        if not report.get(key):
+            continue
+        out.append(f"{title}:")
+        for row in report[key]:
+            out.append(
+                f"  {row['pipe']} ({row['line']}): top {row['top']:g} m, ends {row['ends']:g} m, "
+                f"climbs {row['rise']:g} m over them, {row['length']:g} m {row['method']}"
+            )
     out.append("rack fill:")
     for fill in report["rack_fill"]:
         out.append(
