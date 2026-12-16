@@ -353,6 +353,7 @@ def test_schema_lists_kinds(plant: Path, monkeypatch):
         "interlocks",
         "loops",
         "sequences",
+        "mtp",
         "checks",
         "rates",
         "cost_basis",

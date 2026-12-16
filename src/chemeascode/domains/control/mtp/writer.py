@@ -126,30 +126,89 @@ ITEMS = {
     INDICATORS["digital"]: ("TagName", "TagDescription", "V", "VState0", "VState1"),
     INDICATORS["string"]: ("TagName", "TagDescription", "V"),
     PARAMETERS["analogue"]: (
-        "TagName", "TagDescription", "ApplyEn", "ApplyExt", "ApplyInt", "ApplyOp", "Sync",
-        "VExt", "VFbk", "VInt", "VOp", "VOut", "VReq", "VMin", "VMax", "VSclMin", "VSclMax",
+        "TagName",
+        "TagDescription",
+        "ApplyEn",
+        "ApplyExt",
+        "ApplyInt",
+        "ApplyOp",
+        "Sync",
+        "VExt",
+        "VFbk",
+        "VInt",
+        "VOp",
+        "VOut",
+        "VReq",
+        "VMin",
+        "VMax",
+        "VSclMin",
+        "VSclMax",
         "VUnit",
     ),
     PARAMETERS["digital"]: (
-        "TagName", "TagDescription", "ApplyEn", "ApplyExt", "ApplyInt", "ApplyOp", "Sync",
-        "VExt", "VFbk", "VInt", "VOp", "VOut", "VReq", "VState0", "VState1",
+        "TagName",
+        "TagDescription",
+        "ApplyEn",
+        "ApplyExt",
+        "ApplyInt",
+        "ApplyOp",
+        "Sync",
+        "VExt",
+        "VFbk",
+        "VInt",
+        "VOp",
+        "VOut",
+        "VReq",
+        "VState0",
+        "VState1",
     ),
     PARAMETERS["string"]: (
-        "TagName", "TagDescription", "ApplyEn", "ApplyExt", "ApplyInt", "ApplyOp", "Sync",
-        "VExt", "VFbk", "VInt", "VOp", "VOut", "VReq",
+        "TagName",
+        "TagDescription",
+        "ApplyEn",
+        "ApplyExt",
+        "ApplyInt",
+        "ApplyOp",
+        "Sync",
+        "VExt",
+        "VFbk",
+        "VInt",
+        "VOp",
+        "VOut",
+        "VReq",
     ),
 }
 #: The label every PEA carries: who made the module and what it is.
 LABEL_TYPE = "MTPDataAssemblySUCLib/DataAssembly/PeaElement/PeaInformationLabel"
 LABEL_ITEMS = (
-    "TagName", "TagDescription", "AssetId", "ComponentName", "DeviceClass", "DeviceRevision",
-    "HardwareRevision", "Manufacturer", "ManufacturerUri", "Model", "ProductCode",
-    "ProductInstanceUri", "SerialNumber", "SoftwareRevision",
+    "TagName",
+    "TagDescription",
+    "AssetId",
+    "ComponentName",
+    "DeviceClass",
+    "DeviceRevision",
+    "HardwareRevision",
+    "Manufacturer",
+    "ManufacturerUri",
+    "Model",
+    "ProductCode",
+    "ProductInstanceUri",
+    "SerialNumber",
+    "SoftwareRevision",
 )
 #: The items that describe a value instead of carrying one: static, never bound to a node.
 DESCRIPTIVE = frozenset(
-    {"TagName", "TagDescription", "VUnit", "VSclMin", "VSclMax", "VMin", "VMax",
-     "VState0", "VState1"}
+    {
+        "TagName",
+        "TagDescription",
+        "VUnit",
+        "VSclMin",
+        "VSclMax",
+        "VMin",
+        "VMax",
+        "VState0",
+        "VState1",
+    }
 )
 #: The class of an OPC UA item, and of the attribute type its identifier carries.
 OPCUA_ITEM = "MTPServerAssemblyICLib/DataItem/OPCUAItem"
@@ -326,9 +385,7 @@ class _Manifest:
             interface.set("Name", identifier)
             interface.set("ID", reference)
             interface.set("RefBaseClassPath", OPCUA_ITEM)
-            self._attribute(
-                interface, "Identifier", identifier, attribute_type=STRING_NODE_ID
-            )
+            self._attribute(interface, "Identifier", identifier, attribute_type=STRING_NODE_ID)
             # The namespace URI is written even when empty: a reader of the format takes both
             # attributes to be there, and an empty one says "not commissioned" rather than
             # "no namespace".
@@ -458,12 +515,8 @@ class _Manifest:
                     procedure.self_completing,
                     data_type="xs:boolean",
                 )
-                self._attribute(
-                    child, "ProcedureID", number, data_type="xs:unsignedInt"
-                )
-                self._attribute(
-                    child, "IsDefault", procedure.default, data_type="xs:boolean"
-                )
+                self._attribute(child, "ProcedureID", number, data_type="xs:unsignedInt")
+                self._attribute(child, "IsDefault", procedure.default, data_type="xs:boolean")
                 for parameter in procedure.parameters:
                     self._internal(
                         child,
@@ -531,14 +584,10 @@ class _Manifest:
             text.set("RefBaseSystemUnitPath", "MTPTextSUCLib/TextDefinition/AlarmMessage/AlarmText")
             text.set("Text", alarm.text or alarm.title or alarm.id)
             self._role(message)
-            element = self._internal(
-                group, alarm.id, "MTPAlarmSUCLib/Alarm", "alarm", alarm.id
-            )
+            element = self._internal(group, alarm.id, "MTPAlarmSUCLib/Alarm", "alarm", alarm.id)
             self._attribute(element, "AckRequired", "true", data_type="xs:boolean")
             if alarm.priority is not None:
-                self._attribute(
-                    element, "Severity", alarm.priority, data_type="xs:unsignedInt"
-                )
+                self._attribute(element, "Severity", alarm.priority, data_type="xs:unsignedInt")
             self._attribute(
                 element,
                 "MessageRef",

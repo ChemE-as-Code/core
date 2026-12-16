@@ -63,6 +63,28 @@
 
 ### Added
 
+- `cheme mtp` writes a Module Type Package (VDI/VDE/NAMUR 2658, IEC 63280) from the plant's own
+  files (core#562, ADR 0117). A plant already holds what an MTP describes -- a sequence per mode
+  is a service's procedure, a loop's targets are its parameters, its measurements are the process
+  values, the C&E interlocks are the alarms -- so the package is not new information; what is new
+  is the decision which of it belongs on the interface. `cheme mtp propose` reads
+  `control/sequences.yaml`, `control/loops.yaml`, `control/cause-effect.yaml`, the lists and
+  `process/narrative.md` (its sections say where one module ends) and prints the
+  `control/mtp.yaml` they support, each entry with the evidence for it; it writes nothing. A
+  person accepts what crosses the boundary, because an MTP is an interface contract with another
+  organisation's software and must not rename itself when a loop is retagged. `cheme mtp build`
+  then writes `build/mtp/<instance>.mtp` -- the AutomationML container the standard defines,
+  written with the standard library alone, the same bytes for the same declaration -- and
+  `cheme mtp items` lists every OPC UA node identifier a module is addressed through, so the
+  module's own software and the declaration can be checked against each other. `cheme validate`
+  reports the declaration against the plant (`cheme.mtp-ref`, `-duplicate`, `-unknown`,
+  `-incomplete`, `-difference`, `-unused`, `-unresolved`, `-stale`); an interface **narrower**
+  than the plant is an info, not a fault. `cheme mtp build --verify` reads the written package
+  back with MTPPy2.0, the PNO reference implementation, and reports what it understood -- the
+  one check of interoperability that means anything -- through the new optional extra `mtp`
+  (Python 3.13 or newer); no code path imports it, and writing an MTP needs no extra at all.
+  `examples/control-mtp` is a dosing module, its proposal, and the narrower interface declared
+  from it.
 - `cheme.layout-pipe-rise` (warning) reports a route that climbs over the plant: one whose
   highest point is more than `pipe_rise_m` (5 m, ASSUMED) above everything that entitles it to
   be there -- its own two ends, the top tier of every rack it runs on, the area's pipe-way, the

@@ -90,7 +90,9 @@ def items_command(
             marked = " (declared)" if alias in entry.items else ""
             typer.echo(f"  {alias}: ns={entry.namespace};s={identifier}{marked}")
     if not shown:
-        typer.echo("no module to list" + (f": {instance} is not declared" if instance else ""), err=True)
+        typer.echo(
+            "no module to list" + (f": {instance} is not declared" if instance else ""), err=True
+        )
         raise typer.Exit(2)
 
 

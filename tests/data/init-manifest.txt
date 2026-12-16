@@ -60,6 +60,7 @@ eaef7a235e39faa82cf06d14077d17eb27cc7a52154a1cbf4cc5d82d5ba0a8ac  .claude/skills
 9b7123d2efdcdc1d633d569f36dd4e6921971c13c88af8e71103a3dd6573f7a0  .claude/skills/lists-sync/SKILL.md
 8ffa494dc7e7c107d3d52645f61a2565b67eed67633653f5f76e1a180daf9f8a  .claude/skills/materials/SKILL.md
 5d524009bde31e53ef5e74c3660f96c0cb4b3c692121420a4dce8d03d7f4d481  .claude/skills/mto-estimate/SKILL.md
+e5718b4eaa90222b65ba1d2a5d3ee3fc919f0b86362773b3fee18b0973089322  .claude/skills/mtp/SKILL.md
 a2c652c6e12a24951884b38d3a9148d0fcb740c2cedd5a4569669442da020343  .claude/skills/pfd-drawing/SKILL.md
 2a35c8a2205a1c5e9b867cc2fa143934b40d5eac15df922700148d35b3fe3b54  .claude/skills/pharma-green-metrics/SKILL.md
 3002db606567dce452133dc07e31f6360c5b125c37badd82f2db0df0c7b25bd4  .claude/skills/phase-calculation/SKILL.md

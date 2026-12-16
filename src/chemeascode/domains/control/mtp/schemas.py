@@ -305,7 +305,8 @@ class Instance(Strict):
     )
     endpoint: str = Field(
         default="",
-        description="Its OPC UA endpoint, e.g. opc.tcp://fermenter-1:4840; empty: not commissioned.",
+        description="Its OPC UA endpoint, e.g. opc.tcp://fermenter-1:4840; empty: not yet "
+        "commissioned.",
     )
     namespace: str = Field(
         default="",

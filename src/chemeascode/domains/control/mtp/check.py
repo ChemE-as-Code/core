@@ -84,8 +84,7 @@ def mtp_findings(workspace: Workspace, parsed: dict[str, Any]) -> list[Finding]:
                     _finding(
                         "warning",
                         "unknown",
-                        f"instance {instance.id} covers {tag}, which is in no list and on no "
-                        "sheet",
+                        f"instance {instance.id} covers {tag}, which is in no list and on no sheet",
                         [instance.id, tag],
                         "a module covers the plant's own tags; check the spelling against "
                         "equipment/equipment-list.yaml",
@@ -131,9 +130,7 @@ def mtp_findings(workspace: Workspace, parsed: dict[str, Any]) -> list[Finding]:
                 )
             )
         for point in module.unresolved:
-            findings.append(
-                _finding("info", "unresolved", f"{module.id}: {point}", [module.id])
-            )
+            findings.append(_finding("info", "unresolved", f"{module.id}: {point}", [module.id]))
         findings += _elements(module, loops, sequences, interlocks, tags, operations)
 
     findings += _differences(workspace, model)
@@ -313,8 +310,7 @@ def _node_identifiers(model: Any, types: dict[str, Any]) -> list[Finding]:
                         f"{identifier}: an orchestration layer would write one module's value "
                         "into the other",
                         [seen[identifier], instance.id],
-                        "give each instance its own prefix (default: its id), or its own "
-                        "namespace",
+                        "give each instance its own prefix (default: its id), or its own namespace",
                     )
                 )
             seen.setdefault(identifier, instance.id)

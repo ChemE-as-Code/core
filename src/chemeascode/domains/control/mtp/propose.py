@@ -87,7 +87,10 @@ class Proposal:
         return {
             "typical": self.typical,
             "instances": self.instances,
-            "evidence": [{"path": "/".join(e.path), "id": e.data.get("id"), "why": e.evidence} for e in self.entries],
+            "evidence": [
+                {"path": "/".join(e.path), "id": e.data.get("id"), "why": e.evidence}
+                for e in self.entries
+            ],
             "open": self.open_points,
             "empty": self.empty,
         }
@@ -102,7 +105,7 @@ def _unit(loop: Any) -> str | None:
     for target in loop.targets:
         if target.unit:
             return target.unit
-    return _VARIABLE_UNIT.get(loop.variable or "", None)
+    return _VARIABLE_UNIT.get(loop.variable or "")
 
 
 class _Proposer:
@@ -284,8 +287,7 @@ class _Proposer:
             Entry(
                 ("typical", type_id, "process_values"),
                 value,
-                f"loop {loop_id} measures {tag}"
-                + (f" ({loop.variable})" if loop.variable else ""),
+                f"loop {loop_id} measures {tag}" + (f" ({loop.variable})" if loop.variable else ""),
             )
         )
         return value
@@ -349,9 +351,7 @@ def as_yaml(proposal: Proposal) -> str:
 
     if proposal.empty:
         return f"# {proposal.empty}\n"
-    why = {
-        (tuple(entry.path), entry.data.get("id")): entry.evidence for entry in proposal.entries
-    }
+    why = {(tuple(entry.path), entry.data.get("id")): entry.evidence for entry in proposal.entries}
     out = [
         "# Proposed by `cheme mtp propose` from the control register; nothing here is decided.",
         "# The MTP is an interface contract (ADR 0117): accept what is right, delete what is",
@@ -388,7 +388,9 @@ def _block(module: dict[str, Any], why: dict[tuple[Any, str], str], path: tuple[
             reason = why.get(((*path, key), item.get("id")))
             if reason:
                 lines.append(f"      # {reason}")
-            lines.append(_indent(yaml.safe_dump([item], sort_keys=False, allow_unicode=True), 6).rstrip())
+            lines.append(
+                _indent(yaml.safe_dump([item], sort_keys=False, allow_unicode=True), 6).rstrip()
+            )
     return "\n".join(lines)
 
 
