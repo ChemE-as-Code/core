@@ -161,3 +161,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0111](0111-pint-is-a-base-dependency.md) | Pint is a base dependency | Accepted | 2026-12-14 |
 | [0112](0112-aspen-input-for-rigorous-columns-cooled-compressors-and-boundary-feeds.md) | Aspen input for rigorous columns, cooled compressors and boundary feeds | Proposed | 2026-12-15 |
 | [0113](0113-the-primary-simulator-and-settling-cross-check-differences.md) | The primary simulator, and settling cross-check differences | Proposed | 2026-12-16 |
+| [0114](0114-leaving-trace-components-out-of-a-simulation.md) | Leaving trace components out of a simulation, with a reason | Proposed | 2026-12-16 |

@@ -63,6 +63,11 @@
 
 ### Added
 
+- `exclude_components` in `process/simulation.yaml` leaves a trace component out of the simulated
+  component set (ADR 0114), so a 4 ppm water no longer makes DWSIM refuse a train as an
+  electrolyte, and nobody has to edit a design value to pass the translation. Each entry needs a
+  reason; a component above 1e-4 mole fraction in a simulated feed is refused; every exclusion
+  is a `cheme.process-sim-exclude-component` warning with the mass it leaves unsimulated.
 - ADR 0113 says how a plant chooses its primary simulator and settles cross-check differences.
   DWSIM stays the default, for reproducibility, and the choice is recorded per plant. A
   difference beyond the listing threshold on a critical unit is recorded and classified as

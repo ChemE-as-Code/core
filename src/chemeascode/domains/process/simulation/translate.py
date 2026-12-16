@@ -185,6 +185,12 @@ CONDENSATE_WORDS = {"condensate", "cond", "drain", "drains", "water", "liquid", 
 CONDENSATE_ROLES = ["gas", "condensate"]
 #: Mole fractions below this are left out of a feed.
 TRACE = 1e-12
+#: The largest mole fraction a component left out by ``exclude_components`` may have in any stream
+#: entering the simulated part (ADR 0114). 100 ppm: below it a component is a trace in the usual
+#: sense (an impurity specification, a drying residue) and shifts the other mole fractions by less
+#: than the simulator's own tolerance; above it, a component is a participant (it dissolves,
+#: reacts, sets a dew point or a phase split) and leaving it out changes the answer.
+EXCLUDE_LIMIT = 1e-4
 #: Property packages with binary interaction parameters (kij) that simulation.yaml can set.
 EOS_PACKAGES = ("Peng-Robinson (PR)", "Peng-Robinson 1978 (PR78)", "Soave-Redlich-Kwong (SRK)")
 
@@ -427,6 +433,9 @@ class Translation:
     #: Unit id -> ``{"basis", "source", "operating_basis"}`` (:data:`UNIT_BASIS`, the spec's
     #: ``basis``, ``basis_source`` and ``operating_basis``): not part of the model.
     bases: dict[str, dict[str, Any]] = field(default_factory=dict)
+    #: Component ids ``exclude_components`` left out of the simulated component set: a run
+    #: writes no composition value for them (:func:`.run._values`).
+    excluded: list[str] = field(default_factory=list)
 
 
 def fingerprint(model: dict[str, Any]) -> str:
@@ -990,6 +999,21 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
     streams_by_id = {s.id: s for s in fs.streams}
     streams: list[dict[str, Any]] = []
     used: set[str] = set()
+    left_components = {x.component: k for k, x in enumerate(sim.exclude_components)}
+    #: excluded component -> (largest mole fraction in a simulated feed, its stream)
+    peak: dict[str, tuple[float, str]] = dict.fromkeys(left_components, (0.0, ""))
+    removed: dict[str, float] = dict.fromkeys(left_components, 0.0)  # kg/h
+    feed_mass = 0.0  # kg/h, what the simulated feeds carry in the flowsheet
+    for name, k in left_components.items():
+        if name not in comps:
+            add(
+                "error",
+                "sim-exclude-refused",
+                f"exclude_components: {name} is not in process/materials.yaml",
+                (SIMULATION_FILE, ["exclude_components", k, "component"]),
+                [name],
+                "name a component id of process/materials.yaml",
+            )
     for stream in feeds:
         i = index[stream.id]
         state = stream.state.get(case)
@@ -1039,6 +1063,51 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
             )
             continue
         assert kelvin is not None and kpa is not None and flows.total is not None and fractions
+        mass = flows.total
+        over = []
+        for name in left_components:
+            x = fractions.get(name, 0.0)
+            if x > peak[name][0]:
+                peak[name] = (x, stream.id)
+            if x > EXCLUDE_LIMIT:
+                over.append(f"{name} ({x:.3g})")
+        if over:
+            add(
+                "error",
+                "sim-exclude-refused",
+                f"feed stream {stream.id} ({case}) carries {', '.join(over)}: above the "
+                f"{EXCLUDE_LIMIT:g} mole fraction a left-out component may have; it is a "
+                "participant, not a trace",
+                (FLOWSHEET_FILE, ["streams", i, "state", case]),
+                [stream.id, *(n for n in left_components if fractions.get(n, 0.0) > EXCLUDE_LIMIT)],
+                "keep the component in the simulation (remove it from exclude_components) and "
+                "deal with what that refuses, or narrow `exclude:` so the stream does not enter "
+                "the simulated part; never change a design value to pass the translation",
+            )
+            continue
+        if left_components:
+            carried = flows.components or {}
+            lost = {n: carried.get(n) for n in left_components if fractions.get(n, 0.0) > 0}
+            if any(v is None for v in lost.values()):
+                add(
+                    "error",
+                    "sim-exclude-refused",
+                    f"feed stream {stream.id} ({case}): the mass of "
+                    f"{', '.join(n for n, v in lost.items() if v is None)} cannot be taken out "
+                    "of the feed (its mass flow by component is not known)",
+                    (FLOWSHEET_FILE, ["streams", i, "state", case]),
+                    [stream.id],
+                    "give the molar masses in process/materials.yaml",
+                )
+                continue
+            for n, v in lost.items():
+                removed[n] += v or 0.0
+            mass -= sum(v or 0.0 for v in lost.values())
+            # each left-out fraction is at most EXCLUDE_LIMIT here, so the rest is not empty
+            rest = {k: v for k, v in fractions.items() if k not in left_components}
+            total = sum(rest.values())
+            fractions = {k: v / total for k, v in rest.items()}
+        feed_mass += flows.total
         used |= set(fractions)
         streams.append(
             {
@@ -1047,11 +1116,40 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
                 "feed": {
                     "temperature_K": kelvin,
                     "pressure_Pa": kpa * 1000.0,
-                    "mass_flow_kg_s": flows.total / 3600.0,
+                    "mass_flow_kg_s": mass / 3600.0,
                     "mole_fractions": fractions,
                 },
             }
         )
+    for sid in out.outlets if left_components else []:
+        # the same limit over every stream the simulation calculates that carries a flowsheet
+        # composition (a recycle, a purge, a column's bottoms: a trace can concentrate there)
+        inner = streams_by_id[sid].state.get(case)
+        fractions = (
+            _mole_fractions(inner.composition, comps) if inner and inner.composition else None
+        )
+        over = []
+        for name in left_components:
+            x = (fractions or {}).get(name, 0.0)
+            if x > peak[name][0]:
+                peak[name] = (x, sid)
+            if x > EXCLUDE_LIMIT:
+                over.append(f"{name} ({x:.3g})")
+        if over:
+            add(
+                "error",
+                "sim-exclude-refused",
+                f"stream {sid} ({case}) inside the simulated part carries {', '.join(over)}: "
+                f"above the {EXCLUDE_LIMIT:g} mole fraction a left-out component may have; the "
+                "component concentrates here, so it is a participant, not a trace",
+                (FLOWSHEET_FILE, ["streams", index[sid], "state", case]),
+                [
+                    sid,
+                    *(n for n in left_components if (fractions or {}).get(n, 0.0) > EXCLUDE_LIMIT),
+                ],
+                "keep the component in the simulation (remove it from exclude_components), or "
+                "narrow `exclude:`; never change a design value to pass the translation",
+            )
     streams += [{"id": s, "kind": "material", "feed": None} for s in out.outlets]
     recycles = [
         {"stream": sid, "guess": _guess(process, streams_by_id[sid], case, comps, sim)}
@@ -1067,6 +1165,24 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
         if u["type"] in (*REACTORS.values(), KINETIC):
             used |= set(u["spec"].get("components", []))
             used |= {n for r in u["spec"].get("reactions", []) for n in r["stoichiometry"]}
+    for u in units:
+        spec = u["spec"]
+        named = {n for r in spec.get("reactions", []) for n in r["stoichiometry"]}
+        # a Gibbs reactor's species set: what it can form is what DWSIM minimises over
+        named |= set(spec.get("components", []))
+        named |= {spec.get("light_key"), spec.get("heavy_key"), *spec.get("recoveries", {})}
+        named |= {(spec.get(e) or {}).get("component") for e in ("condenser_spec", "reboiler_spec")}
+        for name in sorted(n for n in named if n in left_components):
+            add(
+                "error",
+                "sim-exclude-refused",
+                f"{u['id']} ({u['type']}) names {name}, which exclude_components leaves out: "
+                "a component a unit's specification names (a reactor's species, a reaction, a key "
+                "component, a recovery) takes part in the simulation",
+                at(u["id"]),
+                [u["id"], name],
+                f"remove {name} from exclude_components, or from the unit's specification",
+            )
     unknown = sorted(n for n in used if n not in comps)
     for name in unknown:
         add(
@@ -1116,6 +1232,26 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
         if c.id in used
     ]
     _user_compounds(process, sim, units, compounds, add)
+    out.excluded = sorted(left_components)
+    for name, k in left_components.items():
+        if name not in comps:
+            continue
+        x, where = peak[name]
+        reason = sim.exclude_components[k].reason.strip()
+        share = removed[name] / feed_mass if feed_mass else 0.0
+        add(
+            "warning",
+            "sim-exclude-component",
+            f"{name} is left out of the simulated components ({case}): largest mole fraction "
+            + (f"{x:.3g} in {where}" if where else "0 (no simulated feed carries it)")
+            + f"; {removed[name]:.4g} kg/h ({share * 1e6:.3g} ppm by mass of the {feed_mass:.6g} "
+            "kg/h the simulated feeds carry in the flowsheet) is not simulated, so the "
+            f"simulated flows sum to that much less than the flowsheet's. Reason: {reason}",
+            (SIMULATION_FILE, ["exclude_components", k]),
+            [name, *([where] if where else [])],
+            "the flowsheet keeps the component and its values; the run writes none for it "
+            "(ADR 0114)",
+        )
     # no property package of the route models ions: a salt, acid or base in water would be
     # computed as a neutral molecule (electrolytes.yml: apparent_electrolytes, and by formula
     # ionic_elements)
@@ -1172,6 +1308,8 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
         "units": units,
         "recycles": recycles,
     }
+    if left_components:  # a model without them keeps the fingerprint it had before
+        out.model["excluded_components"] = sorted(left_components)
     if pairs:  # a model without them keeps the fingerprint it had before
         # in a fixed order: reordering the list or a pair changes nothing
         out.model["interaction_parameters"] = sorted(pairs, key=lambda q: q["components"])
@@ -1472,7 +1610,12 @@ def _guess(
     if total is not None:
         guess["mass_flow_kg_s"] = total / 3600.0
     if state.composition is not None:
-        guess["mole_fractions"] = _mole_fractions(state.composition, comps)
+        left = {x.component for x in sim.exclude_components}
+        fractions = _mole_fractions(state.composition, comps)
+        if fractions and left:  # the guess names the simulated components only
+            rest = {k: v for k, v in fractions.items() if k not in left}
+            fractions = {k: v / sum(rest.values()) for k, v in rest.items()} if rest else None
+        guess["mole_fractions"] = fractions
     guess = {k: v for k, v in guess.items() if v is not None}
     return guess or None
 
