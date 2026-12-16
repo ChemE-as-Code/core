@@ -14,6 +14,8 @@ from typer.testing import CliRunner
 
 from chemeascode.domains.process.simulation import record
 from chemeascode.domains.process.simulation.crosscheck import (
+    _describe,
+    _flagged,
     boundary_streams,
     check_crosscheck,
     clear_calculated,
@@ -189,6 +191,33 @@ def test_record_compares_the_second_run_with_the_plant(plant):
     assert str(seen["copy"]) not in json.dumps(data)
     text = (plant / report_file(LABEL)).read_text("utf-8")
     assert "# Cross-check `second`" in text and "| S2 | 400 / 410 | 500 / 480 |" in text
+
+
+def _fraction(plant: float, crosscheck: float) -> dict:
+    return {
+        "stream": "S11",
+        "quantity": "composition",
+        "component": "BIPH",
+        "unit": "1",
+        "provenance": "calculated",
+        "plant": plant,
+        "crosscheck": crosscheck,
+        "difference": crosscheck - plant,
+        "relative": (crosscheck - plant) / plant if plant else None,
+    }
+
+
+def test_a_small_fraction_is_listed_when_it_differs_by_a_large_share():
+    # hda-1's reactor effluent: 65 % more biphenyl, far below 0.01 in absolute terms (ADR 0113)
+    row = _fraction(0.000942, 0.00155)
+    assert _flagged(row)
+    assert "(+64.5 % of the plant's)" in _describe(row)
+    assert _flagged(_fraction(0.0, 0.002))
+    assert "(next to none in the plant)" in _describe(_fraction(0.0, 0.002))
+    assert "(next to none in the plant)" in _describe(_fraction(9.8e-10, 0.0062))
+    assert not _flagged(_fraction(0.000942, 0.0011))  # +17 %: within the share
+    assert not _flagged(_fraction(0.0002, 0.0008))  # +300 %, but a trace in both runs
+    assert _flagged(_fraction(0.5, 0.52)) and not _flagged(_fraction(0.5, 0.505))
 
 
 def test_record_needs_a_plant_run(plant):
