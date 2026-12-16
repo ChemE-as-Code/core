@@ -63,6 +63,17 @@
 
 ### Added
 
+- `simulator: project-worker` runs a plant's own dynamic model through the portable `worker:`
+  block of ADR 0072, which had no registered backend until now (core#552, ADR 0116). The run is
+  recorded in full — the model, its files and its options hashed, the outcome, the messages, the
+  findings, the `cheme/trajectory/v1` manifest and the evidence folder — and it **publishes no
+  stream value**: a dynamic model of one unit is not a steady flowsheet's case, and the step
+  between them is a design decision rather than a unit conversion, so a worker that returns
+  stream values is refused, naming them. `ProjectAdapter.publication` takes `none` for that.
+  Such a run reaches no maturity level, and `cheme maturity` now says why on every `predictive`
+  requirement it cannot meet, instead of reading as a run that failed. No `.fmu` is staged and no
+  FMI runtime is imported: a plant whose model is an FMU drives it from its own module.
+  `examples/process-project-worker` is a standard-library worker that shows the whole exchange.
 - `cheme mtp` writes a Module Type Package (VDI/VDE/NAMUR 2658, IEC 63280) from the plant's own
   files (core#562, ADR 0117). A plant already holds what an MTP describes -- a sequence per mode
   is a service's procedure, a loop's targets are its parameters, its measurements are the process

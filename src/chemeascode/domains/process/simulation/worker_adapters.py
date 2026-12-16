@@ -24,7 +24,12 @@ class ProjectAdapter:
     id: str
     title: str
     modes: tuple[str, ...] = ("dynamic", "steady-state")
-    publication: Literal["measured", "molecular"] = "measured"
+    #: What a run of this adapter publishes into the flowsheet: ``measured``
+    #: (``state.<case>.calculated.<quantity>`` in a measured basis), ``molecular`` (the
+    #: flowsheet's own units) or ``none`` -- the run is recorded with its evidence and
+    #: trajectory and no stream cell is written, and a result that carries stream values is
+    #: refused (ADR 0116).
+    publication: Literal["measured", "molecular", "none"] = "measured"
     configuration_name: str = "worker"
     interpreter_variable: str = "CHEME_WORKER_PYTHON"
     #: Whether a worker finding's ``line`` is a line of process/simulation.yaml (the adapter

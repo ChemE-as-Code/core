@@ -163,4 +163,5 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0113](0113-the-primary-simulator-and-settling-cross-check-differences.md) | The primary simulator, and settling cross-check differences | Proposed | 2026-12-16 |
 | [0114](0114-leaving-trace-components-out-of-a-simulation.md) | Leaving trace components out of a simulation, with a reason | Proposed | 2026-12-16 |
 | [0115](0115-the-api-file-cap-is-an-option-and-a-refused-model-is-reported.md) | The API's file cap is an option, and a refused layout model is reported | Accepted | 2026-12-16 |
+| [0116](0116-a-plants-own-dynamic-model-runs-as-a-project-worker-and-publishes-no-stream.md) | A plant's own dynamic model runs as a project worker, and publishes no stream value | Accepted | 2026-12-16 |
 | [0117](0117-the-module-type-package-is-declared-in-mtp-yaml-and-core-writes-the-manifest.md) | The module type package is declared in `mtp.yaml`, and core writes the manifest itself | Accepted | 2026-12-16 |

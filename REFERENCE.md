@@ -2335,6 +2335,16 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   Both modes execute trusted project code. `CHEME_QSDSAN_PYTHON` overrides the optional
   `CHEME_WORKER_PYTHON` fallback. The module receives JSON request and response file paths.
 
+  `simulator: project-worker` runs the plant's **own** dynamic model through the same interface,
+  configured by the portable `worker:` block (ADR 0116; `mode: dynamic` only). It is the one
+  simulator that writes nothing into the flowsheet: the run, its fingerprints, its outcome, its
+  trajectory and its evidence are recorded, and a worker that returns stream values is refused,
+  naming them — a dynamic model of one unit is not a steady flowsheet's case, and the step
+  between them is a design decision. Such a run raises no maturity level, and `cheme maturity`
+  says so on each `predictive` requirement it cannot meet. Core stages no `.fmu` and imports no
+  FMI runtime: a plant whose model is an FMU drives it from its declared module. See
+  `examples/process-project-worker`.
+
   `--check` runs against disposable staged inputs. `--fill` records accepted results in
   `process/simulation-run.json`, publishes the measured quantities in
   `state.<case>.calculated` in their original units and archives evidence under
