@@ -363,6 +363,15 @@ cross-checks an Aspen plant in DWSIM the same way.
 | `cheme.process-crosscheck-not-converged` | warning | the second simulator did not converge |
 | `cheme.process-crosscheck-deviation` | info | a value differs beyond the listing threshold |
 
+A listed difference is an open question, whichever simulator is primary
+([ADR 0113](../adr/0113-the-primary-simulator-and-settling-cross-check-differences.md)). On a
+unit sized or costed from the value, the plant records it in `DESIGN.md` as property data,
+model choice or convention. Property data is settled with measured data, fitted into the
+primary model, and until then Aspen's result is the working reference. A model choice is
+settled with the better model. Equipment sized from an open difference uses the more
+demanding of the two results. Aspen may become a plant's primary simulator once an engineer
+has reviewed its model, and the plant states that rerunning it then needs a licence.
+
 ## Aspen Dynamics (later release)
 
 `simulator: aspen-dynamics` will take a pressure-driven `.dynf` that the engineer has
