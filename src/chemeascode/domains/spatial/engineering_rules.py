@@ -90,7 +90,19 @@ Rules (``cheme.layout-...``, level):
   ``ladder_clearance_m`` from its rails. Key ``<steel>+<road, zone, tag or ladder>``;
 - ``support-stub`` (warning): a declared support ``stub`` taller than ``support_stub_max_m``
   (key ``<stub>+height``), or standing on the support steel of another line (the crossbar of a
-  T-post laid out for another line; key ``<stub>+<that support>``).
+  T-post laid out for another line; key ``<stub>+<that support>``);
+- ``pipe-rise`` (warning): a route whose highest point is more than ``pipe_rise_m`` above
+  everything that entitles it to be there: its own two ends (a nozzle up a structure, an open
+  vent end), the top tier of every rack it runs on, the area's pipe-way
+  (``local_elevation_m``), the headroom over a road (``headroom_road_m``) and the elevation,
+  tier, via points or pinned route the line asks for in ``piping/routing.yaml``. A pipe climbs
+  over both of its ends to cross something; one that climbs far over everything there is to
+  cross found no path at the elevation it belongs at, usually because what anchors it is in the
+  wrong place (a utility header whose only anchor is a far battery limit is laid on the rack at
+  that end, and its branches then run across the plant). The detour of such a route is no
+  signal: a route that goes 10 m up and 260 m across can be shorter than three times the
+  distance between its ends, while a legitimate rack route around a structure is longer than
+  that.
 """
 
 from __future__ import annotations
@@ -1602,6 +1614,77 @@ class EngineeringRules:
                     key=f"{post['id']}+{thing}",
                 )
 
+    def pipe_rise(self) -> None:
+        """A route that climbs far over both of its own ends and over everything it is entitled
+        to run on (see the module text)."""
+        from chemeascode.domains.spatial.model_rules import _pipe_box
+
+        rules = self.base.rules
+        limit = self.criteria.pipe_rise_m
+        rack_top = {
+            rack["id"]: max(rack["levels"])
+            for rack in self.model.get("racks", [])
+            if rack.get("levels")
+        }
+        intent: dict[tuple[str, str | None], float] = {}
+        for entry in getattr(self.base.routing, "lines", None) or ():
+            said = [z for _, _, z in entry.via] + [z for _, _, z in entry.route or ()]
+            if entry.elevation is not None:
+                said.append(entry.elevation)
+            if entry.tier is not None:
+                said.append(entry.tier)
+            if said:
+                intent[(entry.line.strip(), entry.segment)] = max(said)
+        for pipe in self.base.pipes:
+            points = [tuple(p) for p in pipe["points"]]
+            if len(points) < 2:
+                continue
+            top = max(p[2] for p in points)
+            # Everything that entitles this route to be where it is: its own ends (a nozzle high
+            # on a structure, an open vent end), the racks it runs on, the area's pipe-way, the
+            # headroom over a road it may cross, and what the engineer asked for by hand.
+            allowed = [
+                (max(points[0][2], points[-1][2]), "its higher end"),
+                (rules.local_elevation_m, "the pipe-way"),
+                (rules.headroom_road_m, "the headroom over a road"),
+            ]
+            allowed += [
+                (rack_top[r], f"the top tier of {r}")
+                for r in pipe.get("racks") or []
+                if r in rack_top
+            ]
+            keys = (
+                (pipe["line"], pipe["id"]),
+                (pipe["line"], pipe["segment"]),
+                (pipe["line"], pipe.get("segment_number")),
+                (pipe["line"], None),
+            )
+            for key in keys:
+                if key in intent:
+                    allowed.append((intent[key], "its routing intent"))
+                    break
+            reference, what = max(allowed)
+            rise = top - reference
+            if rise <= limit + 1e-6:
+                continue
+            self.add(
+                "warning",
+                "pipe-rise",
+                f"pipe {pipe['id']} ({pipe['line']}) climbs to {top:.1f} m, {rise:.1f} m over "
+                f"{what} ({reference:.1f} m; > {limit:g} m): nothing it connects to, runs on or "
+                f"crosses stands that high (routed {pipe.get('method') or 'direct'}, "
+                f"{pipe.get('length', 0.0):.0f} m)",
+                [pipe["id"]],
+                _pipe_box(pipe),
+                "a route over the plant means the router found no path at the elevation this "
+                "line belongs at: check what anchors it in piping/routing.yaml -- a header whose "
+                "only anchor is a far battery limit is laid on the rack at that end, and its "
+                "branches then have nowhere to go. Declare a battery_limit in the area the line "
+                "serves, give it a rack or via points, or pin the route",
+                key=pipe["id"],
+                measured=rise,
+            )
+
     def support_stub(self) -> None:
         """A declared stub taller than ``support_stub_max_m``, or standing on the support steel
         of another line (see the module text)."""
@@ -1665,6 +1748,7 @@ class EngineeringRules:
         self.building_spacing()
         self.steel_in_way()
         self.support_stub()
+        self.pipe_rise()
 
 
 #: Zone kinds that support steel keeps out of (crane pads and laydowns, escape routes, kept-clear
