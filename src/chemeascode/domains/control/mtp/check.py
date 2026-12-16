@@ -248,8 +248,31 @@ def _elements(
                     "mark the one the module runs when the orchestration layer chooses none",
                 )
             )
+
+    def check_unit(owner: str, element: Any) -> None:
+        """MTP has a code for a unit that is not known when the package is written (1998), so a
+        value without one is written rather than refused -- but an interface whose values carry
+        no unit is not finished."""
+        if getattr(element, "kind", "") == "analogue" and getattr(element, "unit", None) is None:
+            findings.append(
+                _finding(
+                    "info",
+                    "incomplete",
+                    f"{owner} of {module.id} has no unit, so it carries MTP's 1998 ('not known "
+                    "during configuration')",
+                    [module.id, element.id],
+                    "give it the unit of the loop or instrument it answers to; a target without "
+                    "a unit is cheme.control-unit on that loop, and fixing it there fixes both",
+                )
+            )
+
+    for service in module.services:
+        for procedure in service.procedures:
+            for element in (*procedure.parameters, *procedure.reports):
+                check_unit(f"{service.id}.{procedure.id}.{element.id}", element)
     for value in module.process_values:
         check_from(f"process value {value.id}", value)
+        check_unit(f"process value {value.id}", value)
         if value.kind == "analogue" and (value.minimum is None or value.maximum is None):
             findings.append(
                 _finding(

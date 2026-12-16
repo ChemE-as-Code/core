@@ -106,6 +106,37 @@ def test_what_propose_prints_is_a_valid_declaration(plant):
     assert model.typical[0].services[0].procedures[0].parameters[0].unit == "kg/h"
 
 
+def test_a_proposal_is_valid_even_when_the_loops_give_no_units(plant):
+    """A loop whose targets carry no unit is common (cheme.control-unit says so), and the
+    proposal must still be a declaration a person can paste in: MTP has a code for a unit that is
+    not known yet (1998), so the value is written and reported, not refused."""
+    from chemeascode.domains.control.mtp.propose import as_yaml
+
+    loops = plant / "control" / "loops.yaml"
+    loops.write_text(
+        loops.read_text(encoding="utf-8").replace(", unit: kg/h", "").replace(", unit: '%'", ""),
+        encoding="utf-8",
+    )
+    text = as_yaml(propose(Workspace(plant)))
+    model = ModuleTypePackages.model_validate(yaml.safe_load(text))
+    assert model.typical[0].process_values[0].unit is None
+    # and the declaration in the repository says so, once it is there
+    unit_findings = [
+        f for f in findings() if f["rule"] == "cheme.mtp-incomplete" and "1998" in f["message"]
+    ]
+    assert not unit_findings, "the example's own values do carry units"
+
+
+def test_a_value_without_a_unit_is_reported(plant):
+    path = plant / "control" / "mtp.yaml"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("\n        unit: kg/h\n", "\n", 1),
+        encoding="utf-8",
+    )
+    found = [f for f in findings() if "1998" in f["message"]]
+    assert found and found[0]["rule"] == "cheme.mtp-incomplete"
+
+
 def test_propose_says_why_there_is_nothing_to_propose(plant):
     (plant / "control" / "loops.yaml").unlink()
     (plant / "control" / "sequences.yaml").unlink()

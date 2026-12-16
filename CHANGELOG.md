@@ -84,7 +84,10 @@
   one check of interoperability that means anything -- through the new optional extra `mtp`
   (Python 3.13 or newer); no code path imports it, and writing an MTP needs no extra at all.
   `examples/control-mtp` is a dosing module, its proposal, and the narrower interface declared
-  from it.
+  from it. A value whose unit nobody has stated carries MTP's own code for that (1998, "not
+  known during configuration") and is reported; `propose` never guesses one from what a loop
+  controls, because a flow may be mass, volume or standard volume and a guess would be
+  accepted without anybody deciding it.
 - `cheme.layout-pipe-rise` (warning) reports a route that climbs over the plant: one whose
   highest point is more than `pipe_rise_m` (5 m, ASSUMED) above everything that entitles it to
   be there -- its own two ends, the top tier of every rack it runs on, the area's pipe-way, the

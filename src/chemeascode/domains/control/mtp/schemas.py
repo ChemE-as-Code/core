@@ -104,7 +104,9 @@ class Parameter(Strict):
     title: str = ""
     kind: ValueKind = "analogue"
     unit: UnitText | None = Field(
-        default=None, description="Its unit; analogue parameters need one."
+        default=None,
+        description="Its unit; without one an analogue value carries MTP's 1998, 'not known "
+        "during configuration' (cheme.mtp-incomplete).",
     )
     minimum: float | None = Field(default=None, description="Lower limit the module accepts.")
     maximum: float | None = Field(default=None, description="Upper limit the module accepts.")
@@ -122,8 +124,6 @@ class Parameter(Strict):
 
     @model_validator(mode="after")
     def _limits(self) -> Parameter:
-        if self.kind == "analogue" and self.unit is None:
-            raise ValueError(f"parameter {self.id}: an analogue parameter needs a unit")
         if self.kind != "analogue" and (self.minimum is not None or self.maximum is not None):
             raise ValueError(f"parameter {self.id}: only an analogue parameter has limits")
         if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
@@ -151,12 +151,6 @@ class Report(Strict):
     notes: str = ""
 
     _check_id = field_validator("id")(classmethod(lambda cls, v: _element(v)))
-
-    @model_validator(mode="after")
-    def _unit(self) -> Report:
-        if self.kind == "analogue" and self.unit is None:
-            raise ValueError(f"report value {self.id}: an analogue value needs a unit")
-        return self
 
 
 class Procedure(Strict):
@@ -235,8 +229,6 @@ class ProcessValue(Strict):
 
     @model_validator(mode="after")
     def _scale(self) -> ProcessValue:
-        if self.kind == "analogue" and self.unit is None:
-            raise ValueError(f"process value {self.id}: an analogue value needs a unit")
         if self.minimum is not None and self.maximum is not None and self.minimum > self.maximum:
             raise ValueError(f"process value {self.id}: minimum is above maximum")
         return self

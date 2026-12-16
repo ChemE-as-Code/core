@@ -48,8 +48,9 @@ that design and decides what of it crosses the boundary.
    digits and underscores, starting with a letter. Keep the tag in `from:` and `source:`.
 5. **Write the parameters.** Each with `kind` (analogue, digital, string), `unit`, `minimum`,
    `maximum` and `default` where the plant gives them. The limits are what the module *accepts* —
-   not the loop's alarm limits, though they often start there. An analogue parameter without a
-   unit is refused.
+   not the loop's alarm limits, though they often start there. A value whose unit is not stated
+   carries MTP's 1998 ("not known during configuration") and is reported; fix it on the loop,
+   where the unit belongs, not here.
 6. **Write the process values** the module publishes (`direction: out`) or accepts
    (`direction: in`), each with its scale: an analogue value is read against `minimum` and
    `maximum` (MTP's `VSclMin`/`VSclMax`), and one without them is `cheme.mtp-incomplete`.
@@ -84,8 +85,9 @@ that design and decides what of it crosses the boundary.
   an error — answer it in `notes`, do not silence it by exposing more.
 - `cheme.mtp-unused`, `cheme.mtp-unresolved`, `cheme.mtp-stale` (info).
 
-A unit cheme-as-code cannot map to an MTP unit identifier is written as 1998 ("not known during
-configuration") with the unit in the description, and `cheme mtp build` says so. A **gauge**
+A unit cheme-as-code cannot map to an MTP unit identifier -- and a value whose unit nobody has
+stated -- is written as 1998 ("not known during configuration") with whatever unit there is in
+the description, and said so by `cheme mtp build` and `cheme.mtp-incomplete`. A **gauge**
 pressure has no identifier of its own and is written as the absolute code with "gauge" in the
 description: an orchestration layer reading the code alone is wrong by one atmosphere, so either
 declare the value absolute or agree the code with the receiver.

@@ -134,9 +134,18 @@ nothing.
 
 MTP carries a unit as a numeric identifier. cheme-as-code maps the units its own documents use
 (`VDI/VDE/NAMUR 2658`'s list) and writes `1998` — "not known during configuration" — for any
-other, with the unit text in the value's description. A **gauge** pressure has no identifier of
-its own: it is written as the absolute code with "gauge" in the description and reported, because
-an orchestration layer reading the code alone would be wrong by one atmosphere.
+other, with the unit text in the value's description.
+
+A value whose unit is not stated at all is written the same way, and reported as
+`cheme.mtp-incomplete`, rather than refused: the standard has a code for exactly that case, and a
+loop whose targets carry no unit is already `cheme.control-unit` on the loop, which is where the
+unit belongs. `cheme mtp propose` never guesses a unit from what a loop controls — a flow may be
+mass, volume or standard volume, and a unit proposed from the word would be accepted without
+anybody deciding it.
+
+A **gauge** pressure has no identifier of its own: it is written as the absolute code with
+"gauge" in the description and reported, because an orchestration layer reading the code alone
+would be wrong by one atmosphere.
 
 ## `--verify`
 
@@ -173,7 +182,7 @@ it.
 | `cheme.mtp-ref` | error | an instance whose `typical` is not declared — nothing can be written for it |
 | `cheme.mtp-duplicate` | error | one node identifier addressed by two modules, or an `items:` override naming no declared element |
 | `cheme.mtp-unknown` | warning | a `from:` naming a sequence, loop, instrument, tag, interlock or operation the plant does not hold |
-| `cheme.mtp-incomplete` | info | a type without manufacturer, product or version; an instance without endpoint or namespace; a service whose procedures take no parameter; an analogue value without a scale |
+| `cheme.mtp-incomplete` | info | a type without manufacturer, product or version; an instance without endpoint or namespace; a service whose procedures take no parameter; an analogue value without a unit or without a scale |
 | `cheme.mtp-difference` | info | an element `propose` would propose today that the declaration does not expose — **not** an error |
 | `cheme.mtp-unused` | info | a module type no instance is of |
 | `cheme.mtp-unresolved` | info | an open point the declaration states |

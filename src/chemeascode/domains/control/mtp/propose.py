@@ -31,14 +31,6 @@ from typing import Any
 
 from chemeascode.foundation.workspace import Workspace
 
-#: What a loop's variable measures, as an MTP unit, where the loop itself gives none.
-_VARIABLE_UNIT = {
-    "flow": "kg/h",
-    "level": "%",
-    "temperature": "degC",
-    "pressure": "bar{g}",
-    "speed": "1/min",
-}
 #: The MTP procedure name of a sequence mode.
 _MODE_NAME = {
     "startup": "Startup",
@@ -101,11 +93,17 @@ def _target(targets: list[Any], kind: str) -> Any:
 
 
 def _unit(loop: Any) -> str | None:
-    """The unit of what *loop* controls: its setpoint's, else its variable's usual one."""
+    """The unit *loop* states for what it controls, or None.
+
+    A unit is never guessed from the variable: a flow may be mass, volume or standard volume, and
+    one proposed from the word would be accepted without anybody deciding it. A value with no unit
+    is written with MTP's 1998 and reported (``cheme.mtp-incomplete``), which points at the loop
+    where the unit belongs.
+    """
     for target in loop.targets:
         if target.unit:
             return target.unit
-    return _VARIABLE_UNIT.get(loop.variable or "")
+    return None
 
 
 class _Proposer:
@@ -163,9 +161,16 @@ class _Proposer:
                 "sequences": list(self.sequences),
                 "interlocks": list(self.interlocks),
                 "why": "the whole plant (process/narrative.md declares no sections)",
-                "title": "",
+                "title": self._plant_name(),
             }
         ]
+
+    def _plant_name(self) -> str:
+        """The plant's own name, for the one type a sectionless plant proposes."""
+        try:
+            return self.workspace.config().name
+        except Exception:  # noqa: BLE001  (validate reports a plant.yaml that does not read)
+            return ""
 
     def _typical(self, group: dict[str, Any]) -> None:
         type_id = group["id"]
