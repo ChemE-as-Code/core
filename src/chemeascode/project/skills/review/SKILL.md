@@ -82,7 +82,7 @@ check goes under "Not checked" in the record.
      `-operability`, `-access-enclosed`, `-access-unconnected`, `-escape-ways`,
      `-escape-travel`, `-ladder-clearance`, `-walkway-riser`, `-landing-width`, `-egress-zone`, `-operator-unknown`, `-lifting`,
      `-laydown`, `-pad-overlap`, `-spacing`, `-building-spacing`, `-zone-source`, `-support-stub`,
-     `-steel-in-way`, and the
+     `-steel-in-way`, `-pipe-rise`, and the
      tray rules `-tray-zone`, `-tray-span`),
      platforms, stairs, ladders, valve access platforms (`VP-<valve tag>`), support steel
      (`support_steel`) and penetrations `review_needed`, and every `layout-pipe-disconnected`
@@ -97,6 +97,15 @@ check goes under "Not checked" in the record.
      you doubt (`--crop X0,Y0,X1,Y1`). Name each PNG in the record (the `layout-3d` gate looks
      for the plan and the sections there): `build/layout-plan.png`,
      `build/layout-section-y68.png`, ...;
+   - **the routes that climb, and the longest routes**: `cheme layout report` lists the ten
+     routes that climb farthest above their own two ends, and the ten longest, each with its
+     top, the higher of its ends and the climb between them. Say in the record what the ten
+     climbing routes are and why each climbs (a crossing over a road or a rack, a vent riser).
+     It is ranked by the climb and not by elevation on purpose: a plant's highest routes are
+     the ones whose ends are high, and they hide the one that is high for no reason.
+     A pipe over the plant is the signature of a header anchored in the wrong area, and it
+     is cheap to miss: it is a handful of segments among hundreds, it draws as a thin line in
+     plan, and the length it adds to the take-off looks like a plant that is simply large;
    - check against the design basis and `DESIGN.md`: separations kept (measured with
      `cheme show <tag> --layout`, never estimated), roads and fire access, the air intake
      upwind of vents, pumps near their suction source, maintenance envelopes free, every
