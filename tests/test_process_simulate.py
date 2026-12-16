@@ -1831,3 +1831,239 @@ def test_dwsim_drains_without_condensate(plant):
     assert not [f for f in result.findings if f.level in ("error", "warning")], result.findings
     assert _state(plant, "S3")["flow"]["value"] == pytest.approx(1000.0, abs=0.1)
     assert _state(plant, "C1")["flow"]["value"] == pytest.approx(0.0, abs=0.01)
+
+
+# -- exclude_components (ADR 0114) ----------------------------------------------------------------
+
+REASON = "4 ppm mole trace from the drying; takes no part in the chemistry (D-007)"
+
+
+def _wet_feed(ws: Workspace, water: float = 4e-6, reason: str | None = REASON) -> None:
+    """The example's feed with 1 % HCl and *water* of H2O: with water, an electrolyte."""
+
+    def materials(d):
+        d["components"] += [
+            {"id": "H2O", "name": "Water", "formula": "H2O", "cas": "7732-18-5",
+             "molar_mass": 18.0},
+            {"id": "HCL", "name": "Hydrogen chloride", "formula": "HCl", "cas": "7647-01-0",
+             "molar_mass": 36.461},
+        ]  # fmt: skip
+
+    def flowsheet(d):
+        values = {"N2": 0.7712 - water, "O2": 0.2096, "AR": 0.0092, "HCL": 0.01, "H2O": water}
+        d["streams"][0]["state"]["design"]["composition"]["values"] = values
+
+    _edit(ws, "process/materials.yaml", materials)
+    _edit(ws, "process/flowsheet.yaml", flowsheet)
+    if reason is not None:
+        entry = {"component": "H2O", "reason": reason}
+        _edit(ws, "process/simulation.yaml", lambda d: d.update(exclude_components=[entry]))
+
+
+def _rules(found, level):
+    return [f for f in found.findings if f.level == level]
+
+
+def test_without_exclude_components_a_wet_electrolyte_is_refused(plant):
+    _wet_feed(plant, reason=None)
+    found = _model(plant)
+    assert found.model is None
+    assert [f.rule for f in _rules(found, "error")] == ["cheme.process-sim-electrolyte"]
+
+
+def test_exclude_components_leaves_a_trace_out_of_the_simulation_only(plant):
+    _wet_feed(plant)
+    flowsheet = (plant.root / "process/flowsheet.yaml").read_text(encoding="utf-8")
+    found = _model(plant)
+    assert not _rules(found, "error") and found.model is not None
+    assert [c["cas"] for c in found.model["compounds"]] == [
+        "7727-37-9", "7782-44-7", "7440-37-1", "7647-01-0",
+    ]  # fmt: skip
+    feed = found.model["streams"][0]["feed"]
+    assert "H2O" not in feed["mole_fractions"]
+    assert sum(feed["mole_fractions"].values()) == pytest.approx(1.0)
+    # the retained components keep their flowsheet flow: only the water's mass is removed
+    process, _ = load_process(plant.root)
+    kept = 1000 - 1000 * 4e-6 * 18.0 / (
+        0.7712 * 28.014 + 0.2096 * 31.998 + 0.0092 * 39.948 + 0.01 * 36.461 + 4e-6 * 18.0
+    )  # fmt: skip
+    assert feed["mass_flow_kg_s"] * 3600 == pytest.approx(kept, rel=1e-3)
+    assert feed["mass_flow_kg_s"] * 3600 < 1000
+    # the finding names the component, its largest mole fraction, the mass and the reason
+    [info] = [f for f in found.findings if f.rule == "cheme.process-sim-exclude-component"]
+    assert info.level == "warning" and info.file == "process/simulation.yaml" and info.line
+    assert info.ids == ["H2O", "S1"]
+    assert "4e-06 in S1" in info.message and "kg/h" in info.message and REASON in info.message
+    # the flowsheet is not touched, and the fingerprint follows the exclusion
+    assert (plant.root / "process/flowsheet.yaml").read_text(encoding="utf-8") == flowsheet
+    assert process.flowsheet.streams[0].state["design"].composition.values["H2O"] == 4e-6
+    assert found.excluded == ["H2O"] and found.fingerprint
+
+
+def test_fill_writes_no_value_for_an_excluded_component(plant):
+    _wet_feed(plant)
+    # the template lists H2O: without the exclusion a written outlet would carry H2O: 0
+    _edit(
+        plant,
+        "process/materials.yaml",
+        lambda d: d["templates"][0]["components"].append("H2O"),
+    )
+    process, _ = load_process(plant.root)
+    run(plant, process, "design", write=True, solver=fake)
+    s1 = _state(plant, "S1")["composition"]
+    assert s1["values"]["H2O"] == 4e-6 and s1["provenance"] == "given"
+    for sid in ("S2", "S4"):
+        written = _state(plant, sid)["composition"]  # a composition WAS written
+        assert written["provenance"] == "calculated"
+        assert set(written["values"]) >= {"N2", "O2", "AR"} and "H2O" not in written["values"]
+
+
+@pytest.mark.parametrize("reason", [None, "", "  short  "])
+def test_exclude_components_requires_a_reason(plant, reason):
+    _wet_feed(plant, reason=None)
+    entry = {"component": "H2O"} | ({} if reason is None else {"reason": reason})
+    _edit(plant, "process/simulation.yaml", lambda d: d.update(exclude_components=[entry]))
+    _, _, found = load(plant.root)
+    assert [f.rule for f in found] and all(f.rule == "cheme.process-sim-schema" for f in found)
+    assert any("reason" in f.message for f in found)
+    # a bare list of ids is refused too
+    _edit(plant, "process/simulation.yaml", lambda d: d.update(exclude_components=["H2O"]))
+    assert load(plant.root)[2]
+
+
+def test_exclude_components_names_a_component_once(plant):
+    _wet_feed(plant)
+    entry = {"component": "H2O", "reason": REASON}
+    _edit(plant, "process/simulation.yaml", lambda d: d.update(exclude_components=[entry, entry]))
+    [finding] = load(plant.root)[2]
+    assert "names a component twice" in finding.message
+
+
+def test_exclude_components_refuses_a_participant(plant):
+    _wet_feed(plant, water=2e-4)  # above the 1e-4 limit
+    found = _model(plant)
+    assert found.model is None
+    [refusal] = _rules(found, "error")
+    assert refusal.rule == "cheme.process-sim-exclude-refused"
+    assert refusal.ids[0] == "S1" and "participant" in refusal.message
+    assert "never change a design value" in refusal.hint
+
+
+@pytest.mark.parametrize(("scale", "refused"), [(1 - 1e-6, False), (1 + 1e-6, True)])
+def test_the_limit_is_inclusive(plant, scale, refused):
+    from chemeascode.domains.process.simulation.translate import EXCLUDE_LIMIT
+
+    assert EXCLUDE_LIMIT == 1e-4
+    _wet_feed(plant, water=EXCLUDE_LIMIT * scale)
+    assert bool(_rules(_model(plant), "error")) is refused
+
+
+def test_a_trace_that_concentrates_inside_is_refused(plant):
+    _wet_feed(plant)
+
+    def concentrated(d):  # the compressor outlet S2 carries 2e-4 H2O (a recycle, a purge)
+        s2 = next(s for s in d["streams"] if s["id"] == "S2")
+        values = {"N2": 0.7710, "O2": 0.2096, "AR": 0.0092, "HCL": 0.01, "H2O": 2e-4}
+        s2["state"] = {
+            "design": {
+                "composition": {
+                    "basis": "mole_fraction",
+                    "values": values,
+                    "provenance": "calculated",
+                    "source": "a propagate run",
+                }
+            }
+        }
+
+    _edit(plant, "process/flowsheet.yaml", concentrated)
+    found = _model(plant)
+    [refusal] = _rules(found, "error")
+    assert refusal.rule == "cheme.process-sim-exclude-refused" and refusal.ids[0] == "S2"
+    assert "concentrates" in refusal.message and found.model is None
+
+
+def test_exclude_components_refuses_unknown_components(plant):
+    _wet_feed(plant)
+    _edit(
+        plant,
+        "process/simulation.yaml",
+        lambda d: d["exclude_components"].append({"component": "XX", "reason": REASON}),
+    )
+    [refusal] = _rules(_model(plant), "error")
+    assert refusal.rule == "cheme.process-sim-exclude-refused" and "XX" in refusal.message
+
+
+def test_exclude_components_refuses_a_component_a_unit_names(plant):
+    _wet_feed(plant)
+
+    def separator(d):
+        d["specs"]["X1"] = {
+            "unit": "component_separator",
+            "recoveries": {"N2": 0.5, "H2O": 0.5},
+            "basis": "specified",
+            "basis_source": "a test",
+            "operating_basis": "a test",
+        }
+
+    _edit(plant, "process/simulation.yaml", separator)
+    found = _model(plant)
+    named = [f for f in _rules(found, "error") if f.rule.endswith("sim-exclude-refused")]
+    assert named and named[0].ids == ["X1", "H2O"] and "takes part" in named[0].message
+
+
+def test_exclude_components_needs_the_molar_mass_to_take_the_mass_out(plant):
+    _wet_feed(plant)
+    _edit(
+        plant,
+        "process/materials.yaml",
+        lambda d: next(c for c in d["components"] if c["id"] == "H2O").pop("molar_mass"),
+    )
+    found = _model(plant)
+    refused = [f for f in _rules(found, "error") if f.rule.endswith("sim-exclude-refused")]
+    assert refused and "cannot be taken out" in refused[0].message and found.model is None
+
+
+def test_exclusion_is_in_the_fingerprint_even_without_a_feed_carrying_it(plant):
+    def add_water(d):
+        d["components"].append(
+            {"id": "H2O", "name": "Water", "formula": "H2O", "cas": "7732-18-5", "molar_mass": 18.0}
+        )
+
+    _edit(plant, "process/materials.yaml", add_water)
+    before = _model(plant).fingerprint
+    entry = {"component": "H2O", "reason": REASON}
+    _edit(plant, "process/simulation.yaml", lambda d: d.update(exclude_components=[entry]))
+    found = _model(plant)
+    assert found.fingerprint != before and found.model["excluded_components"] == ["H2O"]
+    [info] = [f for f in found.findings if f.rule == "cheme.process-sim-exclude-component"]
+    assert "no simulated feed carries it" in info.message
+
+
+def test_a_tear_guess_leaves_the_excluded_component_out(plant):
+    _wet_feed(plant)
+    _with_recycle(plant)
+
+    def guess(d):
+        s0 = next(s for s in d["streams"] if s["id"] == "S0")
+        comp = {"basis": "mole_fraction", "provenance": "assumed"}
+        values = {"N2": 0.7712, "O2": 0.2096, "AR": 0.0092, "HCL": 0.01 - 4e-6, "H2O": 4e-6}
+        s0["state"] = {"design": {"composition": comp | {"values": values}}}
+
+    _edit(plant, "process/flowsheet.yaml", guess)
+    found = _model(plant)
+    assert found.model is not None, found.findings
+    fractions = found.model["recycles"][0]["guess"]["mole_fractions"]
+    assert "H2O" not in fractions and sum(fractions.values()) == pytest.approx(1.0)
+
+
+def test_only_a_dwsim_or_idaes_model_takes_exclude_components():
+    from pydantic import ValidationError
+
+    from chemeascode.domains.process.simulation.schema import Simulation
+
+    from .aspen_fake import SIMULATION
+
+    data = yaml.safe_load(SIMULATION)
+    data["exclude_components"] = [{"component": "H2O", "reason": REASON}]
+    with pytest.raises(ValidationError, match="Unsupported fields for aspen-plus"):
+        Simulation.model_validate(data)

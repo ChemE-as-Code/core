@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 
 from chemeascode.domains.process.schema import Quantity, State, Strict
 from chemeascode.domains.process.simulation import SCHEMA
@@ -327,6 +327,24 @@ class QSDsanConfiguration(WorkerConfiguration):
         return self
 
 
+class ExcludedComponent(Strict):
+    """A component the simulation leaves out of its component set (ADR 0114)."""
+
+    component: str = Field(description="A component id of process/materials.yaml.")
+    reason: str = Field(
+        description="Why it is a trace here: say that it takes no part in the chemistry, and what "
+        "it does to phase behaviour and the energy balance of the simulated part (cite the "
+        "plant decision, D-NNN); required, at least 10 characters."
+    )
+
+    @field_validator("reason")
+    @classmethod
+    def _reason(cls, value: str) -> str:
+        if len(value.strip()) < 10:
+            raise ValueError("a reason is required: say why the component is a trace here")
+        return value
+
+
 class Simulation(Strict):
     """``process/simulation.yaml``."""
 
@@ -380,6 +398,14 @@ class Simulation(Strict):
         description="Steps and blocks left out: streams from them into the simulated part are "
         "feeds (they need their values), streams into them are products.",
     )
+    exclude_components: list[ExcludedComponent] = Field(
+        default_factory=list,
+        description="Components left out of the SIMULATED component set while the flowsheet "
+        "keeps them, each with a required reason. Refused for a component whose mole fraction "
+        "exceeds 1e-4 in any stream entering the simulated part (a participant, not a trace); "
+        "every one is reported (cheme.process-sim-exclude-component) with its largest mole "
+        "fraction and the mass it removes from the simulated feeds. ADR 0114.",
+    )
     guesses: dict[str, State] = Field(
         default_factory=dict,
         description="Tear stream id -> its first guess (temperature, pressure, flow, "
@@ -399,6 +425,9 @@ class Simulation(Strict):
 
         if self.schema_ != SCHEMA:
             raise ValueError(unsupported_schema(self.schema_, SCHEMA))
+        names = [x.component for x in self.exclude_components]
+        if len(set(names)) != len(names):
+            raise ValueError("exclude_components names a component twice")
         if self.simulator not in BACKENDS:
             raise ValueError(f"Unsupported simulator: {self.simulator}")
         backend = BACKENDS[self.simulator]

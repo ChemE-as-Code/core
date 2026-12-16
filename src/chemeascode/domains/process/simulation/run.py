@@ -609,6 +609,9 @@ def _values(
         template = templates.get(stream.template or "")
         names = list(template.components) if template else []
         names += [n for n, x in fractions.items() if x > 1e-12 and n not in names]
+        # a component left out of the simulation (exclude_components) gets no value: the
+        # simulator did not calculate it, and a 0 would be a claim
+        names = [n for n in names if n not in model.excluded]
         total = sum(fractions.values())
         flow = solved.get("mass_flow_kg_s")
         idle = flow is not None and abs(flow) <= 1e-12  # a drain with nothing in it
