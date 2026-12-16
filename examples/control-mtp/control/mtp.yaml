@@ -1,0 +1,118 @@
+schema: cheme/mtp/v1
+
+# The automation interface of the caustic dosing module, declared (ADR 0117).
+#
+# `cheme mtp propose` proposed one service per sequence, one process value per loop and an alarm
+# per loop alarm and interlock. What was accepted here, and why it differs:
+#
+#   - SEQ-DOSE became the service `Dose`: it is what an orchestration layer starts.
+#   - SEQ-REFILL did not. Refilling the day tank is the module's own housekeeping between
+#     batches; an orchestration layer that could start it could empty the tank into a batch that
+#     is not ready for it. The module refills itself.
+#   - The flow and the level are both published: the first is what the dose is judged by, the
+#     second is why a dose can be refused.
+#   - The dosed mass is a report value, which no file of the plant holds: it is what the
+#     orchestration layer needs back from a dose, and the module totalises it.
+#
+# `cheme validate` reports the difference as cheme.mtp-difference (info), which is this comment's
+# subject, not an error.
+
+typical:
+  - id: dosing
+    title: Caustic dosing module
+    description: A day tank and a metering pump that doses caustic to a recipe's charge
+    manufacturer: Example Skid Works
+    product: DOSE-50
+    version: 1.2.0
+    revision: '3'
+    services:
+      - id: Dose
+        title: Dose caustic to the charge the recipe asks for
+        from: {sequence: SEQ-DOSE}
+        provenance: given
+        source: 'control/sequences.yaml: SEQ-DOSE'
+        procedures:
+          - id: ByMass
+            title: Dose a mass at a rate
+            default: true
+            self_completing: true
+            from: {sequence: SEQ-DOSE, step: S-20}
+            parameters:
+              - id: DoseRate
+                title: Dosing rate
+                kind: analogue
+                unit: kg/h
+                minimum: 0
+                maximum: 400
+                default: 120
+                from: {loop: FIC-201}
+                provenance: given
+                source: 'control/sequences.yaml: SEQ-DOSE, step S-10 writes this setpoint'
+              - id: DoseMass
+                title: Mass to dose
+                kind: analogue
+                unit: kg
+                minimum: 0
+                maximum: 2000
+                from:
+                  note: >-
+                    the charge is the recipe's, not the plant's: the module is told it per batch
+                provenance: given
+                source: the orchestration layer's charge for the batch
+            reports:
+              - id: DosedMass
+                title: Mass actually dosed
+                kind: analogue
+                unit: kg
+                from:
+                  note: totalised by the module from FT-201; no plant file holds the total
+    process_values:
+      - id: DoseFlow
+        title: Caustic dosing flow
+        direction: out
+        kind: analogue
+        unit: kg/h
+        minimum: 0
+        maximum: 400
+        from: {instrument: FT-201}
+        provenance: given
+        source: 'control/loops.yaml: FIC-201'
+      - id: TankLevel
+        title: Caustic day tank level
+        direction: out
+        kind: analogue
+        unit: '%'
+        minimum: 0
+        maximum: 100
+        from: {instrument: LT-202}
+        provenance: given
+        source: 'control/loops.yaml: LIC-202'
+    alarms:
+      - id: DoseFlowLow
+        title: Dosing flow low
+        text: Dosing flow below the rate asked for; check the strainer and the day tank
+        priority: 2
+        from: {loop: FIC-201}
+      - id: TankLevelLowLow
+        title: Day tank empty
+        text: Day tank at low-low level; the pump is stopped and no dose can start
+        priority: 1
+        from: {interlock: I-01}
+
+instances:
+  - id: DOSE-201
+    typical: dosing
+    title: Caustic dosing module at the batch reactor
+    equipment: [T-201, P-201]
+    endpoint: opc.tcp://dose-201.example.invalid:4840
+    namespace: urn:example:dose-201
+    attributes:
+      serial: SKW-2026-0041
+
+basis:
+  - {path: control/sequences.yaml, revision: 'sha256:0ed979ec413ae3f1da90c2d4c765fa3a165f1b339ff225c7da5478e238ac6804', relation: derived-from}
+  - {path: control/loops.yaml, revision: 'sha256:fa704ed5dc30332783d010dba224564d9be108c263bd4f6053271e1e302232c1', relation: derived-from}
+
+notes: |
+  One module, one instance. A plant with several identical dosing skids declares one `typical`
+  and one instance each, with its own endpoint and prefix.

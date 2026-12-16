@@ -1862,6 +1862,11 @@ from chemeascode.interfaces.cli.control import control_app  # noqa: E402
 
 app.add_typer(control_app, name="control")
 
+# cheme mtp propose / build / items
+from chemeascode.interfaces.cli.mtp import mtp_app  # noqa: E402
+
+app.add_typer(mtp_app, name="mtp")
+
 from chemeascode.interfaces.cli.experiments import experiments_app  # noqa: E402
 from chemeascode.interfaces.cli.safety import safety_app  # noqa: E402
 

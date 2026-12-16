@@ -1,0 +1,46 @@
+schema: cheme/loops/v1
+loops:
+  - id: FIC-201
+    title: Caustic dosing flow
+    purpose: Dose caustic at the rate the recipe asks for
+    section: dosing
+    variable: flow
+    measurement:
+      - {tag: FT-201, role: primary}
+    controller: FIC-201
+    action: reverse
+    final_elements:
+      - {tag: P-201, kind: drive, fail: stop}
+    targets:
+      - {kind: setpoint, value: 120, unit: kg/h, provenance: given, source: recipe}
+      - {kind: low, value: 0, unit: kg/h, provenance: given, source: pump turndown}
+      - {kind: high, value: 400, unit: kg/h, provenance: given, source: pump rating}
+    modes: [manual, auto, cascade]
+    normal_mode: cascade
+    alarms:
+      - {tag: FT-201, condition: FAL, response: check the suction strainer and the day tank}
+    interlocks: [I-01]
+    rationale: The dose follows the recipe, so the loop takes its setpoint from the sequence.
+
+  - id: LIC-202
+    title: Caustic day tank level
+    purpose: Keep enough caustic for one batch without overfilling
+    section: dosing
+    variable: level
+    measurement:
+      - {tag: LT-202, role: primary}
+    controller: LIC-202
+    action: direct
+    final_elements:
+      - {tag: P-201, kind: drive, fail: stop}
+    targets:
+      - {kind: setpoint, value: 60, unit: '%', provenance: given, source: operating window}
+      - {kind: low, value: 10, unit: '%', provenance: given, source: pump protection}
+      - {kind: high, value: 90, unit: '%', provenance: given, source: overfill protection}
+    modes: [manual, auto]
+    normal_mode: auto
+    interlocks: [I-01]
+basis:
+  - {path: control/instrument-list.yaml, revision: 'sha256:8acfbe5ac9ab2595fab5e7f60e5032c9d04eeac7f8811a2f87d233c9581b2ea0', relation: depends-on}
+notes: |
+  Illustrative: two loops, enough to show what an MTP is proposed from (cheme mtp propose).

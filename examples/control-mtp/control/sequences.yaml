@@ -1,0 +1,56 @@
+schema: cheme/sequences/v1
+sequences:
+  - id: SEQ-DOSE
+    title: Dose caustic
+    mode: normal
+    section: dosing
+    equipment: [P-201, T-201]
+    permissives:
+      - {tag: LT-202, state: above low-low}
+    interlocks: [I-01]
+    steps:
+      - id: S-10
+        title: Put the flow loop in cascade and set the rate
+        actions:
+          - {loop: FIC-201, action: cascade}
+          - loop: FIC-201
+            action: setpoint
+            setpoint:
+              {kind: setpoint, value: 120, unit: kg/h, provenance: given, source: recipe}
+        complete: {tag: FT-201, state: at setpoint}
+      - id: S-20
+        title: Dose until the batch has its charge
+        complete: {text: the totalised mass equals the charge}
+      - id: S-30
+        title: Stop the pump and close the loop
+        actions:
+          - {tag: P-201, action: stop}
+          - {loop: FIC-201, action: manual}
+    abort:
+      actions:
+        - {tag: P-201, action: stop}
+      notes: The dose is abandoned; the operator decides whether to repeat it.
+    reset: {latching: true, manual: true}
+
+  - id: SEQ-REFILL
+    title: Refill the caustic day tank
+    mode: startup
+    section: dosing
+    equipment: [T-201]
+    interlocks: [I-01]
+    steps:
+      - id: S-10
+        title: Fill to the working level
+        actions:
+          - loop: LIC-202
+            action: setpoint
+            setpoint:
+              {kind: setpoint, value: 60, unit: '%', provenance: given,
+               source: operating window}
+          - {loop: LIC-202, action: auto}
+        complete: {tag: LT-202, state: at setpoint}
+    abort:
+      actions:
+        - {loop: LIC-202, action: manual}
+basis:
+  - {path: control/loops.yaml, revision: 'sha256:fa704ed5dc30332783d010dba224564d9be108c263bd4f6053271e1e302232c1', relation: depends-on}

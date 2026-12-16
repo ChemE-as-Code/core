@@ -9,7 +9,8 @@ review records, adapter results, run records), ``domains.requirements.schemas`` 
 ``domains.equipment.schemas``,
 ``domains.piping.schemas`` (line, instrument and special-item lists), ``domains.control.schemas``
 (cause and effect, loops, sequences, narrative and control philosophy, electrical
-list), ``domains.spatial.schemas`` (layout, cable tray rules, HVAC,
+list), ``domains.control.mtp.schemas`` (module type packages),
+``domains.spatial.schemas`` (layout, cable tray rules, HVAC,
 and the generated layout model),
 ``domains.process.schema``, ``domains.safety.schemas`` (risk matrix, HAZOP study),
 ``domains.assessment.schemas`` (unit rates),
@@ -31,6 +32,7 @@ from chemeascode.domains.assessment.tea.schemas import TeaFile
 from chemeascode.domains.chemistry.catalysts import Catalysts
 from chemeascode.domains.chemistry.evidence import ReactionEvidence
 from chemeascode.domains.chemistry.reactions import Reactions
+from chemeascode.domains.control.mtp.schemas import ModuleTypePackages
 from chemeascode.domains.control.schemas import (
     ElectricalList,
     Interlock,
@@ -97,6 +99,7 @@ LIST_SCHEMAS = {
     "interlocks": InterlockList,
     "loops": LoopList,
     "sequences": SequenceList,
+    "mtp": ModuleTypePackages,
     "checks": CheckList,
     "rates": RateFile,
     "cost_basis": CostBasis,
@@ -150,6 +153,7 @@ OTHER_SCHEMAS = {
 __all__ = [
     "LAYOUT_SCHEMAS",
     "AdapterResult",
+    "ModuleTypePackages",
     "LIST_SCHEMAS",
     "OTHER_SCHEMAS",
     "BuildingList",
