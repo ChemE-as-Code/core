@@ -84,6 +84,18 @@ def _render_cells(content, case, document, measured=True):
 
 
 def filled(content, case, result, config, fingerprint, adapter, components):
+    if adapter.publication == "none":
+        # The run is recorded; the flowsheet is not touched (ADR 0116). A worker that returns
+        # stream values is refused rather than half-believed: a dynamic model of one unit is not
+        # the flowsheet's case, and no conversion between the two is stated anywhere.
+        carried = [row.id for row in result.streams if row.values]
+        if carried:
+            raise ValueError(
+                f"{adapter.title} publishes no stream value (ADR 0116), and the worker returned "
+                f"values for {', '.join(carried[:3])}: state what the run means for the "
+                f"flowsheet's case, in the design record, before any cell carries it"
+            )
+        return content
     doc = yaml.safe_load(content)
     streams = {s["id"]: s for s in doc["streams"]}
     measured = adapter.publication == "measured"

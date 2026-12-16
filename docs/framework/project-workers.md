@@ -2,7 +2,11 @@
 
 The shared path implements [ADR 0072](../adr/0072-shared-project-worker-execution-and-results.md)
 and [core#290](https://github.com/ChemE-as-Code/core/issues/290). QSDsan is its first production
-adapter. Aspen Plus is implemented after
+adapter. `project-worker`
+([ADR 0116](../adr/0116-a-plants-own-dynamic-model-runs-as-a-project-worker-and-publishes-no-stream.md))
+is the one that runs a plant's own dynamic model through the portable `worker:` block, and it is
+the example to copy: it adds semantics only, and it is the one adapter that publishes **no**
+stream value (`examples/process-project-worker`). Aspen Plus is implemented after
 [ADR 0097](../adr/0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) but is
 experimental: it has not yet run against Aspen ([guide](aspen.md)). Aspen Dynamics is designed
 there; HYSYS and Dymola are design targets and not implemented.
@@ -110,6 +114,14 @@ confined evidence files. A completed integration alone never establishes it. Fai
 results remain diagnostics; scalar values from them cannot become accepted output.
 Maturity and heat-integration consumers use the same numerical-convergence check. A legacy
 dynamic completion flag cannot qualify a run as a converged input for pinch targets.
+
+`publication: none` publishes nothing into the flowsheet (ADR 0116). The run is recorded in
+full — run record, fingerprints, outcome, messages, findings, trajectory manifest and evidence —
+and no `state.<case>.calculated` cell is written; a result that carries stream values is refused,
+naming them. Use it when the model is not of the flowsheet's case: a dynamic model of one unit
+beside a steady average is the case that asked for it, and the step between the two is a design
+decision, not a unit conversion. Such a run reaches no maturity level, and `cheme maturity` says
+so on every `predictive` requirement it cannot meet, so the absence is not read as a failure.
 
 Measured publication writes `state.<case>.calculated.<quantity>` with finite numeric value and
 an explicit unit. Known measured bases (mg COD/L, mg N/L, mg P/L, etc.) are checked without

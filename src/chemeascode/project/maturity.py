@@ -675,6 +675,21 @@ def _predictive(
         out.append(_stream_properties(process))
     out += _energy_audit(process, data, cases)
     out.append(_formation_data(process, data, cases))
+    from chemeascode.domains.process.simulation.project_worker import PROJECT_WORKER
+
+    if sim is not None and sim.simulator == PROJECT_WORKER:
+        # The plant's own dynamic model of a unit is recorded, with its evidence and trajectory,
+        # and solves no flowsheet (ADR 0116). Say so on every requirement it cannot meet, so the
+        # level is not read as a missing feature or as a run that failed.
+        note = (
+            f"simulator: {PROJECT_WORKER} records a dynamic model of a unit and solves no "
+            "flowsheet (ADR 0116), so this level is not reached by running it; it needs a "
+            "flowsheet simulator."
+        )
+        for req in out:
+            if req.status not in ("pass", "unsupported"):
+                req.detail = f"{req.detail.rstrip('.')}. {note}" if req.detail else note
+                req.hint = note
     return out
 
 

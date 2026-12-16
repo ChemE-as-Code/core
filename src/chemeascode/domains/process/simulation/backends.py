@@ -20,6 +20,7 @@ from chemeascode.foundation.findings import Finding
 from chemeascode.foundation.yamlsource import _yaml_line
 
 from .aspen import ASPEN_PLUS
+from .project_worker import PROJECT_WORKER_ADAPTER
 from .qsdsan import QSDsanAdapter
 
 DWSIM = "dwsim"
@@ -288,6 +289,7 @@ BACKENDS = {
     IDAES: Backend(),
     QSDSAN: ProjectWorkerBackend(QSDsanAdapter()),
     ASPEN_PLUS.id: ProjectWorkerBackend(ASPEN_PLUS),
+    PROJECT_WORKER_ADAPTER.id: ProjectWorkerBackend(PROJECT_WORKER_ADAPTER),
 }
 
 

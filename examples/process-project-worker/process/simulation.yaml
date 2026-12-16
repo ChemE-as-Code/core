@@ -1,0 +1,10 @@
+schema: cheme/simulation/v1
+kind: simulation
+simulator: project-worker
+worker:
+  model: Tracer decay in a stirred tank (one unit, in time)
+  worker: demo_worker
+  input: case.json
+  files: [demo_worker.py]
+  mode: dynamic
+  options: {end_h: 6}

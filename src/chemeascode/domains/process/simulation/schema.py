@@ -354,7 +354,9 @@ class Simulation(Strict):
         default="dwsim",
         description="The simulator that solves the flowsheet: dwsim (the default), "
         "qsdsan (a project-defined dynamic process model), aspen-plus (a reviewed Aspen Plus "
-        "model run on Windows, ADR 0097), or "
+        "model run on Windows, ADR 0097), project-worker (the plant's own dynamic model, in the "
+        "worker: block: the run is recorded with its trajectory and publishes no stream value, "
+        "ADR 0116), or "
         "idaes, an optional backend run in the Python CHEME_IDAES_PYTHON names (heater, cooler, "
         "valve, pump, compressor, expander, mixer, splitter, flash, conversion reactor and "
         "recycles; property packages 'IDAES ideal VLE' and 'IDAES Peng-Robinson').",
