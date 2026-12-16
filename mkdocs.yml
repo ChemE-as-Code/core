@@ -259,4 +259,5 @@ nav:
       - "0113 The primary simulator, and settling cross-check differences": adr/0113-the-primary-simulator-and-settling-cross-check-differences.md
       - "0114 Leaving trace components out of a simulation": adr/0114-leaving-trace-components-out-of-a-simulation.md
       - "0115 The API's file cap is an option, and a refused layout model is reported": adr/0115-the-api-file-cap-is-an-option-and-a-refused-model-is-reported.md
+      - "0116 A plant's own dynamic model runs as a project worker, and publishes no stream value": adr/0116-a-plants-own-dynamic-model-runs-as-a-project-worker-and-publishes-no-stream.md
       - Template: adr/template.md

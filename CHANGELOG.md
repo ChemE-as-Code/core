@@ -63,6 +63,17 @@
 
 ### Added
 
+- `simulator: project-worker` runs a plant's own dynamic model through the portable `worker:`
+  block of ADR 0072, which had no registered backend until now (core#552, ADR 0116). The run is
+  recorded in full — the model, its files and its options hashed, the outcome, the messages, the
+  findings, the `cheme/trajectory/v1` manifest and the evidence folder — and it **publishes no
+  stream value**: a dynamic model of one unit is not a steady flowsheet's case, and the step
+  between them is a design decision rather than a unit conversion, so a worker that returns
+  stream values is refused, naming them. `ProjectAdapter.publication` takes `none` for that.
+  Such a run reaches no maturity level, and `cheme maturity` now says why on every `predictive`
+  requirement it cannot meet, instead of reading as a run that failed. No `.fmu` is staged and no
+  FMI runtime is imported: a plant whose model is an FMU drives it from its own module.
+  `examples/process-project-worker` is a standard-library worker that shows the whole exchange.
 - `cheme.layout-pipe-rise` (warning) reports a route that climbs over the plant: one whose
   highest point is more than `pipe_rise_m` (5 m, ASSUMED) above everything that entitles it to
   be there -- its own two ends, the top tier of every rack it runs on, the area's pipe-way, the
