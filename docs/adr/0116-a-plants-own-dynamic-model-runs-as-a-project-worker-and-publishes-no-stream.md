@@ -93,16 +93,17 @@ worker:
   interface, instead of per plant. A worker that tries is refused rather than believed.
 - Negative: a plant whose project worker *is* a steady model of a unit cannot publish its
   streams, though nothing in the shared path prevents it. That is deliberate for this record and
-  the first thing a follow-up should take up (core#560).
+  the first thing a follow-up should take up (core#561).
 - Negative: `publication: none` adds a third publication shape to an interface that had two, so
   every adapter hook that branches on publication now has a case that fills nothing.
-- Known limitations: no FMU is staged or run by core (core#552 stays open for the `fmi`
-  question); no remote or session transport is added; the nine-vessel envelope that motivated the
+- Known limitations: no FMU is staged or run by core, and a plant that drives one does so from
+  its own module with its own `fmpy` (core#553 asks the same question for OpenModelica); no
+  remote or session transport is added; the nine-vessel envelope that motivated the
   penicillin model is still outside any flowsheet (process-library OI-33).
 
 ## Evidence
 
-- Implements core#552; follow-ups core#560 (steady publication) and the `fmi` question.
+- Implements core#552; follow-ups core#561 (steady publication) and core#553 (OpenModelica).
 - `src/chemeascode/domains/process/simulation/project_worker.py` (the adapter),
   `backends.py` (registration, `PROJECT_WORKER`), `worker_adapters.py` (`publication: none`),
   `project/maturity.py` (the `predictive` detail).
