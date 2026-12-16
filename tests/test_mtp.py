@@ -16,11 +16,12 @@ import yaml
 from typer.testing import CliRunner
 
 from chemeascode.domains.control.mtp.propose import element_name, propose
-from chemeascode.domains.control.mtp.schemas import ModuleTypePackages
+from chemeascode.domains.control.mtp.schemas import ClassLibrary, ModuleTypePackages
 from chemeascode.domains.control.mtp.writer import (
     UNSPECIFIED_UNIT,
     manifest,
     node_identifiers,
+    referenced_libraries,
     write,
 )
 from chemeascode.foundation.workspace import Workspace
@@ -266,7 +267,9 @@ def test_the_same_declaration_writes_the_same_bytes(plant):
 def test_the_manifest_carries_what_the_declaration_says(plant):
     model = declared(plant)
     text, notes = manifest(model.typical[0], model.instances[0], "1.0.0")
-    assert not notes
+    # the one note is that the example places no class library, which it does not pretend to
+    assert [name for name, _ in notes] == ["DOSE-201"]
+    assert "class libraries" in notes[0][1]
     root = parse(text)
     assert root.get("SchemaVersion") == "3.0"
 
@@ -382,6 +385,88 @@ def test_a_unit_with_no_code_says_so(plant):
     text, notes = manifest(module, model.instances[0], "1.0.0")
     assert notes and str(UNSPECIFIED_UNIT) in notes[0][1]
     assert f"<Value>{UNSPECIFIED_UNIT}</Value>" in text
+
+
+# -- class libraries -------------------------------------------------------------------------
+
+
+def test_a_manifest_that_places_no_class_library_says_so(plant):
+    model = declared(plant)
+    assert model.class_libraries == [], "the example declares none on purpose"
+    text, notes = manifest(model.typical[0], model.instances[0], "1.0.0")
+    assert "<ExternalReference" not in text
+    named = referenced_libraries(model.typical[0], model.instances[0])
+    assert {"MTPServiceSUCLib", "MTPDataAssemblySUCLib", "MTPServerAssemblyICLib"} <= set(named)
+    reported = [note for _, note in notes if "class libraries" in note]
+    assert len(reported) == 1
+    for alias in named:
+        assert alias in reported[0], f"{alias} is named in the file and not in the note"
+
+
+def test_a_declared_class_library_is_written_as_an_external_reference(plant):
+    model = declared(plant)
+    module, instance = model.typical[0], model.instances[0]
+    libraries = [
+        ClassLibrary(alias=alias, path=f"caex/{alias}.aml")
+        for alias in referenced_libraries(module, instance)
+    ]
+    text, notes = manifest(module, instance, "1.0.0", libraries)
+    root = parse(text)
+    children = [child.tag.removeprefix(CAEX) for child in root]
+    # CAEX orders them: the source document information, then the references, then the hierarchies
+    assert children[0] == "SourceDocumentInformation"
+    assert children.index("ExternalReference") < children.index("InstanceHierarchy")
+    references = root.findall(f"{CAEX}ExternalReference")
+    assert [reference.get("Alias") for reference in references] == [
+        library.alias for library in libraries
+    ]
+    assert [reference.get("Path") for reference in references] == [
+        library.path for library in libraries
+    ]
+    # CAEX gives ExternalReference a Path and an Alias, and no ID
+    assert all(reference.get("ID") is None for reference in references)
+    assert not [note for _, note in notes if "class libraries" in note]
+
+
+def test_the_class_libraries_nobody_placed_are_reported(plant):
+    reported = [f for f in findings() if f["rule"] == "cheme.mtp-classlib"]
+    assert len(reported) == 1
+    assert "MTPServiceSUCLib" in reported[0]["message"]
+    assert "core#568" in reported[0]["hint"]
+
+
+def test_placing_every_class_library_closes_the_finding(plant):
+    model = declared(plant)
+    aliases = referenced_libraries(model.typical[0], model.instances[0])
+    path = plant / "control" / "mtp.yaml"
+    document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    document["class_libraries"] = [
+        {"alias": alias, "path": f"caex/{alias}.aml"} for alias in aliases
+    ]
+    path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+    assert not [f for f in findings() if f["rule"] == "cheme.mtp-classlib"]
+    result = runner.invoke(app, ["mtp", "build"])
+    assert result.exit_code == 0
+    with zipfile.ZipFile(plant / "build" / "mtp" / "DOSE-201.mtp") as archive:
+        written = archive.read("manifest.aml").decode()
+    assert written.count("<ExternalReference") == len(aliases)
+
+
+def test_a_class_library_without_a_place_is_refused():
+    with pytest.raises(ValueError, match="path is empty"):
+        ClassLibrary(alias="MTPServiceSUCLib", path="  ")
+
+
+def test_one_class_library_alias_is_declared_once():
+    with pytest.raises(ValueError, match="each class library alias once"):
+        ModuleTypePackages.model_validate(
+            {
+                "class_libraries": [
+                    {"alias": "MTPSUCLib", "path": "a.aml"},
+                    {"alias": "MTPSUCLib", "path": "b.aml"},
+                ]
+            }
+        )
 
 
 def test_verify_without_the_extra_says_what_to_install(plant, monkeypatch):

@@ -60,6 +60,10 @@ that design and decides what of it crosses the boundary.
 8. **Record the basis.** `basis:` with `control/sequences.yaml` and `control/loops.yaml` at the
    revision read (`cheme validate` reports `cheme.mtp-stale` when one moves). An interface
    declared against a register that has since changed is the thing this file exists to catch.
+8a. **Place the class libraries**, if you know where they are: `class_libraries:` with the `alias`
+   and `path` of each CAEX library the manifest names (`MTPServiceSUCLib`, `MTPATLib`, ...). The
+   package carries no copy of the standard's class model, so this is how it says where to find
+   it. Leave it out rather than invent a path; the gap is reported (`cheme.mtp-classlib`).
 9. **Build.** `cheme mtp build` writes `build/mtp/<instance>.mtp` per module. `cheme mtp items`
    lists every node identifier, so the module's own software and this declaration can be checked
    against each other; override the ones that differ under `items:` rather than renaming the
@@ -83,6 +87,10 @@ that design and decides what of it crosses the boundary.
 - `cheme.mtp-incomplete` (info): what a finished package has and this one does not yet.
 - `cheme.mtp-difference` (info): what the plant supports and the interface does not expose. Not
   an error — answer it in `notes`, do not silence it by exposing more.
+- `cheme.mtp-classlib` (info): a CAEX class library the manifests name and no `class_libraries:`
+  entry places. The package carries no copy of the standard's class model, so it has to say where
+  that model is; until it does, only a reader that takes the class paths as text resolves them.
+  Declare the path of a document you know — never one you assume (core#568).
 - `cheme.mtp-unused`, `cheme.mtp-unresolved`, `cheme.mtp-stale` (info).
 
 A unit cheme-as-code cannot map to an MTP unit identifier -- and a value whose unit nobody has

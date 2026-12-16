@@ -135,7 +135,7 @@ def build_command(
             failed = True
             continue
         path = folder / f"{entry.id}.mtp"
-        notes = write(module, entry, path)
+        notes = write(module, entry, path, libraries=model.class_libraries)
         written.append(path)
         typer.echo(f"{workspace.relative(path)}")
         for name, note in notes:
