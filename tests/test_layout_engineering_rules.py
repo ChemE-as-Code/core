@@ -944,3 +944,69 @@ def test_a_smaller_line_keeps_its_bottom_on_the_tier():
     same = [(600.0, 0.61, 0.0), (600.0, 0.61, 0.0)]
     assert _flat_bottom(pieces, same, on_rack, [z]) == pieces
     assert _flat_bottom(pieces, sizes, on_rack, [9.0]) == pieces
+
+
+# -- pipe-rise -------------------------------------------------------------------------------
+
+
+def over_the_plant(top, ends=10.0, **extra):
+    """A route from *ends* up to *top* and down again, 170 m across: the sterilisation steam of
+    an air filter whose header sat on the wrong rack (267 m of DN 80 at 35.8 m)."""
+    return a_pipe(
+        "P-02/Line_80SS2018_S1",
+        [[0, 0, ends], [0, 0, top], [170, 0, top], [170, 0, ends]],
+        line="80-SS-2018",
+        method="direct",
+        length=266.7,
+        **extra,
+    )
+
+
+def test_a_route_that_climbs_over_the_plant():
+    (f,) = found(base(pipes=[over_the_plant(35.8)]), "pipe-rise")
+    assert "climbs to 35.8 m" in f.message and "25.8 m over its higher end" in f.message
+    assert "battery_limit" in f.hint and f.measured == pytest.approx(25.8)
+    # the ends say what is legitimate: a nozzle up a structure, an open vent end
+    assert not found(base(pipes=[over_the_plant(35.8, ends=35.8)]), "pipe-rise")
+    assert not found(base(pipes=[over_the_plant(14.0)]), "pipe-rise")
+
+
+def test_what_entitles_a_route_to_be_high():
+    rack = {"id": "PR", "points": [[0, 0], [170, 0]], "width": 4, "levels": [5, 9, 12]}
+    # from grade over a rack's top tier and down to grade again: the rack entitles it
+    points = [[0, 0, 0.9], [0, 0, 12], [170, 0, 12], [170, 0, 0.9]]
+    assert not found(base(racks=[rack], pipes=[a_pipe("R", points, racks=["PR"])]), "pipe-rise")
+    assert found(base(racks=[rack], pipes=[a_pipe("R2", points)]), "pipe-rise")
+    # a crossing over a road at its headroom is no finding; a plant's own pipe-way wins
+    assert not found(
+        base(pipes=[a_pipe("D", [[0, 0, 0.9], [0, 0, 6.2], [40, 0, 6.2]])]), "pipe-rise"
+    )
+    high = a_pipe("W", [[0, 0, 0.9], [0, 0, 13.5], [40, 0, 13.5], [40, 0, 0.9]])
+    assert found(base(pipes=[high]), "pipe-rise")
+    rules = Routing.model_validate({"rules": {"local_elevation_m": 9.0}})
+    assert not found(base(pipes=[high]), "pipe-rise", routing=rules)
+
+
+def test_a_route_the_engineer_asked_for_is_no_finding():
+    asked = Routing.model_validate({"lines": [{"line": "80-SS-2018", "via": [[85, 0, 35.8]]}]})
+    assert not found(base(pipes=[over_the_plant(35.8)]), "pipe-rise", routing=asked)
+    pinned = Routing.model_validate(
+        {
+            "lines": [
+                {
+                    "line": "80-SS-2018",
+                    "segment": "P-02/Line_80SS2018_S1",
+                    "route": [[0, 0, 10], [0, 0, 35.8], [170, 0, 35.8]],
+                }
+            ]
+        }
+    )
+    assert not found(base(pipes=[over_the_plant(35.8)]), "pipe-rise", routing=pinned)
+
+
+def test_the_detour_of_a_route_says_nothing_about_it():
+    """Why the rule measures the climb and not the length: the 267 m route above is 1.6 times
+    the distance between its ends, while legitimate rack routes of the same plant are 3 to 5
+    times theirs -- they go around a structure, at the elevation they belong at."""
+    detour = a_pipe("V", [[0, 0, 20.6], [0, 18, 20.6], [54, 18, 20.6], [54, 0, 20.6]])
+    assert not found(base(pipes=[detour]), "pipe-rise")

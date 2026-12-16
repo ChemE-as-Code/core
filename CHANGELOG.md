@@ -74,6 +74,20 @@
   requirement it cannot meet, instead of reading as a run that failed. No `.fmu` is staged and no
   FMI runtime is imported: a plant whose model is an FMU drives it from its own module.
   `examples/process-project-worker` is a standard-library worker that shows the whole exchange.
+- `cheme.layout-pipe-rise` (warning) reports a route that climbs over the plant: one whose
+  highest point is more than `pipe_rise_m` (5 m, ASSUMED) above everything that entitles it to
+  be there -- its own two ends, the top tier of every rack it runs on, the area's pipe-way, the
+  headroom over a road, and the elevation, tier, via points or pinned route its line asks for in
+  `piping/routing.yaml`. A pipe rises above both of its ends only to cross something; one that
+  climbs far above everything there is to cross found no path at the elevation it belongs at.
+  Both plants where this has happened had a utility header whose only anchor was a battery limit
+  in another area: the header was laid on the rack at that end, and a branch that then found no
+  rack path went `direct` over the top of everything (267 m of DN 80 at 35.8 m in one case,
+  56 m at 21.1 m in the other -- the second was found by this rule). `cheme layout report` now
+  also lists the ten highest and the ten longest routes, each with its top, the higher of its
+  two ends and how far it climbs over them. The detour of a route is deliberately not the
+  measure: the 267 m route was 1.6 times the distance between its ends, while nine sound rack
+  routes of the same model were 2.7 to 4.8 times theirs.
 - `exclude_components` in `process/simulation.yaml` leaves a trace component out of the simulated
   component set (ADR 0114), so a 4 ppm water no longer makes DWSIM refuse a train as an
   electrolyte, and nobody has to edit a design value to pass the translation. Each entry needs a
