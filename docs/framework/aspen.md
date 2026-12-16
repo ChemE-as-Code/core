@@ -351,7 +351,8 @@ process/simulation-run.aspen-plus.json: case design, 150 value(s) compared
 its provenance. `process/simulation-run.aspen-plus.md` shows them as tables. `cheme process
 crosscheck aspen-plus --check` runs nothing, so it also works without Aspen. It warns when the
 record is missing or was made from other inputs, and lists values beyond 5 %, 5 K or 0.01 in a
-fraction as info. The label is free: `process/simulation.dwsim.yaml` with `crosscheck dwsim`
+fraction as info, and a fraction of at least 0.001 that differs by more than 25 % of the
+plant's. The label is free: `process/simulation.dwsim.yaml` with `crosscheck dwsim`
 cross-checks an Aspen plant in DWSIM the same way.
 
 | Rule | Level | Meaning |

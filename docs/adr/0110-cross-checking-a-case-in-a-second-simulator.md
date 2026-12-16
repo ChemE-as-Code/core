@@ -2,7 +2,9 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-14
-- **Amended by:** [0112](0112-aspen-input-for-rigorous-columns-cooled-compressors-and-boundary-feeds.md) (only values a simulator calculated are cleared)
+- **Amended by:** [0112](0112-aspen-input-for-rigorous-columns-cooled-compressors-and-boundary-feeds.md) (only values a simulator calculated are cleared),
+  [0113](0113-the-primary-simulator-and-settling-cross-check-differences.md) (a small fraction
+  that differs by a large share is listed too)
 - **Builds on:** [0097](0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) (a
   mapped Aspen Plus model runs through the project worker),
   [0109](0109-generated-aspen-plus-input-files.md) (cheme drafts that model from the flowsheet),

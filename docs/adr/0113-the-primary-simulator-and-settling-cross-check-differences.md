@@ -51,6 +51,11 @@ or settled by trusting the better-known name. Neither is evidence.
   working reference for that difference: the DWSIM model must explain why it differs, not the
   other way round. Aspen's databank values are not copied into a plant in bulk; the sources
   they cite are fitted.
+- **A small fraction is listed when it differs by a large share** (amends ADR 0110's listing
+  threshold). Beyond 0.01 absolute, a fraction of at least 0.001 in either run is listed as
+  info when it differs by more than 25 % of the plant's value. On hda-1, 65 % more biphenyl in
+  the reactor effluent (0.0015 against 0.0009) stayed below 0.01 and went unlisted, yet it
+  drove a column 23 % apart downstream. A fraction below 0.001 in both runs stays unlisted.
 - **A model-choice difference is settled with the better model.** A rigorous model replaces
   the shortcut in the primary simulator, with the reason recorded.
 - **Equipment sized from an open difference is sized against the more demanding of the two
@@ -84,6 +89,9 @@ or settled by trusting the better-known name. Neither is evidence.
     each listed difference on a critical unit has a decision, nor does the maturity report
     (ADR 0013) block on an open one. Both are candidates for a later check.
   - "Critical unit" is judged per plant; the record names which units were judged critical.
+  - The share rule lists more values: on the nine library plants it added 0 to 15 rows each,
+    mostly gases dissolved in a liquid. A difference the plant has settled stays listed; the
+    plant's decision says why it needs no further work.
 
 ## Evidence
 
