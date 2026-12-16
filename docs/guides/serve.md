@@ -33,7 +33,7 @@ trick a click on "Run now" inside a frame.
 ## How large a file the API reads
 
 The API reads no file larger than 32 MB; above that it answers 400, naming the file, its size
-and the cap. `--max-file-mb` sets another limit (ADR 0114):
+and the cap. `--max-file-mb` sets another limit (ADR 0115):
 
 ```sh
 cheme serve --ui ../viewer/dist --max-file-mb 64

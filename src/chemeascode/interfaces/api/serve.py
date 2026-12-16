@@ -102,7 +102,7 @@ from chemeascode.schemas import (
 #: another cap (``cheme serve --max-file-mb``, ``cheme export-static --max-file-mb``). The one
 #: file of a plant that reaches megabytes is the generated ``layout/plant-model.yaml``: 6 MB for
 #: a plant of 120 items, and it grows with the items, the routed pipes and the steel, so the cap
-#: has to clear the largest plant anyone serves rather than the median one (ADR 0114).
+#: has to clear the largest plant anyone serves rather than the median one (ADR 0115).
 MAX_FILE_BYTES = 32 * 1024 * 1024
 #: Most YAML nodes ``/api/yaml`` returns, counted after aliases are expanded.
 MAX_YAML_NODES = 200_000

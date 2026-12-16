@@ -63,6 +63,11 @@
 
 ### Added
 
+- `exclude_components` in `process/simulation.yaml` leaves a trace component out of the simulated
+  component set (ADR 0114), so a 4 ppm water no longer makes DWSIM refuse a train as an
+  electrolyte, and nobody has to edit a design value to pass the translation. Each entry needs a
+  reason; a component above 1e-4 mole fraction in a simulated feed is refused; every exclusion
+  is a `cheme.process-sim-exclude-component` warning with the mass it leaves unsimulated.
 - ADR 0113 says how a plant chooses its primary simulator and settles cross-check differences.
   DWSIM stays the default, for reproducibility, and the choice is recorded per plant. A
   difference beyond the listing threshold on a critical unit is recorded and classified as
@@ -70,6 +75,9 @@
   (Aspen's result is the working reference meanwhile), and a model choice with the better
   model. Equipment sized from an open difference uses the more demanding result. Aspen may be
   primary once its model is reviewed.
+- `cheme process crosscheck --check` also lists a fraction of at least 0.001 that differs by
+  more than 25 % of the plant's value (ADR 0113). hda-1's reactor made 65 % more biphenyl in
+  Aspen, which stayed below the 0.01 absolute threshold and went unlisted.
 - `cheme process crosscheck <label> --record|--check` cross-checks a case in a second simulator
   (ADR 0110). `process/simulation.<label>.yaml` is a second simulation file, for example an
   Aspen Plus model next to the plant's DWSIM one. `--record` solves the case with it in a
@@ -165,7 +173,7 @@
 ### Fixed
 
 - `cheme serve` no longer leaves the pipes, the steel and the zones out of the 3D view of a large
-  plant without saying so (ADR 0114). The API read no file above 5 MB, and the generated
+  plant without saying so (ADR 0115). The API read no file above 5 MB, and the generated
   `layout/plant-model.yaml` of a plant of 122 items is 6.3 MB: `GET /api/layout` answered
   `"model": null` exactly as for a plant that never ran `cheme layout build`, the viewer drew the
   equipment boxes alone, and `GET /api/layout/plan.svg` answered `404 no layout/plant-model.yaml`

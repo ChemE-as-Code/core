@@ -59,7 +59,13 @@ a minimal project and use `cheme process streams --json` to inspect published qu
   substitute (`methods[...].simulation.substitution`); use it only with approval and record
   why as `method_selection.substitution`. Electrolytes, solids and petroleum
   pseudocomponents are not supported by this route; a salt, acid or base of `electrolytes.yml`
-  (listed, or any compound of an alkali or alkaline-earth metal) together with water is refused (`cheme.process-sim-electrolyte`). Keep such a step as a
+  (listed, or any compound of an alkali or alkaline-earth metal) together with water is refused (`cheme.process-sim-electrolyte`). A boundary trace (at most 1e-4 mole fraction in
+  every simulated feed) that takes no part in the chemistry may be left out with
+  `exclude_components: [{component: H2O, reason: "..."}]` (reason required, cite the D-NNN, and address phase behaviour and energy, not only the chemistry;
+  refused above the limit in a feed or in a simulated stream with a composition, tear streams
+  included, and where a unit spec, a Gibbs reactor's species included, names it;
+  `cheme.process-sim-exclude-component` warns with the mass not simulated, `...-exclude-refused`
+  above the limit). Never edit a design value to make the translator pass. Keep such a step as a
   specified split and take brine properties from `cheme process electrolyte` (aqueous NaCl,
   or HCl at 25 C, only). Where
   DWSIM's binary interaction parameter of PR, PR78 or SRK is not fitted to the data that
