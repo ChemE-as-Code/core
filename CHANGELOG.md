@@ -63,6 +63,13 @@
 
 ### Added
 
+- ADR 0113 says how a plant chooses its primary simulator and settles cross-check differences.
+  DWSIM stays the default, for reproducibility, and the choice is recorded per plant. A
+  difference beyond the listing threshold on a critical unit is recorded and classified as
+  property data, model choice or convention. Property data is settled with measured data
+  (Aspen's result is the working reference meanwhile), and a model choice with the better
+  model. Equipment sized from an open difference uses the more demanding result. Aspen may be
+  primary once its model is reviewed.
 - `cheme process crosscheck <label> --record|--check` cross-checks a case in a second simulator
   (ADR 0110). `process/simulation.<label>.yaml` is a second simulation file, for example an
   Aspen Plus model next to the plant's DWSIM one. `--record` solves the case with it in a

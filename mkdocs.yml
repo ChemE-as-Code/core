@@ -255,4 +255,5 @@ nav:
       - "0110 Cross-check a case in a second simulator": adr/0110-cross-checking-a-case-in-a-second-simulator.md
       - "0111 Pint is a base dependency": adr/0111-pint-is-a-base-dependency.md
       - "0112 Aspen input for rigorous columns, cooled compressors and boundary feeds": adr/0112-aspen-input-for-rigorous-columns-cooled-compressors-and-boundary-feeds.md
+      - "0113 The primary simulator, and settling cross-check differences": adr/0113-the-primary-simulator-and-settling-cross-check-differences.md
       - Template: adr/template.md
