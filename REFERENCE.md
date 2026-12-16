@@ -296,7 +296,8 @@ cause or in its `logic` (info up to the concept stage, a warning from `basic` on
 modules as Module Type Packages (VDI/VDE/NAMUR 2658, IEC 63280): `typical:` the module types,
 each with its `services` (procedures, procedure parameters, report values), `process_values` and
 `alarms`, and `instances:` the plant's modules of each type, with their equipment tags, OPC UA
-endpoint, namespace and node-identifier prefix. It is **declared, not derived**: an MTP is an
+endpoint, namespace and node-identifier prefix, plus an optional `class_libraries:` saying where
+the CAEX class libraries its class paths resolve. It is **declared, not derived**: an MTP is an
 interface contract, so `cheme mtp propose` only *proposes* from the control register (a service
 per sequence, a parameter per setpoint a step writes, a process value per loop, an alarm per loop
 alarm and interlock), each entry with the evidence for it, and a person accepts what crosses the
@@ -306,7 +307,10 @@ AutomationML container per instance; `cheme mtp items` lists its node identifier
 `cheme.mtp-ref` (error, an instance of an undeclared type), `-duplicate` (error, one node
 identifier addressed twice), `-unknown` (warning, a `from:` naming nothing), `-incomplete`,
 `-difference` (info, an element the plant supports and the interface does not expose -- an
-interface may be narrower on purpose), `-unused`, `-unresolved`, `-stale`. See
+interface may be narrower on purpose), `-classlib` (info, a CAEX class library the manifests name
+and no `class_libraries:` entry places: a package carries no copy of the standard's class model,
+so it says where that model is -- an undeclared library is reported, never invented),
+`-unused`, `-unresolved`, `-stale`. See
 docs/framework/mtp.md and `examples/control-mtp`. An entry listed twice is
 `cheme.line-duplicate` / `instrument-duplicate` / `equipment-duplicate`, and each entry is
 checked on its own line. Numbers, tags and DNs need no quotes (`number: 47121` is read as

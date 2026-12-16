@@ -132,6 +132,13 @@ class _Proposer:
         groups = self._groups()
         for group in groups:
             self._typical(group)
+        self.proposal.open_points.append(
+            "class_libraries: where the CAEX class libraries the manifest names "
+            "(MTPServiceSUCLib, MTPDataAssemblySUCLib, MTPATLib, ...) are published. The plant "
+            "files cannot know it and the package carries no copy of the standard's class model, "
+            "so without it only a reader that takes the class paths as text resolves them "
+            "(cheme.mtp-classlib, core#568)"
+        )
         return self.proposal
 
     def _groups(self) -> list[dict[str, Any]]:

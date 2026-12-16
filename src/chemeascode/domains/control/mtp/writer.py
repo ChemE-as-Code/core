@@ -26,6 +26,10 @@ What goes in the file, and why in that shape:
 - ``ModuleTypePackage``: the package element with the type's version and its aspect references.
 - ``ProcessValues``, ``Alarms``, ``Texts``: the standard's hierarchies for what the module
   publishes outside a service. ``Pictures`` is written empty: core draws no HMI.
+- ``ExternalReference``: one per class library the declaration names, which is how the file says
+  where its class paths resolve without carrying the standard's class model (core#568). A library
+  the manifest references and nobody declared is reported, not guessed: the paths stay as they
+  are, and a reader that looks the classes up finds nothing.
 
 Node identifiers follow ``<prefix>.<element>.<item>`` -- the convention MTP tooling reads, with
 the prefix of the instance (its id unless it says otherwise). An instance may override single
@@ -45,6 +49,7 @@ from __future__ import annotations
 
 import uuid
 import zipfile
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -57,6 +62,13 @@ SCHEMA_VERSION = "3.0"
 IDS = uuid.uuid5(uuid.NAMESPACE_URL, "https://chemeascode.org/mtp/v1")
 #: MTP's code for a unit that is not known when the package is written.
 UNSPECIFIED_UNIT = 1998
+#: The CAEX attributes whose value begins with the alias of a class library.
+CLASS_REFERENCES = (
+    "RefBaseSystemUnitPath",
+    "RefBaseClassPath",
+    "RefRoleClassPath",
+    "RefAttributeType",
+)
 
 #: The MTP unit identifier of each unit cheme-as-code writes (VDI/VDE/NAMUR 2658).
 UNIT_CODES = {
@@ -281,10 +293,13 @@ def node_identifiers(module: Any, instance: Any) -> dict[str, str]:
 class _Manifest:
     """One module's manifest, built element by element."""
 
-    def __init__(self, module: Any, instance: Any, version: str) -> None:
+    def __init__(
+        self, module: Any, instance: Any, version: str, libraries: Sequence[Any] = ()
+    ) -> None:
         self.module = module
         self.instance = instance
         self.version = version
+        self.libraries = list(libraries)
         #: What the file does not say as well as it should, for the caller to report.
         self.notes: list[tuple[str, str]] = []
         self.root = ET.Element(
@@ -300,6 +315,12 @@ class _Manifest:
         information.set("OriginID", _uuid("origin"))
         information.set("OriginVersion", version)
         information.set("OriginVendor", "cheme-as-code")
+        # CAEX orders the file's children: the external references come after the source
+        # document information and before the instance hierarchies.
+        for library in self.libraries:
+            reference = ET.SubElement(self.root, "ExternalReference")
+            reference.set("Path", library.path)
+            reference.set("Alias", library.alias)
         self.hierarchies = {
             name: self._hierarchy(name)
             for name in (
@@ -367,7 +388,25 @@ class _Manifest:
         self._process_values()
         self._alarms()
         self._module_type_package()
+        self._class_library_note()
         return self
+
+    def _class_library_note(self) -> None:
+        """Report the class libraries the manifest names and nobody said where to find."""
+        declared = {library.alias for library in self.libraries}
+        missing = sorted(_referenced(self.root) - declared)
+        if missing:
+            self.notes.append(
+                (
+                    self.instance.id,
+                    f"the manifest names {len(missing)} class libraries without saying where they "
+                    f"are ({', '.join(missing)}): a reader that resolves a class path against the "
+                    "document's libraries finds none of them, so the file is readable by a reader "
+                    "that takes the paths as text and by no other. Declare class_libraries: in "
+                    "control/mtp.yaml with the path of each; the class model itself belongs to the "
+                    "standard and is not copied into the package",
+                )
+            )
 
     def _server_assembly(self) -> None:
         """The module's endpoint, and an OPC UA item per bound item of every data assembly."""
@@ -658,14 +697,34 @@ class _Manifest:
         )
 
 
-def manifest(module: Any, instance: Any, version: str = "") -> tuple[str, list[tuple[str, str]]]:
+def _referenced(root: ET.Element) -> set[str]:
+    """The class library alias of every class path in *root*."""
+    return {
+        value.split("/")[0]
+        for element in root.iter()
+        for name in CLASS_REFERENCES
+        if (value := element.get(name))
+    }
+
+
+def referenced_libraries(module: Any, instance: Any, libraries: Sequence[Any] = ()) -> list[str]:
+    """The CAEX class libraries the manifest of *instance* names, alphabetically.
+
+    Built, not guessed: which libraries a manifest names follows from what the module declares.
+    """
+    return sorted(_referenced(_Manifest(module, instance, "0", libraries).build().root))
+
+
+def manifest(
+    module: Any, instance: Any, version: str = "", libraries: Sequence[Any] = ()
+) -> tuple[str, list[tuple[str, str]]]:
     """The ``manifest.aml`` of *instance* (a module of type *module*), and what it could not
     say as well as it should."""
     if version == "":
         from chemeascode.foundation.workspace import installed_version
 
         version = ".".join(str(part) for part in installed_version())
-    built = _Manifest(module, instance, version).build()
+    built = _Manifest(module, instance, version, libraries).build()
     return built.text(), built.notes
 
 
@@ -692,10 +751,16 @@ def container_parts() -> dict[str, str]:
     }
 
 
-def write(module: Any, instance: Any, path: Path, version: str = "") -> list[tuple[str, str]]:
+def write(
+    module: Any,
+    instance: Any,
+    path: Path,
+    version: str = "",
+    libraries: Sequence[Any] = (),
+) -> list[tuple[str, str]]:
     """Write the module type package of *instance* to *path* (a ``.mtp``). Returns what the
     file could not say as well as it should."""
-    content, notes = manifest(module, instance, version)
+    content, notes = manifest(module, instance, version, libraries)
     path.parent.mkdir(parents=True, exist_ok=True)
     # A fixed timestamp for every entry: the same declaration writes the same bytes, so a build
     # that changes nothing shows as changing nothing.

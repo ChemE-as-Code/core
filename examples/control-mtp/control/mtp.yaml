@@ -16,6 +16,14 @@ schema: cheme/mtp/v1
 #
 # `cheme validate` reports the difference as cheme.mtp-difference (info), which is this comment's
 # subject, not an error.
+#
+# The manifest names the standard's CAEX class libraries by path and carries no copy of them, so
+# it has to say where they are. This example declares none, because we do not know a public
+# document to point at, and an invented path is worse than an honest gap; `cheme validate` reports
+# that as cheme.mtp-classlib (core#568). With one, the declaration reads:
+#
+#   class_libraries:
+#     - {alias: MTPServiceSUCLib, path: <the CAEX document that defines it>, note: <where from>}
 
 typical:
   - id: dosing
@@ -110,8 +118,8 @@ instances:
       serial: SKW-2026-0041
 
 basis:
-  - {path: control/sequences.yaml, revision: 'sha256:0ed979ec413ae3f1da90c2d4c765fa3a165f1b339ff225c7da5478e238ac6804', relation: derived-from}
-  - {path: control/loops.yaml, revision: 'sha256:fa704ed5dc30332783d010dba224564d9be108c263bd4f6053271e1e302232c1', relation: derived-from}
+  - {path: control/sequences.yaml, revision: 'sha256:0619fca9aa20d3c140049edd7cfa4dc2d0a436c8c42871c1b72bb14128a2ec73', relation: derived-from}
+  - {path: control/loops.yaml, revision: 'sha256:390f37e9975fe7bb64c27589841abb34385ad78f7dc903694400df7fb8954b60', relation: derived-from}
 
 notes: |
   One module, one instance. A plant with several identical dosing skids declares one `typical`

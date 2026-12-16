@@ -326,9 +326,41 @@ class Instance(Strict):
         return value
 
 
+class ClassLibrary(Strict):
+    """A CAEX class library the manifest's class paths are resolved against.
+
+    A manifest names its classes by path -- ``MTPServiceSUCLib/Service``, ``MTPATLib/...`` -- and
+    those libraries belong to the standard, not to us: a package we write may not carry a copy of
+    them, so it says where they live instead (``ExternalReference``, CAEX 3.0). ``alias`` is the
+    first segment of the paths the entry covers and ``path`` the CAEX document holding it. Declare
+    one only for a document you know: a library nobody has declared is reported
+    (``cheme.mtp-classlib``), never invented.
+    """
+
+    alias: str = Field(description="The library as the class paths name it, e.g. MTPServiceSUCLib.")
+    path: str = Field(
+        description="The CAEX document holding it: a URL, or a path relative to the .mtp."
+    )
+    note: str = Field(default="", description="Where this path comes from.")
+
+    _check_alias = field_validator("alias")(classmethod(lambda cls, v: _element(v)))
+
+    @field_validator("path")
+    @classmethod
+    def _path(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("a class library says where the library is; its path is empty")
+        return value
+
+
 class ModuleTypePackages(Strict, optional_schema("mtp")):
     """``control/mtp.yaml``: the module types and the plant's modules of each."""
 
+    class_libraries: list[ClassLibrary] = Field(
+        default_factory=list,
+        description="CAEX libraries the manifests' class paths resolve against, written as "
+        "ExternalReference; one referenced and not declared is cheme.mtp-classlib.",
+    )
     typical: list[Typical] = Field(default_factory=list)
     instances: list[Instance] = Field(default_factory=list)
     basis: list[Basis] = Field(
@@ -344,4 +376,7 @@ class ModuleTypePackages(Strict, optional_schema("mtp")):
             ids = [item.id for item in items]
             if len(set(ids)) != len(ids):
                 raise ValueError(f"each {what} id once")
+        aliases = [library.alias for library in self.class_libraries]
+        if len(set(aliases)) != len(aliases):
+            raise ValueError("each class library alias once")
         return self

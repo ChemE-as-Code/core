@@ -15,6 +15,9 @@ replaced by it: a module may expose less than the plant supports, and often shou
 - ``cheme.mtp-difference`` (info): an element ``cheme mtp propose`` would propose today that the
   declaration does not hold. **Not** an error: an interface is allowed to be narrower than the
   plant, and the difference is there to be argued about, not removed;
+- ``cheme.mtp-classlib`` (info): a CAEX class library the manifests name and no
+  ``class_libraries:`` entry places, so only a reader that takes the class paths as text finds
+  the classes (core#568);
 - ``cheme.mtp-unused`` (info): a module type no instance is of;
 - ``cheme.mtp-unresolved`` (info): an open point the declaration states;
 - ``cheme.mtp-stale`` (info): an entry of ``basis:`` changed since the declaration was made.
@@ -133,9 +136,38 @@ def mtp_findings(workspace: Workspace, parsed: dict[str, Any]) -> list[Finding]:
             findings.append(_finding("info", "unresolved", f"{module.id}: {point}", [module.id]))
         findings += _elements(module, loops, sequences, interlocks, tags, operations)
 
+    findings += _class_libraries(model, types)
     findings += _differences(workspace, model)
     findings += _stale(workspace, model)
     return findings
+
+
+def _class_libraries(model: Any, types: dict[str, Any]) -> list[Finding]:
+    """The CAEX class libraries the manifests will name and the declaration does not place."""
+    from chemeascode.domains.control.mtp.writer import referenced_libraries
+
+    declared = {library.alias for library in model.class_libraries}
+    named: set[str] = set()
+    for instance in model.instances:
+        module = types.get(instance.typical)
+        if module is not None:
+            named.update(referenced_libraries(module, instance, model.class_libraries))
+    missing = sorted(named - declared)
+    if not missing:
+        return []
+    return [
+        _finding(
+            "info",
+            "classlib",
+            f"the packages name {len(missing)} CAEX class libraries that no class_libraries: "
+            f"entry places ({', '.join(missing)})",
+            sorted(declared) or [MTP_FILE],
+            "a manifest names its classes by path and carries no copy of the standard's class "
+            "model, so it has to say where that model is: declare class_libraries: with the "
+            "alias and the path of each. Until then the package is read by a reader that takes "
+            "the paths as text, such as MTPPy2.0's, and by no other (core#568)",
+        )
+    ]
 
 
 def _operations(workspace: Workspace) -> set[str]:

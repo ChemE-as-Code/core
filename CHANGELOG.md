@@ -63,6 +63,13 @@
 
 ### Added
 
+- `control/mtp.yaml` takes `class_libraries:`, the CAEX libraries a manifest's class paths resolve
+  against (an `alias` and a `path` each), written as `ExternalReference` in the position CAEX 3.0
+  gives them. A manifest names the standard's classes by path and carries no copy of its class
+  model, so it has to say where that model is; a library a manifest names and nobody has placed is
+  reported as `cheme.mtp-classlib` and never invented, so a package only a reader taking the paths
+  as text can resolve says so about itself (core#568). `cheme mtp propose` asks for it among the
+  open points and `cheme mtp build` names what is unplaced.
 - `simulator: project-worker` runs a plant's own dynamic model through the portable `worker:`
   block of ADR 0072, which had no registered backend until now (core#552, ADR 0116). The run is
   recorded in full — the model, its files and its options hashed, the outcome, the messages, the
@@ -222,6 +229,11 @@
 
 ### Fixed
 
+- `examples/control-mtp` recorded its `basis:` revisions before its control files were finished,
+  so the example shipped with two `cheme.mtp-stale` findings against itself.
+- `docs/framework/mtp.md` said MTPPy2.0's generator needs a PEA with a running OPC UA server
+  behind it. It needs the PEA, not the server: the reason cheme-as-code writes the manifest itself
+  is that its source is a declaration file, not a runtime object graph.
 - `cheme serve` no longer leaves the pipes, the steel and the zones out of the 3D view of a large
   plant without saying so (ADR 0115). The API read no file above 5 MB, and the generated
   `layout/plant-model.yaml` of a plant of 122 items is 6.3 MB: `GET /api/layout` answered

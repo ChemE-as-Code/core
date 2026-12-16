@@ -167,13 +167,21 @@ verdict.
 
 ## Why cheme-as-code writes the manifest itself
 
-MTPPy2.0 has an `MTPGenerator`, but it builds the manifest from a **live PEA**: for every data
-item it reads the OPC UA node id off a bound communication object, so it needs a constructed PEA
-with an `asyncua` server behind it. cheme-as-code is a design tool; running an OPC UA service is
-a runtime concern that belongs to the plant. What MTPPy2.0 offers in the other direction fits
-exactly — `RMTPPea.load_requirements` builds a PEA **from** a manifest — so the hand-over has a
-natural shape: cheme-as-code emits the requirements MTP, MTPPy2.0 instantiates the module from
-it.
+MTPPy2.0 has an `MTPGenerator`, but it builds the manifest from an **in-memory PEA**: it walks a
+constructed PEA's data assemblies and services and reads each data item's OPC UA node id off its
+communication object. The PEA need not be started, but it must exist, so writing an MTP that way
+means building PEA objects in Python. cheme-as-code's source is a declaration file, and a design
+tool should not have to construct a runtime object graph to describe an interface. (MTPPy2.0
+reaches the same place from the other side: `utils.spec_dict.rmtp` plans a PEA from a
+specification dictionary, builds it unstarted and exports its MTP. Two implementations, one
+format.) What MTPPy2.0 offers in the other direction fits exactly —
+`RMTPPea.load_requirements` builds a PEA **from** a manifest — so the hand-over has a natural
+shape: cheme-as-code emits the requirements MTP, MTPPy2.0 instantiates the module from it.
+
+Two things the 0.5.1 wheel cannot do, reported upstream: `MTPGenerator.init()` raises
+`FileNotFoundError` because `ressources/manifest_template.xml` is not packaged (so nothing
+generates from an installed package), and the distribution installs `examples`, `tools` and
+`utils` as top-level packages. Neither touches `--verify`, which uses the reader.
 
 ## What `cheme validate` reports
 
@@ -184,9 +192,32 @@ it.
 | `cheme.mtp-unknown` | warning | a `from:` naming a sequence, loop, instrument, tag, interlock or operation the plant does not hold |
 | `cheme.mtp-incomplete` | info | a type without manufacturer, product or version; an instance without endpoint or namespace; a service whose procedures take no parameter; an analogue value without a unit or without a scale |
 | `cheme.mtp-difference` | info | an element `propose` would propose today that the declaration does not expose — **not** an error |
+| `cheme.mtp-classlib` | info | a CAEX class library the manifests name and no `class_libraries:` entry places (core#568) |
 | `cheme.mtp-unused` | info | a module type no instance is of |
 | `cheme.mtp-unresolved` | info | an open point the declaration states |
 | `cheme.mtp-stale` | info | a `basis:` entry that changed since the interface was declared against it |
+
+## The class libraries
+
+A manifest names its classes by path — `MTPServiceSUCLib/Service`,
+`MTPServerAssemblyICLib/DataItem/OPCUAItem`, `MTPATLib/...` — and those libraries belong to
+VDI/VDE/NAMUR 2658, not to us. MTPPy2.0's generator starts from a 349 kB manifest template that
+carries all of them inline; cheme-as-code does not, for the same reason it leaves the CAEX schema
+out of the container: we do not redistribute a third party's document.
+
+So the file has to say where the libraries are instead, which CAEX has `ExternalReference` for:
+
+```yaml
+class_libraries:
+  - {alias: MTPServiceSUCLib, path: caex/MTPServiceSUCLib.aml, note: where this came from}
+```
+
+Each entry is written as `<ExternalReference Path Alias/>`, after the source document information
+and before the instance hierarchies, which is where CAEX 3.0 orders them. Declare one only for a
+document you know: a library a manifest names and nobody has placed is reported as
+`cheme.mtp-classlib`, never invented, and the paths are written as they are. A package in that
+state is read by a reader that takes the class paths as text — MTPPy2.0's does — and by no other,
+which is what the finding says (core#568).
 
 ## What is not written yet
 
