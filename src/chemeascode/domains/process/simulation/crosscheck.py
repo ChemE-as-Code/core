@@ -52,6 +52,11 @@ LABEL = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
 #: with different property data differ.
 RELATIVE = 0.05
 FRACTION = 0.01
+#: A fraction of at least TRACE in either run is also listed when it differs by more than
+#: SMALL_RELATIVE of the plant's value (ADR 0113): 65 % more of a by-product at 0.001 stays far
+#: below FRACTION, yet it can drive a column downstream.
+TRACE = 0.001
+SMALL_RELATIVE = 0.25
 #: What the copy leaves out: version control, run evidence and build output.
 _IGNORE = shutil.ignore_patterns(
     ".git", "runs", "simulation-attempts", "site", ".venv", "node_modules", "__pycache__"
@@ -272,11 +277,19 @@ def compare(
 
 def _flagged(row: dict[str, Any]) -> bool:
     if row["quantity"] == "composition":
-        return abs(row["difference"]) > FRACTION
+        return abs(row["difference"]) > FRACTION or _small_fraction(row)
     if row["quantity"] == "temperature":
         return abs(row["difference"]) > RELATIVE * 100  # 5 K at the default
     rel = row.get("relative")
     return rel is not None and abs(rel) > RELATIVE
+
+
+def _small_fraction(row: dict[str, Any]) -> bool:
+    """A fraction of at least TRACE that differs by more than SMALL_RELATIVE of the plant's."""
+    if max(abs(row["plant"]), abs(row["crosscheck"])) < TRACE:
+        return False
+    rel = row.get("relative")
+    return rel is None or abs(rel) > SMALL_RELATIVE
 
 
 def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
@@ -582,6 +595,10 @@ def _describe(row: dict[str, Any]) -> str:
         if row["quantity"] not in ("temperature", "composition")
         else f"{row['difference']:+.3g} {'K' if row['quantity'] == 'temperature' else ''}".strip()
     )
+    if row["quantity"] == "composition" and abs(row["difference"]) <= FRACTION:
+        rel = row.get("relative")
+        none = rel is None or abs(row["plant"]) < TRACE * 1e-3
+        off += " (next to none in the plant)" if none else f" ({_pct(rel)} of the plant's)"
     return (
         f"stream {row['stream']}: {what} {_num(row['crosscheck'])}, the plant's "
         f"{_num(row['plant'])} {row['unit']} ({row['provenance']}): {off}"
@@ -620,7 +637,8 @@ def report(data: dict[str, Any]) -> str:
         "plant's value in `process/flowsheet.yaml`, with that value's provenance. Relative "
         "differences are (cross-check − plant) / plant; temperatures and mole fractions as "
         f"differences. Listed beyond {RELATIVE:.0%} relative, {RELATIVE * 100:g} K or "
-        f"{FRACTION:g} in a fraction.",
+        f"{FRACTION:g} in a fraction, and a fraction of at least {TRACE:g} beyond "
+        f"{SMALL_RELATIVE:.0%} of the plant's.",
     ]
     for case, entry in (data.get("cases") or {}).items():
         sim = entry.get("simulator") or {}
