@@ -66,6 +66,10 @@ const scene = computed(() => {
 });
 const missing = computed(() => !layout.loading.value && !layout.error.value && layout.data.value === null);
 const model = computed(() => layout.data.value?.model ?? null);
+// The file is there and the server did not read it (too large for its cap). Said on the page:
+// what is drawn without the model is the placements alone, which looks like a plant whose
+// pipes, steel and zones were never modelled.
+const modelUnavailable = computed(() => (layout.data.value?.model ? null : (layout.data.value?.model_unavailable ?? null)));
 
 // ---------------------------------------------------------------------------------------------
 // State, mirrored in the URL query.
@@ -827,6 +831,11 @@ const LAYOUT_FILES = ["layout/site-plan.yaml", "layout/building.yaml", "layout/e
       />
       <div v-if="showPoster" ref="posterHost" class="layout-poster" role="img" aria-label="Plan of the plant, shown while the 3D model loads" data-testid="layout-poster" />
       <p v-if="modelNote" class="model-stage" role="status" data-testid="model-stage">{{ modelNote }}</p>
+      <div v-if="modelUnavailable" class="notice warning" role="alert" data-testid="model-unavailable">
+        <p><strong>The generated 3D model was not read, so this view shows the placed equipment only.</strong></p>
+        <p class="muted">No pipes, steel, platforms or zones are drawn, and the model's own findings are not listed.</p>
+        <p class="muted">{{ modelUnavailable }}</p>
+      </div>
       <div v-if="missing" class="notice empty">
         <p><strong>No layout files at {{ shortRev(rev) }}.</strong></p>
         <p class="muted">The layout view reads these files (all optional):</p>

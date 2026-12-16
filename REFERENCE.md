@@ -2327,7 +2327,7 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   value whose name is also a state field (the wastewater `flow` in m3/day) is listed as
   `calculated.<name>` in the stale names, so it never marks the stream's own `flow` stale, nor
   the other way round. `cheme serve` fingerprints the declared inputs whatever their size, as
-  the CLI does (the 5 MB limit applies to files it returns, parses or renders).
+  the CLI does (the file cap applies to files it returns, parses or renders).
   `--save` is DWSIM-only.
 
   The API exposes worker capabilities, structured cell producers, evidence and original units.
@@ -2855,7 +2855,7 @@ branch, tag or sha; absent: the working tree) and repo-relative POSIX `path`s:
 | `GET /api/branches` | `[{name, head, current}]` |
 | `GET /api/log?limit=50&path=&rev=` | `[{sha, short, author, date, subject}]` |
 | `GET /api/tree?rev=` | `[{path, type, kind}]`, kind `pid`, `yaml`, `markdown`, `json` or `other` |
-| `GET /api/file?path=&rev=` | the file as text (400 for binary or over 5 MB) |
+| `GET /api/file?path=&rev=` | the file as text (400 for binary or over the file cap, 32 MB by default: `cheme serve --max-file-mb`) |
 | `GET /api/pid.svg?path=&rev=` | the sheet rendered, as `cheme render` draws it |
 | `GET /api/diff?path=&old=HEAD&new=` | changes, both SVGs, highlight maps, `old_owner`/`new_owner` (changed id to drawn id), `status` (`added`/`removed` for a sheet on one side), review-text diff |
 | `GET /api/interlocks?rev=` | `{rev, file, interlocks, columns (effect tags), rows: [{id, title, cause, condition, sheet, sil, cells}]}`: the cause-and-effect list and matrix; 404 without `control/cause-effect.yaml` |
@@ -2869,7 +2869,7 @@ branch, tag or sha; absent: the working tree) and repo-relative POSIX `path`s:
 | `GET /api/session` | `{token, header}`: the per-launch token for `POST /api/checks/run` |
 | `POST /api/checks/run` | the gates evaluated now on the working tree (not written); needs the token header |
 | `GET /api/yaml?path=&rev=` | `{data, kind, schema}` for a `.yaml`/`.yml` mapping or list; kind is a list or layout kind, `plant`, `materials`, `flowsheet` or null |
-| `GET /api/layout?rev=` | `{site, areas, roads, racks, buildings (with footprint), equipment: [{tag, type, service, position, shape, family, size [dx, dy, dz], size_from (list, placement, default), rotation_deg, on, building, level, sheet, sheet_file, bbox, clash, notes}], lines: [{number, from, to, from_point, to_point, distance, length_est, racks, finding}], separations, model, notes, files, rev, findings}` with the layout findings; `separations` as written in the site plan, `model` the generated `layout/plant-model.yaml` (null without one; see docs/framework/layout-model.md); 404 without layout files |
+| `GET /api/layout?rev=` | `{site, areas, roads, racks, buildings (with footprint), equipment: [{tag, type, service, position, shape, family, size [dx, dy, dz], size_from (list, placement, default), rotation_deg, on, building, level, sheet, sheet_file, bbox, clash, notes}], lines: [{number, from, to, from_point, to_point, distance, length_est, racks, finding}], separations, model, notes, files, rev, findings}` with the layout findings; `separations` as written in the site plan, `model` the generated `layout/plant-model.yaml` (null without one; see docs/framework/layout-model.md), `model_unavailable` why there is none although the file is there (above the file cap: `--max-file-mb`; null when there is nothing to say); 404 without layout files |
 | `GET /api/layout/plan.svg?rev=&level=&z=` | the plot plan of the committed `layout/plant-model.yaml`, or a level plan (`level=` a structure or building level id, or `z=a,b` an elevation range); see docs/framework/layout-model.md; 404 without a model or for an unknown level, 400 for a bad `z` |
 | `GET /api/layout/section.svg?rev=&x=&y=&depth=6` | a section of the committed model at `x=` or `y=` (one of them), `depth` m thick (0 to 1000); 404 without a model, 400 for bad arguments |
 | `GET /api/mto?rev=` | the material take-off of the committed `layout/plant-model.yaml`: `{rev, model, model_sha256, columns, rows, totals, findings, estimate}`, `estimate` priced with `estimate/rates.yaml` (null without one); see docs/framework/mto.md; 404 without a model |
@@ -2880,7 +2880,7 @@ branch, tag or sha; absent: the working tree) and repo-relative POSIX `path`s:
 | `GET /api/lca?rev=` | the LCA (`cheme assess lca --json` without the source): inventory, impacts by scenario, category, phase and contributor, findings; see docs/framework/lca.md; 404 without `lca/lca.yaml` or `plant.yaml`, 422 when it does not compute |
 | `GET /api/tea?rev=` | the techno-economic analysis (`cheme assess tea --json` without the source): premises, capex build-up, flows, cash flow, results, scenarios, tornado, break-even values, Monte Carlo, findings; see docs/framework/tea.md; 404 without `estimate/tea.yaml`, 422 when it does not compute |
 
-Errors are `{"error": "..."}` with 400 (bad path or revision, file over 5 MB), 403 (cross-site
+Errors are `{"error": "..."}` with 400 (bad path or revision, file over the cap), 403 (cross-site
 request, missing token), 404 (absent), 405, 409 (checks already running), 422 (cannot load) or
 500 (`internal error`, no details). `POST /api/checks/run` runs the `kind: command` checks of
 `checks/checks.yaml`, which are shell commands: one run at a time, each command stopped after

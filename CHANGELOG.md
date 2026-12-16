@@ -164,6 +164,21 @@
 
 ### Fixed
 
+- `cheme serve` no longer leaves the pipes, the steel and the zones out of the 3D view of a large
+  plant without saying so (ADR 0114). The API read no file above 5 MB, and the generated
+  `layout/plant-model.yaml` of a plant of 122 items is 6.3 MB: `GET /api/layout` answered
+  `"model": null` exactly as for a plant that never ran `cheme layout build`, the viewer drew the
+  equipment boxes alone, and `GET /api/layout/plan.svg` answered `404 no layout/plant-model.yaml`
+  about a file that was there. Now:
+  - the cap is 32 MB and `cheme serve --max-file-mb` raises it; a refusal names the file, its
+    size, the cap and the option;
+  - `GET /api/layout` carries `model_unavailable` (why there is no model although the file is
+    there), and the viewer's layout page shows it with what the drawing is missing without one;
+    the endpoints that need the model answer 400 with that reason instead of 404;
+  - a layout answer kept in the user cache belongs to the cap it was built under, so raising
+    `--max-file-mb` shows at the next start;
+  - `cheme export-static` builds its app with the larger of `--max-file-mb` and the cap, so the
+    exported layout answer keeps the model the flag allows.
 - The LCA records no longer write a tiny but real number as 0 (regression of 1.17.0, #446):
   every generated number below 1e-12 in magnitude was written as 0 in `lca/dataset.yaml`,
   `manifest.json`, `results.csv`, `results.md` and `gaps.csv`, which dropped e.g. a waste

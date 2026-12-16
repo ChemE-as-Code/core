@@ -718,6 +718,73 @@ def test_a_snapshot_remembers_a_refused_file_and_a_file_changed_while_read(api_p
     assert not Snapshot(repo, None).unchanged(looked.seen)
 
 
+MINIMAL_MODEL = """\
+schema: cheme/layout-model/v1
+kind: layout_model
+site: {name: Plot, width: 60.0, depth: 40.0}
+equipment: []
+pipes: []
+zones: []
+"""
+
+
+def served(root: Path, cap: int | None = None, **kwargs):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from chemeascode.interfaces.api.serve import create_app
+
+    app = create_app(root, None, allowed_hosts=["testserver"], max_file_bytes=cap, **kwargs)
+    return TestClient(app)
+
+
+def test_a_layout_model_above_the_cap_is_reported_not_passed_over(api_plant: Path):
+    """A model the server does not read leaves the 3D view with the placements alone: no pipes,
+    no steel, no zones. The answer says so, so that an incomplete plant is not read as a plant
+    that was never modelled (the 400 is not swallowed into "there is no model")."""
+    pytest.importorskip("fastapi")
+    model = api_plant / "layout" / "plant-model.yaml"
+    model.write_text(MINIMAL_MODEL + "# pad\n" * 400, encoding="utf-8")
+    size = model.stat().st_size
+
+    refused = served(api_plant, size - 1).get("/api/layout").json()
+    assert refused["model"] is None
+    assert "larger than" in refused["model_unavailable"]
+    assert "--max-file-mb" in refused["model_unavailable"]
+    # and the drawings of the model say the same, instead of naming the file as absent
+    answer = served(api_plant, size - 1).get("/api/layout/plan.svg")
+    assert answer.status_code == 400 and "--max-file-mb" in answer.json()["error"]
+
+    read = served(api_plant, size + 1).get("/api/layout").json()
+    assert read["model"] is not None and read["model_unavailable"] is None
+    # No model at all is still no model, with nothing to explain.
+    model.unlink()
+    none = served(api_plant).get("/api/layout").json()
+    assert none["model"] is None and none["model_unavailable"] is None
+    assert served(api_plant).get("/api/layout/plan.svg").status_code == 404
+
+
+def test_the_layout_kept_on_disk_belongs_to_the_cap_it_was_built_under(api_plant: Path):
+    """Raising --max-file-mb has to show, and the files the refused answer was built from are
+    unchanged, so the cap is part of what the kept answer is for."""
+    pytest.importorskip("fastapi")
+    import json
+
+    from chemeascode.foundation.userdata import user_cache_dir
+
+    model = api_plant / "layout" / "plant-model.yaml"
+    model.write_text(MINIMAL_MODEL + "# pad\n" * 400, encoding="utf-8")
+    size = model.stat().st_size
+
+    assert served(api_plant, size - 1, disk_cache=True).get("/api/layout").json()["model"] is None
+    [kept] = (user_cache_dir() / "serve" / "layout").glob("*.json")
+    assert json.loads(kept.read_text(encoding="utf-8"))["cap"] == size - 1
+    # The same server reuses it; one with room for the model does not.
+    assert served(api_plant, size - 1, disk_cache=True).get("/api/layout").json()["model"] is None
+    answer = served(api_plant, size + 1, disk_cache=True).get("/api/layout").json()
+    assert answer["model"] is not None
+
+
 def test_a_restarted_server_serves_the_layout_it_kept_on_disk(api_plant: Path):
     pytest.importorskip("fastapi")
     import json

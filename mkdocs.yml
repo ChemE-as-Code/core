@@ -256,4 +256,5 @@ nav:
       - "0111 Pint is a base dependency": adr/0111-pint-is-a-base-dependency.md
       - "0112 Aspen input for rigorous columns, cooled compressors and boundary feeds": adr/0112-aspen-input-for-rigorous-columns-cooled-compressors-and-boundary-feeds.md
       - "0113 The primary simulator, and settling cross-check differences": adr/0113-the-primary-simulator-and-settling-cross-check-differences.md
+      - "0114 The API's file cap is an option, and a refused layout model is reported": adr/0114-the-api-file-cap-is-an-option-and-a-refused-model-is-reported.md
       - Template: adr/template.md
