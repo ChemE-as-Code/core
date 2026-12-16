@@ -300,6 +300,29 @@ test.describe("layout", () => {
     await expect(page.locator(".layout-label", { hasText: "K-1101" })).toBeVisible();
     await expect(page.getByRole("region", { name: "Routing" })).toHaveCount(0);
     await expect(page.getByRole("tab", { name: "2D" })).toHaveCount(0);
+    // Nothing to explain: this plant has no generated model at all.
+    await expect(page.getByTestId("model-unavailable")).toHaveCount(0);
+  });
+
+  test("says why a generated model that is there was not read", async ({ page }) => {
+    // The server refused the file (above its cap): the view falls back to the placements, which
+    // reads as a plant whose piping was never modelled unless the page says otherwise.
+    const refused = JSON.stringify({
+      ...layout,
+      model: null,
+      zones: [],
+      model_findings: [],
+      model_unavailable: "layout/plant-model.yaml is 6.3 MB, larger than the 5 MB this server reads: raise --max-file-mb",
+    });
+    const answer = { status: 200, contentType: "application/json", body: refused };
+    await page.route("**/api/layout?*", (route) => route.fulfill(answer));
+    await page.route("**/api/layout", (route) => route.fulfill(answer));
+    await page.route("**/api/layout/*.svg*", (route) => route.fulfill({ status: 400, contentType: "application/json", body: '{"error":"layout/plant-model.yaml is 6.3 MB, larger than the 5 MB this server reads: raise --max-file-mb"}' }));
+    await page.goto("/layout");
+    const notice = page.getByTestId("model-unavailable");
+    await expect(notice).toContainText("placed equipment only");
+    await expect(notice).toContainText("No pipes, steel, platforms or zones");
+    await expect(notice).toContainText("--max-file-mb");
   });
 
   test("the 2D tab shows core's plan and section drawings", async ({ page }) => {

@@ -594,12 +594,16 @@ def export_static(
     the previous snapshot cannot be removed once the new one is in place.
     """
     from chemeascode.foundation.workspace import installed_version
-    from chemeascode.interfaces.api.serve import ApiError, create_app
+    from chemeascode.interfaces.api.serve import MAX_FILE_BYTES, ApiError, create_app
 
     version = ".".join(str(n) for n in installed_version())
 
     excluded = check_globs(exclude)
-    app = create_app(root)
+    # --max-file-mb says which files are copied out as text, which is not the same question as
+    # how large a file the API may read to build an answer: a snapshot whose layout answer lost
+    # the generated model (megabytes, and the whole 3D view) because raw files are kept small is
+    # not what the flag asks for. So the API reads up to the larger of the two.
+    app = create_app(root, max_file_bytes=max(max_file_bytes, MAX_FILE_BYTES))
     repo = app.state.repo
     out = out.resolve()
     ignore_case = case_insensitive(repo.root)

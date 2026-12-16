@@ -1001,6 +1001,16 @@ def serve(
             "command checks of checks/checks.yaml) although --host is not a local address."
         ),
     ] = False,
+    max_file_mb: Annotated[
+        float | None,
+        typer.Option(
+            help="Largest file the API reads, in MB (default 32). A larger one is refused "
+            "with 400, and the layout view says so instead of drawing the plant without its "
+            "pipes: the generated layout/plant-model.yaml of a large plant is the one file "
+            "that reaches this.",
+            min=0.1,
+        ),
+    ] = None,
 ) -> None:
     """Serve the repository read-only as a JSON API (and the viewer, with --ui).
 
@@ -1070,6 +1080,7 @@ def serve(
             allow_hosts=allow_host or (),
             allow_remote_checks=allow_remote_checks,
             library=library,
+            max_file_bytes=None if max_file_mb is None else int(max_file_mb * 1024 * 1024),
         )
     except FileNotFoundError as failure:  # --ui without index.html
         typer.echo(str(failure), err=True)

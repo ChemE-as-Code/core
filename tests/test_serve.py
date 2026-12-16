@@ -166,13 +166,20 @@ def test_file_errors(committed: Path):
     assert binary.status_code == 400 and "binary" in binary.json()["error"]
     (committed / "latin1.txt").write_bytes("Gr\xfc\xdfe".encode("latin-1"))
     assert api.get("/api/file", params={"path": "latin1.txt"}).status_code == 400
-    (committed / "big.txt").write_bytes(b"x" * (5 * 1024 * 1024 + 1))
-    big = api.get("/api/file", params={"path": "big.txt"})
+    # Above the cap (not the 32 MB default here: the file would be committed below)
+    small_cap = TestClient(
+        create_app(committed, None, allowed_hosts=["testserver"], max_file_bytes=1024)
+    )
+    (committed / "big.txt").write_bytes(b"x" * 1025)
+    big = small_cap.get("/api/file", params={"path": "big.txt"})
     assert big.status_code == 400 and "larger" in big.json()["error"]
+    assert "--max-file-mb" in big.json()["error"]  # the refusal says how to raise it
+    assert api.get("/api/file", params={"path": "big.txt"}).status_code == 200  # under 32 MB
     git(committed, "add", "logo.png", "big.txt")
     git(committed, "commit", "-qm", "binaries")
     assert api.get("/api/file", params={"path": "logo.png", "rev": "HEAD"}).status_code == 400
-    assert api.get("/api/file", params={"path": "big.txt", "rev": "HEAD"}).status_code == 400
+    at_head = small_cap.get("/api/file", params={"path": "big.txt", "rev": "HEAD"})
+    assert at_head.status_code == 400
 
 
 # -- P&IDs ----------------------------------------------------------------------------

@@ -27,7 +27,8 @@ Security, since the API serves files from disk:
 - ``/api/*`` refuses requests another site makes (``Sec-Fetch-Site: cross-site`` or
   ``same-site``, or an ``Origin`` that is not the served origin), so a web page the user visits
   cannot drive the API;
-- files larger than :data:`MAX_FILE_BYTES` are not parsed, and YAML is converted to JSON with a
+- files larger than the cap (:data:`MAX_FILE_BYTES`, raised with ``cheme serve --max-file-mb``)
+  are not parsed, and YAML is converted to JSON with a
   node budget (aliases cannot blow it up) and only JSON types. The working-tree reports
   (``/api/validate``, ``/api/status``, ``/api/impact``, ``/api/control``, ``/api/maturity``) run
   the command modules on the repository as ``cheme validate`` and the others do, without that
@@ -97,8 +98,12 @@ from chemeascode.schemas import (
     PlantConfig,
 )
 
-#: Largest file the API reads (returns, parses or renders).
-MAX_FILE_BYTES = 5 * 1024 * 1024
+#: Largest file the API reads (returns, parses or renders), unless :func:`create_app` is given
+#: another cap (``cheme serve --max-file-mb``, ``cheme export-static --max-file-mb``). The one
+#: file of a plant that reaches megabytes is the generated ``layout/plant-model.yaml``: 6 MB for
+#: a plant of 120 items, and it grows with the items, the routed pipes and the steel, so the cap
+#: has to clear the largest plant anyone serves rather than the median one (ADR 0115).
+MAX_FILE_BYTES = 32 * 1024 * 1024
 #: Most YAML nodes ``/api/yaml`` returns, counted after aliases are expanded.
 MAX_YAML_NODES = 200_000
 #: Seconds a ``kind: command`` check may run under ``POST /api/checks/run``.
@@ -697,10 +702,14 @@ class _LayoutDisk:
 
     FORMAT = 1
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, cap: int) -> None:
         from chemeascode.foundation.userdata import user_cache_dir
 
         self.root = str(root.resolve())
+        # The cap belongs to the answer: above it the model is left out, and the file it was
+        # left out for is unchanged, so without this a server started with a larger
+        # --max-file-mb would serve yesterday's answer and still show no model.
+        self.cap = cap
         name = hashlib.sha1(self.root.encode(), usedforsecurity=False).hexdigest()
         self.path = user_cache_dir() / "serve" / "layout" / f"{name}.json"
 
@@ -711,6 +720,7 @@ class _LayoutDisk:
             if (
                 kept.get("format") != self.FORMAT
                 or kept.get("root") != self.root
+                or kept.get("cap") != self.cap
                 or kept.get("code") != _code_fingerprint()
             ):
                 return None
@@ -723,6 +733,7 @@ class _LayoutDisk:
         kept = {
             "format": self.FORMAT,
             "root": self.root,
+            "cap": self.cap,
             "code": _code_fingerprint(),
             "seen": seen,
             "answer": answer.decode("utf-8"),
@@ -768,6 +779,7 @@ def create_app(
     warm: bool = False,
     disk_cache: bool = False,
     pydexpi_in_background: bool = False,
+    max_file_bytes: int | None = None,
 ) -> FastAPI:
     """The FastAPI app serving the plant repository at (or above) *repo_root*.
 
@@ -785,8 +797,12 @@ def create_app(
     one background thread instead of before returning, so the server starts listening at once;
     a request waits for it unless its endpoint is in :data:`WITHOUT_PYDEXPI` (:func:`serve` sets
     it, also for each plant of a library, where pyDEXPI is imported already).
+    *max_file_bytes*: the largest file the API reads (default :data:`MAX_FILE_BYTES`, read here
+    so that a test may patch it); a file above it is refused with 400, and ``/api/layout`` says
+    so in ``model_unavailable`` instead of answering as if the model did not exist.
     """
     repo = Repo(Workspace.find(repo_root).root)
+    file_cap = MAX_FILE_BYTES if max_file_bytes is None else max_file_bytes
     pydexpi_ready = threading.Event()
     pydexpi_failed: list[str] = []  # why the background import failed, if it did
     if pydexpi_in_background:
@@ -817,7 +833,7 @@ def create_app(
     # The /api/layout answer: by commit, or for the working tree with what it was built from.
     layout_cache = _LRU(8)
     # Where the working tree's answer is kept between runs, fixed now (ADR 0103).
-    layout_disk = _LayoutDisk(repo.root) if disk_cache else None
+    layout_disk = _LayoutDisk(repo.root, file_cap) if disk_cache else None
     # One lock per revision: one request computes, the others for it wait for its answer.
     layout_locks: dict[str, threading.Lock] = {}
     layout_locks_lock = threading.Lock()
@@ -901,8 +917,16 @@ def create_app(
         found = dirty_paths(repo.root)
         return tuple(p for p in sorted(paths) if found is None or p in found)
 
+    def _too_large(path: str, size: int) -> ApiError:
+        """The refusal of a file above the cap, naming how to raise it."""
+        return ApiError(
+            400,
+            f"{path} is {size / (1024 * 1024):.1f} MB, larger than the "
+            f"{file_cap // (1024 * 1024)} MB this server reads: raise --max-file-mb",
+        )
+
     def _small(snapshot: Snapshot, path: str) -> tuple[bytes, str] | None:
-        """``read_with_id``, refusing (400) a file larger than :data:`MAX_FILE_BYTES`."""
+        """``read_with_id``, refusing (400) a file larger than the cap (*max_file_bytes*)."""
         try:
             size = snapshot.size(path)
         except ApiError:  # e.g. a symlink out of the repository: the refusal names the file
@@ -911,13 +935,13 @@ def create_app(
         if size is None:
             return None
         _record(path)  # refused below or not, the answer is built from (or names) the file
-        if size > MAX_FILE_BYTES:
-            raise ApiError(400, f"{path} is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB")
+        if size > file_cap:
+            raise _too_large(path, size)
         return snapshot.read_with_id(path)
 
     def _simulation_input(snapshot: Snapshot, path: str) -> tuple[bytes, str] | None:
         """A declared simulation input, read whatever its size: only its fingerprint is used,
-        as ``cheme process simulate`` hashes it, so :data:`MAX_FILE_BYTES` does not apply
+        as ``cheme process simulate`` hashes it, so the file cap does not apply
         (``None`` when absent or not served, e.g. a symlink out of the repository)."""
         try:
             found = snapshot.read_with_id(path)
@@ -1111,8 +1135,8 @@ def create_app(
         size = snapshot.size(path)
         if size is None:
             raise ApiError(404, f"{path} does not exist at {snapshot.label}")
-        if size > MAX_FILE_BYTES:
-            raise ApiError(400, f"{path} is larger than {MAX_FILE_BYTES // (1024 * 1024)} MB")
+        if size > file_cap:
+            raise _too_large(path, size)
         content = snapshot.read(path) or b""
         if b"\0" in content[:8192]:
             raise ApiError(400, f"{path} is a binary file")
@@ -1463,7 +1487,7 @@ def create_app(
             for model in (plan, layout.buildings, layout.placement)
             if model is not None and model.notes
         ]
-        model = _layout_model(snapshot)
+        model, model_unavailable = _layout_model_read(snapshot)
         model_findings = []
         if model is not None:
             from chemeascode.domains.spatial.model_rules import model_rules, zone_findings
@@ -1504,14 +1528,18 @@ def create_app(
                 for rule in (plan.separations if plan else [])
             ],
             "model": model,
+            "model_unavailable": model_unavailable,
             "zones": (model or {}).get("zones", []),
             "model_findings": model_findings,
             "findings": [asdict(finding) for finding in layout.findings],
         }
 
-    def _layout_model(snapshot: Snapshot) -> dict[str, Any] | None:
-        """The generated ``layout/plant-model.yaml`` at *snapshot*, as data; None without one
-        (or when it is not a YAML mapping: validate reports it)."""
+    def _layout_model_read(snapshot: Snapshot) -> tuple[dict[str, Any] | None, str | None]:
+        """The generated ``layout/plant-model.yaml`` at *snapshot* as data, and why it is not
+        there when it is not: a file above the cap says so (and the viewer shows it), because a
+        3D view drawn from the placements alone has no pipes, no steel and no zones, and must
+        not be mistaken for a plant without them. None, None without a model at all (or when it
+        is not a YAML mapping: validate reports that)."""
 
         def read(text: str) -> dict[str, Any] | None:
             # As ``spatial.model.read``, with libyaml's loader where installed: a model is
@@ -1526,15 +1554,21 @@ def create_app(
         try:
             found = _small(snapshot, LAYOUT_MODEL_FILE)
             if found is None:
-                return None
+                return None, None
             content, sha = found
             text = content.decode("utf-8")
-        except (ApiError, UnicodeDecodeError):
-            return None
+        except ApiError as refused:
+            return None, refused.message
+        except UnicodeDecodeError:
+            return None, f"{LAYOUT_MODEL_FILE} is not UTF-8"
         # Parsed once per content (megabytes of YAML), and unpickled per caller, which is
         # quick and leaves the cached one untouched whatever a caller changes in its copy.
         packed = model_cache.get_or_compute(sha, lambda: pickle.dumps(read(text)))
-        return pickle.loads(packed)
+        return pickle.loads(packed), None
+
+    def _layout_model(snapshot: Snapshot) -> dict[str, Any] | None:
+        """The model alone, for the callers that have nowhere to put the reason."""
+        return _layout_model_read(snapshot)[0]
 
     def _drawing_meta(snapshot: Snapshot) -> dict[str, str]:
         try:
@@ -1553,8 +1587,12 @@ def create_app(
         return meta
 
     def _model_or_404(snapshot: Snapshot) -> dict[str, Any]:
-        model = _layout_model(snapshot)
+        model, unavailable = _layout_model_read(snapshot)
         if model is None:
+            # A model that is there but was not read says why (400): "no plant-model.yaml"
+            # when the file is on disk sends the reader looking for the wrong thing.
+            if unavailable is not None:
+                raise ApiError(400, unavailable)
             raise ApiError(404, f"no {LAYOUT_MODEL_FILE} at {snapshot.label}")
         return model
 
@@ -2479,19 +2517,25 @@ def serve(
     allow_hosts: Iterable[str] = (),
     allow_remote_checks: bool = False,
     library: bool = False,
+    max_file_bytes: int | None = None,
 ) -> None:
     """Run the API (and the viewer, with *ui_dir*) until interrupted.
 
     *allow_hosts*: further names the server accepts in the ``Host`` header (see
     :func:`accepted_hosts`). *allow_remote_checks*: let ``POST /api/checks/run`` run the checks
     although *host* is not a local address. *library*: *repo_root* is a folder of plants, each
-    served under ``/p/<id>/`` (:mod:`.library`)."""
+    served under ``/p/<id>/`` (:mod:`.library`). *max_file_bytes*: the file cap
+    (``--max-file-mb``; default :data:`MAX_FILE_BYTES`)."""
     import uvicorn
 
     # Each plant's layout is computed in the background as soon as its app is made (at start,
     # or in a library when the plant is first opened), so its layout page opens without waiting.
     make: Callable[..., Any] = functools.partial(
-        create_app, warm=True, disk_cache=True, pydexpi_in_background=True
+        create_app,
+        warm=True,
+        disk_cache=True,
+        pydexpi_in_background=True,
+        max_file_bytes=max_file_bytes,
     )
     if library:
         from chemeascode.interfaces.api.library import create_library_app

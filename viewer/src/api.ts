@@ -2021,6 +2021,13 @@ export interface Layout {
   separations?: Separation[];
   /** The committed generated model (`layout/plant-model.yaml`), null when there is none. */
   model?: LayoutModel | null;
+  /**
+   * Why `model` is null although the file is there: a file above the server's cap (`cheme serve
+   * --max-file-mb`), or one that is not UTF-8. Null when there is nothing to say. Without a
+   * model the 3D view has only the placements -- no pipes, no steel, no zones -- so this
+   * belongs on screen rather than in a console. Older servers leave it out.
+   */
+  model_unavailable?: string | null;
   /** `model.zones` (empty without a model). */
   zones?: ModelZone[];
   /** The rules on the model (clashes, headroom, access, ...), with a 3D `box`. */
