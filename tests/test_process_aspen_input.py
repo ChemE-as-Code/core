@@ -386,6 +386,34 @@ def test_review_notes_go_into_the_header(air):
     assert "BLOCK R1 RGIBBS\n    PARAM TEMP=600." in result.text
 
 
+def test_the_plants_kij_are_written_as_prop_data(air):
+    """The plant's kij replace what Aspen retrieves for those pairs (PRKBV ran on V14, asu-1's
+    Ar/O2); without any, no PROP-DATA is written."""
+
+    def kij(model):
+        model["interaction_parameters"] = [{"components": ["AR", "O2"], "kij": 0.0143}]
+
+    result = _draft(air, kij)
+    assert result.ok, [f.format() for f in result.findings]
+    assert REVIEW not in _rules(result)
+    assert (
+        "PROPERTIES PENG-ROB\nPROP-DATA PRKBV-1\n    IN-UNITS SI\n    PROP-LIST PRKBV\n"
+        "    BPVAL AR O2 0.0143 0. 0. 0. 1000.\nFLOWSHEET" in result.text
+    )
+    assert "; PRKBV: the kij of process/simulation.yaml for AR/O2" in result.text
+    assert "PROP-DATA" not in _draft(air).text
+
+
+def test_kij_of_a_method_without_a_drafted_parameter_are_left_to_review(air):
+    def nrtl(model):
+        model["property_package"] = "NRTL"
+        model["interaction_parameters"] = [{"components": ["AR", "O2"], "kij": 0.0143}]
+
+    result = _draft(air, nrtl)
+    assert "PROP-DATA" not in result.text
+    assert any("no kij parameter is drafted for NRTL" in f.message for f in result.findings)
+
+
 def test_cli_writes_the_input_and_the_mapping(tmp_path, monkeypatch):
     plant = tmp_path / "air"
     shutil.copytree(EXAMPLE, plant)

@@ -42,6 +42,9 @@ METHODS = {
     "NRTL": "NRTL",
     "UNIQUAC": "UNIQUAC",
 }
+#: Aspen property method -> its binary parameter of kij (KAIJ, KBIJ, KCIJ, TLOWER, TUPPER;
+#: kij = kji), which the plant's interaction_parameters are written as.
+KIJ_PARAMETERS = {"PENG-ROB": "PRKBV", "RK-SOAVE": "RKSKBV"}
 #: Unit kinds the draft writes, and the Aspen block each becomes.
 BLOCKS = {
     "compressor": "COMPR",
@@ -223,6 +226,8 @@ class _Writer:
         self.edges: list[tuple[str, list[str], list[str]]] = []
         self.components: dict[str, str] = {}
         self.method = ""
+        #: the PROP-DATA paragraph of the plant's kij, or ""
+        self.properties = ""
 
     # -- findings ----------------------------------------------------------------------------
 
@@ -264,14 +269,37 @@ class _Writer:
             self.names("block", u["id"], 4 if u["type"] == "multi_stream_exchanger" else 8)
         for u in self.model["units"]:
             self._unit(u)
-        if self.model.get("interaction_parameters"):
+        self._interaction_parameters()
+
+    def _interaction_parameters(self) -> None:
+        """The plant's kij (process/simulation.yaml) as a PROP-DATA paragraph, which replaces
+        what Aspen retrieves for those pairs; Aspen keeps its own for every other pair."""
+        pairs = self.model.get("interaction_parameters") or []
+        if not pairs:
+            return
+        parameter = KIJ_PARAMETERS.get(self.method)
+        if parameter is None:
             self.review(
-                "interaction_parameters are not carried: Aspen retrieves its own binary "
-                "parameters (PENG-ROB: PRKBV from EOS-LIT)",
+                f"interaction_parameters are not carried: no kij parameter is drafted for "
+                f"{self.method}",
                 [],
-                "compare Aspen's parameters (Methods > Parameters > Binary Interaction) with "
-                "the ones in process/simulation.yaml, and enter them where they should apply",
+                "enter the kij of process/simulation.yaml in Methods > Parameters > Binary "
+                "Interaction",
             )
+            return
+        rows = []
+        for p in pairs:
+            a, b = (self._cid(c) for c in p["components"])
+            # KAIJ KBIJ KCIJ TLOWER TUPPER: kij constant over Aspen's default range (0-1000 K)
+            rows.append(f"    BPVAL {a} {b} {num(p['kij'])} 0. 0. 0. 1000.")
+        self.properties = "\n".join(
+            [f"PROP-DATA {parameter}-1", "    IN-UNITS SI", f"    PROP-LIST {parameter}", *rows]
+        )
+        self.comments.append(
+            f"{parameter}: the kij of process/simulation.yaml for "
+            + ", ".join("/".join(p["components"]) for p in pairs)
+            + "; every other pair keeps Aspen's"
+        )
 
     def _components(self) -> None:
         formulas: dict[str, str] = {}
@@ -1006,6 +1034,7 @@ class _Writer:
             "COMPONENTS",
             " /\n".join(f"    {self.components[c]} {a}" for c, a in self.formulas.items()),
             f"PROPERTIES {self.method}",
+            *([self.properties] if self.properties else []),
             "FLOWSHEET",
             *self.flowsheet,
         ]
