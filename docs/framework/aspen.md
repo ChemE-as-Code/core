@@ -313,6 +313,9 @@ Forms that differ from the obvious mapping, all observed on V14:
 - Only the tears that a cycle still needs are written: Aspen refuses a redundant tear.
 - The databanks are named (`PURE40`, `AQUEOUS`, `SOLIDS`, `INORGANIC`, `NOASPENPCD`). Without
   them V14 finds no binary parameters.
+- The plant's own `interaction_parameters` are written as `PROP-DATA` (`PRKBV` for `PENG-ROB`,
+  `RKSKBV` for `RK-SOAVE`) and replace Aspen's values for those pairs; every other pair keeps
+  Aspen's (ADR 0113).
 - Every component of `process/materials.yaml` is an Aspen component, including one in no feed.
   A feed value that is `calculated` (a boundary stream `propagate` filled) is not written: the
   input file keeps its drafted value, and the mapping's header lists it under `# not written`.

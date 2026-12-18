@@ -115,6 +115,10 @@ To keep the plant's values from another simulator (DWSIM) and use the Aspen mode
 - **Databanks:** without `DATABANKS`, V14 searches only `APV140 ASPENPCD`, and the PR and NRTL
   binary parameters stay zero. The draft names `PURE40`, `AQUEOUS`, `SOLIDS`, `INORGANIC` and
   `NOASPENPCD`.
+- **The plant's kij:** `interaction_parameters` of `process/simulation.yaml` are written as
+  `PROP-DATA PRKBV-1` (`RKSKBV` for `RK-SOAVE`), one `BPVAL a b kij 0. 0. 0. 1000.` per pair
+  (KAIJ KBIJ KCIJ, then TLOWER and TUPPER in K under `IN-UNITS SI`). They replace Aspen's
+  retrieved values for those pairs only. V14 ran it on asu-1 without a message.
 - **Redundant tears:** Aspen refuses a tear that lies on no remaining cycle. The draft keeps
   only the tears a cycle still needs.
 - **`RSTOIC` and `REQUIL` have no `DELT`:** an isothermal reactor is written at the case's

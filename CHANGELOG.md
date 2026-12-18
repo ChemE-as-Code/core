@@ -135,6 +135,10 @@
 - `cheme process crosscheck --check` also lists a fraction of at least 0.001 that differs by
   more than 25 % of the plant's value (ADR 0113). hda-1's reactor made 65 % more biphenyl in
   Aspen, which stayed below the 0.01 absolute threshold and went unlisted.
+- `cheme process aspen-input` writes the plant's `interaction_parameters` as a `PROP-DATA`
+  paragraph (`PRKBV` for `PENG-ROB`, `RKSKBV` for `RK-SOAVE`) instead of a review note, so the
+  Aspen model uses the kij a plant fitted to data (ADR 0113). Run on Aspen Plus V14 with
+  asu-1's Ar/O2 kij.
 - `cheme process crosscheck <label> --record|--check` cross-checks a case in a second simulator
   (ADR 0110). `process/simulation.<label>.yaml` is a second simulation file, for example an
   Aspen Plus model next to the plant's DWSIM one. `--record` solves the case with it in a

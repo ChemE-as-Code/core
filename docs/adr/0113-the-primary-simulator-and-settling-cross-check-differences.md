@@ -56,6 +56,13 @@ or settled by trusting the better-known name. Neither is evidence.
   info when it differs by more than 25 % of the plant's value. On hda-1, 65 % more biphenyl in
   the reactor effluent (0.0015 against 0.0009) stayed below 0.01 and went unlisted, yet it
   drove a column 23 % apart downstream. A fraction below 0.001 in both runs stays unlisted.
+- **The Aspen draft carries a plant's own kij** (amends ADR 0109, which left them to review).
+  `cheme process aspen-input` writes `interaction_parameters` from `process/simulation.yaml` as
+  a `PROP-DATA` paragraph (`PRKBV` for `PENG-ROB`, `RKSKBV` for `RK-SOAVE`), so the second
+  model uses the parameters a plant fitted to data, and a difference already settled that way
+  does not return. Every other pair keeps Aspen's own. On asu-1 (Ar/O2 kij 0.0143, fitted to the
+  reference mixture model), V14 ran the paragraph without a message, and argon in the liquid
+  oxygen went from 1.15 % to 0.65 % (DWSIM 0.29 %).
 - **A model-choice difference is settled with the better model.** A rigorous model replaces
   the shortcut in the primary simulator, with the reason recorded.
 - **Equipment sized from an open difference is sized against the more demanding of the two
@@ -92,6 +99,9 @@ or settled by trusting the better-known name. Neither is evidence.
   - The share rule lists more values: on the nine library plants it added 0 to 15 rows each,
     mostly gases dissolved in a liquid. A difference the plant has settled stays listed; the
     plant's decision says why it needs no further work.
+  - Only the plant's own kij are carried. A plant whose primary model takes its parameters
+    from DWSIM's database compares two parameter sets, which is the point of the
+    cross-check for property data.
 
 ## Evidence
 
