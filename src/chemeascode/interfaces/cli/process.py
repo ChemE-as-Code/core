@@ -1064,6 +1064,72 @@ def crosscheck(
         raise typer.Exit(3)
 
 
+@process_app.command("rigorous-spec")
+def rigorous_spec(
+    unit: Annotated[
+        list[str] | None,
+        typer.Argument(help="Shortcut column ids (default: every shortcut column of the case)."),
+    ] = None,
+    case: Annotated[str | None, typer.Option(help="Case id (default: the default case).")] = None,
+    margin: Annotated[
+        float, typer.Option(help="Factor on the shortcut's Gilliland stage count.", min=1.0)
+    ] = 1.1,
+    reflux_ratio: Annotated[
+        float | None,
+        typer.Option(help="The rigorous column's reflux ratio (default: the shortcut's).", min=0),
+    ] = None,
+    as_json: Annotated[bool, typer.Option("--json", help="As JSON.")] = False,
+) -> None:
+    """Propose the rigorous column (distillation_column) a shortcut column becomes (ADR 0118).
+
+    From the shortcut's last run (process/simulation-run.json): the stages (Gilliland's count
+    times --margin, plus the condenser), the feed stage (Kirkbride), the reflux ratio and the
+    bottoms molar flow as the two end specs. Prints a specs: entry to put into
+    process/simulation.yaml; writes nothing. After the rigorous run, check the products' key
+    fractions and record the choice in DESIGN.md. Exit 1 when a column cannot be proposed."""
+    import json
+
+    from chemeascode.domains.process.simulation import record
+    from chemeascode.domains.process.simulation.rigorous_spec import propose, text
+    from chemeascode.domains.process.simulation.translate import load, translate
+
+    workspace = _workspace()
+    process = _process(workspace)
+    case = case or process.flowsheet.default_case()
+    if case not in {c.id for c in process.flowsheet.cases}:
+        typer.echo(f"unknown case {case!r}", err=True)
+        raise typer.Exit(2)
+    sim, sim_doc, found = load(workspace.root)
+    if sim is None:
+        for finding in found:
+            typer.echo(finding.format())
+        typer.echo("no process/simulation.yaml to translate", err=True)
+        raise typer.Exit(1)
+    model = translate(process, sim, sim_doc, case).model
+    if model is None:
+        typer.echo(f"case {case} does not translate (cheme process simulate --check)", err=True)
+        raise typer.Exit(1)
+    ids = unit or [u["id"] for u in model["units"] if u["type"] == "shortcut_column"]
+    if not ids:
+        typer.echo(f"case {case} has no shortcut column")
+        return
+    entry = record.entry_of(record.read(workspace.root), case)
+    proposals = [
+        propose(process, model, entry, uid, case=case, margin=margin, reflux_ratio=reflux_ratio)
+        for uid in ids
+    ]
+    if as_json:
+        typer.echo(json.dumps([p.to_dict() for p in proposals], indent=2))
+    else:
+        for p in proposals:
+            for finding in p.findings:
+                typer.echo(finding.format())
+            if p.ok:
+                typer.echo(text(p))
+    if not all(p.ok for p in proposals):
+        raise typer.Exit(1)
+
+
 @process_app.command("aspen-input")
 def aspen_input(
     case: Annotated[str | None, typer.Option(help="Case id (default: the default case).")] = None,

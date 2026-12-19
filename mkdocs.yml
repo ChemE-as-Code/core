@@ -262,4 +262,5 @@ nav:
       - "0115 The API's file cap is an option, and a refused layout model is reported": adr/0115-the-api-file-cap-is-an-option-and-a-refused-model-is-reported.md
       - "0116 A plant's own dynamic model runs as a project worker, and publishes no stream value": adr/0116-a-plants-own-dynamic-model-runs-as-a-project-worker-and-publishes-no-stream.md
       - "0117 The module type package is declared in mtp.yaml, and core writes the manifest itself": adr/0117-the-module-type-package-is-declared-in-mtp-yaml-and-core-writes-the-manifest.md
+      - "0118 Rigorous columns for the design, shortcut columns for screening": adr/0118-rigorous-columns-for-the-design-shortcut-columns-for-screening.md
       - Template: adr/template.md
