@@ -560,6 +560,9 @@ class Choice:
     package: Package | None
     reason: str
     recorded: bool = False
+    #: True when *package* covers no stream and was only the nearest by shared components:
+    #: good enough to list, never to record (props --fill refuses it)
+    nearest: bool = False
 
 
 def choose(recorded: str | None, legacy: bool, mixtures: list[set[str]]) -> Choice:
@@ -591,4 +594,6 @@ def choose(recorded: str | None, legacy: bool, mixtures: list[set[str]]) -> Choi
     every = set().union(*mixtures) if mixtures else set()
     overlap = [len(every & set(p.components)) for p in candidates]
     package = candidates[overlap.index(max(overlap))]
-    return Choice(package, "covers no stream's components; the nearest by shared components")
+    return Choice(
+        package, "covers no stream's components; the nearest by shared components", nearest=True
+    )
