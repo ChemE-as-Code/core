@@ -194,9 +194,14 @@ A2/O biological model belongs to process-library.
    `sim-deviation` (a given, assumed or propagate-calculated value the simulation
    contradicts) and the summary lines
    (duties, power, minimum reflux, stages).
-4. Start a column with the shortcut method (keys, reflux ratio); the minimum reflux ratio and
-   stages it prints give the rigorous column (`stages`, `feed_stage`, `condenser_spec`,
-   `reboiler_spec`) its first numbers. A reflux ratio below the minimum does not converge.
+4. Start a column with the shortcut method (keys, reflux ratio), then make it rigorous for the
+   design (ADR 0118): after a `--fill` run, `cheme process rigorous-spec [UNIT]` prints the
+   `distillation_column` spec (stages from Gilliland times a margin, the Kirkbride feed stage,
+   the reflux ratio and the bottoms molar flow). Put it into `simulation.yaml`, remove the
+   shortcut's key fields, rerun, and check the products' key fractions; where one is missed,
+   raise `stages` or the reflux, not the purity. Record the conversion in `DESIGN.md`. A
+   reflux ratio below the minimum does not converge. DWSIM's shortcut minimum reflux can be
+   well below Aspen's (core#585): do not set the design reflux from it alone.
 5. `cheme process simulate --fill [--save process/simulation.dwxmz]`, then
    `cheme process props --fill` for phase, density and enthalpy, `cheme process build`
    and `cheme validate`. Record the run in `PROGRESS.md`. `--fill` also writes
