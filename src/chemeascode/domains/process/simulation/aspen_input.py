@@ -42,6 +42,10 @@ METHODS = {
     "NRTL": "NRTL",
     "UNIQUAC": "UNIQUAC",
 }
+#: Activity-coefficient method -> the binary-parameter bank it retrieves from (ideal vapour: the
+#: VLE-IG set): without it in DATABANKS and PROP-SOURCES, V14 says every NRTL pair is zero
+#: (GM05I.1). Hayden-O'Connell variants (NRTL-HOC) would take VLE-HOC; none is drafted.
+BINARY_BANKS = {"NRTL": "VLE-IG", "UNIQUAC": "VLE-IG"}
 #: Aspen property method -> its binary parameter of kij (KAIJ, KBIJ, KCIJ, TLOWER, TUPPER;
 #: kij = kji), which the plant's interaction_parameters are written as.
 KIJ_PARAMETERS = {"PENG-ROB": "PRKBV", "RK-SOAVE": "RKSKBV"}
@@ -65,10 +69,23 @@ BLOCKS = {
     "equilibrium_reactor": "REQUIL",
     "gibbs_reactor": "RGIBBS",
 }
-#: CAS -> the Aspen alias seen to name that compound on V14, for formulas isomers share: the
-#: formula alone names another isomer or none (C12H18 is 1,3,5-triethylbenzene; C8H10 and
-#: C10H14 are no aliases), and the draft asks for no review of these.
+#: CAS -> the Aspen alias seen to name that compound on V14 (a one-component flash at 101.325 kPa
+#: gave its normal boiling point), for formulas isomers share: the formula alone names another
+#: isomer or none (C12H18 is 1,3,5-triethylbenzene, C8H18O a 380 K ether; C8H10, C2H6O and
+#: C2H4O2 are no aliases), and the draft asks for no review of these.
 KNOWN_ALIASES = {
+    "75-07-0": "C2H4O-1",  # acetaldehyde (293.9 K)
+    "75-21-8": "C2H4O-2",  # ethylene oxide (283.2 K)
+    "64-17-5": "C2H6O-2",  # ethanol
+    "64-19-7": "C2H4O2-1",  # acetic acid
+    "123-72-8": "C4H8O-1",  # n-butanal
+    "78-84-2": "C4H8O-2",  # isobutanal
+    "71-36-3": "C4H10O-1",  # n-butanol
+    "78-83-1": "C4H10O-3",  # isobutanol
+    "141-78-6": "C4H8O2-3",  # ethyl acetate
+    "104-76-7": "C8H18O-3",  # 2-ethylhexanol (457.6 K)
+    "109-21-7": "C8H16O2-D1",  # n-butyl butyrate (438.0 K)
+    "1310-73-2": "NAOH",  # sodium hydroxide (the Hill formula HNaO is no alias)
     "71-43-2": "C6H6",  # benzene
     "108-88-3": "C7H8",  # toluene
     "100-42-5": "C8H8",  # styrene
@@ -347,14 +364,29 @@ class _Writer:
         isomeric = [
             cid
             for cid, a in formulas.items()
-            if cid not in checked and cid not in self.aliases and _carbons(a) >= 4
+            if cid not in checked and cid not in self.aliases and _carbons(a) >= 2
         ]
         if isomeric:
+            comps = self.process.components()
+            tb = {
+                cid: comps[cid].normal_boiling_point
+                for cid in isomeric
+                if cid in comps and getattr(comps[cid], "normal_boiling_point", None)
+            }
+            named = ", ".join(
+                f"{cid} ({self.formulas[cid]}, Tb {tb[cid]:.1f} K)"
+                if cid in tb
+                else f"{cid} ({self.formulas[cid]})"
+                for cid in isomeric
+            )
             self.review(
-                f"{', '.join(isomeric)}: the alias is the formula, which isomers share",
+                f"{named}: the alias is the formula, which isomers share; Aspen may find another "
+                "compound or none",
                 isomeric,
-                "check in Components > Specifications that Aspen found the compound you mean "
-                "(Aspen names isomers FORMULA-1, FORMULA-2, ...); give --alias where it did not",
+                "check in Components > Specifications that Aspen found the compound you mean: "
+                "its normal boiling point (a one-component flash at 101.325 kPa) should be "
+                "within a few K of materials.yaml's; give --alias ID=ALIAS where it is not (Aspen "
+                "names isomers FORMULA-1, FORMULA-2, ...)",
             )
 
     def _sid(self, sid: str) -> str:
@@ -997,22 +1029,35 @@ class _Writer:
 
     # -- output --------------------------------------------------------------------------------
 
-    def _feed(self, sid: str, state: dict[str, Any]) -> str:
-        fractions = " / ".join(
-            f"{self._cid(c)} {num(x)}" for c, x in state["mole_fractions"].items() if x > 0
-        )
+    def _feed_basis(self, sid: str) -> str:
+        """The basis a feed's composition is written in: the case's own, so the mapping's write
+        of that composition matches it (a ``mass_fraction`` case gives ``MASS-FRAC``)."""
+        cell = self._cell(sid, "composition")
+        if cell is not None and cell.get("provenance") != "calculated":
+            return cell.get("basis") or "mole_fraction"
+        return "mole_fraction"
+
+    def _feed(self, sid: str, state: dict[str, Any], guess: bool = False) -> str:
+        """A feed stream, or with *guess* a tear's first guess (always in mole fractions)."""
+        values = state["mole_fractions"]
+        token = "MOLE-FRAC"
+        if not guess and self._feed_basis(sid) == "mass_fraction":
+            values = (self._cell(sid, "composition") or {}).get("values") or values
+            token = "MASS-FRAC"
+        fractions = " / ".join(f"{self._cid(c)} {num(x)}" for c, x in values.items() if x > 0)
         return "\n".join(
             [
                 f"STREAM {self._sid(sid)}",
                 f"    SUBSTREAM MIXED TEMP={num(state['temperature_K'])} "
                 f"PRES={num(state['pressure_Pa'])} MASS-FLOW={num(state['mass_flow_kg_s'])}",
-                f"    MOLE-FRAC {fractions}",
+                f"    {token} {fractions}",
             ]
         )
 
     def text(self) -> str:
         prefix, pure = RELEASES[self.release]
-        banks = [f"'{prefix} {b}'" for b in (pure, "AQUEOUS", "SOLIDS", "INORGANIC")]
+        binary = [BINARY_BANKS[self.method]] if self.method in BINARY_BANKS else []
+        banks = [f"'{prefix} {b}'" for b in (pure, "AQUEOUS", "SOLIDS", "INORGANIC", *binary)]
         title = re.sub(r"[^A-Za-z0-9 ._()-]", "", f"{self.plant} case {self.case}")
         lines = [
             f"; {self.plant}, case {self.case}: drafted by cheme process aspen-input from",
@@ -1046,7 +1091,7 @@ class _Writer:
         keys = ("temperature_K", "pressure_Pa", "mass_flow_kg_s", "mole_fractions")
         for r in tears:  # the first guess of each tear, as Aspen's estimate
             if all(r["guess"].get(k) is not None for k in keys):
-                lines.append(self._feed(r["stream"], r["guess"]))
+                lines.append(self._feed(r["stream"], r["guess"], guess=True))
         lines += self.paragraphs
         lines += self.specs
         if tears:
@@ -1140,11 +1185,13 @@ class _Writer:
                         "from": {"stream": sid, "quantity": "flow"},
                     }
                 )
+            basis = self._feed_basis(sid)
+            token = "MASS-FRAC" if basis == "mass_fraction" else "MOLE-FRAC"
             items.append(
                 {
                     "path": f"{base}\\FLOW\\MIXED\\{{component}}",
-                    "basis": "mole_fraction",
-                    "require": [{"path": f"{base}\\BASIS\\MIXED", "token": "MOLE-FRAC"}],
+                    "basis": basis,
+                    "require": [{"path": f"{base}\\BASIS\\MIXED", "token": token}],
                     "from": {"stream": sid, "quantity": "composition"},
                 }
             )

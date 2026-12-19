@@ -312,7 +312,12 @@ Forms that differ from the obvious mapping, all observed on V14:
   reactor is written at its inlet's temperature in the case (a review warning).
 - Only the tears that a cycle still needs are written: Aspen refuses a redundant tear.
 - The databanks are named (`PURE40`, `AQUEOUS`, `SOLIDS`, `INORGANIC`, `NOASPENPCD`). Without
-  them V14 finds no binary parameters.
+  them V14 finds no binary parameters. For `NRTL` and `UNIQUAC` the draft also names the
+  binary bank `VLE-IG` in `DATABANKS` and `PROP-SOURCES`; without it V14 says every NRTL pair is
+  zero (`GM05I.1`).
+- A feed is written in the basis its case gives: a `mass_fraction` composition becomes
+  `MASS-FRAC`, and the mapping's write of it says `basis: mass_fraction` with the token
+  `MASS-FRAC`. A tear's first guess stays in mole fractions.
 - The plant's own `interaction_parameters` are written as `PROP-DATA` (`PRKBV` for `PENG-ROB`,
   `RKSKBV` for `RK-SOAVE`) and replace Aspen's values for those pairs; every other pair keeps
   Aspen's (ADR 0113).
@@ -323,8 +328,12 @@ Forms that differ from the obvious mapping, all observed on V14:
 Components take their alias from the formula of their CAS number (the `props` extra). For
 isomers whose formula Aspen gives to another compound, a table of aliases seen on V14 is used:
 for example, ethylbenzene is `C8H10-4`, cumene `C9H12-2` and propylene `C3H6-2`, and the bare
-formula `C12H18` is 1,3,5-triethylbenzene. Give `--alias <component>=<ALIAS>` for any other
-isomer. The skills `aspen-plus-input-language` and `aspen-plus-com-tree` hold the keyword table
+formula `C12H18` is 1,3,5-triethylbenzene. The table also covers the oxygenates the library's
+plants use (ethanol `C2H6O-2`, ethylene oxide `C2H4O-2`, 2-ethylhexanol `C8H18O-3`: the bare
+`C8H18O` is a 380 K ether) and sodium hydroxide (`NAOH`, not its Hill formula `HNaO`). Any other
+formula alias of two or more carbons gets a review warning that gives the component's normal
+boiling point from `materials.yaml`: compare it with what Aspen finds. Give
+`--alias <component>=<ALIAS>` for any other isomer. The skills `aspen-plus-input-language` and `aspen-plus-com-tree` hold the keyword table
 and the COM-tree notes.
 
 ## Cross-checking the plant in Aspen Plus
