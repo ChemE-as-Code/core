@@ -636,3 +636,69 @@ def test_cli_writes_no_calculated_feed_value_and_every_component(tmp_path, monke
     assert mapping["components"] == aliases
     inp = (plant / "process" / "aspen" / "air.inp").read_text(encoding="ascii")
     assert "    H2O H2O" in inp
+
+
+def test_an_activity_coefficient_method_names_its_binary_bank(air):
+    """Without the VLE-IG bank V14 says every NRTL pair is zero (GM05I.1); core#577."""
+
+    def nrtl(model):
+        model["property_package"] = "NRTL"
+
+    text = _draft(air, nrtl).text
+    assert "DATABANKS 'APV140 PURE40' / 'APV140 AQUEOUS' / 'APV140 SOLIDS' / " in text
+    assert "'APV140 INORGANIC' / 'APV140 VLE-IG' / NOASPENPCD\n" in text
+    assert "PROP-SOURCES " in text and text.count("'APV140 VLE-IG'") == 2
+    assert "VLE-IG" not in _draft(air).text  # Peng-Robinson retrieves no NRTL set
+
+
+def test_known_aliases_name_the_oxygenates_and_naoh_seen_on_v14():
+    """core#578: the bare formula is another compound (C8H18O a 380 K ether) or none."""
+    assert KNOWN_ALIASES["104-76-7"] == "C8H18O-3"  # 2-ethylhexanol
+    assert KNOWN_ALIASES["109-21-7"] == "C8H16O2-D1"  # n-butyl butyrate
+    assert KNOWN_ALIASES["75-21-8"] == "C2H4O-2"  # ethylene oxide, not acetaldehyde
+    assert KNOWN_ALIASES["64-17-5"] == "C2H6O-2"  # ethanol
+    assert KNOWN_ALIASES["1310-73-2"] == "NAOH"
+
+
+def test_a_formula_alias_of_two_carbons_is_reviewed_with_its_boiling_point(air, monkeypatch):
+    """A formula alias names the compound Aspen finds first: from two carbons on (C2H6O is
+    no alias) it is left to review, with materials.yaml's normal boiling point to compare."""
+    from chemeascode.domains.process.simulation import aspen_input
+
+    monkeypatch.setattr(aspen_input, "_formula", lambda cas: "C2H6O")
+    process, translation = air
+    result = draft(
+        process, translation, case="design", plant="air", aliases={"O2": "O2", "AR": "AR"}
+    )
+    review = [f for f in result.findings if f.rule == REVIEW]
+    assert [f.ids for f in review] == [["N2"]]
+    assert "N2 (C2H6O, Tb 77.4 K): the alias is the formula" in review[0].message
+
+
+def test_a_feed_given_in_mass_fractions_is_written_and_mapped_as_mass_fractions(
+    tmp_path, monkeypatch
+):
+    """core#579: the draft writes the case's basis, so the mapping's write of the composition
+    matches the case (crosscheck refuses a mole_fraction write of a mass_fraction case)."""
+    plant = tmp_path / "air"
+    shutil.copytree(EXAMPLE, plant)
+    flowsheet = plant / "process" / "flowsheet.yaml"
+    text = flowsheet.read_text(encoding="utf-8")
+    assert "composition: {basis: mole_fraction, values: {N2: 0.7812" in text
+    text = text.replace(
+        "composition: {basis: mole_fraction, values: {N2: 0.7812",
+        "composition: {basis: mass_fraction, values: {N2: 0.7812",
+    )
+    flowsheet.write_text(text, encoding="utf-8")
+    monkeypatch.chdir(plant)
+    args = ["process", "aspen-input"] + [f"--alias={k}={v}" for k, v in ALIASES.items()]
+    result = CliRunner().invoke(app, args)
+    assert result.exit_code == 0, result.output
+    inp = (plant / "process" / "aspen" / "air.inp").read_text(encoding="ascii")
+    assert "    MASS-FRAC N2 0.7812 / O2 0.2096 / AR 0.0092" in inp
+    mapping = yaml.safe_load(
+        (plant / "process" / "aspen" / "air.mapping.yaml").read_text(encoding="utf-8")
+    )["aspen"]
+    write = next(w for w in mapping["writes"] if w["from"]["quantity"] == "composition")
+    assert write["basis"] == "mass_fraction"
+    assert write["require"][0]["token"] == "MASS-FRAC"

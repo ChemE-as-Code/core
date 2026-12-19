@@ -30,9 +30,12 @@ Building or editing blocks through COM is skill `aspen-plus-com-tree`.
 - Component aliases. The draft takes the Hill formula from the CAS number in
   `process/materials.yaml` (needs the `props` extra). For isomers it knows, it takes the alias
   seen on V14 instead (`KNOWN_ALIASES`: ethylbenzene `C8H10-4`, cumene `C9H12-2`, propylene
-  `C3H6-2`, and a few more). For any other isomer, give `--alias <component>=<ALIAS>`. Other
-  formulas with four or more carbons get a review note, since the databank's alias for the
-  formula may be another isomer: the bare `C12H18` is 1,3,5-triethylbenzene. A batch run
+  `C3H6-2`, ethanol `C2H6O-2`, ethylene oxide `C2H4O-2`, 2-ethylhexanol `C8H18O-3`, sodium
+  hydroxide `NAOH`, and more). For any other isomer, give `--alias <component>=<ALIAS>`. Other
+  formulas with two or more carbons get a review note with the component's normal boiling
+  point, since the databank's alias for the formula may be another compound or none: the bare
+  `C12H18` is 1,3,5-triethylbenzene, `C8H18O` a 380 K ether, and `C2H6O` finds nothing. Check
+  the boiling point with a one-component flash at 101.325 kPa. A batch run
   shows the names Aspen found in the `.rep` file's COMPONENTS table.
 - A supported release (`--release V14`, the only one verified). Another release is refused.
 - Aspen Plus on Windows to check the draft. Without it, stop after the draft and say the model
@@ -114,7 +117,12 @@ To keep the plant's values from another simulator (DWSIM) and use the Aspen mode
   simulation engine". The draft writes two heaters joined by a heat stream instead.
 - **Databanks:** without `DATABANKS`, V14 searches only `APV140 ASPENPCD`, and the PR and NRTL
   binary parameters stay zero. The draft names `PURE40`, `AQUEOUS`, `SOLIDS`, `INORGANIC` and
-  `NOASPENPCD`.
+  `NOASPENPCD`. For `NRTL` and `UNIQUAC` it adds `'APV140 VLE-IG'` (the ideal-vapour binary
+  set; `VLE-HOC` for Hayden-O'Connell) to `DATABANKS` and `PROP-SOURCES`: without it V14 prints
+  `NRTL BINARY PARAMETERS FOR ALL COMPONENT PAIRS ARE ZERO` (`GM05I.1`). `NOASPENPCD` in
+  `PROP-SOURCES` is a severe error.
+- **Feed basis:** `MOLE-FRAC` or `MASS-FRAC` after the `SUBSTREAM` line. The draft writes the
+  case's basis, so the mapping's composition write (and its `BASIS` guard token) matches it.
 - **The plant's kij:** `interaction_parameters` of `process/simulation.yaml` are written as
   `PROP-DATA PRKBV-1` (`RKSKBV` for `RK-SOAVE`), one `BPVAL a b kij 0. 0. 0. 1000.` per pair
   (KAIJ KBIJ KCIJ, then TLOWER and TUPPER in K under `IN-UNITS SI`). They replace Aspen's
