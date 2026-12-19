@@ -263,4 +263,5 @@ nav:
       - "0116 A plant's own dynamic model runs as a project worker, and publishes no stream value": adr/0116-a-plants-own-dynamic-model-runs-as-a-project-worker-and-publishes-no-stream.md
       - "0117 The module type package is declared in mtp.yaml, and core writes the manifest itself": adr/0117-the-module-type-package-is-declared-in-mtp-yaml-and-core-writes-the-manifest.md
       - "0118 Rigorous columns for the design, shortcut columns for screening": adr/0118-rigorous-columns-for-the-design-shortcut-columns-for-screening.md
+      - "0119 RADFRAC is the rigorous design of a column DWSIM cannot solve": adr/0119-radfrac-is-the-rigorous-design-of-a-column-dwsim-cannot-solve.md
       - Template: adr/template.md
