@@ -212,6 +212,22 @@ def run(workspace: Any, process: Process, case: str, *, write: bool) -> PropsRes
         add("error", failure.rule, str(failure), [], [], hint)
         result.adapter = _adapter_result(workspace.root, case, result, "refused")
         return result
+    choice = choose_package(process)
+    if write and choice.nearest:
+        assert choice.package is not None
+        add(
+            "error",
+            "property-unsupported",
+            f"no property package covers the components of any stream (the nearest, "
+            f"{choice.package.id}, shares only some); --fill records no method and writes "
+            "nothing",
+            [],
+            [],
+            "check the stream compositions with cheme process props --coverage; record a "
+            "package in materials.yaml property_method.package only if it really fits",
+        )
+        result.adapter = _adapter_result(workspace.root, case, result, "refused")
+        return result
     recorded = method_config(process)
     method = configured_method(process) if write else recorded
     if not write and recorded.status != "configured":

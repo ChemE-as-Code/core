@@ -742,3 +742,17 @@ def test_cli_coverage_writes_nothing(tmp_path, monkeypatch):
     assert sorted((p, p.read_text()) for p in (ws.root / "process").iterdir()) == before
     both = CliRunner().invoke(app, ["process", "props", "--coverage", "--check"])
     assert both.exit_code == 2
+
+
+def test_fill_records_no_package_that_covers_no_stream(tmp_path):
+    # no package covers ammonia with oxygen: the nearest one (air, by shared components) is
+    # listed, but --fill must not record it as the plant's method (a hexane/butadiene plant got
+    # the water-methanol package this way)
+    ws = _plant(tmp_path / "a", {"S1": (300.0, 500.0, {"NH3": 0.5, "O2": 0.5})}, ids=("NH3", "O2"))
+    before = (ws.root / "process/materials.yaml").read_text()
+    process = _process(ws)
+    assert packages.choose(None, False, [{CAS["NH3"], CAS["O2"]}]).nearest
+    result = run(ws, process, "design", write=True)
+    assert [f.rule for f in result.findings] == ["cheme.process-property-unsupported"]
+    assert "no property package covers" in result.findings[0].message
+    assert (ws.root / "process/materials.yaml").read_text() == before

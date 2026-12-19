@@ -233,6 +233,12 @@
 
 ### Fixed
 
+- `cheme process props --fill` recorded a property package that covers none of a plant's streams.
+  When no package covers any stream's components and none is recorded, the fallback is the
+  package sharing the most components, the first one on a tie. `--fill` wrote that package
+  as the plant's method: a hexane/butadiene plant got the water–methanol PC-SAFT package. `--fill`
+  now refuses with `cheme.process-property-unsupported` and writes nothing; `--coverage` still
+  lists the nearest package.
 - `examples/control-mtp` recorded its `basis:` revisions before its control files were finished,
   so the example shipped with two `cheme.mtp-stale` findings against itself.
 - `docs/framework/mtp.md` said MTPPy2.0's generator needs a PEA with a running OPC UA server

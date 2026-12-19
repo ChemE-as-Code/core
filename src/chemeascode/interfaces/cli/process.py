@@ -848,10 +848,12 @@ def props(
     --fill never overwrites given or assumed values; a state outside the range is refused and
     not written, and values calculated earlier stay and are reported stale. --fill exits 3 when
     it refused a stream (out of range, unsupported, failed or a contradicted phase) and wrote the
-    rest. --check exits 1 on a warning (stale, differing or out-of-range values). --coverage
-    names the package (materials.yaml property_method.package, or the one covering the most
-    streams) and per stream whether it covers its components and state or why not, nearest other
-    package included; it needs no thermo and exits 0 unless the recorded package is unknown.
+    rest. --fill refuses (exit 1, writes nothing) when no package covers any stream and none is
+    recorded: it never records the merely nearest one. --check exits 1 on a warning (stale,
+    differing or out-of-range values). --coverage names the package (materials.yaml
+    property_method.package, or the one covering the most streams) and per stream whether it
+    covers its components and state or why not, nearest other package included; it needs no
+    thermo and exits 0 unless the recorded package is unknown.
     --json prints the run as an adapter result (cheme/adapter-result/v1) per case, same exit
     codes (with --coverage: the coverage as JSON)."""
     from chemeascode.domains.process.fill import run
