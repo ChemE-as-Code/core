@@ -417,7 +417,10 @@ def _nrtl_model(pairs):
         {"path": f"{BINARY}\\NRTL-1\\Input\\BDBANK2\\NRTL\\{pair}", "value": "USER"}
         for pair in pairs
     ]
-    return FakeAspenPlus(data)
+    app = FakeAspenPlus(data)
+    if pairs:  # a pair list is two-dimensional: Item(i) gives None, iteration lists it
+        app.node(f"{BINARY}\\NRTL-1\\Input\\BDBANK2\\NRTL").two_dimensional = True
+    return app
 
 
 def test_nrtl_pairs_given_in_the_input_are_read_and_pass(tmp_path, plan):

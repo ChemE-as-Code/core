@@ -399,11 +399,24 @@ def _binary_pairs(tree, plan, method) -> dict[str, Any] | None:
         return None
     found = f"{parameter}-1"
     pairs = (
-        names(tree, f"{root}\\{found}\\{layout['binary_pairs']}\\{parameter}")
+        _iterated(tree, f"{root}\\{found}\\{layout['binary_pairs']}\\{parameter}")
         if found in sets
         else []
     )
     return {"parameter": parameter, "set": found, "pairs": pairs or []}
+
+
+def _iterated(tree, path) -> list[str] | None:
+    """The children of a two-dimensional node (a pair list such as ``BDBANK2\\NRTL``, whose
+    elements are named ``"MEOH H2O"``): ``Item(i)`` returns None on it, iteration lists them
+    (observed on V14, core#593)."""
+    found = node(tree, path)
+    if found is None:
+        return None
+    try:
+        return [str(item.Name) for item in found.Elements if item is not None]
+    except Exception:  # noqa: BLE001 - a leaf, as names()
+        return []
 
 
 def _attribute(host, app, image, before, own, session) -> list[dict[str, Any]]:
