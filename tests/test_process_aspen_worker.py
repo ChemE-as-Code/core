@@ -405,6 +405,51 @@ def _normalize(tmp_path, plan, result, reads):
     return out, {(f["rule"], f["level"]) for f in out.findings}
 
 
+BINARY = "\\Data\\Properties\\Parameters\\Binary Interaction"
+
+
+def _nrtl_model(pairs):
+    """The synthetic model on NRTL; *pairs* given in its input (core#593)."""
+    data = synthetic()
+    data["property_method"] = "NRTL"
+    data["nodes"].append({"path": f"{BINARY}\\NRTL-1\\Input\\NEL\\NRTL", "value": 12})
+    data["nodes"] += [
+        {"path": f"{BINARY}\\NRTL-1\\Input\\BDBANK2\\NRTL\\{pair}", "value": "USER"}
+        for pair in pairs
+    ]
+    return FakeAspenPlus(data)
+
+
+def test_nrtl_pairs_given_in_the_input_are_read_and_pass(tmp_path, plan):
+    result, reads, *_ = work(tmp_path, plan, _nrtl_model(["NITROGEN OXYGEN"]))
+    assert reads["binary_parameters"] == {
+        "parameter": "NRTL",
+        "set": "NRTL-1",
+        "pairs": ["NITROGEN OXYGEN"],
+    }
+    out, found = _normalize(tmp_path, plan, result, reads)
+    assert out.status == "converged"
+    assert not any(rule == "cheme.aspen-binary-parameters-missing" for rule, _ in found)
+
+
+def test_nrtl_without_pairs_in_the_input_ran_ideal_and_fails(tmp_path, plan):
+    # A COM run does not retrieve VLE-IG pairs as the batch engine does: the liquid was ideal
+    result, reads, *_ = work(tmp_path, plan, _nrtl_model([]))
+    assert reads["binary_parameters"]["pairs"] == []
+    out, found = _normalize(tmp_path, plan, result, reads)
+    assert ("cheme.aspen-binary-parameters-missing", "error") in found
+    assert out.status == "failed" and out.streams == []
+    finding = next(f for f in out.findings if f["rule"] == "cheme.aspen-binary-parameters-missing")
+    assert "PROPERTY-REP PARAMS" in finding["hint"] and "ideal" in finding["message"]
+
+
+def test_an_equation_of_state_needs_no_binary_pairs(tmp_path, plan):
+    result, reads, *_ = work(tmp_path, plan)
+    assert reads["binary_parameters"] is None
+    out, _ = _normalize(tmp_path, plan, result, reads)
+    assert out.status == "converged"
+
+
 def test_a_deactivated_block_warns_and_its_outputs_are_invalid(tmp_path, plan):
     result, reads, *_ = work(tmp_path, plan)
     reads["blocks"][0]["active"] = False

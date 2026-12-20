@@ -455,6 +455,7 @@ predictive property requirements as `unsupported`, naming Aspen's method.
 | `cheme.aspen-not-converged` | A status code is unknown or failed, a convergence block reached its limit or its count cannot be read, or the run passed its time limit. Nothing is published. |
 | `cheme.aspen-block-warning` | A block finished with warnings (its message text is attached), or a block is deactivated. |
 | `cheme.aspen-deviation` | A compare entry is outside its tolerance. |
+| `cheme.aspen-binary-parameters-missing` | The property method is NRTL or UNIQUAC (or a variant) and the model's input gives none of its binary parameters. A COM run does not retrieve them from the databank, so the liquid was ideal (ADR 0120). Nothing is published. |
 
 Execution failures, such as a timeout (`timed-out`), a missing Python or a worker crash, remain
 `cheme.process-worker`.

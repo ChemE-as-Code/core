@@ -153,8 +153,26 @@ TREE: dict[str, Any] = {
     "components": "\\Data\\Components\\Specifications\\Input\\TYPE",
     "per_error": "\\Data\\Results Summary\\Run-Status\\Output\\PER_ERROR",
     "property_method": "\\Data\\Properties\\Specifications\\Input\\GOPSETNAME",
+    # A pair given in the model's input is listed under <set>\Input\BDBANK2\<parameter>\<i j>
+    # (core#593); one only retrieved from a databank is not, and a COM run does without it
+    "binary_interaction": "\\Data\\Properties\\Parameters\\Binary Interaction",
+    "binary_pairs": "Input\\BDBANK2",
     "reinit": 4,
     "active_attribute": None,
+}
+
+#: Activity-coefficient methods -> the binary parameter their liquid needs. A COM run of a
+#: ``.bkp`` does not retrieve these from the VLE-IG databank, as Aspen's batch engine does: with
+#: no pair in the model's input, the liquid is ideal and nothing says so (core#593).
+ACTIVITY_PARAMETERS = {
+    "NRTL": "NRTL",
+    "NRTL-RK": "NRTL",
+    "NRTL-HOC": "NRTL",
+    "NRTL-NTH": "NRTL",
+    "UNIQUAC": "UNIQ",
+    "UNIQ-RK": "UNIQ",
+    "UNIQ-HOC": "UNIQ",
+    "UNIQ-NTH": "UNIQ",
 }
 
 #: Whether a run without reinitialising re-executes every block (verify-live item 18: after a
@@ -183,6 +201,7 @@ ASPEN_RULES = frozenset(
         "cheme.aspen-not-converged",
         "cheme.aspen-block-warning",
         "cheme.aspen-deviation",
+        "cheme.aspen-binary-parameters-missing",
         "cheme.process-sim-method-unbenchmarked",
     }
 )
@@ -745,6 +764,7 @@ def build_plan(config, process, case: str, sim_doc: Any = None) -> dict[str, Any
         "keep_estimates": config.keep_estimates,
         "components": list(config.components.values()),
         "tree": TREE,
+        "activity_parameters": ACTIVITY_PARAMETERS,
         "writes": [],
         "outputs": [],
         "compare": [],
@@ -908,6 +928,7 @@ def normalize(result: AdapterResult, request, evidence: Path) -> AdapterResult:
     converged = False
     rows: list[StreamResult] = []
     if reads.get("schema") == READS_SCHEMA and reads.get("stage") == "complete":
+        _binary_parameters(reads, findings)
         converged = _convergence(reads, plan, findings, lines)
         _proven_writes(reads, plan, findings, lines)
         values = _outputs(reads, plan, findings, lines)
@@ -945,6 +966,28 @@ def normalize(result: AdapterResult, request, evidence: Path) -> AdapterResult:
         convergence="converged" if converged and not failed else "not-converged",
     )
     return result
+
+
+def _binary_parameters(reads, findings) -> None:
+    """An activity-coefficient method with no binary pair in the model's input ran with an
+    ideal liquid (core#593): an error, so nothing is published."""
+    binary = reads.get("binary_parameters")
+    if not isinstance(binary, dict) or binary.get("pairs") != []:
+        return
+    parameter = binary.get("parameter")
+    findings.append(
+        _worker_finding(
+            "cheme.aspen-binary-parameters-missing",
+            f"property method {reads.get('property_method')} needs {parameter} binary "
+            f"parameters, but the model's input gives none: a COM run does not retrieve them "
+            "from the VLE-IG databank, so the liquid was ideal",
+            hint=(
+                f"run the .inp once with PROPERTY-REP PARAMS, copy the retrieved {parameter} "
+                f"tables into PROP-DATA {parameter}-1 (BPVAL rows), and rebuild the .bkp "
+                "(skill aspen-plus-input-language)"
+            ),
+        )
+    )
 
 
 def _convergence(reads, plan, findings, lines) -> bool:
