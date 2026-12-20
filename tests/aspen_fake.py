@@ -208,15 +208,26 @@ class Script:
 
 
 class FakeElements:
-    def __init__(self, children: list[FakeNode], by_int: dict[int, FakeNode] | None):
+    def __init__(
+        self,
+        children: list[FakeNode],
+        by_int: dict[int, FakeNode] | None,
+        two_dimensional: bool = False,
+    ):
         self._children, self._by_int = children, by_int
+        self._two_dimensional = two_dimensional
 
     @property
     def Count(self) -> int:
         return len(self._children)
 
-    def Item(self, key: Any) -> FakeNode:
+    def __iter__(self):
+        return iter(self._children)
+
+    def Item(self, key: Any) -> FakeNode | None:
         if isinstance(key, int):
+            if self._two_dimensional:  # V14: one index on a pair list gives None (core#593)
+                return None
             return self._by_int[key] if self._by_int is not None else self._children[key]
         for child in self._children:
             if child.Name == key:
@@ -234,6 +245,7 @@ class FakeNode:
         self.code: int | None = None
         self.children: list[FakeNode] = []
         self.by_int: dict[int, FakeNode] | None = None
+        self.two_dimensional = False
 
     def FindNode(self, path: str) -> FakeNode | None:
         return self._app.nodes.get(path)
@@ -253,7 +265,7 @@ class FakeNode:
 
     @property
     def Elements(self) -> FakeElements:
-        return FakeElements(self.children, self.by_int)
+        return FakeElements(self.children, self.by_int, self.two_dimensional)
 
     def AttributeValue(self, attribute: int) -> Any:
         return {12: self.code, 2: self.unit_row}.get(attribute)

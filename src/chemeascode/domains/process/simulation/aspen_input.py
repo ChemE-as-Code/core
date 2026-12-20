@@ -46,6 +46,10 @@ METHODS = {
 #: VLE-IG set): without it in DATABANKS and PROP-SOURCES, V14 says every NRTL pair is zero
 #: (GM05I.1). Hayden-O'Connell variants (NRTL-HOC) would take VLE-HOC; none is drafted.
 BINARY_BANKS = {"NRTL": "VLE-IG", "UNIQUAC": "VLE-IG"}
+#: The binary parameter each of these retrieves. A COM run of the ``.bkp`` does not retrieve it
+#: as the batch engine does (core#593), so the draft asks the engine to print it
+#: (``PROPERTY-REP PARAMS``) for the engineer to write into the input.
+ACTIVITY_PARAMETER = {"NRTL": "NRTL", "UNIQUAC": "UNIQ"}
 #: Aspen property method -> its binary parameter of kij (KAIJ, KBIJ, KCIJ, TLOWER, TUPPER;
 #: kij = kji), which the plant's interaction_parameters are written as.
 KIJ_PARAMETERS = {"PENG-ROB": "PRKBV", "RK-SOAVE": "RKSKBV"}
@@ -287,6 +291,17 @@ class _Writer:
         for u in self.model["units"]:
             self._unit(u)
         self._interaction_parameters()
+        if self.method in BINARY_BANKS:
+            parameter = ACTIVITY_PARAMETER[self.method]
+            self.review(
+                f"{self.method} takes its {parameter} binary parameters from "
+                f"{BINARY_BANKS[self.method]}, which Aspen's batch engine retrieves but a COM "
+                "run of the .bkp does not: run as drafted, the liquid would be ideal (core#593)",
+                [],
+                f"run the draft once in the engine (it has PROPERTY-REP PARAMS), copy the "
+                f"retrieved {parameter} tables into PROP-DATA {parameter}-1 as BPVAL rows (both "
+                "directions), then save the .bkp; simulate refuses a model without them",
+            )
 
     def _interaction_parameters(self) -> None:
         """The plant's kij (process/simulation.yaml) as a PROP-DATA paragraph, which replaces
@@ -1079,6 +1094,7 @@ class _Writer:
             "COMPONENTS",
             " /\n".join(f"    {self.components[c]} {a}" for c, a in self.formulas.items()),
             f"PROPERTIES {self.method}",
+            *(["PROPERTY-REP PARAMS"] if self.method in BINARY_BANKS else []),
             *([self.properties] if self.properties else []),
             "FLOWSHEET",
             *self.flowsheet,

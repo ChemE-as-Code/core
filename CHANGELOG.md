@@ -233,6 +233,13 @@
 
 ### Fixed
 
+- An Aspen Plus run of an NRTL or UNIQUAC model whose binary parameters came only from the
+  VLE-IG databank used an ideal liquid without saying so (core#593, ADR 0120). Aspen's batch
+  engine retrieves those parameters; a COM run of the saved `.bkp` does not. The worker now
+  reads the model's binary pairs before the run, and a model without any fails with
+  `cheme.aspen-binary-parameters-missing`. `cheme process aspen-input` adds
+  `PROPERTY-REP PARAMS` to such a draft, with a review note to copy the printed tables into
+  `PROP-DATA`.
 - `cheme process props --fill` recorded a property package that covers none of a plant's streams.
   When no package covers any stream's components and none is recorded, the fallback is the
   package sharing the most components, the first one on a tie. `--fill` wrote that package

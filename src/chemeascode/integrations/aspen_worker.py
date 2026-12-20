@@ -382,7 +382,41 @@ def _open(request, plan, host, session, reads):
     session.update(licence=True)
     _engine(host, session)  # the engine starts with the model, not the run (item 3)
     reads["property_method"] = read(app.Tree, plan["tree"]["property_method"])["value"]
+    reads["binary_parameters"] = _binary_pairs(app.Tree, plan, reads["property_method"])
     return version, app
+
+
+def _binary_pairs(tree, plan, method) -> dict[str, Any] | None:
+    """The pairs the model's input gives for its activity-coefficient method's binary
+    parameter, [] for none; None for another method or a tree this cannot read (core#593)."""
+    parameter = (plan.get("activity_parameters") or {}).get(str(method or "").upper())
+    layout = plan["tree"]
+    if parameter is None or "binary_interaction" not in layout:
+        return None
+    root = layout["binary_interaction"]
+    sets = names(tree, root)
+    if sets is None:
+        return None
+    found = f"{parameter}-1"
+    pairs = (
+        _iterated(tree, f"{root}\\{found}\\{layout['binary_pairs']}\\{parameter}")
+        if found in sets
+        else []
+    )
+    return {"parameter": parameter, "set": found, "pairs": pairs or []}
+
+
+def _iterated(tree, path) -> list[str] | None:
+    """The children of a two-dimensional node (a pair list such as ``BDBANK2\\NRTL``, whose
+    elements are named ``"MEOH H2O"``): ``Item(i)`` returns None on it, iteration lists them
+    (observed on V14, core#593)."""
+    found = node(tree, path)
+    if found is None:
+        return None
+    try:
+        return [str(item.Name) for item in found.Elements if item is not None]
+    except Exception:  # noqa: BLE001 - a leaf, as names()
+        return []
 
 
 def _attribute(host, app, image, before, own, session) -> list[dict[str, Any]]:

@@ -264,4 +264,5 @@ nav:
       - "0117 The module type package is declared in mtp.yaml, and core writes the manifest itself": adr/0117-the-module-type-package-is-declared-in-mtp-yaml-and-core-writes-the-manifest.md
       - "0118 Rigorous columns for the design, shortcut columns for screening": adr/0118-rigorous-columns-for-the-design-shortcut-columns-for-screening.md
       - "0119 RADFRAC is the rigorous design of a column DWSIM cannot solve": adr/0119-radfrac-is-the-rigorous-design-of-a-column-dwsim-cannot-solve.md
+      - "0120 An Aspen model carries its activity-coefficient binary parameters in its input": adr/0120-an-aspen-model-carries-its-activity-coefficient-binary-parameters-in-its-input.md
       - Template: adr/template.md

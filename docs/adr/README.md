@@ -167,3 +167,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0117](0117-the-module-type-package-is-declared-in-mtp-yaml-and-core-writes-the-manifest.md) | The module type package is declared in `mtp.yaml`, and core writes the manifest itself | Accepted | 2026-12-16 |
 | [0118](0118-rigorous-columns-for-the-design-shortcut-columns-for-screening.md) | Rigorous columns for the design, shortcut columns for screening | Accepted | 2026-12-19 |
 | [0119](0119-radfrac-is-the-rigorous-design-of-a-column-dwsim-cannot-solve.md) | RADFRAC is the rigorous design of a column DWSIM cannot solve | Accepted | 2026-12-19 |
+| [0120](0120-an-aspen-model-carries-its-activity-coefficient-binary-parameters-in-its-input.md) | An Aspen model carries its activity-coefficient binary parameters in its input | Accepted | 2026-12-20 |
