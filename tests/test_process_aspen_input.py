@@ -651,6 +651,20 @@ def test_an_activity_coefficient_method_names_its_binary_bank(air):
     assert "VLE-IG" not in _draft(air).text  # Peng-Robinson retrieves no NRTL set
 
 
+def test_an_activity_coefficient_draft_prints_its_parameters_for_review(air):
+    """A COM run does not retrieve the VLE-IG pairs the engine does (core#593): the draft asks
+    the engine to print them and leaves copying them into PROP-DATA to review."""
+
+    def nrtl(model):
+        model["property_package"] = "NRTL"
+
+    result = _draft(air, nrtl)
+    assert "PROPERTIES NRTL\nPROPERTY-REP PARAMS\n" in result.text
+    review = [f for f in result.findings if f.rule == REVIEW and "core#593" in f.message]
+    assert len(review) == 1 and "PROP-DATA NRTL-1" in review[0].hint
+    assert "PROPERTY-REP" not in _draft(air).text
+
+
 def test_known_aliases_name_the_oxygenates_and_naoh_seen_on_v14():
     """core#578: the bare formula is another compound (C8H18O a 380 K ether) or none."""
     assert KNOWN_ALIASES["104-76-7"] == "C8H18O-3"  # 2-ethylhexanol

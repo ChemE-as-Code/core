@@ -121,6 +121,16 @@ To keep the plant's values from another simulator (DWSIM) and use the Aspen mode
   set; `VLE-HOC` for Hayden-O'Connell) to `DATABANKS` and `PROP-SOURCES`: without it V14 prints
   `NRTL BINARY PARAMETERS FOR ALL COMPONENT PAIRS ARE ZERO` (`GM05I.1`). `NOASPENPCD` in
   `PROP-SOURCES` is a severe error.
+- **Activity-coefficient parameters must be in the input (ADR 0120):** the batch engine
+  retrieves the VLE-IG pairs, but a COM run of the saved `.bkp` does not. It runs an ideal
+  liquid without a message, and `simulate` refuses it (`cheme.aspen-binary-parameters-missing`).
+  The draft writes `PROPERTY-REP PARAMS`, so the engine's `.rep` prints each
+  `TABLE FOR NRTL SET = 1 ELEMENT = n` (1-6: a b c d e f, 7-8: TLOWER TUPPER; row i, column j).
+  Copy every non-zero pair into the `.inp` before saving the `.bkp`:
+  `PROP-DATA NRTL-1` / `IN-UNITS SI` / `PROP-LIST NRTL` / `BPVAL i j a b c d e f TLOWER TUPPER`,
+  in both directions (`UNIQ` likewise). Check the temperature unit of the table first. Name any
+  pair you leave ideal in `DESIGN.md`. Then remove `PROPERTY-REP PARAMS` or keep it; it only
+  lengthens the report.
 - **Feed basis:** `MOLE-FRAC` or `MASS-FRAC` after the `SUBSTREAM` line. The draft writes the
   case's basis, so the mapping's composition write (and its `BASIS` guard token) matches it.
 - **The plant's kij:** `interaction_parameters` of `process/simulation.yaml` are written as
