@@ -165,6 +165,48 @@ def test_independent_reactions_get_their_extents_and_conversions():
     assert "feasible together" in finding.hint  # phase mixed: the whole inlet is converted
 
 
+def test_a_trace_key_is_judged_to_the_resolution_of_the_flows():
+    """core#598, methanethiol-1's R201: CO2 is 0.13 % of the 458 kmol/h inlet, converted 0.2 to
+    COS and made from methanol (0.001 of 144.5 kmol/h), so its net conversion is -0.033. DWSIM's
+    outlet misses its element balances by about 4e-6 of the inlet; 9e-4 kmol/h of it on CO2
+    puts the net conversion 0.00147 off. That is within TOLERANCE plus RESOLUTION x 458 / 0.62
+    (0.0084): not reported. A real shortfall of a main reactant is still reported as before."""
+    cosf = {
+        "id": "COSF",
+        "type": "conversion",
+        "stoichiometry": {"CO2": -1, "COS": 1},
+        "phase": "vapor",
+        "base": "CO2",
+        "conversion": 0.2,
+    }
+    co2f = cosf | {"id": "CO2F", "stoichiometry": {"MEOH": -1, "CO2": 1}, "base": "MEOH"}
+    co2f["conversion"] = 0.001
+    model = _reactor([cosf, co2f], ("S1",), ("S2",))
+    fed = {"CO2": 0.6192, "MEOH": 144.472, "COS": 0.0, "H2S": 312.9}
+
+    def outlet(co2_noise: float) -> dict:
+        x1, x2 = 0.2 * fed["CO2"], 0.001 * fed["MEOH"]
+        flows = {
+            "CO2": fed["CO2"] - x1 + x2 + co2_noise,
+            "MEOH": fed["MEOH"] - x2,
+            "COS": x1,
+            "H2S": fed["H2S"],
+        }
+        return {"streams": {"S1": _stream(fed, 1.0), "S2": _stream(flows, 1.0)}}
+
+    reached = conversion.achieved(model, outlet(-9.1e-4))
+    key = reached["R1"]["keys"]["CO2"]
+    assert key["achieved"] - key["declared"] == pytest.approx(0.00147, abs=1e-5)
+    assert key["tolerance"] == pytest.approx(0.001 + 1e-5 * sum(fed.values()) / 0.6192, rel=1e-9)
+    assert conversion.findings(reached, None) == []
+    [finding] = conversion.findings(conversion.achieved(model, outlet(-0.01)), None)
+    assert "of CO2 (reaction COSF)" in finding.message
+    assert "tolerance 0.0084" in finding.message
+    # a main reactant keeps the old tolerance, to within 2e-5
+    main = conversion.achieved(_reactor([ETH]), RECORDED)["R1"]["keys"]["IB"]
+    assert main["tolerance"] - conversion.TOLERANCE < 3e-5
+
+
 def test_reactors_that_cannot_be_compared_are_left_out():
     model = _reactor([ETH])
     assert conversion.achieved(model, RECORDED, skip={"R1"}) == {}
