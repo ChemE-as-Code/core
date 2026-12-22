@@ -312,9 +312,10 @@ than the declared conversion (a `vapor` reaction likewise converts only the inle
 `mixed` the whole inlet). simulate reports each conversion reactor's `extents` and
 `conversions` from DWSIM's stream flows (summary and record) and raises
 `sim-conversion-mismatch` (error) when a key component's conversion is more than 0.001 off the
-declared one; with several reactions on one key the declared conversions add up on its inlet
-flow. Bring the inlet to one phase (temperature or pressure ahead of the reactor) or declare
-the reaction `phase: mixed`; a co-reactant that runs out before the key also falls short.
+declared one, plus 1e-5 of the reactor's inlet over the key's inlet flow for a trace key
+(DWSIM's outlet resolves flows to a few 1e-6 of the inlet); with several reactions on one key
+the declared conversions add up on its inlet flow. Bring the inlet to one phase (temperature or
+pressure ahead of the reactor) or declare the reaction `phase: mixed`; a co-reactant that runs out before the key also falls short.
 
 A fixed bed (`reactor: pfr` with `bed:` and `catalyst:`, rate laws in `reactions.yaml`) is a
 `kinetic_pfr` unit, **coupled as an external unit, not a native DWSIM reactor**. DWSIM 9.0.5's

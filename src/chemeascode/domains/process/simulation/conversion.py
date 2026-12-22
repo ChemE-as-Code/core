@@ -35,6 +35,14 @@ RULE = "cheme.process-sim-conversion-mismatch"
 #: 1e-3 (0.1 percentage point) is far above the numerical noise, below the smallest phase-split
 #: shortfall observed (PR78: 0.15 %), and finer than a declared conversion is usually known.
 TOLERANCE = 1e-3
+#: The resolution of DWSIM's reactor outlet, as a fraction of the reactor's inlet flow: a
+#: conversion reactor in a recycle loop misses its element balances by about 4e-6 of it
+#: (methanethiol-1's R201, 1.7e-3 of 458 kmol/h), and the worker's tears agree to 1e-5
+#: (TEAR_RELATIVE). A key's conversion is judged to TOLERANCE plus this resolution over the
+#: key's share of the inlet: nothing for a main reactant (2e-5 for MTBE's isobutene), but a
+#: trace key that the reactor also makes (CO2 at 0.13 % of R201's inlet) is not reported for
+#: noise its net change magnifies (core#598).
+RESOLUTION = 1e-5
 #: A key whose inlet flow is below this fraction of the reactor's inlet is not compared: its
 #: conversion is not defined by the flows (DWSIM converts nothing of nothing).
 TRACE = 1e-12
@@ -125,6 +133,7 @@ def achieved(
             used = -sum(r["stoichiometry"].get(key, 0.0) * declared[r["id"]] for r in reactions)
             entry["declared"] = used / fed
             entry["achieved"] = (fed - outlet.get(key, 0.0)) / fed
+            entry["tolerance"] = TOLERANCE + RESOLUTION * total / fed
         info: dict[str, Any] = {
             "inlet": u["inlets"][0],
             "inlet_vapor_fraction": streams[u["inlets"][0]].get("vapor_fraction"),
@@ -145,12 +154,14 @@ def achieved(
 
 
 def findings(checked: dict[str, dict[str, Any]], sim_doc: Any) -> list[Finding]:
-    """A reactor whose key conversion is off the declared one beyond :data:`TOLERANCE`."""
+    """A reactor whose key conversion is off the declared one beyond :data:`TOLERANCE` plus
+    the flows' :data:`RESOLUTION` over the key's share of the inlet."""
     found = []
     for uid, info in checked.items():
         for key, entry in info["keys"].items():
             off = entry["achieved"] - entry["declared"]
-            if abs(off) <= TOLERANCE:
+            tolerance = entry.get("tolerance", TOLERANCE)
+            if abs(off) <= tolerance:
                 continue
             ids = ", ".join(entry["reactions"])
             split = info["inlet_vapor_fraction"]
@@ -185,7 +196,7 @@ def findings(checked: dict[str, dict[str, Any]], sim_doc: Any) -> list[Finding]:
                     "error",
                     RULE,
                     f"{uid}: DWSIM converted {entry['achieved']:.6g} of {key} (reaction {ids}), "
-                    f"{entry['declared']:.6g} declared ({off:+.3g}, tolerance {TOLERANCE:g})"
+                    f"{entry['declared']:.6g} declared ({off:+.3g}, tolerance {tolerance:.3g})"
                     + state
                     + ": the simulated streams do not follow the declared conversion",
                     line=_yaml_line(sim_doc, ["specs", uid]),

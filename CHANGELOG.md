@@ -233,6 +233,11 @@
 
 ### Fixed
 
+- `cheme.process-sim-conversion-mismatch` no longer reports a trace key for noise below the
+  resolution of DWSIM's flows (core#598). The tolerance on a key's conversion is 0.001 plus 1e-5
+  of the reactor's inlet over the key's inlet flow: unchanged for a main reactant, wider for a
+  key that is a trace of the inlet (methanethiol-1's CO2, 0.13 % of it and also made in the
+  reactor, was 0.0015 off by noise of 4e-6 of the inlet).
 - The vapour distillate of a DWSIM shortcut column with a partial condenser is now vapour at
   its dew point (core#596). DWSIM 9.0.5 gave it the bubble temperature and flashed it by
   temperature and pressure, so it came out as liquid. The column's reboiler duty, which DWSIM
