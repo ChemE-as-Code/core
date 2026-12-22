@@ -959,6 +959,11 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         if u["type"] in REACTORS:
             unit.ReactionSetID = _reactions(sim, u, names)
         _specify(unit, u, unitops, names)
+        if u["type"] == "shortcut_column" and u["spec"]["condenser"] == "partial":
+            distillate = u["outlets"][0]
+            _dew_point_vapour(objects[distillate])
+            if distillate in torn:
+                _dew_point_vapour(objects[torn[distillate]])
 
     order_ids = [str(k) for k in sim.SelectedCompounds.Keys]
     by_name = {v: k for k, v in names.items()}
@@ -1308,6 +1313,18 @@ def _num(value: Any) -> float | None:
         return None if value is None else float(value)
     except (TypeError, ValueError):
         return None
+
+
+def _dew_point_vapour(stream: Any) -> None:
+    """Have DWSIM flash *stream* at its pressure and vapour fraction 1: the vapour distillate
+    of a partial condenser leaves at its dew point. DWSIM 9.0.5's shortcut column gives it the
+    bubble temperature of its composition and has the stream flash itself by temperature and
+    pressure, so the "vapour" came out as liquid; the condenser and reboiler duties and every
+    unit downstream took that liquid's enthalpy (core#596)."""
+    from DWSIM.Interfaces.Enums import StreamSpec
+
+    stream.SpecType = StreamSpec.Pressure_and_VaporFraction
+    stream.Phases[2].Properties.molarfraction = 1.0
 
 
 def _specify(unit: Any, u: dict[str, Any], unitops: Any, names: dict[str, str]) -> None:
