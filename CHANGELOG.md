@@ -233,6 +233,12 @@
 
 ### Fixed
 
+- The vapour distillate of a DWSIM shortcut column with a partial condenser is now vapour at
+  its dew point (core#596). DWSIM 9.0.5 gave it the bubble temperature and flashed it by
+  temperature and pressure, so it came out as liquid. The column's reboiler duty, which DWSIM
+  closes on the distillate's enthalpy, was too low by that liquid's latent heat, and every unit
+  downstream carried the liquid (methanethiol-1: the recycle gas 29 % liquid, a mixer outlet
+  95 K too cold). Rerun `cheme process simulate` on a plant with such a column.
 - An Aspen Plus run of an NRTL or UNIQUAC model whose binary parameters came only from the
   VLE-IG databank used an ideal liquid without saying so (core#593, ADR 0120). Aspen's batch
   engine retrieves those parameters; a COM run of the saved `.bkp` does not. The worker now
