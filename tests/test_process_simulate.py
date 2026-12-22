@@ -1187,6 +1187,84 @@ def test_dwsim_partial_condenser_distillate_is_vapour(torn):
     assert net == pytest.approx(heat("D", "W") - heat("FC" if torn else "F"), abs=5.0)
 
 
+def _near_pure_distillate(torn: bool) -> dict:
+    """A worker model: benzene (99.9 %) off ethylbenzene in a shortcut column with a total
+    condenser at 4.5 bar(a). The distillate D is mixed with cold benzene C into M; *torn*:
+    it is split first, and half of it goes back to the column's feed, D being the tear."""
+
+    def feed(sid, mass, benzene, **state):
+        fractions = {"BZ": benzene, "EB": 1.0 - benzene}
+        state |= {"pressure_Pa": 4.7e5, "mass_flow_kg_s": mass, "mole_fractions": fractions}
+        return {"id": sid, "kind": "material", "feed": state}
+
+    def unit(uid, kind, inlets, outlets, **spec):
+        duties = {"reboiler": None, "condenser": None} if kind == "shortcut_column" else {}
+        ports = {"inlets": inlets, "outlets": outlets}
+        return {"id": uid, "type": kind, **ports, "energies": duties, "spec": spec}
+
+    # SAT: the distillate's composition, given as a saturated liquid at its pressure
+    saturated = feed("SAT", 1.0, 0.999, vapor_fraction=0.0)
+    saturated["feed"]["pressure_Pa"] = 4.5e5
+    feeds = [feed("F", 10.0, 0.6, temperature_K=400.0), feed("C", 5.0, 1.0, temperature_K=300.0)]
+    column = unit(
+        "COL",
+        "shortcut_column",
+        ["FC" if torn else "F"],
+        ["D", "W"],
+        light_key="BZ",
+        heavy_key="EB",
+        light_key_in_bottoms=0.001,
+        heavy_key_in_distillate=0.001,
+        reflux_ratio=2.0,
+        condenser_pressure_Pa=4.5e5,
+        reboiler_pressure_Pa=4.7e5,
+        condenser="total",
+    )
+    units = [column, unit("M1", "mixer", ["DP" if torn else "D", "C"], ["M"])]
+    if torn:
+        units += [
+            unit("SP", "splitter", ["D"], ["DP", "DR"], fractions=[0.5, 0.5]),
+            unit("M0", "mixer", ["F", "DR"], ["FC"]),
+        ]
+    ids = ["D", "W", "M"] + (["DP", "DR", "FC"] if torn else [])
+    return {
+        "compounds": [{"id": "BZ", "cas": "71-43-2"}, {"id": "EB", "cas": "100-41-4"}],
+        "property_package": "Peng-Robinson (PR)",
+        "streams": feeds + [saturated] + [{"id": i, "kind": "material", "feed": None} for i in ids],
+        "units": units,
+        "recycles": [{"stream": "D"}] if torn else [],
+    }
+
+
+@dwsim_tests
+@pytest.mark.parametrize("torn", [False, True])
+def test_dwsim_total_condenser_distillate_is_liquid(torn):
+    """core#573: at the bubble point of a near-pure distillate a flash by temperature and
+    pressure may return any vapour fraction (0.12 here), which the mixer after it, the
+    recycle and the column's reboiler duty then carry."""
+    result = dwsim.solve(_near_pure_distillate(torn))
+    assert result["converged"], result["messages"]
+    s = result["streams"]
+    assert (s["D"]["vapor_fraction"] or 0.0) == pytest.approx(0.0, abs=1e-9)
+    liquid = s["SAT"]["mass_enthalpy_kJ_kg"]
+    assert s["D"]["mass_enthalpy_kJ_kg"] == pytest.approx(liquid, abs=0.5)
+    assert s["D"]["temperature_K"] == pytest.approx(s["SAT"]["temperature_K"], abs=0.05)
+
+    def heat(*ids):
+        return sum(s[i]["mass_flow_kg_s"] * s[i]["mass_enthalpy_kJ_kg"] for i in ids)
+
+    # the mixer: between its inlets, and by the balance on the *liquid* distillate
+    hot = "DP" if torn else "D"
+    assert s["C"]["temperature_K"] < s["M"]["temperature_K"] < s[hot]["temperature_K"]
+    mixed = s[hot]["mass_flow_kg_s"] * liquid + heat("C")
+    assert heat("M") == pytest.approx(mixed, abs=5.0)
+    # the column's duties close its balance with the distillate as liquid
+    column = result["units"]["COL"]
+    net = column["reboiler_kW"] - column["condenser_kW"]
+    products = s["D"]["mass_flow_kg_s"] * liquid + heat("W")
+    assert net == pytest.approx(products - heat("FC" if torn else "F"), abs=5.0)
+
+
 def _rigorous(d):
     d["specs"]["C1"] = {
         "stages": 18,

@@ -244,6 +244,12 @@
   closes on the distillate's enthalpy, was too low by that liquid's latent heat, and every unit
   downstream carried the liquid (methanethiol-1: the recycle gas 29 % liquid, a mixer outlet
   95 K too cold). Rerun `cheme process simulate` on a plant with such a column.
+- The distillate of a DWSIM shortcut column with a total condenser is now saturated liquid
+  (core#573). DWSIM flashed it by temperature and pressure at its bubble point, where a
+  near-pure stream can come out with any vapour fraction (12 % for 99.9 % benzene at
+  4.5 bar(a)). Mixers and exchangers after the column came out too hot, and the column's
+  reboiler duty, which DWSIM closes on the distillate's enthalpy, too high. Rerun
+  `cheme process simulate` on a plant with such a column.
 - An Aspen Plus run of an NRTL or UNIQUAC model whose binary parameters came only from the
   VLE-IG databank used an ideal liquid without saying so (core#593, ADR 0120). Aspen's batch
   engine retrieves those parameters; a COM run of the saved `.bkp` does not. The worker now
