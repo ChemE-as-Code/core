@@ -959,11 +959,12 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         if u["type"] in REACTORS:
             unit.ReactionSetID = _reactions(sim, u, names)
         _specify(unit, u, unitops, names)
-        if u["type"] == "shortcut_column" and u["spec"]["condenser"] == "partial":
+        if u["type"] == "shortcut_column":
             distillate = u["outlets"][0]
-            _dew_point_vapour(objects[distillate])
+            fraction = 0.0 if u["spec"]["condenser"] == "total" else 1.0
+            _saturated(objects[distillate], fraction)
             if distillate in torn:
-                _dew_point_vapour(objects[torn[distillate]])
+                _saturated(objects[torn[distillate]], fraction)
 
     order_ids = [str(k) for k in sim.SelectedCompounds.Keys]
     by_name = {v: k for k, v in names.items()}
@@ -1315,16 +1316,18 @@ def _num(value: Any) -> float | None:
         return None
 
 
-def _dew_point_vapour(stream: Any) -> None:
-    """Have DWSIM flash *stream* at its pressure and vapour fraction 1: the vapour distillate
-    of a partial condenser leaves at its dew point. DWSIM 9.0.5's shortcut column gives it the
-    bubble temperature of its composition and has the stream flash itself by temperature and
-    pressure, so the "vapour" came out as liquid; the condenser and reboiler duties and every
-    unit downstream took that liquid's enthalpy (core#596)."""
+def _saturated(stream: Any, vapor_fraction: float) -> None:
+    """Have DWSIM flash *stream*, a shortcut column's distillate, at its pressure and
+    *vapor_fraction*: 1 (dew point) after a partial condenser, 0 (bubble point) after a total
+    one. DWSIM 9.0.5's shortcut column gives either the bubble temperature of its composition
+    and has the stream flash itself by temperature and pressure. A partial condenser's "vapour"
+    came out as liquid (core#596), and a total condenser's near-pure liquid with any vapour
+    fraction, which that flash leaves open at the bubble point (core#573); the condenser and
+    reboiler duties and every unit downstream took that enthalpy."""
     from DWSIM.Interfaces.Enums import StreamSpec
 
     stream.SpecType = StreamSpec.Pressure_and_VaporFraction
-    stream.Phases[2].Properties.molarfraction = 1.0
+    stream.Phases[2].Properties.molarfraction = vapor_fraction
 
 
 def _specify(unit: Any, u: dict[str, Any], unitops: Any, names: dict[str, str]) -> None:

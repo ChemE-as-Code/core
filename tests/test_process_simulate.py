@@ -1107,11 +1107,12 @@ def test_dwsim_solves_the_separation_example(separation):
     assert any("minimum reflux ratio" in line for line in result.lines)
 
 
-def _partial_condenser(torn: bool) -> dict:
-    """A worker model: benzene off ethylbenzene in a shortcut column with a partial condenser at
-    4.5 bar(a), 2 mol% ethylbenzene in the vapour distillate D. D is mixed with cold benzene C
-    into M; *torn*: it is split first and half of it goes back to the column's feed, D being
-    the tear. SAT is D's composition given as saturated vapour."""
+def _shortcut_distillate(torn: bool, condenser: str, heavy: float) -> dict:
+    """A worker model: benzene off ethylbenzene in a shortcut column with a *condenser* (partial
+    or total) at 4.5 bar(a), the mole fraction *heavy* of ethylbenzene in the distillate D. D is
+    mixed with cold benzene C into M; *torn*: it is split first and half of it goes back to the
+    column's feed, D being the tear. SAT is D's composition given as saturated vapour (partial)
+    or saturated liquid (total)."""
 
     def feed(sid, mass, benzene, **state):
         fractions = {"BZ": benzene, "EB": 1.0 - benzene}
@@ -1123,10 +1124,11 @@ def _partial_condenser(torn: bool) -> dict:
         ports = {"inlets": inlets, "outlets": outlets}
         return {"id": uid, "type": kind, **ports, "energies": duties, "spec": spec}
 
+    saturated = 1.0 if condenser == "partial" else 0.0
     feeds = [
         feed("F", 10.0, 0.6, temperature_K=400.0),
         feed("C", 5.0, 1.0, temperature_K=300.0),
-        feed("SAT", 1.0, 0.98, vapor_fraction=1.0, pressure_Pa=4.5e5),
+        feed("SAT", 1.0, 1.0 - heavy, vapor_fraction=saturated, pressure_Pa=4.5e5),
     ]
     column = unit(
         "COL",
@@ -1136,11 +1138,11 @@ def _partial_condenser(torn: bool) -> dict:
         light_key="BZ",
         heavy_key="EB",
         light_key_in_bottoms=0.001,
-        heavy_key_in_distillate=0.02,
+        heavy_key_in_distillate=heavy,
         reflux_ratio=2.0,
         condenser_pressure_Pa=4.5e5,
         reboiler_pressure_Pa=4.7e5,
-        condenser="partial",
+        condenser=condenser,
     )
     units = [column, unit("M1", "mixer", ["DP" if torn else "D", "C"], ["M"])]
     if torn:
@@ -1158,19 +1160,22 @@ def _partial_condenser(torn: bool) -> dict:
     }
 
 
-@dwsim_tests
-@pytest.mark.parametrize("torn", [False, True])
-def test_dwsim_partial_condenser_distillate_is_vapour(torn):
-    """A partial condenser's distillate leaves as vapour at its dew point. DWSIM 9.0.5 gave
-    it the bubble temperature and flashed it by temperature and pressure: liquid, which the
-    mixer after it, the recycle and the column's reboiler duty then carried (core#596)."""
-    result = dwsim.solve(_partial_condenser(torn), details=True)
+def _check_shortcut_distillate(torn: bool, condenser: str, heavy: float) -> None:
+    """D is saturated (vapour for a partial condenser, liquid for a total one), and the mixer
+    after it and the column's duties take that phase's enthalpy."""
+    result = dwsim.solve(_shortcut_distillate(torn, condenser, heavy), details=True)
     assert result["converged"], result["messages"]
     s = result["streams"]
-    assert s["D"]["vapor_fraction"] == pytest.approx(1.0, abs=1e-9)
-    vapour = s["SAT"]["molar_enthalpy_kJ_kmol"]
-    assert s["D"]["molar_enthalpy_kJ_kmol"] == pytest.approx(vapour, abs=20.0)
-    assert s["D"]["temperature_K"] == pytest.approx(s["SAT"]["temperature_K"], abs=0.05)
+    hot = "DP" if torn else "D"
+    # the outlet of an adiabatic mixer lies between its inlets
+    assert s["C"]["temperature_K"] < s["M"]["temperature_K"] < s[hot]["temperature_K"]
+    fraction = 1.0 if condenser == "partial" else 0.0
+    # DWSIM gives a stream without vapour no vapour fraction
+    assert (s["D"]["vapor_fraction"] or 0.0) == pytest.approx(fraction, abs=1e-9)
+    saturated = s["SAT"]["molar_enthalpy_kJ_kmol"]
+    for sid in {"D", hot}:
+        assert s[sid]["molar_enthalpy_kJ_kmol"] == pytest.approx(saturated, abs=20.0)
+        assert s[sid]["temperature_K"] == pytest.approx(s["SAT"]["temperature_K"], abs=0.05)
 
     def heat(*ids):  # kW
         return sum(
@@ -1178,13 +1183,29 @@ def test_dwsim_partial_condenser_distillate_is_vapour(torn):
             for i in ids
         )
 
-    hot = "DP" if torn else "D"
-    assert s["C"]["temperature_K"] < s["M"]["temperature_K"] < s[hot]["temperature_K"]
     assert heat("M") == pytest.approx(heat(hot, "C"), abs=5.0)
-    # the column's duties close its balance with the distillate as vapour
+    # the column's duties close its balance with the distillate in that phase
     column = result["units"]["COL"]
     net = column["reboiler_kW"] - column["condenser_kW"]
     assert net == pytest.approx(heat("D", "W") - heat("FC" if torn else "F"), abs=5.0)
+
+
+@dwsim_tests
+@pytest.mark.parametrize("torn", [False, True])
+def test_dwsim_partial_condenser_distillate_is_vapour(torn):
+    """A partial condenser's distillate leaves as vapour at its dew point. DWSIM 9.0.5 gave
+    it the bubble temperature and flashed it by temperature and pressure: liquid, which the
+    mixer after it, the recycle and the column's reboiler duty then carried (core#596)."""
+    _check_shortcut_distillate(torn, "partial", 0.02)
+
+
+@dwsim_tests
+@pytest.mark.parametrize(("torn", "heavy"), [(False, 1e-3), (True, 1e-3), (False, 1e-5)])
+def test_dwsim_total_condenser_distillate_is_liquid(torn, heavy):
+    """A total condenser's distillate leaves as liquid at its bubble point. DWSIM 9.0.5 flashed
+    it by temperature and pressure at that very point, where a near-pure stream takes any
+    vapour fraction, and the mixer after it came out too hot (core#573)."""
+    _check_shortcut_distillate(torn, "total", heavy)
 
 
 def _rigorous(d):

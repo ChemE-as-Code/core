@@ -238,6 +238,12 @@
   of the reactor's inlet over the key's inlet flow: unchanged for a main reactant, wider for a
   key that is a trace of the inlet (methanethiol-1's CO2, 0.13 % of it and also made in the
   reactor, was 0.0015 off by noise of 4e-6 of the inlet).
+- The distillate of a DWSIM shortcut column with a total condenser is now liquid at its bubble
+  point (core#573). DWSIM 9.0.5 flashed it by temperature and pressure at that very point, where
+  a near-pure stream takes any vapour fraction: benzene with 0.1 mol% ethylbenzene at 4.5 bar(a)
+  came out 12 % vapour, with 10 ppm all vapour. The column's reboiler duty and every unit
+  downstream carried that vapour (ethylbenzene-1: two mixer outlets 13 and 16 K too hot). Rerun
+  `cheme process simulate` on a plant with such a column.
 - The vapour distillate of a DWSIM shortcut column with a partial condenser is now vapour at
   its dew point (core#596). DWSIM 9.0.5 gave it the bubble temperature and flashed it by
   temperature and pressure, so it came out as liquid. The column's reboiler duty, which DWSIM
