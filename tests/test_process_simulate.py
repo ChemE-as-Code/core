@@ -1202,9 +1202,10 @@ def test_dwsim_partial_condenser_distillate_is_vapour(torn):
 @dwsim_tests
 @pytest.mark.parametrize(("torn", "heavy"), [(False, 1e-3), (True, 1e-3), (False, 1e-5)])
 def test_dwsim_total_condenser_distillate_is_liquid(torn, heavy):
-    """A total condenser's distillate leaves as liquid at its bubble point. DWSIM 9.0.5 flashed
-    it by temperature and pressure at that very point, where a near-pure stream takes any
-    vapour fraction, and the mixer after it came out too hot (core#573)."""
+    """A total condenser's distillate leaves as liquid at its bubble point, where a mixture has
+    no vapour at equilibrium. DWSIM 9.0.5 flashed it by temperature and pressure; with the dew
+    point only 0.1 K (0.1 mol% ethylbenzene) or 1 mK (10 ppm) higher, that flash's numerical
+    error gave 12 % and 100 % vapour, and the mixer after it came out too hot (core#573)."""
     _check_shortcut_distillate(torn, "total", heavy)
 
 

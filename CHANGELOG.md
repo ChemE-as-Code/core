@@ -239,11 +239,15 @@
   key that is a trace of the inlet (methanethiol-1's CO2, 0.13 % of it and also made in the
   reactor, was 0.0015 off by noise of 4e-6 of the inlet).
 - The distillate of a DWSIM shortcut column with a total condenser is now liquid at its bubble
-  point (core#573). DWSIM 9.0.5 flashed it by temperature and pressure at that very point, where
-  a near-pure stream takes any vapour fraction: benzene with 0.1 mol% ethylbenzene at 4.5 bar(a)
-  came out 12 % vapour, with 10 ppm all vapour. The column's reboiler duty and every unit
-  downstream carried that vapour (ethylbenzene-1: two mixer outlets 13 and 16 K too hot). Rerun
-  `cheme process simulate` on a plant with such a column.
+  point (core#573). At equilibrium a mixture there has no vapour, however pure it is (only a
+  pure component's vapour fraction is open at its boiling point). DWSIM 9.0.5 flashed the
+  distillate by temperature and pressure, and that flash's numerical error is large where the
+  bubble and dew points nearly coincide: benzene with 0.1 mol% ethylbenzene at 4.5 bar(a) (dew
+  point 0.1 K above the bubble point) came out 12 % vapour, with 10 ppm (1 mK) all vapour. The
+  column's reboiler duty and every unit downstream carried that vapour (ethylbenzene-1: two
+  mixer outlets 13 and 16 K too hot). The temperature is still the bubble point DWSIM finds,
+  which can be off for a mixture (methylamines-1's S14, amines with 1.4 mol% water: 1 K or more
+  too high). Rerun `cheme process simulate` on a plant with such a column.
 - The vapour distillate of a DWSIM shortcut column with a partial condenser is now vapour at
   its dew point (core#596). DWSIM 9.0.5 gave it the bubble temperature and flashed it by
   temperature and pressure, so it came out as liquid. The column's reboiler duty, which DWSIM

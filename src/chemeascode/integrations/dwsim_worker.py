@@ -1321,9 +1321,13 @@ def _saturated(stream: Any, vapor_fraction: float) -> None:
     *vapor_fraction*: 1 (dew point) after a partial condenser, 0 (bubble point) after a total
     one. DWSIM 9.0.5's shortcut column gives either the bubble temperature of its composition
     and has the stream flash itself by temperature and pressure. A partial condenser's "vapour"
-    came out as liquid (core#596), and a total condenser's near-pure liquid with any vapour
-    fraction, which that flash leaves open at the bubble point (core#573); the condenser and
-    reboiler duties and every unit downstream took that enthalpy."""
+    came out as liquid (core#596). A total condenser's near-pure liquid came out with vapour
+    (core#573), by that flash's numerical error and not by equilibrium: a mixture has no vapour
+    at its bubble point, but the closer its dew point, the more vapour a small error makes (0.1
+    mol% ethylbenzene in benzene at 4.5 bar(a): 0.1 K between the two, 12 % vapour). The
+    pressure and vapour fraction set the phase without that sensitivity, and also where DWSIM's
+    bubble temperature is itself too high; that temperature is not corrected. The reboiler duty
+    and every unit downstream took the wrong phase's enthalpy."""
     from DWSIM.Interfaces.Enums import StreamSpec
 
     stream.SpecType = StreamSpec.Pressure_and_VaporFraction
