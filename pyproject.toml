@@ -18,7 +18,7 @@ dependencies = [
     # The shared plant formats (pac/<name>/<x.y>) that `cheme validate` checks first, the
     # shared lists are read in and `cheme migrate --to plant-formats` writes (ADR 0080, 0095).
     # Pinned exactly, like pyDEXPI; 0.3.0 has the lists 0.2, special items and x-<tool> keys.
-    "plant-formats==0.3.0",
+    "plant-formats==0.4.0",
     "typer>=0.26.7",
     "pyyaml>=6.0.2",
     "pydantic>=2.13.4",
@@ -70,7 +70,7 @@ cheme = "chemeascode.interfaces.cli:app"
 [dependency-groups]
 dev = [
     "pytest>=9.0.3",
-    "ruff==0.17.6",
+    "ruff==0.17.8",
     "fastapi>=0.143.3",
     "uvicorn>=0.54.0",
     "httpx2>=2.13.1",
