@@ -2278,6 +2278,10 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
     E1: {outlet_temperature: {value: 308.15, provenance: given}}
   ```
 
+  Each DWSIM worker run has a 900-second limit. For a slow recycle, set a positive
+  number of seconds at the top level of `process/simulation.yaml`, for example
+  `timeout_s: 2400`. Changing the limit leaves the model fingerprint unchanged.
+
   DWSIM runs in Docker: build the image once with `docker build --platform linux/amd64 -t
   cheme-dwsim:9.0.5 -f docker/dwsim/Dockerfile .` in this repository. Simulated streams get
   temperature, pressure, flow and composition (energy streams their duty) as `calculated`;

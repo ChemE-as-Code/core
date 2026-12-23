@@ -59,7 +59,7 @@ def _edit(ws: Workspace, path: str, edit) -> None:
 AIR = {"N2": 0.7812, "O2": 0.2096, "AR": 0.0092}
 
 
-def fake(model, save=None, *, converged=True, t2=598.0):
+def fake(model, save=None, *, timeout_s=900, converged=True, t2=598.0):
     """What DWSIM returns for the example, near enough for the bookkeeping."""
     feed = next(s["feed"] for s in model["streams"] if s["feed"])
     m = feed["mass_flow_kg_s"]
@@ -2147,3 +2147,30 @@ def test_only_a_dwsim_or_idaes_model_takes_exclude_components():
     data["exclude_components"] = [{"component": "H2O", "reason": REASON}]
     with pytest.raises(ValidationError, match="Unsupported fields for aspen-plus"):
         Simulation.model_validate(data)
+
+
+@pytest.mark.parametrize("timeout", [None, 2400])
+def test_dwsim_worker_timeout(plant, monkeypatch, timeout):
+    original = _model(plant).fingerprint
+    if timeout is not None:
+        _edit(plant, "process/simulation.yaml", lambda data: data.update(timeout_s=timeout))
+        assert _model(plant).fingerprint == original
+
+    def expire(command, **kwargs):
+        assert kwargs["timeout"] == (timeout or 900)
+        raise subprocess.TimeoutExpired(command, kwargs["timeout"])
+
+    process, _ = load_process(plant.root)
+    monkeypatch.setattr(dwsim, "_command", lambda save: (["worker"], None, {}, None))
+    monkeypatch.setattr(subprocess, "run", expire)
+    result = run(plant, process, "design", write=True)
+    failure = next(f for f in result.findings if f.rule == "cheme.process-sim-failed")
+    assert f"within {timeout or 900} s" in failure.message
+    assert "timeout_s in process/simulation.yaml" in failure.message
+
+
+@pytest.mark.parametrize("timeout", [0, -1, True, float("inf"), float("nan")])
+def test_invalid_dwsim_timeout(plant, timeout):
+    _edit(plant, "process/simulation.yaml", lambda data: data.update(timeout_s=timeout))
+    sim, _, findings = load(plant.root)
+    assert sim is None and findings

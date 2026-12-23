@@ -89,7 +89,13 @@ def _command(save: Path | None) -> tuple[list[str], str | None, dict[str, str], 
     return [*command, IMAGE], target, env, name
 
 
-def solve(model: dict[str, Any], save: Path | None = None, details: bool = False) -> dict[str, Any]:
+def solve(
+    model: dict[str, Any],
+    save: Path | None = None,
+    details: bool = False,
+    *,
+    timeout_s: float = TIMEOUT,
+) -> dict[str, Any]:
     """Solve *model* in DWSIM; with *save*, also write the flowsheet there (``.dwxmz``).
 
     Returns the worker's result: ``version``, ``converged``, ``iterations`` (the flowsheet
@@ -123,13 +129,16 @@ def solve(model: dict[str, Any], save: Path | None = None, details: bool = False
             check=False,
             capture_output=True,
             text=True,
-            timeout=TIMEOUT,
+            timeout=timeout_s,
             env=env,
         )
     except subprocess.TimeoutExpired as failure:
         if container is not None:
             _docker(command[0], "kill", container)
-        raise DwsimFailed(f"DWSIM did not finish within {TIMEOUT} s") from failure
+        raise DwsimFailed(
+            f"DWSIM did not finish within {timeout_s:g} s. "
+            "Raise timeout_s in process/simulation.yaml for a longer run."
+        ) from failure
     except OSError as failure:
         raise DwsimUnavailable(f"DWSIM is not available: {failure}; {HINT}") from failure
     try:

@@ -168,3 +168,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0118](0118-rigorous-columns-for-the-design-shortcut-columns-for-screening.md) | Rigorous columns for the design, shortcut columns for screening | Accepted | 2026-12-19 |
 | [0119](0119-radfrac-is-the-rigorous-design-of-a-column-dwsim-cannot-solve.md) | RADFRAC is the rigorous design of a column DWSIM cannot solve | Accepted | 2026-12-19 |
 | [0120](0120-an-aspen-model-carries-its-activity-coefficient-binary-parameters-in-its-input.md) | An Aspen model carries its activity-coefficient binary parameters in its input | Accepted | 2026-12-20 |
+| [0121](0121-dwsim-timeout.md) | A per-plant DWSIM timeout | Proposed | 2026-12-23 |
