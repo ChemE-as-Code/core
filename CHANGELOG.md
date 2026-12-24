@@ -233,6 +233,11 @@
 
 ### Fixed
 
+- The bottoms of a DWSIM shortcut column are now liquid at their bubble point (core#609). DWSIM
+  9.0.5 flashed them by temperature and pressure, as it did the distillate (core#573), so
+  near-pure bottoms could come out with vapour: toluene with 0.1 mol% benzene at 1.05 bar(a)
+  4.7 % vapour, with 0.01 mol% all vapour. The column's reboiler duty and every unit downstream
+  carried that vapour. Rerun `cheme process simulate` on a plant with such a column.
 - `cheme.process-sim-conversion-mismatch` no longer reports a trace key for noise below the
   resolution of DWSIM's flows (core#598). The tolerance on a key's conversion is 0.001 plus 1e-5
   of the reactor's inlet over the key's inlet flow: unchanged for a main reactant, wider for a

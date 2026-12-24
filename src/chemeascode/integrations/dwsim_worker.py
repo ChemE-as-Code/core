@@ -960,11 +960,12 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
             unit.ReactionSetID = _reactions(sim, u, names)
         _specify(unit, u, unitops, names)
         if u["type"] == "shortcut_column":
-            distillate = u["outlets"][0]
+            distillate, bottoms = u["outlets"]
             fraction = 0.0 if u["spec"]["condenser"] == "total" else 1.0
-            _saturated(objects[distillate], fraction)
-            if distillate in torn:
-                _saturated(objects[torn[distillate]], fraction)
+            for product, vapor_fraction in ((distillate, fraction), (bottoms, 0.0)):
+                _saturated(objects[product], vapor_fraction)
+                if product in torn:
+                    _saturated(objects[torn[product]], vapor_fraction)
 
     order_ids = [str(k) for k in sim.SelectedCompounds.Keys]
     by_name = {v: k for k, v in names.items()}
@@ -1317,17 +1318,19 @@ def _num(value: Any) -> float | None:
 
 
 def _saturated(stream: Any, vapor_fraction: float) -> None:
-    """Have DWSIM flash *stream*, a shortcut column's distillate, at its pressure and
-    *vapor_fraction*: 1 (dew point) after a partial condenser, 0 (bubble point) after a total
-    one. DWSIM 9.0.5's shortcut column gives either the bubble temperature of its composition
-    and has the stream flash itself by temperature and pressure. A partial condenser's "vapour"
-    came out as liquid (core#596). A total condenser's near-pure liquid came out with vapour
+    """Have DWSIM flash *stream*, a shortcut column's product, at its pressure and
+    *vapor_fraction*: for the distillate 1 (dew point) after a partial condenser, 0 (bubble
+    point) after a total one; for the bottoms 0. DWSIM 9.0.5's shortcut column gives each the
+    bubble temperature of its composition and has the stream flash itself by temperature and
+    pressure. A partial condenser's "vapour" came out as liquid (core#596). A total condenser's
+    near-pure liquid came out with vapour
     (core#573), by that flash's numerical error and not by equilibrium: a mixture has no vapour
     at its bubble point, but the closer its dew point, the more vapour a small error makes (0.1
     mol% ethylbenzene in benzene at 4.5 bar(a): 0.1 K between the two, 12 % vapour). The
     pressure and vapour fraction set the phase without that sensitivity, and also where DWSIM's
-    bubble temperature is itself too high; that temperature is not corrected. The reboiler duty
-    and every unit downstream took the wrong phase's enthalpy."""
+    bubble temperature is itself too high; that temperature is not corrected. The bottoms, flashed
+    the same way, came out with vapour by the same error (core#609). The reboiler duty and every
+    unit downstream took the wrong phase's enthalpy."""
     from DWSIM.Interfaces.Enums import StreamSpec
 
     stream.SpecType = StreamSpec.Pressure_and_VaporFraction

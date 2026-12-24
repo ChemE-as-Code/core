@@ -1209,6 +1209,87 @@ def test_dwsim_total_condenser_distillate_is_liquid(torn, heavy):
     _check_shortcut_distillate(torn, "total", heavy)
 
 
+def _shortcut_bottoms(torn: bool, light: float) -> dict:
+    """A worker model: benzene off toluene in a shortcut column with a total condenser, the mole
+    fraction *light* of benzene in the bottoms W at 1.05 bar(a). W is mixed with cold toluene C
+    into M; *torn*: it is split first and half of it goes back to the column's feed, W being the
+    tear. SAT is W's composition given as saturated liquid."""
+
+    def feed(sid, mass, benzene, **state):
+        fractions = {"BZ": benzene, "TOL": 1.0 - benzene}
+        state |= {"pressure_Pa": 1.05e5, "mass_flow_kg_s": mass, "mole_fractions": fractions}
+        return {"id": sid, "kind": "material", "feed": state}
+
+    def unit(uid, kind, inlets, outlets, **spec):
+        duties = {"reboiler": None, "condenser": None} if kind == "shortcut_column" else {}
+        ports = {"inlets": inlets, "outlets": outlets}
+        return {"id": uid, "type": kind, **ports, "energies": duties, "spec": spec}
+
+    feeds = [
+        feed("F", 10.0, 0.6, temperature_K=360.0),
+        feed("C", 5.0, 0.0, temperature_K=280.0),
+        feed("SAT", 1.0, light, vapor_fraction=0.0),
+    ]
+    column = unit(
+        "COL",
+        "shortcut_column",
+        ["FC" if torn else "F"],
+        ["D", "W"],
+        light_key="BZ",
+        heavy_key="TOL",
+        light_key_in_bottoms=light,
+        heavy_key_in_distillate=0.01,
+        reflux_ratio=8.0,
+        condenser_pressure_Pa=1.01e5,
+        reboiler_pressure_Pa=1.05e5,
+        condenser="total",
+    )
+    units = [column, unit("M1", "mixer", ["WP" if torn else "W", "C"], ["M"])]
+    if torn:
+        units += [
+            unit("SP", "splitter", ["W"], ["WP", "WR"], fractions=[0.5, 0.5]),
+            unit("M0", "mixer", ["F", "WR"], ["FC"]),
+        ]
+    ids = ["D", "W", "M"] + (["WP", "WR", "FC"] if torn else [])
+    return {
+        "compounds": [{"id": "BZ", "cas": "71-43-2"}, {"id": "TOL", "cas": "108-88-3"}],
+        "property_package": "Peng-Robinson (PR)",
+        "streams": feeds + [{"id": i, "kind": "material", "feed": None} for i in ids],
+        "units": units,
+        "recycles": [{"stream": "W"}] if torn else [],
+    }
+
+
+@dwsim_tests
+@pytest.mark.parametrize(("torn", "light"), [(False, 1e-3), (True, 1e-3), (False, 1e-4)])
+def test_dwsim_shortcut_bottoms_are_liquid(torn, light):
+    """A shortcut column's bottoms leave as liquid at their bubble point. DWSIM 9.0.5 flashed
+    them by temperature and pressure, and that flash's numerical error gave 4.7 % vapour with
+    0.1 mol% benzene in toluene and 100 % with 0.01 mol%, which the reboiler duty and the mixer
+    after the column then carried (core#609)."""
+    result = dwsim.solve(_shortcut_bottoms(torn, light))
+    assert result["converged"], result["messages"]
+    s = result["streams"]
+    hot = "WP" if torn else "W"
+    # DWSIM gives a stream without vapour no vapour fraction
+    assert (s["W"]["vapor_fraction"] or 0.0) == pytest.approx(0.0, abs=1e-9)
+    liquid = s["SAT"]["mass_enthalpy_kJ_kg"]
+    for sid in {"W", hot}:
+        assert s[sid]["mass_enthalpy_kJ_kg"] == pytest.approx(liquid, abs=0.5)
+        assert s[sid]["temperature_K"] == pytest.approx(s["SAT"]["temperature_K"], abs=0.05)
+
+    def heat(*ids):  # kW
+        return sum(s[i]["mass_flow_kg_s"] * s[i]["mass_enthalpy_kJ_kg"] for i in ids)
+
+    # the mixer and the column's duties, both with the bottoms as liquid
+    mixed = s[hot]["mass_flow_kg_s"] * liquid + heat("C")
+    assert heat("M") == pytest.approx(mixed, abs=5.0)
+    column = result["units"]["COL"]
+    net = column["reboiler_kW"] - column["condenser_kW"]
+    products = heat("D") + s["W"]["mass_flow_kg_s"] * liquid
+    assert net == pytest.approx(products - heat("FC" if torn else "F"), abs=5.0)
+
+
 def _rigorous(d):
     d["specs"]["C1"] = {
         "stages": 18,
