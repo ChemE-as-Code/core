@@ -33,6 +33,7 @@ temperatures and pressures written here.
 from __future__ import annotations
 
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -132,13 +133,11 @@ def run(
 
     kinetic = [u["id"] for u in coupling.kinetic_units(model)]
     backend = idaes if sim.simulator == IDAES else dwsim
+    if solver is None:
+        solver = partial(dwsim.solve, timeout_s=sim.timeout_s) if backend is dwsim else idaes.solve
     try:
-        if kinetic:
-            # fixed beds: solved by cheme-as-code, coupled to DWSIM by an outer loop (the IDAES
-            # backend refuses them at translation, backends.model_findings)
-            out = coupling.solve(process, model, case, solver or dwsim.solve, save)
-        else:
-            out = (solver or backend.solve)(model, save)
+        # Fixed beds use an outer loop with DWSIM. Translation refuses them for IDAES.
+        out = coupling.solve(process, model, case, solver, save) if kinetic else solver(model, save)
     except (dwsim.DwsimUnavailable, idaes.IdaesUnavailable) as failure:
         add("error", "sim-unavailable", str(failure), [], [], backend.HINT)
         return result

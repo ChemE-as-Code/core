@@ -63,6 +63,10 @@
 
 ### Added
 
+- `process/simulation.yaml` takes an optional `timeout_s`, the seconds one DWSIM solve may take
+  (ADR 0121, core#600). The default stays 900 s; a flowsheet with several tears can need more
+  (p-xylene-1: about 30 min). The message of a run that is stopped names the setting, and
+  changing it leaves the run record current.
 - `control/mtp.yaml` takes `class_libraries:`, the CAEX libraries a manifest's class paths resolve
   against (an `alias` and a `path` each), written as `ExternalReference` in the position CAEX 3.0
   gives them. A manifest names the standard's classes by path and carries no copy of its class

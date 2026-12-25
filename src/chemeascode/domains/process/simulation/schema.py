@@ -361,6 +361,13 @@ class Simulation(Strict):
         "valve, pump, compressor, expander, mixer, splitter, flash, conversion reactor and "
         "recycles; property packages 'IDAES ideal VLE' and 'IDAES Peng-Robinson').",
     )
+    timeout_s: float = Field(
+        default=900,
+        gt=0,
+        strict=True,
+        allow_inf_nan=False,
+        description="Wall-clock limit in seconds for each DWSIM worker invocation.",
+    )
     qsdsan: QSDsanConfiguration | None = None
     worker: WorkerConfiguration | None = None
     aspen: AspenConfiguration | None = Field(
@@ -423,7 +430,7 @@ class Simulation(Strict):
 
     @model_validator(mode="after")
     def _version(self) -> Simulation:
-        from .backends import BACKENDS
+        from .backends import BACKENDS, DWSIM
 
         if self.schema_ != SCHEMA:
             raise ValueError(unsupported_schema(self.schema_, SCHEMA))
@@ -432,6 +439,8 @@ class Simulation(Strict):
             raise ValueError("exclude_components names a component twice")
         if self.simulator not in BACKENDS:
             raise ValueError(f"Unsupported simulator: {self.simulator}")
+        if self.simulator != DWSIM and "timeout_s" in self.model_fields_set:
+            raise ValueError("Top-level timeout_s applies only to DWSIM")
         backend = BACKENDS[self.simulator]
         if backend.worker is not None:
             name = backend.adapter.configuration_name
