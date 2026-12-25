@@ -231,6 +231,10 @@ producer conflicts; do not bypass validation or remove given/assumed values to m
 - `sim-not-converged` (exit 3): no stream value is written (the run is recorded). Check the specs for feasibility (reflux
   above the minimum, outlet temperatures that the duty can reach, a column spec its stages can
   meet), save the flowsheet with `--save` and open it in DWSIM to look.
+- `sim-failed` with "DWSIM did not finish within 900 s": a flowsheet with several tears can need
+  longer. Set `timeout_s:` (seconds per DWSIM solve, default 900) at the top level of
+  `simulation.yaml`; it does not make the run record stale. Better tears and guesses
+  (`sim-recycle`) shorten the solve.
 - `sim-recycle` (info): where a loop was torn; give `tear_streams:` to tear elsewhere, and
   `guesses: {stream: {temperature, pressure, flow, composition}}` in `simulation.yaml` if it
   converges slowly. A guess is no stream value: never put one into the flowsheet as `assumed`,

@@ -24,7 +24,8 @@ from typing import Any
 #: The Docker image with DWSIM and the worker (docker/dwsim/Dockerfile).
 IMAGE = "cheme-dwsim:9.0.5"
 WORKER = Path(__file__).with_name("dwsim_worker.py")
-#: Seconds one solve may take (the image runs emulated on Apple silicon).
+#: Seconds one solve may take unless ``timeout_s`` says otherwise (the image runs emulated on
+#: Apple silicon).
 TIMEOUT = 900
 HINT = (
     "build the DWSIM image (docker build --platform linux/amd64 -t cheme-dwsim:9.0.5 -f "
@@ -137,7 +138,8 @@ def solve(
             _docker(command[0], "kill", container)
         raise DwsimFailed(
             f"DWSIM did not finish within {timeout_s:g} s. "
-            "Raise timeout_s in process/simulation.yaml for a longer run."
+            "Raise timeout_s in process/simulation.yaml (a cross-check: its own "
+            "process/simulation.<label>.yaml) for a longer run."
         ) from failure
     except OSError as failure:
         raise DwsimUnavailable(f"DWSIM is not available: {failure}; {HINT}") from failure
