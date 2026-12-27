@@ -701,9 +701,10 @@ class _Writer:
         )
 
     def _shortcut_column(self, u, uid, spec, ins, outs) -> None:
+        products = self._column_flows(u)
         if self.method in BINARY_BANKS:
-            # V14 can report negative minimum stages with activity coefficients.
-            recoveries = {cid: self._recovery(u, cid) for cid in self.all_components}
+            # V14's DSTWU gives a negative minimum stage count with activity coefficients (#580)
+            recoveries = {cid: self._recovery(products, cid) for cid in self.all_components}
             if any(recoveries[key] is None for key in (spec["light_key"], spec["heavy_key"])):
                 self.refuse(
                     f"{uid}: {self.method} shortcut needs outlet component flows for SEP",
@@ -720,8 +721,42 @@ class _Writer:
             )
             return
         lk, hk = self._cid(spec["light_key"]), self._cid(spec["heavy_key"])
-        recovl = self._recovery(u, spec["light_key"])
-        recovh = self._recovery(u, spec["heavy_key"])
+        top, bottom = products
+        if self.method == "PENG-ROB":
+            present = {
+                self.formulas[c]
+                for c, value in (bottom or {}).items()
+                if value > 0 and c in self.formulas
+            }
+            if "H2O" in present and present.intersection({"C2H6S-2", "CH4S", "H2S"}):
+                if top is None:
+                    self.refuse(
+                        f"{uid}: water and sulfide may split into two liquids in the bottoms",
+                        [uid],
+                        "fill both product flows and compositions to draft a SEP",
+                    )
+                    return
+                recoveries = {}
+                for c in self.all_components:
+                    distillate = top.get(c, 0.0)
+                    total = distillate + bottom.get(c, 0.0)
+                    if total:
+                        recoveries[c] = distillate / total
+                self._component_separator(u, uid, {"recoveries": recoveries}, ins, outs)
+                self.review(
+                    f"{uid}: water and sulfide may split into two liquids in the bottoms. "
+                    "SEP fixes the case split and omits column duties and purity specs",
+                    [uid],
+                    "check the split and flash duties or use three-phase RADFRAC",
+                )
+                return
+            self.review(
+                f"{uid}: a subcooled feed can give negative Underwood Rmin (UDL01.7)",
+                [uid],
+                "check feed subcooling and any Aspen reset of the minimum reflux",
+            )
+        recovl = self._recovery(products, spec["light_key"])
+        recovh = self._recovery(products, spec["heavy_key"])
         if recovl is None or recovh is None:
             recovl = 0.999 if recovl is None else recovl
             recovh = 0.01 if recovh is None else recovh
@@ -916,19 +951,25 @@ class _Writer:
                 self.edges.append((f"{bid}#{i}", [ins[i], *heats], [outs[i]]))
         self.comments.append(f"{uid}: MHEATX without a zone analysis (no approach check)")
 
-    def _recovery(self, u: dict[str, Any], cid: str) -> float | None:
-        """The share of *cid* that goes to a column's distillate (its first outlet) in the
-        case's stream values, or None where they are not given."""
+    def _column_flows(self, u: dict[str, Any]) -> list[dict[str, float] | None]:
+        """The component flows of a column's distillate (its first outlet) and bottoms in the
+        case's stream values, each None where they are not given."""
         from chemeascode.domains.process.model import stream_flows
 
         streams = {s.id: s for s in self.process.flowsheet.streams}
-        flows = []
+        products = []
         for sid in u["outlets"][:2]:
             stream = streams.get(sid)
             found = stream_flows(self.process, stream, self.case) if stream else None
-            if found is None or found.components is None:
-                return None
-            flows.append(found.components.get(cid, 0.0))
+            products.append(found.components if found else None)
+        return products
+
+    def _recovery(self, products: list[dict[str, float] | None], cid: str) -> float | None:
+        """The share of *cid* that goes to the distillate of *products* (``_column_flows``), or
+        None where it is not given."""
+        if None in products:
+            return None
+        flows = [product.get(cid, 0.0) for product in products]
         total = sum(flows)
         if total <= 0:
             return None

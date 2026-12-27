@@ -241,6 +241,12 @@
 
 ### Fixed
 
+- `cheme process aspen-input` drafts a Peng-Robinson shortcut column whose recorded bottoms hold
+  water and a sulfide (H2S, methanethiol, dimethyl sulfide) as a `SEP` with the case's
+  component split (core#583): the bottoms can split into two liquids, and `DSTWU`'s
+  vapour-liquid bubble point failed on them (methanethiol-1's C302). The draft flags the
+  omitted duties and purity specs. Every other Peng-Robinson shortcut column keeps `DSTWU`
+  with a review note that a subcooled feed can give a negative Underwood minimum reflux.
 - `cheme process aspen-input` drafts a shortcut column on NRTL or UNIQUAC as a `SEP` with the
   case's component split (core#580): V14's `DSTWU` gives a negative minimum stage count with
   activity coefficients, and its `RECOVL`/`RECOVH` design specs did not converge
