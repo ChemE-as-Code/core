@@ -63,6 +63,10 @@
 
 ### Added
 
+- `cheme process simulate --fill --refresh` rewrites the calculated values a successful solve
+  returns even where their fingerprints match, e.g. after a DWSIM worker fix or a simulator
+  upgrade (ADR 0123, core#601). Given and assumed values stay protected; a plain `--fill` still
+  skips values whose inputs are unchanged.
 - `process/simulation.yaml` takes an optional `timeout_s`, the seconds one DWSIM solve may take
   (ADR 0121, core#600). The default stays 900 s; a flowsheet with several tears can need more
   (p-xylene-1: about 30 min). The message of a run that is stopped names the setting, and

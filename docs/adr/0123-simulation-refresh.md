@@ -1,4 +1,4 @@
-# 0122. Explicit simulation refresh
+# 0123. Explicit simulation refresh
 
 - **Status:** Proposed
 - **Date:** 2026-12-27

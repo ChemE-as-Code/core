@@ -385,6 +385,11 @@ settled with the better model. Equipment sized from an open difference uses the 
 demanding of the two results. Aspen may become a plant's primary simulator once an engineer
 has reviewed its model, and the plant states that rerunning it then needs a licence.
 
+Where no DWSIM package qualifies for the plant (electrolytes, solids, melts, polymers), Aspen
+is the primary simulator from the start and there is no cross-check
+([ADR 0122](../adr/0122-aspen-plus-as-primary-model-where-no-dwsim-package-qualifies.md)). The
+plant is checked with hand balances, Aspen's own diagnostics and its sourced data instead.
+
 ## Aspen Dynamics (later release)
 
 `simulator: aspen-dynamics` will take a pressure-driven `.dynf` that the engineer has
