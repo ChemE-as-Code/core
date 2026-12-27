@@ -964,6 +964,13 @@ def simulate(
     fill: Annotated[
         bool, typer.Option("--fill", help="Record the run and fill supported stream values.")
     ] = False,
+    refresh: Annotated[
+        bool,
+        typer.Option(
+            "--refresh",
+            help="With --fill, rewrite simulated values even with matching fingerprints.",
+        ),
+    ] = False,
     check: Annotated[
         bool, typer.Option("--check", help="Simulate and report; write nothing.")
     ] = False,
@@ -994,6 +1001,9 @@ def simulate(
     if fill == check:
         typer.echo("give --fill or --check", err=True)
         raise typer.Exit(2)
+    if refresh and not fill:
+        typer.echo("--refresh requires --fill", err=True)
+        raise typer.Exit(2)
     workspace = _workspace()
     process = _process(workspace)
     case = case or process.flowsheet.default_case()
@@ -1001,7 +1011,7 @@ def simulate(
         typer.echo(f"unknown case {case!r}", err=True)
         raise typer.Exit(2)
     try:
-        result = run(workspace, process, case, write=fill, save=save)
+        result = run(workspace, process, case, write=fill, save=save, refresh=refresh)
     except ValueError as failure:
         typer.echo(str(failure), err=True)
         raise typer.Exit(1) from failure
