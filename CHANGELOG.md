@@ -63,6 +63,10 @@
 
 ### Added
 
+- `cheme process simulate --fill --refresh` rewrites the calculated values a successful solve
+  returns even where their fingerprints match, e.g. after a DWSIM worker fix or a simulator
+  upgrade (ADR 0123, core#601). Given and assumed values stay protected; a plain `--fill` still
+  skips values whose inputs are unchanged.
 - `process/simulation.yaml` takes an optional `timeout_s`, the seconds one DWSIM solve may take
   (ADR 0121, core#600). The default stays 900 s; a flowsheet with several tears can need more
   (p-xylene-1: about 30 min). The message of a run that is stopped names the setting, and
@@ -243,6 +247,10 @@
   (ethylene-glycol-1). The draft flags the condenser and reboiler duties for a separate
   calculation, and refuses the column until `cheme process simulate --fill` has given both
   products' component flows.
+- A unit with energy streams but no material stream (a vacuum system's power, say) is left out of
+  the shared simulation translation and stays in the hand balance (core#581), so `cheme process
+  simulate --check` and `cheme process aspen-input` no longer stop at it with
+  `cheme.process-sim-unmapped`; it needs no `exclude:` entry.
 - The bottoms of a DWSIM shortcut column are now liquid at their bubble point (core#609). DWSIM
   9.0.5 flashed them by temperature and pressure, as it did the distillate (core#573), so
   near-pure bottoms could come out with vapour: toluene with 0.1 mol% benzene at 1.05 bar(a)

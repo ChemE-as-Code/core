@@ -81,6 +81,7 @@ def run(
     write: bool,
     save: Path | None = None,
     solver: Any = None,
+    refresh: bool = False,
 ) -> PropsResult:
     """Fill (*write*) or check the simulated stream values of *case*. *solver* stands in for
     the simulator's ``solve`` (``chemeascode.integrations.dwsim`` or ``.idaes``; tests)."""
@@ -268,7 +269,11 @@ def run(
             if old is None or ours(old):
                 # same inputs: current, even where an iterative solve (a recycle started from
                 # the last result) lands a digit apart
-                if old is not None and old.fingerprint == value.fingerprint:
+                if (
+                    old is not None
+                    and old.fingerprint == value.fingerprint
+                    and not (write and refresh)
+                ):
                     filled.setdefault(stream.id, []).append(name)
                     continue
                 if write:

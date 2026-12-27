@@ -2,6 +2,8 @@
 
 - **Status:** Proposed
 - **Date:** 2026-12-16
+- **Amended by:** [0122](0122-aspen-plus-as-primary-model-where-no-dwsim-package-qualifies.md)
+  (Aspen Plus is primary where no DWSIM package qualifies, and then has no cross-check)
 - **Builds on:** [0110](0110-cross-checking-a-case-in-a-second-simulator.md) (a second
   simulator checks a case and fills no plant value),
   [0097](0097-aspen-plus-and-aspen-dynamics-as-project-worker-adapters.md) (an Aspen model that
