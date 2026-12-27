@@ -241,6 +241,10 @@
 
 ### Fixed
 
+- A unit with energy streams but no material stream (a vacuum system's power, say) is left out of
+  the shared simulation translation and stays in the hand balance (core#581), so `cheme process
+  simulate --check` and `cheme process aspen-input` no longer stop at it with
+  `cheme.process-sim-unmapped`; it needs no `exclude:` entry.
 - The bottoms of a DWSIM shortcut column are now liquid at their bubble point (core#609). DWSIM
   9.0.5 flashed them by temperature and pressure, as it did the distillate (core#573), so
   near-pure bottoms could come out with vapour: toluene with 0.1 mol% benzene at 1.05 bar(a)
