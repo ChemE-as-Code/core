@@ -107,7 +107,7 @@ What Aspen needs from cheme today:
     threshold of ADR 0110), with the source's own uncertainty stated.
 
   A critical difference goes into `DESIGN.md` as a decision with its class (property data, model
-  choice or data), and into an issue in the plant's repository. Equipment sized from it uses the
+  choice or convention, ADR 0113), and into an issue in the plant's repository. Equipment sized from it uses the
   more demanding of the model value and the sourced value, as in ADR 0113. The plant is not
   called final while it is open.
 - **Maturity stays as it is.** An Aspen-primary plant reports the property requirements as
