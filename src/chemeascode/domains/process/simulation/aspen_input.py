@@ -701,9 +701,10 @@ class _Writer:
         )
 
     def _shortcut_column(self, u, uid, spec, ins, outs) -> None:
+        products = self._column_flows(u)
         if self.method in BINARY_BANKS:
-            # V14 can report negative minimum stages with activity coefficients.
-            recoveries = {cid: self._recovery(u, cid) for cid in self.all_components}
+            # V14's DSTWU gives a negative minimum stage count with activity coefficients (#580)
+            recoveries = {cid: self._recovery(products, cid) for cid in self.all_components}
             if any(recoveries[key] is None for key in (spec["light_key"], spec["heavy_key"])):
                 self.refuse(
                     f"{uid}: {self.method} shortcut needs outlet component flows for SEP",
@@ -720,7 +721,6 @@ class _Writer:
             )
             return
         lk, hk = self._cid(spec["light_key"]), self._cid(spec["heavy_key"])
-        products = self._column_flows(u)
         top, bottom = products
         if self.method == "PENG-ROB":
             present = {
@@ -951,7 +951,9 @@ class _Writer:
                 self.edges.append((f"{bid}#{i}", [ins[i], *heats], [outs[i]]))
         self.comments.append(f"{uid}: MHEATX without a zone analysis (no approach check)")
 
-    def _column_flows(self, u):
+    def _column_flows(self, u: dict[str, Any]) -> list[dict[str, float] | None]:
+        """The component flows of a column's distillate (its first outlet) and bottoms in the
+        case's stream values, each None where they are not given."""
         from chemeascode.domains.process.model import stream_flows
 
         streams = {s.id: s for s in self.process.flowsheet.streams}
@@ -962,7 +964,9 @@ class _Writer:
             products.append(found.components if found else None)
         return products
 
-    def _recovery(self, products, cid):
+    def _recovery(self, products: list[dict[str, float] | None], cid: str) -> float | None:
+        """The share of *cid* that goes to the distillate of *products* (``_column_flows``), or
+        None where it is not given."""
         if None in products:
             return None
         flows = [product.get(cid, 0.0) for product in products]
