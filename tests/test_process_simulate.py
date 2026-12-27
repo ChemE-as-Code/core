@@ -2277,3 +2277,21 @@ def test_invalid_dwsim_timeout(plant, timeout):
     _edit(plant, "process/simulation.yaml", lambda data: data.update(timeout_s=timeout))
     sim, _, findings = load(plant.root)
     assert sim is None and findings
+
+
+def test_refresh_rewrites_matching_simulation_values(plant):
+    process, _ = load_process(plant.root)
+    run(plant, process, "design", write=True, solver=fake)
+    original = _state(plant, "S2")["temperature"]
+    process, _ = load_process(plant.root)
+
+    def corrected(model, save):
+        return fake(model, save, t2=599.0)
+
+    run(plant, process, "design", write=True, solver=corrected)
+    assert _state(plant, "S2")["temperature"] == original
+    run(plant, process, "design", write=True, solver=corrected, refresh=True)
+    updated = _state(plant, "S2")["temperature"]
+    assert updated["value"] == 599.0
+    assert updated["fingerprint"] == original["fingerprint"]
+    assert _state(plant, "S1")["flow"]["provenance"] == "given"
