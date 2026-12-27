@@ -437,6 +437,37 @@ def test_cli_refuses_a_bad_alias(tmp_path, monkeypatch):
     assert result.exit_code == 2
 
 
+def test_activity_shortcut_requires_outlet_flows(air):
+    def change(model):
+        _as_column(model)
+        model["property_package"] = "NRTL"
+
+    result = _draft(air, change)
+    assert not result.ok
+    assert "DSTWU" not in result.text
+
+
+@pytest.mark.parametrize("method", ["NRTL", "UNIQUAC"])
+def test_activity_shortcut_uses_case_split(air, method, monkeypatch):
+    from types import SimpleNamespace
+
+    flows = {"S4": {"N2": 9, "O2": 2}, "S5": {"N2": 1, "O2": 8}}
+    monkeypatch.setattr(
+        "chemeascode.domains.process.model.stream_flows",
+        lambda process, stream, case: SimpleNamespace(components=flows.get(stream.id, {})),
+    )
+
+    def change(model):
+        _as_column(model)
+        model["property_package"] = method
+
+    result = _draft(air, change)
+    assert result.ok, result.findings
+    assert "BLOCK X1 SEP" in result.text
+    assert "FRACS=0.9 0.2" in result.text
+    assert "RECOVL" not in result.text
+
+
 def test_a_shortcut_column_is_dstwu_with_design_specs_at_one_percent(air):
     """Near full recovery a key's fraction follows 1 - RECOVL: a tolerance of 1e-4 of the target
     stopped V14's secant on methanol-1's C202 ("manipulated parameter not changing"), 1 %

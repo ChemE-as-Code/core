@@ -701,6 +701,24 @@ class _Writer:
         )
 
     def _shortcut_column(self, u, uid, spec, ins, outs) -> None:
+        if self.method in BINARY_BANKS:
+            # V14 can report negative minimum stages with activity coefficients.
+            recoveries = {cid: self._recovery(u, cid) for cid in self.all_components}
+            if any(recoveries[key] is None for key in (spec["light_key"], spec["heavy_key"])):
+                self.refuse(
+                    f"{uid}: {self.method} shortcut needs outlet component flows for SEP",
+                    [uid],
+                    "run cheme process simulate --fill first",
+                )
+                return
+            split = {cid: value for cid, value in recoveries.items() if value is not None}
+            self._component_separator(u, uid, {"recoveries": split}, ins, outs)
+            self.review(
+                f"{uid}: {self.method} shortcut uses the case split in SEP without column duties",
+                [uid],
+                "check the split and calculate condenser and reboiler duties separately",
+            )
+            return
         lk, hk = self._cid(spec["light_key"]), self._cid(spec["heavy_key"])
         products = self._column_flows(u)
         top, bottom = products
@@ -740,7 +758,8 @@ class _Writer:
         recovl = self._recovery(products, spec["light_key"])
         recovh = self._recovery(products, spec["heavy_key"])
         if recovl is None or recovh is None:
-            recovl, recovh = recovl or 0.999, recovh or 0.01
+            recovl = 0.999 if recovl is None else recovl
+            recovh = 0.01 if recovh is None else recovh
             self.review(
                 f"{uid} (shortcut column): the case gives no distillate and bottoms flows to "
                 "start the key recoveries from; the design specs start from "
@@ -748,6 +767,8 @@ class _Writer:
                 [uid],
                 "run cheme process simulate --fill first, or start DSTWU near the expected split",
             )
+        recovl = min(max(recovl, 1e-9), 1 - 1e-9)
+        recovh = min(max(recovh, 1e-9), 1 - 1e-9)
         param = (
             f"PARAM LIGHTKEY={lk} RECOVL={num(recovl)} HEAVYKEY={hk} RECOVH={num(recovh)} "
             f"PTOP={num(spec['condenser_pressure_Pa'])} PBOT={num(spec['reboiler_pressure_Pa'])} "
@@ -948,7 +969,7 @@ class _Writer:
         total = sum(flows)
         if total <= 0:
             return None
-        return min(max(flows[0] / total, 1e-9), 1 - 1e-9)
+        return flows[0] / total
 
     def _component_separator(self, u, uid, spec, ins, outs) -> None:
         target = outs[spec.get("recovery_outlet", 0)]
