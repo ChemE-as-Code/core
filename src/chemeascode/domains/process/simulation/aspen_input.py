@@ -702,8 +702,43 @@ class _Writer:
 
     def _shortcut_column(self, u, uid, spec, ins, outs) -> None:
         lk, hk = self._cid(spec["light_key"]), self._cid(spec["heavy_key"])
-        recovl = self._recovery(u, spec["light_key"])
-        recovh = self._recovery(u, spec["heavy_key"])
+        products = self._column_flows(u)
+        top, bottom = products
+        if self.method == "PENG-ROB":
+            present = {
+                self.formulas[c]
+                for c, value in (bottom or {}).items()
+                if value > 0 and c in self.formulas
+            }
+            if "H2O" in present and present.intersection({"C2H6S-2", "CH4S", "H2S"}):
+                if top is None:
+                    self.refuse(
+                        f"{uid}: water and sulfide may split into two liquids in the bottoms",
+                        [uid],
+                        "fill both product flows and compositions to draft a SEP",
+                    )
+                    return
+                recoveries = {}
+                for c in self.all_components:
+                    distillate = top.get(c, 0.0)
+                    total = distillate + bottom.get(c, 0.0)
+                    if total:
+                        recoveries[c] = distillate / total
+                self._component_separator(u, uid, {"recoveries": recoveries}, ins, outs)
+                self.review(
+                    f"{uid}: water and sulfide may split into two liquids in the bottoms. "
+                    "SEP fixes the case split and omits column duties and purity specs",
+                    [uid],
+                    "check the split and flash duties or use three-phase RADFRAC",
+                )
+                return
+            self.review(
+                f"{uid}: a subcooled feed can give negative Underwood Rmin (UDL01.7)",
+                [uid],
+                "check feed subcooling and any Aspen reset of the minimum reflux",
+            )
+        recovl = self._recovery(products, spec["light_key"])
+        recovh = self._recovery(products, spec["heavy_key"])
         if recovl is None or recovh is None:
             recovl, recovh = recovl or 0.999, recovh or 0.01
             self.review(
@@ -895,19 +930,21 @@ class _Writer:
                 self.edges.append((f"{bid}#{i}", [ins[i], *heats], [outs[i]]))
         self.comments.append(f"{uid}: MHEATX without a zone analysis (no approach check)")
 
-    def _recovery(self, u: dict[str, Any], cid: str) -> float | None:
-        """The share of *cid* that goes to a column's distillate (its first outlet) in the
-        case's stream values, or None where they are not given."""
+    def _column_flows(self, u):
         from chemeascode.domains.process.model import stream_flows
 
         streams = {s.id: s for s in self.process.flowsheet.streams}
-        flows = []
+        products = []
         for sid in u["outlets"][:2]:
             stream = streams.get(sid)
             found = stream_flows(self.process, stream, self.case) if stream else None
-            if found is None or found.components is None:
-                return None
-            flows.append(found.components.get(cid, 0.0))
+            products.append(found.components if found else None)
+        return products
+
+    def _recovery(self, products, cid):
+        if None in products:
+            return None
+        flows = [product.get(cid, 0.0) for product in products]
         total = sum(flows)
         if total <= 0:
             return None

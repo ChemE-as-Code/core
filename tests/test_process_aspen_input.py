@@ -716,3 +716,36 @@ def test_a_feed_given_in_mass_fractions_is_written_and_mapped_as_mass_fractions(
     write = next(w for w in mapping["writes"] if w["from"]["quantity"] == "composition")
     assert write["basis"] == "mass_fraction"
     assert write["require"][0]["token"] == "MASS-FRAC"
+
+
+def test_pr_water_sulfide_bottoms_use_case_split(air, monkeypatch):
+    from chemeascode.domains.process import model as process_model
+
+    def change(model):
+        _as_column(model)
+        model["property_package"] = "Peng-Robinson (PR)"
+
+    def flows(process, stream, case):
+        if stream.id == "S4":
+            return process_model.Flows(3, {"N2": 2, "O2": 1}, [])
+        return process_model.Flows(10, {"N2": 8, "O2": 2}, [])
+
+    monkeypatch.setattr(process_model, "stream_flows", flows)
+    monkeypatch.setitem(ALIASES, "N2", "H2O")
+    monkeypatch.setitem(ALIASES, "O2", "C2H6S-2")
+    result = _draft(air, change)
+    assert result.ok, result.findings
+    assert "BLOCK X1 SEP" in result.text
+    assert "DESIGN-SPEC" not in result.text
+    assert "FRACS=0.2 0.333333" in result.text
+    assert any("column duties" in f.message for f in result.findings)
+
+
+def test_pr_shortcut_reviews_negative_reflux(air):
+    def change(model):
+        _as_column(model)
+        model["property_package"] = "Peng-Robinson (PR)"
+
+    result = _draft(air, change)
+    assert "BLOCK X1 DSTWU" in result.text
+    assert any(f.rule == REVIEW and "negative Underwood Rmin" in f.message for f in result.findings)
