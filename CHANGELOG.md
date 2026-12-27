@@ -63,6 +63,10 @@
 
 ### Added
 
+- `cheme process simulate --fill --refresh` rewrites the calculated values a successful solve
+  returns even where their fingerprints match, e.g. after a DWSIM worker fix or a simulator
+  upgrade (ADR 0123, core#601). Given and assumed values stay protected; a plain `--fill` still
+  skips values whose inputs are unchanged.
 - `process/simulation.yaml` takes an optional `timeout_s`, the seconds one DWSIM solve may take
   (ADR 0121, core#600). The default stays 900 s; a flowsheet with several tears can need more
   (p-xylene-1: about 30 min). The message of a run that is stopped names the setting, and
@@ -237,6 +241,10 @@
 
 ### Fixed
 
+- A unit with energy streams but no material stream (a vacuum system's power, say) is left out of
+  the shared simulation translation and stays in the hand balance (core#581), so `cheme process
+  simulate --check` and `cheme process aspen-input` no longer stop at it with
+  `cheme.process-sim-unmapped`; it needs no `exclude:` entry.
 - `cheme process aspen-input` drafts a Peng-Robinson shortcut column whose recorded bottoms hold
   water and a sulfide (H2S, methanethiol, dimethyl sulfide) as a `SEP` with the case's
   component split (core#583): the bottoms can split into two liquids, and `DSTWU`'s

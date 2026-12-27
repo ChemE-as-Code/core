@@ -749,6 +749,45 @@ def test_a_feed_given_in_mass_fractions_is_written_and_mapped_as_mass_fractions(
     assert write["require"][0]["token"] == "MASS-FRAC"
 
 
+def test_energy_only_compressor(tmp_path, monkeypatch):
+    from chemeascode.integrations import dwsim
+    from tests.test_process_simulate import fake
+
+    monkeypatch.setattr(dwsim, "solve", fake)
+    plant = tmp_path / "air"
+    shutil.copytree(EXAMPLE, plant)
+    monkeypatch.chdir(plant)
+    path = plant / "process" / "flowsheet.yaml"
+    fs = yaml.safe_load(path.read_text())
+    fs["blocks"].append(
+        {
+            "id": "VAC301",
+            "title": "Vacuum system",
+            "class": "Compressing",
+            "ports": [{"id": "w", "direction": "in", "kind": "energy"}],
+        }
+    )
+    fs["streams"].append(
+        {
+            "id": "W2",
+            "title": "Vacuum power",
+            "kind": "energy",
+            "from": "POWER.w",
+            "to": "VAC301.w",
+        }
+    )
+    path.write_text(yaml.safe_dump(fs))
+    runner = CliRunner()
+    check = runner.invoke(app, ["process", "simulate", "--check"])
+    assert check.exit_code == 0, check.output
+    args = ["process", "aspen-input"] + [f"--alias={k}={v}" for k, v in ALIASES.items()]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    inp = (plant / "process" / "aspen" / "air.inp").read_text()
+    assert "BLOCK K1 COMPR" in inp
+    assert "VAC301" not in inp
+
+
 def test_pr_water_sulfide_bottoms_use_case_split(air, monkeypatch):
     from chemeascode.domains.process import model as process_model
 
