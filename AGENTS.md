@@ -24,6 +24,8 @@
   `tests/test_boundaries.py` enforces the import rules.
 - After changing a bundled skill, rerun `scripts/build_skill_manifest.py` and regenerate
   `tests/data/init-manifest.txt` (`uv run python tests/test_init_golden.py`).
+- A new page under `docs/` goes into the `nav:` of `mkdocs.yml` in the same PR: the `docs` job
+  runs `mkdocs build --strict`, which fails on a page the nav does not list.
 - A change that alters the architecture, a public file format or schema, the agent interface
   (commands, findings, skills) or a contract with another ChemE-as-Code repository adds a new
   ADR in `docs/adr/` (or supersedes one) in the same PR; see `docs/adr/README.md`. ADRs are about
