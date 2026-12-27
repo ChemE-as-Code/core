@@ -772,6 +772,8 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
     sides = _exchanger_sides(nodes, ins, outs, energy, sim)
     cold_sides = {cold for cold, _ in sides.values()}
     for node_id, node in nodes.items():
+        if energy[node_id] and not ins[node_id] and not outs[node_id]:
+            continue  # Energy-only duties stay in the hand balance.
         if node_id in cold_sides:
             continue  # simulated with its hot side
         if node_id in sides:
