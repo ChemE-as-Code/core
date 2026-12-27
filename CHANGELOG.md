@@ -237,6 +237,12 @@
 
 ### Fixed
 
+- `cheme process aspen-input` drafts a shortcut column on NRTL or UNIQUAC as a `SEP` with the
+  case's component split (core#580): V14's `DSTWU` gives a negative minimum stage count with
+  activity coefficients, and its `RECOVL`/`RECOVH` design specs did not converge
+  (ethylene-glycol-1). The draft flags the condenser and reboiler duties for a separate
+  calculation, and refuses the column until `cheme process simulate --fill` has given both
+  products' component flows.
 - The bottoms of a DWSIM shortcut column are now liquid at their bubble point (core#609). DWSIM
   9.0.5 flashed them by temperature and pressure, as it did the distillate (core#573), so
   near-pure bottoms could come out with vapour: toluene with 0.1 mol% benzene at 1.05 bar(a)
