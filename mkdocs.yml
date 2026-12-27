@@ -267,4 +267,5 @@ nav:
       - "0120 An Aspen model carries its activity-coefficient binary parameters in its input": adr/0120-an-aspen-model-carries-its-activity-coefficient-binary-parameters-in-its-input.md
       - "0121 A per-plant DWSIM timeout": adr/0121-dwsim-timeout.md
       - "0122 Aspen Plus as the primary model where no DWSIM package qualifies": adr/0122-aspen-plus-as-primary-model-where-no-dwsim-package-qualifies.md
+      - "0123 Explicit simulation refresh": adr/0123-simulation-refresh.md
       - Template: adr/template.md
