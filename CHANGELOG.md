@@ -248,6 +248,11 @@
 
 ### Fixed
 
+- `cheme process simulate` no longer refuses a unit whose energy streams include electricity
+  beside its duty (core#556, ADR 0124): a column's reflux-pump or vacuum-system power, a
+  heater's trace heating, drawn from a `utility: {kind: electricity}` terminal, is left out of
+  the simulation as `sim-energy-ignored` (info) and keeps the duty given for it. A second heat
+  stream of one role is still refused, and its hint now says to draw it as its own step.
 - `cheme validate` no longer reads decision ids out of commented-out YAML (core#557,
   core#567): a whole-line comment indented as an entry (`#     reason: "D-023: ..."`,
   `#    notes: D-012`, the `cheme init` scaffold's examples) cites nothing, so the false

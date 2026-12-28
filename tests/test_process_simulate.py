@@ -1376,6 +1376,111 @@ def test_second_service_energy_is_ignored(plant):
     assert ignored[0].ids == ["Q9"] and "runs out of the unit" in ignored[0].message
 
 
+def _second_supply(utility: str):
+    """The separation example's column C1 with a second energy stream W9 into it (a reflux
+    pump's or vacuum system's power) from a utility terminal of kind *utility*."""
+
+    def edit(d):
+        d["feeds"].append(
+            {
+                "id": "UTIL",
+                "category": "utility",
+                "utility": {"kind": utility},
+                "ports": [{"id": "w", "direction": "out", "kind": "energy"}],
+            }
+        )
+        c1 = next(s for s in d["steps"] if s["id"] == "C1")
+        c1["ports"].append({"id": "aux", "direction": "in", "kind": "energy"})
+        d["streams"].append({"id": "W9", "kind": "energy", "from": "UTIL.w", "to": "C1.aux"})
+
+    return edit
+
+
+def test_column_power_beside_its_reboiler_is_left_out(separation):
+    """core#556, ADR 0124: a column's electricity stream beside its reboiler steam is not a
+    second reboiler duty; it is left out of the simulation with an info, not refused."""
+    _edit(separation, "process/flowsheet.yaml", _second_supply("electricity"))
+    found = _model(separation)
+    assert not [f for f in found.findings if f.level == "error"], found.findings
+    c1 = next(u for u in found.model["units"] if u["id"] == "C1")
+    assert c1["energies"] == {"reboiler": "Q1", "condenser": "Q2"}
+    assert "W9" not in found.energies
+    ignored = [f for f in found.findings if f.rule.endswith("sim-energy-ignored")]
+    assert [(f.level, f.ids) for f in ignored] == [("info", ["W9"])]
+    assert "electricity, not a reboiler duty" in ignored[0].message and ignored[0].hint
+
+
+def test_column_second_heat_stream_is_still_refused(separation):
+    _edit(separation, "process/flowsheet.yaml", _second_supply("steam"))
+    refused = _errors(_model(separation), "sim-unmapped")
+    assert len(refused) == 1 and "more than one reboiler energy stream (Q1, W9)" in (
+        refused[0].message
+    )
+    assert "its own step" in refused[0].hint and "electricity" in refused[0].hint
+
+
+def test_column_electric_reboiler_stays_its_reboiler(separation):
+    """A column whose one reboiler stream is electricity (an electric reboiler) maps it as the
+    reboiler, as before."""
+
+    def electric(d):
+        steam = next(f for f in d["feeds"] if f["id"] == "STEAM")
+        steam.update(category="utility", utility={"kind": "electricity"})
+
+    _edit(separation, "process/flowsheet.yaml", electric)
+    found = _model(separation)
+    assert not [f for f in found.findings if f.level == "error"], found.findings
+    c1 = next(u for u in found.model["units"] if u["id"] == "C1")
+    assert c1["energies"] == {"reboiler": "Q1", "condenser": "Q2"}
+    assert not [f for f in found.findings if f.rule.endswith("sim-energy-ignored")]
+
+
+def test_heater_power_is_left_out_and_its_given_duty_kept(plant):
+    """E1 as a heater with a cooling water stream W2 out and trace-heating power W3 in, its duty
+    given: --fill writes W2's duty and leaves W3's alone (ADR 0124)."""
+    given = {"value": 5.0, "provenance": "given", "source": "utility list"}
+
+    def heater(d):
+        d["feeds"].append(
+            {
+                "id": "GRID",
+                "category": "utility",
+                "utility": {"kind": "electricity"},
+                "ports": [{"id": "w", "direction": "out", "kind": "energy"}],
+            }
+        )
+        d["products"].append(
+            {"id": "CW", "ports": [{"id": "q", "direction": "in", "kind": "energy"}]}
+        )
+        e1 = next(s for s in d["steps"] if s["id"] == "E1")
+        e1["ports"] += [
+            {"id": "q", "direction": "out", "kind": "energy"},
+            {"id": "w", "direction": "in", "kind": "energy"},
+        ]
+        d["streams"] += [
+            {"id": "W2", "kind": "energy", "from": "E1.q", "to": "CW.q"},
+            {
+                "id": "W3",
+                "kind": "energy",
+                "from": "GRID.w",
+                "to": "E1.w",
+                "state": {"design": {"duty": given}},
+            },
+        ]
+
+    _edit(plant, "process/flowsheet.yaml", heater)
+    _edit(plant, "process/simulation.yaml", lambda d: d["specs"]["E1"].update(unit="heater"))
+    found = _model(plant)
+    e1 = next(u for u in found.model["units"] if u["id"] == "E1")
+    assert e1["energies"] == {"energy": "W2"} and "W3" not in found.energies
+    process, _ = load_process(plant.root)
+    result = run(plant, process, "design", write=True, solver=fake)
+    assert not [f for f in result.findings if f.level == "error"], result.findings
+    assert any(f.ids == ["W3"] and f.rule.endswith("sim-energy-ignored") for f in result.findings)
+    assert _state(plant, "W2")["duty"]["value"] == 81.0
+    assert _state(plant, "W3")["duty"] == given
+
+
 COLD_BOX = {
     "plant.yaml": """\
 name: cold-box

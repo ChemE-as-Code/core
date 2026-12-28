@@ -220,7 +220,11 @@ steady-state result without separate evidence. Resolve invalid units, changed in
 producer conflicts; do not bypass validation or remove given/assumed values to make a fill pass.
 
 - `sim-unmapped`: a step's class maps to no unit, a unit has the wrong number of streams, or
-  energy streams do not fit; give `unit:` or split the step.
+  energy streams do not fit; give `unit:` or split the step. Auxiliary power from an
+  electricity utility (`utility: {kind: electricity}`) beside a unit's duty stream (a column's
+  reflux pump or vacuum system, trace heating) may stay on the unit: it is left out of the
+  simulation (`sim-energy-ignored`, info; ADR 0124) and keeps the duty you give it. Do not
+  restructure the flowsheet for it; a second heat stream of one duty is its own step.
 - `sim-spec`: a spec is missing, contradictory or out of range; the message names it.
 - `sim-property-package` (error): the package is not one the worker runs; choose from the
   hint. `sim-method-not-recommended` (warning): the recorded `method_selection` does not
