@@ -241,6 +241,17 @@
 
 ### Fixed
 
+- The simulation fingerprint rounds every float of the model to 12 significant digits before
+  hashing (ADR 0125, core#536): a plant simulated on macOS was reported
+  `cheme.process-sim-run-stale` on linux/amd64 because derived constants (the Joback ideal-gas
+  Cp fit, log-transformed Antoine constants of a user-defined compound) differ in the last ulp
+  between libm implementations. The change is one-off: floats that are not exact decimals
+  (`36.533500000000004` from a unit conversion) now hash rounded, so every run record made
+  before (all 13 in the process library: acrolein, ammonia, asu, cumene, ethylbenzene, hda,
+  hydrogen, methanethiol, methanol, n-butyraldehyde, nitric-acid, p-xylene, styrene) is stale
+  once and needs `cheme process simulate --fill` (or `--fill --refresh`) after the pin bump.
+  Fingerprints of every other calculated value are unchanged.
+
 - `cheme process aspen-input` drafts a Peng-Robinson shortcut column whose recorded bottoms hold
   water and a sulfide (H2S, methanethiol, dimethyl sulfide) as a `SEP` with the case's
   component split (core#583): the bottoms can split into two liquids, and `DSTWU`'s

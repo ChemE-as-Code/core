@@ -20,6 +20,7 @@ kind is refused. The bases stay out of the model and its fingerprint
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -438,9 +439,30 @@ class Translation:
     excluded: list[str] = field(default_factory=list)
 
 
+#: Significant digits a model float keeps in its fingerprint (ADR 0125).
+FINGERPRINT_DIGITS = 12
+
+
+def round_floats(value: Any) -> Any:
+    """*value* with every float rounded to :data:`FINGERPRINT_DIGITS` significant digits.
+
+    Derived constants (a Joback fit, log-transformed Antoine constants) differ in the last ulp
+    between libm implementations; a float whose repr has at most 12 significant digits comes
+    back bit-identical, so a model without derived floats keeps its fingerprint. Bools and ints,
+    NaN and infinities pass through unchanged."""
+    if isinstance(value, dict):
+        return {k: round_floats(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [round_floats(v) for v in value]
+    if isinstance(value, float) and math.isfinite(value):
+        return float(f"{value:.{FINGERPRINT_DIGITS}g}")
+    return value
+
+
 def fingerprint(model: dict[str, Any]) -> str:
     """The input fingerprint of every value calculated from *model*: without the first guesses
-    of the recycles, which change the path to the solution, not the solution."""
+    of the recycles, which change the path to the solution, not the solution, and with floats
+    rounded to 12 significant digits (:func:`round_floats`)."""
     data = {k: v for k, v in model.items() if k not in ("recycles", "units")}
     data["units"] = [
         {**u, "spec": {k: v for k, v in u["spec"].items() if k != "mw_guess"}}
@@ -448,7 +470,7 @@ def fingerprint(model: dict[str, Any]) -> str:
     ]
     if model.get("recycles"):  # a model without a loop keeps the fingerprint it had before
         data["recycles"] = [{**r, "guess": None} for r in model["recycles"]]
-    return value_fingerprint(data)
+    return value_fingerprint(round_floats(data))
 
 
 def property_package_findings(
