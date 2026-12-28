@@ -4,6 +4,8 @@ The plant is ``examples/process-blocks``: 1000 kg/h feed and 350 kW of steam mak
 product and 600 kg/h of waste water (3.33 % ethanol).
 """
 
+import csv
+import io
 import json
 import shutil
 import subprocess
@@ -146,6 +148,11 @@ def test_mass_allocation_shares(blocks: Path) -> None:
     assert sum(report.inventory.shares.values()) == pytest.approx(1)
     # the product carries 40 % of 1 h's burdens per 400 kg: 1 h per t
     assert report.totals()["gwp"] == pytest.approx(500 + 88.2)
+    # the CSV says which quantities are allocated (core#572)
+    rows = list(csv.DictReader(io.StringIO(inventory_csv(report))))
+    shares = {r["key"]: r["allocation_share"] for r in rows}
+    assert shares["product:WATER"] == shares["product:PROD"] == "1"
+    assert {v for k, v in shares.items() if not k.startswith("product:")} == {"0.4"}
 
 
 def test_economic_allocation_needs_prices(blocks: Path) -> None:

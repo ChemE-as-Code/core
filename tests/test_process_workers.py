@@ -452,3 +452,26 @@ def test_rollback_failure_keeps_manual_recovery_material(plant, monkeypatch):
     assert (plant / record.RUN_FILE).read_bytes() == previous
     recovery = list((plant / "process/simulation-runs").glob("*-recovery/previous-sheet"))
     assert len(recovery) == 1 and recovery[0].read_bytes() == sheet
+
+
+def test_published_state_is_written_in_block_style():
+    """A case the stream had no state for gets a block-style ``state.<case>`` with one value
+    cell per line, which ``props --fill`` and ``propagate --fill`` write into (core#624)."""
+    content = (
+        b"streams:\n"
+        b"  - id: S1\n"
+        b"    state:\n"
+        b"      other:\n"
+        b"        flow: {value: 1.0, unit: kg/h, provenance: given}\n"
+        b"  - id: S2\n"
+        b"    kind: material\n"
+    )
+    cell = {"value": 2.5e-05, "unit": "kg/h", "provenance": "calculated"}
+    document = yaml.safe_load(content)
+    document["streams"][0]["state"]["design"] = {"calculated": {"flow": cell}}
+    document["streams"][1]["state"] = {"design": {"calculated": {"flow": cell, "on": cell}}}
+    text = worker_publication._render_cells(content, "design", document).decode()
+    assert yaml.safe_load(text) == document
+    assert "      design:\n        calculated:\n          flow: {" in text
+    assert "    state:\n      design:\n        calculated:\n          flow: {" in text
+    assert '          "on": {' in text  # a key YAML 1.1 reads as true stays quoted

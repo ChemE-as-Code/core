@@ -125,6 +125,22 @@ def test_decision_scan_survives_odd_files_and_stays_inside_the_repository(plant)
     assert decision_findings(plant, targets={(root / "notes/a.yaml").resolve()}) != []
 
 
+def test_commented_out_yaml_cites_no_decision(plant):
+    """The scaffold's commented examples (``reason: "D-023: ..."``, ``notes: D-012``) are not
+    citations (core#557, core#567); a prose comment still is."""
+    root = plant.root
+    (root / "DESIGN.md").write_text("## D-001 Real\n")
+    template = Path(__file__).resolve().parents[1] / "src/chemeascode/templates/project"
+    for name in ("checks/checks.yaml", "control/cause-effect.yaml"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(template / name, root / name)
+    (root / "notes.yaml").write_text(
+        "# Basis: DESIGN.md D-004\n#   - id: x\n#     reason: D-005\nx: 1  # D-006\n"
+    )
+    found = {(f.file, f.ids[0]) for f in decision_findings(plant)}
+    assert found == {("notes.yaml", "D-004"), ("notes.yaml", "D-006")}
+
+
 @pytest.mark.usefixtures("symlink_support")
 def test_decision_scan_ignores_dangling_and_external_symlinks(plant, tmp_path):
     root = plant.root
