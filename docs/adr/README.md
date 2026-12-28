@@ -171,3 +171,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0121](0121-dwsim-timeout.md) | A per-plant DWSIM timeout | Proposed | 2026-12-23 |
 | [0122](0122-aspen-plus-as-primary-model-where-no-dwsim-package-qualifies.md) | Aspen Plus as the primary model where no DWSIM package qualifies | Proposed | 2026-12-25 |
 | [0123](0123-simulation-refresh.md) | Explicit simulation refresh | Proposed | 2026-12-27 |
+| [0124](0124-a-units-electricity-stream-beside-its-duty-stays-in-the-hand-balance.md) | A unit's electricity stream beside its duty stays in the hand balance | Accepted | 2026-12-28 |
