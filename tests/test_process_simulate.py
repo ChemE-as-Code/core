@@ -224,9 +224,12 @@ def test_tear_streams_named_twice_are_refused(plant):
 def test_fingerprint_without_a_loop_is_unchanged_by_recycles(plant):
     import hashlib
 
+    from chemeascode.domains.process.simulation.translate import round_floats
+
     found = _model(plant)
     assert found.model["recycles"] == []
     old = {k: v for k, v in found.model.items() if k != "recycles"}  # the M1 model
+    old = round_floats(old)  # ADR 0125: floats hash rounded to 12 significant digits
     m1 = hashlib.sha256(json.dumps(old, sort_keys=True).encode()).hexdigest()[:16]
     assert found.fingerprint == m1
 
@@ -2400,3 +2403,55 @@ def test_refresh_rewrites_matching_simulation_values(plant):
     assert updated["value"] == 599.0
     assert updated["fingerprint"] == original["fingerprint"]
     assert _state(plant, "S1")["flow"]["provenance"] == "given"
+
+
+def _model_with(cp: float) -> dict:
+    return {
+        "compounds": [{"id": "A", "cp": [cp, 0.5], "antoine": [101325.0, 0.79, 350.15]}],
+        "streams": [{"id": "s1", "feed": {"temperature_K": 350.15, "pressure_Pa": 101325.0}}],
+        "units": [{"id": "u1", "spec": {"duty_kW": 0.79, "mw_guess": 1.0}}],
+        "flags": [True, False, 1],
+    }
+
+
+def test_fingerprint_ignores_last_ulp_of_derived_floats():
+    import math
+
+    from chemeascode.domains.process.simulation.translate import fingerprint
+
+    cp = 29.123456789012345
+    base = fingerprint(_model_with(cp))
+    assert fingerprint(_model_with(math.nextafter(cp, math.inf))) == base
+    assert fingerprint(_model_with(math.nextafter(cp, -math.inf))) == base
+    assert fingerprint(_model_with(cp * (1 + 1e-6))) != base
+
+
+def test_round_floats_keeps_short_floats_bit_identical():
+    import math
+
+    from chemeascode.domains.process.simulation.translate import round_floats
+
+    for x in (101325.0, 0.79, 350.15, 1e-7, 36.5335, 0.0, -2.5):
+        assert round_floats(x) == x
+    data = {"a": [True, 3, (1.5, math.inf)], "b": {"c": False}}
+    out = round_floats(data)
+    assert out == {"a": [True, 3, [1.5, math.inf]], "b": {"c": False}}
+    assert out["a"][0] is True and type(out["a"][1]) is int
+    assert math.isnan(round_floats(math.nan))
+    assert round_floats(36.533500000000004) == 36.5335
+
+
+def test_fingerprint_of_model_without_derived_floats_is_unchanged():
+    from chemeascode.domains.process.simulation.translate import fingerprint
+    from chemeascode.foundation.provenance import value_fingerprint
+
+    model = _model_with(29.5)
+    expected = value_fingerprint(
+        {
+            "compounds": model["compounds"],
+            "streams": model["streams"],
+            "flags": model["flags"],
+            "units": [{"id": "u1", "spec": {"duty_kW": 0.79}}],
+        }
+    )
+    assert fingerprint(model) == expected

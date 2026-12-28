@@ -56,7 +56,7 @@
       "method": "Peng-Robinson (PR)"
     },
     "property_package": "Peng-Robinson (PR)",
-    "model_fingerprint": "aa92c1c90ad4962a",
+    "model_fingerprint": "8fd09863f91124f0",
     "inputs": {
       "commit": "10902493a7133c1515c2c081299ce5dce735be4f",
       "dirty": [],
@@ -129,8 +129,8 @@
   },
   "stale": false,
   "staleness": {
-    "model_fingerprint": "aa92c1c90ad4962a",
-    "current_fingerprint": "aa92c1c90ad4962a",
+    "model_fingerprint": "8fd09863f91124f0",
+    "current_fingerprint": "8fd09863f91124f0",
     "changed_files": []
   },
   "units": [
