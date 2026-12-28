@@ -34,12 +34,14 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      # a registry that refuses one request should not fail the job: three tries (core#564)
+      # a registry that refuses one request should not fail the job: three tries, the last from
+      # Docker Hub instead of Microsoft's mirror of it (core#564)
       - run: |
-          for try in 1 2 3; do
-            docker build --platform linux/amd64 -t cheme-dwsim:9.0.5 -f docker/dwsim/Dockerfile . \
-              && exit 0
-            echo "docker build failed (try $try of 3)"; sleep $((try * 30))
+          for base in mcr.microsoft.com/mirror/docker/library/ubuntu:24.04 \
+              mcr.microsoft.com/mirror/docker/library/ubuntu:24.04 ubuntu:24.04; do
+            docker build --platform linux/amd64 --build-arg BASE_IMAGE="$base" \
+              -t cheme-dwsim:9.0.5 -f docker/dwsim/Dockerfile . && exit 0
+            echo "docker build from $base failed"; sleep 30
           done
           exit 1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2

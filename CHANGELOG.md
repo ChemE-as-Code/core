@@ -262,9 +262,10 @@
   `cheme process energy` reads, and no longer stops the translation ("mode is for reactors
   only"). With a temperature or pressure set the flash is not adiabatic and the mode is
   refused; other modes stay for reactors.
-- The DWSIM image builds from Canonical's Ubuntu 24.04 on Amazon ECR Public instead of Docker
-  Hub, whose anonymous pull failed CI with a 401, and CI tries the build three times
-  (core#564).
+- The DWSIM image builds from Docker's Ubuntu 24.04 on Microsoft's mirror of Docker Hub
+  (`mcr.microsoft.com/mirror/docker/library/ubuntu`) instead of Docker Hub, whose anonymous
+  pull failed CI with a 401; CI tries the build three times, the last from Docker Hub, and
+  `--build-arg BASE_IMAGE=ubuntu:24.04` builds from Docker Hub locally (core#564).
 - `cheme process aspen-input` drafts a Peng-Robinson shortcut column whose recorded bottoms hold
   water and a sulfide (H2S, methanethiol, dimethyl sulfide) as a `SEP` with the case's
   component split (core#583): the bottoms can split into two liquids, and `DSTWU`'s
