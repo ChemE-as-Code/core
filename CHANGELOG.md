@@ -251,7 +251,6 @@
   hydrogen, methanethiol, methanol, n-butyraldehyde, nitric-acid, p-xylene, styrene) is stale
   once and needs `cheme process simulate --fill` (or `--fill --refresh`) after the pin bump.
   Fingerprints of every other calculated value are unchanged.
-
 - `cheme process aspen-input` drafts a Peng-Robinson shortcut column whose recorded bottoms hold
   water and a sulfide (H2S, methanethiol, dimethyl sulfide) as a `SEP` with the case's
   component split (core#583): the bottoms can split into two liquids, and `DSTWU`'s
