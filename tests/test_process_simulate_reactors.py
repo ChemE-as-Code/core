@@ -280,7 +280,7 @@ def test_mode_is_for_reactors_only_and_the_constant_range_is_checked(tmp_path):
         + "  - id: S3\n    from: X1.out\n    to: R1.in\n    template: syngas\n"
     )
     t = _translate(_plant(tmp_path, text, sim))
-    assert any("mode is for reactors only" in m for m in _errors(t))
+    assert any("mode is for reactors" in m for m in _errors(t))
     reactions = REACTIONS.replace(
         "{a: -10.9563, provenance: assumed}",
         "{a: -10.9563, temperature_range: [500, 700], provenance: assumed}",

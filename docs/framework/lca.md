@@ -1189,7 +1189,10 @@ allocation ignores. For example, pipeline oxygen at 31 bar holds about 12.3 MJ/k
 
 `cheme assess lca --write` writes these files, and `--check` compares them:
 - `lca/inventory.csv`: per row the phase, the plant's amount (per hour, or in total for
-  construction), the quantity per functional unit, its provenance and its mapping;
+  construction), the quantity per functional unit, its provenance, its mapping and its
+  `allocation_share`: the functional unit's share of the burdens that `quantity` carries (the
+  physical amount per functional unit is `quantity / allocation_share`), and 1 on a
+  co-product's or a credit's row, whose `quantity` is its whole amount;
 - `lca/results.csv`: one row per scenario, category and contribution, with its phase, and a
   total row per scenario and category;
 - `lca/results.md`: the result's class and reasons, the scenario comparison, the split by

@@ -755,6 +755,12 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
     #: node -> [(stream index, stream, whether it enters the node)], energy streams
     energy: dict[str, list[tuple[int, StreamDef, bool]]] = {n: [] for n in nodes}
     feeds: list[StreamDef] = []
+    #: energy streams to or from an electricity utility: power, never a heat duty (ADR 0124)
+    power = frozenset(
+        s.id
+        for s in fs.streams
+        if s.kind == "energy" and any(_electric(process, e) for e in process.ends(s))
+    )
     for i, stream in enumerate(fs.streams):
         a, b = (descend(e) for e in process.ends(stream))
         if stream.kind == "information" or a is None or b is None:
@@ -929,7 +935,7 @@ def translate(process: Process, sim: Simulation, sim_doc: Any, case: str) -> Tra
         if values is None:
             continue
         cooled = unit == "compressor" and spec.outlet_temperature is not None
-        energies = _energy(node_id, unit, energy[node_id], out, add, cooled)
+        energies = _energy(node_id, unit, energy[node_id], out, add, cooled, power)
         if energies is None:
             continue
         absent = [
@@ -1463,6 +1469,14 @@ def _user_compounds(
         )
 
 
+def _electric(process: Process, end: End | None) -> bool:
+    """Whether *end* is a terminal whose utility is electricity."""
+    if end is None or process.kinds.get(end.node) in ("block", "step"):
+        return False
+    utility = getattr(process.nodes.get(end.node), "utility", None)
+    return utility is not None and utility.kind == "electricity"
+
+
 def _energy(
     node_id: str,
     unit: str,
@@ -1470,10 +1484,13 @@ def _energy(
     out: Translation,
     add,
     cooled: bool = False,
+    power: frozenset[str] = frozenset(),
 ) -> dict[str, str | None] | None:
     """The energy streams of one unit by role (``energy``; the column's ``reboiler`` and
     ``condenser``; a *cooled* compressor's ``energy`` and ``cooling``), or None after adding
-    why they do not fit."""
+    why they do not fit. A *power* stream (electricity) beside another stream of its role is
+    left out, not simulated (ADR 0124): a column's reflux-pump or vacuum-system power, a
+    heater's trace heating."""
     if unit not in ENERGY_UNITS:
         for i, e, _ in attached:
             add(
@@ -1521,6 +1538,20 @@ def _energy(
     found: dict[str, str | None] = {}
     ok = True
     for role, items in roles.items():
+        duty = [x for x in items if x[1].id not in power]
+        if len(items) > 1 and duty:
+            for i, e, _ in [x for x in items if x[1].id in power]:
+                add(
+                    "info",
+                    "sim-energy-ignored",
+                    f"energy stream {e.id} at {node_id} ({unit}): electricity, not a {role} "
+                    "duty; not simulated, it stays in the hand balance",
+                    (FLOWSHEET_FILE, ["streams", i]),
+                    [e.id],
+                    "auxiliary power (a reflux pump, a vacuum system, trace heating) may stay on "
+                    "the unit; give its duty yourself",
+                )
+            items = duty
         for i, e, _ in items[1:]:
             add(
                 "error",
@@ -1529,7 +1560,9 @@ def _energy(
                 f"{e.id})",
                 (FLOWSHEET_FILE, ["streams", i]),
                 [node_id, e.id],
-                "keep one energy stream per duty",
+                "keep one energy stream per duty: draw a second heat duty as its own step; "
+                "power from an electricity utility (utility: {kind: electricity}) is left out "
+                "automatically",
             )
             ok = False
         found[role] = items[0][1].id if items else None
@@ -2638,8 +2671,26 @@ def _spec(
                 f"{', '.join(rigorous)}: for rigorous columns only",
                 "give stages for a rigorous column, or remove them",
             )
-    if spec.mode is not None and unit not in (*REACTORS.values(), KINETIC):
-        fail("mode is for reactors only", "remove mode, or give the step reactions:")
+    if spec.mode is not None and unit == "flash":
+        # a flash without a temperature or pressure set is adiabatic already: it flashes at
+        # its inlets' enthalpy; mode: adiabatic says so for the energy balance (core#616)
+        if spec.mode != "adiabatic":
+            fail(
+                f"mode {spec.mode} is for reactors; a flash takes mode: adiabatic only",
+                "remove mode, or give temperature for an isothermal flash",
+            )
+        elif spec.temperature is not None or spec.pressure is not None:
+            fail(
+                "mode: adiabatic with a temperature or pressure set: the flash holds them and "
+                "its duty follows, so it is not adiabatic",
+                "remove temperature and pressure (the flash then runs at its inlets' "
+                "enthalpy and pressure), or remove mode",
+            )
+    elif spec.mode is not None and unit not in (*REACTORS.values(), KINETIC):
+        fail(
+            "mode is for reactors (and mode: adiabatic for a flash) only",
+            "remove mode, or give the step reactions:",
+        )
     if spec.coupling is not None and unit != KINETIC:
         fail("coupling is for kinetic reactors (reactor: pfr) only", "remove coupling")
     if spec.drive_efficiency is not None:

@@ -53,6 +53,9 @@ class AllocatedRow:
     phase: str = "operation"
     #: An emission's CAS number (elementary characterisation).
     cas: str | None = None
+    #: The factor ``quantity`` carries: the functional unit's share of the burdens on an
+    #: allocated row, 1 on a co-product's or a credit's row (its whole amount; core#572).
+    allocation_share: float = 1.0
 
 
 @dataclass
@@ -249,6 +252,7 @@ def allocate(
                 mapping,
                 exchange.phase,
                 exchange.cas,
+                shares[name],
             )
         )
     if method == "substitution":
