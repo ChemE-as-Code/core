@@ -3,7 +3,12 @@
 #   docker build --platform linux/amd64 -t cheme-dwsim:9.0.5 -f docker/dwsim/Dockerfile .
 #
 # The package is amd64 only; on Apple silicon the image runs emulated (slower, same results).
-FROM --platform=linux/amd64 ubuntu:24.04
+# Docker's official Ubuntu image from Microsoft's mirror of Docker Hub (MCR): anonymous pulls
+# without a token or rate limit (core#564: CI's anonymous Docker Hub pull was refused with a
+# 401; Amazon ECR Public answered GitHub's runners with 429). BASE_IMAGE=ubuntu:24.04 builds
+# from Docker Hub itself.
+ARG BASE_IMAGE=mcr.microsoft.com/mirror/docker/library/ubuntu:24.04
+FROM --platform=linux/amd64 ${BASE_IMAGE}
 
 ARG DWSIM_VERSION=9.0.5
 ARG DWSIM_SHA256=52c041b1d659ea26e22750e8b7045c7bc68d3d95f6384abe28d07d967eafa20c

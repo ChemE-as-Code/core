@@ -40,6 +40,32 @@ def _flow(value):
     return text
 
 
+def _key(key):
+    """*key* as a plain YAML key where it reads back as itself, else as :func:`_flow`."""
+    plain = isinstance(key, str) and key[:1].isalpha()
+    if plain and key.replace("_", "").replace("-", "").isalnum() and yaml.safe_load(key) == key:
+        return key
+    return _flow(key)
+
+
+def _entries(value, pad, newline):
+    """The mapping *value* as block lines at *pad*, the way ``cheme process props --fill``
+    writes a stream's state: a mapping that holds mappings in block style, a value cell (a
+    mapping of scalars) on one line, so that the fills that need a block-style
+    ``state.<case>`` can write into it later (core#624)."""
+    lines = []
+    for key, item in value.items():
+        if isinstance(item, dict) and any(isinstance(v, dict) for v in item.values()):
+            lines.append(f"{pad}{_key(key)}:" + newline + _entries(item, pad + "  ", newline))
+        else:
+            lines.append(f"{pad}{_key(key)}: {_flow(item)}")
+    return newline.join(lines)
+
+
+def _nested(value):
+    return isinstance(value, dict) and any(isinstance(v, dict) for v in value.values())
+
+
 def _render_cells(content, case, document, measured=True):
     """Patch native state mappings while retaining the authored YAML outside each edit."""
     text = content.decode("utf-8")
@@ -58,9 +84,13 @@ def _render_cells(content, case, document, measured=True):
         if node.flow_style or not keys:
             start = node.start_mark.index
             end = node.end_mark.index
+            snippet = _flow(after)
             if not node.flow_style:
                 end = offsets[_last_line(node)] + len(lines[_last_line(node)].rstrip("\r\n"))
-            edits.append((start, end, _flow(after)))
+                if isinstance(node, yaml.MappingNode) and node.value and _nested(after):
+                    pad = " " * node.start_mark.column
+                    snippet = _entries(after, pad, newline)[len(pad) :]
+            edits.append((start, end, snippet))
             return
         key, *rest = keys
         pair = _child(node, key)
@@ -70,7 +100,7 @@ def _render_cells(content, case, document, measured=True):
             line = _last_line(node)
             end = offsets[line] + len(lines[line].rstrip("\r\n"))
             pad = " " * node.value[0][0].start_mark.column
-            edits.append((end, end, newline + pad + _flow(key) + ": " + _flow(after[key])))
+            edits.append((end, end, newline + _entries({key: after[key]}, pad, newline)))
 
     for node, old, new in zip(nodes, original["streams"], document["streams"], strict=True):
         patch(node, ["state", case, *(["calculated"] if measured else [])], old, new)

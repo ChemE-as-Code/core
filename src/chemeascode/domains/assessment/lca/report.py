@@ -153,6 +153,7 @@ INVENTORY_COLUMNS = (
     "provenance",
     "mapping",
     "streams",
+    "allocation_share",
 )
 RESULT_COLUMNS = (
     "scenario",
@@ -2026,6 +2027,7 @@ def inventory_csv(report: LcaReport) -> str:
                 "provenance": row.provenance,
                 "mapping": row.mapping,
                 "streams": " ".join(row.streams),
+                "allocation_share": _g(row.allocation_share),
             }
         )
     return buffer.getvalue()

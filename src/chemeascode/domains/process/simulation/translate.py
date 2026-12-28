@@ -2649,8 +2649,26 @@ def _spec(
                 f"{', '.join(rigorous)}: for rigorous columns only",
                 "give stages for a rigorous column, or remove them",
             )
-    if spec.mode is not None and unit not in (*REACTORS.values(), KINETIC):
-        fail("mode is for reactors only", "remove mode, or give the step reactions:")
+    if spec.mode is not None and unit == "flash":
+        # a flash without a temperature or pressure set is adiabatic already: it flashes at
+        # its inlets' enthalpy; mode: adiabatic says so for the energy balance (core#616)
+        if spec.mode != "adiabatic":
+            fail(
+                f"mode {spec.mode} is for reactors; a flash takes mode: adiabatic only",
+                "remove mode, or give temperature for an isothermal flash",
+            )
+        elif spec.temperature is not None or spec.pressure is not None:
+            fail(
+                "mode: adiabatic with a temperature or pressure set: the flash holds them and "
+                "its duty follows, so it is not adiabatic",
+                "remove temperature and pressure (the flash then runs at its inlets' "
+                "enthalpy and pressure), or remove mode",
+            )
+    elif spec.mode is not None and unit not in (*REACTORS.values(), KINETIC):
+        fail(
+            "mode is for reactors (and mode: adiabatic for a flash) only",
+            "remove mode, or give the step reactions:",
+        )
     if spec.coupling is not None and unit != KINETIC:
         fail("coupling is for kinetic reactors (reactor: pfr) only", "remove coupling")
     if spec.drive_efficiency is not None:

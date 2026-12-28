@@ -172,3 +172,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0122](0122-aspen-plus-as-primary-model-where-no-dwsim-package-qualifies.md) | Aspen Plus as the primary model where no DWSIM package qualifies | Proposed | 2026-12-25 |
 | [0123](0123-simulation-refresh.md) | Explicit simulation refresh | Proposed | 2026-12-27 |
 | [0124](0124-a-units-electricity-stream-beside-its-duty-stays-in-the-hand-balance.md) | A unit's electricity stream beside its duty stays in the hand balance | Accepted | 2026-12-28 |
+| [0126](0126-ipcc2021-is-ar6-as-published.md) | The `ipcc2021` method is AR6 WGI as published, without the 2025 errata | Accepted | 2026-12-28 |

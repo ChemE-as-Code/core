@@ -247,7 +247,10 @@ class UnitSpec(Strict):
     outlet_temperatures: dict[str, Quantity] = Field(default_factory=dict)
     pressure_drops: dict[str, Quantity] = Field(default_factory=dict)
     mode: Literal["isothermal", "adiabatic", "outlet_temperature"] | None = Field(
-        default=None, description="Reactors: how the outlet temperature is found."
+        default=None,
+        description="Reactors: how the outlet temperature is found. A flash takes "
+        "``adiabatic`` only, without temperature or pressure: it flashes at its inlets' "
+        "enthalpy (core#616).",
     )
     coupling: KineticCoupling | None = Field(
         default=None,

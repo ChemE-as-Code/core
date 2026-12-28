@@ -827,3 +827,26 @@ def test_dwsim_reaction_of_user_defined_compounds(tmp_path):
     assert set(record["user_compounds"]) == {"DCP", "ECH"}
     sources = record["user_compounds"]["ECH"]["constants"]
     assert sources["formation_enthalpy"]["source"].startswith("chemicals: Hfg")
+
+
+@pytest.mark.parametrize(
+    ("spec", "error"),
+    [
+        ("mode: adiabatic", None),
+        ("mode: isothermal", "a flash takes mode: adiabatic only"),
+        (
+            "mode: adiabatic\n    pressure: {value: 200, unit: kPa(a), provenance: given}",
+            "not adiabatic",
+        ),
+    ],
+)
+def test_a_flash_is_declared_adiabatic_without_a_temperature_or_pressure(tmp_path, spec, error):
+    """A flash without temperature or pressure flashes at its inlets' enthalpy: mode:
+    adiabatic says so for the energy balance; with either set it is not adiabatic (core#616)."""
+    simulation = SIMULATION + f"specs:\n  V1:\n    {spec}\n"
+    t = _translate(_plant(tmp_path, FLASH, simulation=simulation, materials=HEXANE))
+    if error is None:
+        assert not _errors(t), _errors(t)
+        assert "temperature_K" not in _unit(t.model, "V1")["spec"]
+    else:
+        assert any(error in m for m in _errors(t)), _errors(t)
