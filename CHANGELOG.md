@@ -4,6 +4,13 @@
 
 ### Changed
 
+- `lca/inventory.csv` has a last column `allocation_share` (core#572): the functional unit's
+  share of the burdens that a row's `quantity` carries, and 1 on a co-product's or credit's row,
+  whose quantity is its whole amount. The physical amount per functional unit is
+  `quantity / allocation_share`. Rerun `cheme assess lca --write`: every inventory gains the
+  column.
+- `ipcc2021` stays IPCC AR6 WGI as published, SF6 at 24300/18200; the October 2025 errata are
+  not applied, and would come as a method of their own (ADR 0126, core#442).
 - `cheme process aspen-input` drafts more of a plant (ADR 0112). Each new form was run on Aspen
   Plus V14:
   - a rigorous column becomes `RADFRAC`, with a total, partial or no condenser, without a
@@ -241,6 +248,23 @@
 
 ### Fixed
 
+- `cheme validate` no longer reads decision ids out of commented-out YAML (core#557,
+  core#567): a whole-line comment indented as an entry (`#     reason: "D-023: ..."`,
+  `#    notes: D-012`, the `cheme init` scaffold's examples) cites nothing, so the false
+  `cheme.decision-unknown` of about 186 library plants goes. A prose comment
+  (`# Basis: DESIGN.md D-012`) and a trailing comment still cite.
+- A worker's `simulate --fill` (Aspen Plus, project workers) writes a stream's new
+  `state.<case>` in block style, one value cell per line, as `props --fill` does (core#624):
+  it wrote the whole mapping as one line of JSON, which `props --fill` and `propagate --fill`
+  then refused.
+- A flash takes `mode: adiabatic` in `process/simulation.yaml` (core#616). Without a
+  temperature or pressure it flashes at its inlets' enthalpy already; the mode says so, which
+  `cheme process energy` reads, and no longer stops the translation ("mode is for reactors
+  only"). With a temperature or pressure set the flash is not adiabatic and the mode is
+  refused; other modes stay for reactors.
+- The DWSIM image builds from Canonical's Ubuntu 24.04 on Amazon ECR Public instead of Docker
+  Hub, whose anonymous pull failed CI with a 401, and CI tries the build three times
+  (core#564).
 - `cheme process aspen-input` drafts a Peng-Robinson shortcut column whose recorded bottoms hold
   water and a sulfide (H2S, methanethiol, dimethyl sulfide) as a `SEP` with the case's
   component split (core#583): the bottoms can split into two liquids, and `DSTWU`'s

@@ -3,7 +3,8 @@
 The repository's ``DESIGN.md`` is its register of decisions and assumptions, one heading per
 entry (``## D-012 <title> (<date>)``). Values cite them in ``source``, ``basis``, ``reason`` or
 a comment (``provenance: assumed, source: DESIGN.md D-012``). ``cheme validate`` reports
-``cheme.decision-unknown`` (info) for a cited id with no heading, once per file and id.
+``cheme.decision-unknown`` (info) for a cited id with no heading, once per file and id. A line
+of commented-out YAML (``#   notes: D-012``, a scaffold's example) cites nothing.
 
 Every ``*.yaml`` of the repository is read, generated ones included, but not hidden
 directories, ``build``/``dist``, ``node_modules``, nested repositories or files outside the
@@ -27,6 +28,11 @@ _HEADING = re.compile(r"^#+\s+(D-\d{3,})\b", re.MULTILINE)
 #: Not part of a longer token (``ISO D-1234`` still matches; ``X-D-1001`` does not).
 _CITED = re.compile(r"(?<![\w-])D-\d{3,}\b")
 _HIDDEN = re.compile(r"<!--.*?-->|^```.*?^```", re.DOTALL | re.MULTILINE)
+#: A line of commented-out YAML: a whole-line comment indented under its ``#`` as an entry
+#: (``#     reason: "D-023: ..."``, ``#   - id: ...``), the way the ``cheme init`` scaffold keeps
+#: its examples. Its ids are example text, not citations (core#557, core#567). Prose comments
+#: (``# Basis: DESIGN.md D-012``) start one space after the ``#`` and still cite.
+_COMMENTED_YAML = re.compile(r"^\s*# {2,}(?:- |[A-Za-z_][\w.-]*:(?:\s|$))")
 _SKIPPED = {"build", "dist", "node_modules", "__pycache__"}
 #: Larger YAML files are data dumps, not inputs that cite decisions.
 _MAX_BYTES = 5_000_000
@@ -82,6 +88,8 @@ def decision_findings(workspace: Workspace, targets: set[Path] | None = None) ->
             continue
         first: dict[str, int] = {}
         for n, line in enumerate(text.splitlines(), start=1):
+            if _COMMENTED_YAML.match(line):
+                continue
             for cited in _CITED.findall(line):
                 if cited not in known:
                     first.setdefault(cited, n)

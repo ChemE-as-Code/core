@@ -3,7 +3,9 @@
 #   docker build --platform linux/amd64 -t cheme-dwsim:9.0.5 -f docker/dwsim/Dockerfile .
 #
 # The package is amd64 only; on Apple silicon the image runs emulated (slower, same results).
-FROM --platform=linux/amd64 ubuntu:24.04
+# Canonical's official Ubuntu image from Amazon ECR Public: anonymous pulls, no Docker Hub token
+# or rate limit (core#564: CI's anonymous Docker Hub pull was refused with a 401).
+FROM --platform=linux/amd64 public.ecr.aws/ubuntu/ubuntu:24.04
 
 ARG DWSIM_VERSION=9.0.5
 ARG DWSIM_SHA256=52c041b1d659ea26e22750e8b7045c7bc68d3d95f6384abe28d07d967eafa20c
