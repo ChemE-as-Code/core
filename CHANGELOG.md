@@ -4,6 +4,14 @@
 
 ### Changed
 
+- The DWSIM worker solves a `distillation_column` with `condenser: none` at the stage count the
+  plant specifies (core#576). It gave such a column one more stage on top. DWSIM's condenser
+  object is now stage 1 of the specified count, with the feeds and side draws on their own
+  stages, and the worker searches the liquid-to-vapour ratio at which its duty is zero; what
+  remains is `top_residual_kW` as before. The results of every such column change (absorbers,
+  strippers, LP columns of double-column ASUs). The model fingerprint does not, so no record
+  goes stale: rerun a plant (`cheme process simulate --fill`, its cross-check) when it is next
+  worked on, and record the corrected comparison in its `DESIGN.md`.
 - `lca/inventory.csv` has a last column `allocation_share` (core#572): the functional unit's
   share of the burdens that a row's `quantity` carries, and 1 on a co-product's or credit's row,
   whose quantity is its whole amount. The physical amount per functional unit is

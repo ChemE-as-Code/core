@@ -87,9 +87,29 @@ ENERGY = {
 }
 
 
-#: Reflux ratios a column without condenser steps through: its top is a Full_Reflux condenser
-#: holding back almost nothing, stepped down from where DWSIM converges.
-REFLUX_STEPS = (0.05, 0.04, 0.03, 0.02, 0.015, 0.01)
+#: A column without condenser: DWSIM's top stage is a Full_Reflux condenser, specified by the
+#: ratio of the liquid to the vapour leaving it. The worker searches the ratio at which its duty
+#: is zero, an adiabatic equilibrium stage (:func:`_adiabatic_top`). A dry top (no liquid feed on
+#: stage 1) would need the ratio 0, which DWSIM does not solve: TOP_FLOOR is the least one, and
+#: the duty left there is the top residual. TOP_START: the first ratio without a liquid feed on
+#: stage 1, and with one of unknown flow.
+TOP_FLOOR = 0.01
+TOP_START = (0.05, 0.3)
+#: The duty counted as zero, as a fraction of the heat that evaporates the vapour leaving the top.
+TOP_TOLERANCE = 1e-4
+#: Solves one search may take, the largest factor of one step, and how near (relative) it goes to
+#: a ratio at which DWSIM does not converge before it leaves the rest as the top residual.
+TOP_SOLVES = 15
+TOP_STEP = 1.5
+TOP_RESOLUTION = 0.01
+#: Rounds through every top stage and every mass flow target before what still moves is reported.
+COLUMN_ROUNDS = 12
+#: Factors on the ratio where a column does not converge at it: more reflux moves it away from
+#: the breakthrough of light components into the sump, where DWSIM's solver fails.
+TOP_RAISES = (1.03, 1.1, 1.25)
+#: J/mol/K, Trouton's rule: an estimate of the heat of vaporisation by the temperature. It scales
+#: the search's first step and its tolerance, no result.
+TROUTON = 88.0
 
 #: A rigorous column's loop tolerances (inner and outer). DWSIM checks the solved column's
 #: component balances to ten times the tighter of the two and fails the column beyond; with
@@ -104,15 +124,17 @@ def _kmol_h(flow: dict[str, Any], mw: float) -> float:
 
 def _connect_column(sim: Any, unit: Any, u: dict[str, Any], objects: dict, torn: dict) -> None:
     """A rigorous column: stages, feeds by stage, products by what they carry, side draws.
-    Without a condenser DWSIM gets one more stage on top (its Full_Reflux condenser)."""
+    ``stages`` is the total of equilibrium stages the plant specifies. DWSIM's column always has
+    a condenser object; without a condenser it is a Full_Reflux one that occupies stage 1 of
+    that total, and a feed or side draw on stage 1 is connected to it
+    (ADR 0113); :func:`_adiabatic_top` makes it an adiabatic equilibrium stage."""
     from DWSIM.UnitOperations.UnitOperations.Auxiliary.SepOps import StreamInformation as Info
 
     spec = u["spec"]
-    extra = 1 if spec["condenser"] == "none" else 0
-    unit.SetNumberOfStages(int(spec["stages"]) + extra)
+    unit.SetNumberOfStages(int(spec["stages"]))
     for s, stage in zip(u["inlets"], spec["feed_stages"], strict=True):
         # stages are numbered from 1 at the top; DWSIM's index from 0
-        unit.ConnectFeed(objects[torn.get(s, s)], int(stage) - 1 + extra)
+        unit.ConnectFeed(objects[torn.get(s, s)], int(stage) - 1)
     names = u["roles"]
     products = dict(zip(names, u["outlets"], strict=False))
     if "vapor" in products:
@@ -127,7 +149,7 @@ def _connect_column(sim: Any, unit: Any, u: dict[str, Any], objects: dict, torn:
         info = Info()
         info.ID = stream.Name
         info.StreamID = stream.Name
-        info.AssociatedStage = unit.Stages[int(draw["stage"]) - 1 + extra].Name
+        info.AssociatedStage = unit.Stages[int(draw["stage"]) - 1].Name
         info.StreamBehavior = Info.Behavior.Sidedraw
         info.StreamType = Info.Type.Material
         info.StreamPhase = Info.Phase.V if draw["phase"] == "vapor" else Info.Phase.L
@@ -318,26 +340,168 @@ class _Flowsheet:
         return messages
 
 
-def _columns(flowsheet: _Flowsheet, objects: dict, model: dict) -> list[str]:
-    """After the first solve: bring the columns without condenser down the reflux steps, and
-    the mass flows of vapour products and side draws to their targets; why not where not."""
+def _molar(stream: Any) -> float:
+    """The molar flow (mol/s) of *stream* by its mass flow and composition; a given feed has no
+    molar flow before DWSIM calculates it."""
+    fractions = list(stream.GetOverallComposition())
+    weights = [c.ConstantProperties.Molar_Weight for c in stream.Phases[0].Compounds.Values]
+    mw = sum(x * w for x, w in zip(fractions, weights, strict=True))
+    return 1000.0 * (_num(stream.GetMassFlow()) or 0.0) / mw if mw > 0 else 0.0
+
+
+def _top_ratio(u: dict[str, Any], inlets: list[Any], known: list[bool]) -> float:
+    """A first liquid-to-vapour ratio of the top stage of a column without condenser: the feed on
+    stage 1 as the liquid, and as the vapour what the column's other products leave of the feeds
+    (the bottoms' flow where it is specified, the top feed's in a column without reboiler, else
+    half the feeds')."""
+    spec = u["spec"]
+    top = [stage == 1 for stage in spec["feed_stages"]]
+    if not any(top):
+        return TOP_START[0]
+    if not all(known):
+        return TOP_START[1]
+    flows = [_molar(s) for s in inlets]
+    feed, liquid = sum(flows), sum(f for f, t in zip(flows, top, strict=True) if t)
+    given, mw = spec.get("reboiler_spec") or {}, spec["mw_guess"]
+    if not spec["reboiler"]:
+        bottoms = liquid
+    elif given.get("type") == "Product_Mass_Flow_Rate":  # kg/h
+        bottoms = given["value"] / mw / 3.6
+    elif given.get("type") == "Product_Molar_Flow_Rate":  # kmol/h
+        bottoms = given["value"] / 3.6
+    else:
+        bottoms = feed / 2
+    drawn = sum(_kmol_h(d, mw) / 3.6 for d in spec["side_draws"])
+    vapour = feed - bottoms - drawn
+    return max(liquid / vapour, TOP_FLOOR) if vapour > 0 and liquid > 0 else TOP_START[1]
+
+
+def _start_tops(
+    model: dict[str, Any], objects: dict, torn: dict, known: set[str]
+) -> dict[str, dict[str, Any]]:
+    """Set the first top ratio (:func:`_top_ratio`) of every column without condenser from the
+    streams whose flow is *known*; column id -> ``{"ratio"}``."""
+    tops: dict[str, dict[str, Any]] = {}
+    for u in model["units"]:
+        if u["type"] == "distillation_column" and u["spec"]["condenser"] == "none":
+            ids = [torn.get(s, s) for s in u["inlets"]]
+            ratio = _top_ratio(u, [objects[s] for s in ids], [s in known for s in ids])
+            objects[u["id"]].SetCondenserSpec("Stream_Ratio", ratio, "", "")
+            tops[u["id"]] = {"ratio": ratio}
+    return tops
+
+
+def _next_ratio(points: list[tuple[float, float]], slope: float) -> float:
+    """The next ratio to try from the solved *points* (ratio, duty; the latest last): the secant
+    through the last two, or *slope* (kW per unit of ratio) from one point or where the secant
+    falls (the duty rises with the ratio), at most TOP_STEP away and not below TOP_FLOOR."""
+    ratio, duty = points[-1]
+    if len(points) > 1 and points[-2][0] != ratio:
+        secant = (duty - points[-2][1]) / (ratio - points[-2][0])
+        slope = secant if secant > 0 else slope
+    return max(min(ratio - duty / slope, ratio * TOP_STEP), ratio / TOP_STEP, TOP_FLOOR)
+
+
+def _top_share(unit: Any) -> tuple[float, float]:
+    """The duty (kW) of a solved column's top stage, and the heat (kW) that evaporates the vapour
+    leaving it (:data:`TROUTON`), which :data:`TOP_TOLERANCE` is a fraction of."""
+    vapour, kelvin = _num(unit.Vf[0]) or 0.0, _num(unit.Stages[0].T) or 0.0
+    return _num(unit.CondenserDuty) or 0.0, TROUTON * kelvin * vapour / 1000.0
+
+
+def _adiabatic_top(solve: Any, unit: Any, state: dict[str, Any]) -> list[str]:
+    """Bring the duty of a solved column's top stage to zero by its liquid-to-vapour ratio
+    (``state["ratio"]``); the errors where the last ratio that converged fails again. What is
+    left (at TOP_FLOOR, or short of a ratio at which DWSIM does not converge, ``state["bad"]``)
+    is the top residual, and ``state["limited"]`` says that it stays."""
+    state["limited"] = False
+    points: list[tuple[float, float]] = []
+    lost = False  # the last solve failed
+    for _ in range(TOP_SOLVES):
+        ratio = state["ratio"]
+        if not lost:
+            duty, heat = _top_share(unit)
+            points.append((ratio, duty))
+            if heat <= 0 or abs(duty) <= TOP_TOLERANCE * heat:
+                return []
+        # a mole condensed goes from the vapour to the liquid: d(L/V) = (1 + L/V) dL/V
+        tried, bad = _next_ratio(points, heat / (1.0 + ratio)), state.get("bad")
+        if bad is not None and min(ratio, tried) <= bad <= max(ratio, tried):
+            tried = (ratio + bad) / 2
+            if abs(tried - ratio) < TOP_RESOLUTION * ratio:
+                state["limited"] = True
+                break
+        if abs(tried - ratio) <= 1e-9:
+            state["limited"] = True
+            break
+        unit.SetCondenserSpec("Stream_Ratio", tried, "", "")
+        lost = bool(solve())
+        state["bad" if lost else "ratio"] = tried
+    if not lost:
+        return []
+    unit.SetCondenserSpec("Stream_Ratio", state["ratio"], "", "")
+    return solve()
+
+
+def _search_tops(solve: Any, objects: dict, tops: dict) -> tuple[bool, list[str]]:
+    """One round of :func:`_adiabatic_top` over the columns of *tops*: whether a ratio moved, so
+    that a column searched before it may have lost its zero (a recycle), and the errors."""
+    moved = False
+    for uid, state in tops.items():
+        before = state["ratio"]
+        errors = _adiabatic_top(solve, objects[uid], state)
+        if errors:
+            return moved, errors
+        moved = moved or state["ratio"] != before
+        if abs(state["ratio"] - before) > TOP_RESOLUTION * before:
+            # where the other columns did not converge was found at this one's old ratio
+            for other in tops:
+                if other != uid:
+                    tops[other].pop("bad", None)
+    return moved, []
+
+
+def _unsettled_tops(objects: dict, tops: dict) -> list[str]:
+    """The columns of *tops* whose top duty is neither zero (within ten tolerances) nor a
+    residual the search cannot take off."""
+    found = []
+    for uid, state in tops.items():
+        duty, heat = _top_share(objects[uid])
+        if not state.get("limited") and abs(duty) > 10 * TOP_TOLERANCE * heat:
+            found.append(
+                f"{uid}: the top without condenser did not settle at zero duty in "
+                f"{COLUMN_ROUNDS} rounds ({duty:.3g} kW left)"
+            )
+    return found
+
+
+def _raise_tops(solve: Any, objects: dict, tops: dict, errors: list[str]) -> list[str]:
+    """After a solve that failed with *errors*: again with more reflux (:data:`TOP_RAISES`) in
+    the columns of *tops* they name; the errors that remain."""
+    start = {uid: state["ratio"] for uid, state in tops.items()}
+    for factor in TOP_RAISES:
+        failed = [uid for uid in tops if any(e.startswith(f"{uid}:") for e in errors)]
+        if not failed:
+            return errors
+        for uid in failed:
+            ratio = start[uid] * factor
+            tops[uid].update(ratio=ratio, bad=tops[uid]["ratio"])
+            objects[uid].SetCondenserSpec("Stream_Ratio", ratio, "", "")
+        errors = solve()
+        if not errors:
+            break
+    return errors
+
+
+def _columns(
+    flowsheet: _Flowsheet, objects: dict, model: dict, tops: dict[str, dict[str, Any]]
+) -> list[str]:
+    """After the first solve: bring the top stages of the columns without condenser (*tops*) to
+    zero duty, and the mass flows of vapour products and side draws to their targets; why not
+    where not."""
     columns = [u for u in model["units"] if u["type"] == "distillation_column"]
     messages: list[str] = []
     solve = flowsheet.solve
-
-    for u in [c for c in columns if c["spec"]["condenser"] == "none"]:
-        unit, good = objects[u["id"]], REFLUX_STEPS[0]
-        for ratio in REFLUX_STEPS[1:]:
-            unit.SetCondenserSpec("Stream_Ratio", ratio, "", "")
-            if not solve():
-                good = ratio
-                continue
-            # a step too far: back to the last ratio that converged, its profile restored
-            unit.SetCondenserSpec("Stream_Ratio", good, "", "")
-            errors = solve()
-            if errors:
-                return errors
-            break
 
     def targets(apply: bool) -> float:
         moved = 0.0
@@ -353,12 +517,22 @@ def _columns(flowsheet: _Flowsheet, objects: dict, model: dict) -> list[str]:
                     moved = max(moved, _retarget(unit, objects[sid], draw, False, apply))
         return moved
 
-    for _ in range(8):
-        if targets(apply=True) < 1e-5:
-            return messages
-        errors = solve()
+    for _ in range(COLUMN_ROUNDS):
+        # each search and each target moves the others' (a recycle, a column fed by another):
+        # done when a round over all of them moves none
+        moved, errors = _search_tops(solve, objects, tops)
         if errors:
             return errors
+        if targets(apply=True) < 1e-5:
+            if not moved:
+                return messages
+            continue
+        errors = solve()
+        if errors:
+            errors = _raise_tops(solve, objects, tops, errors)
+        if errors:
+            return errors
+    messages += _unsettled_tops(objects, tops)
     if targets(apply=False) < 1e-4:
         return messages
     return messages + ["a column's mass flow targets did not converge"]
@@ -937,7 +1111,7 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         roles = dict(u.get("energies", {}))
         if u["type"] == "distillation_column":
             # DWSIM's column always has both duties; a missing condenser or reboiler is a
-            # Full_Reflux condenser near zero duty and a reboiler at zero duty
+            # Full_Reflux condenser brought to zero duty and a reboiler at zero duty
             roles = {"reboiler": roles.get("reboiler"), "condenser": roles.get("condenser")}
         for role, given in roles.items():
             into, index = ENERGY[u["type"]][role]
@@ -1002,6 +1176,8 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
 
     Settings.SolverMode = 0
     flowsheet = _Flowsheet(automation, sim, {t: (objects[t], objects[c]) for t, c in torn.items()})
+    fed = {s["id"] for s in model["streams"] if s.get("feed")} | set(torn.values())
+    tops = _start_tops(model, objects, torn, fed)
     messages = flowsheet.solve()
     for _ in range(10 if trains else 0):
         # a first pass that failed on a starting ratio is redone from the solved inlet pressure
@@ -1012,8 +1188,19 @@ def solve(request: dict[str, Any]) -> dict[str, Any]:
         if not changed:
             break
         messages = flowsheet.solve()
+    for _ in tops if messages else ():
+        # a top stage started without its feed's flow: again from the solved one
+        solved = {k for k, o in objects.items() if getattr(o, "Calculated", False)}
+        found = _start_tops(model, objects, torn, fed | solved)
+        if found == tops:
+            break
+        tops, messages = found, flowsheet.solve()
+        if not messages:
+            break
+    if messages and tops:
+        messages = _raise_tops(flowsheet.solve, objects, tops, messages)
     if not messages and any(u["type"] == "distillation_column" for u in model["units"]):
-        messages = _columns(flowsheet, objects, model)
+        messages = _columns(flowsheet, objects, model, tops)
     if groups and not messages:
         messages += _balance(flowsheet, objects, groups, model)
     messages += flowsheet.close(sim, ObjectType.OT_Recycle, not messages)
@@ -1489,7 +1676,7 @@ def _specify(unit: Any, u: dict[str, Any], unitops: Any, names: dict[str, str]) 
             "none": types.Full_Reflux,
         }[spec["condenser"]]
         if spec["condenser"] == "none":
-            unit.SetCondenserSpec("Stream_Ratio", REFLUX_STEPS[0], "", "")
+            unit.SetCondenserSpec("Stream_Ratio", TOP_START[0], "", "")  # :func:`_start_tops`
         else:
             s = spec["condenser_spec"]
             compound = names.get(s["component"], "") if s.get("component") else ""

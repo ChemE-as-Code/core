@@ -301,7 +301,9 @@ Double columns (air separation): the HP column with `condenser: partial` (GAN as
 from stage 2 (not the condenser stage); the LP column with `condenser: none`, the liquid
 nitrogen fed to stage 1, GOX as a vapour side draw from the last stage, LOX by
 `reboiler_spec`, and `heat_integration: {condenser_of: <HP column>}`. Read `sim-reboiler-unbalanced`
-as the liquid the columns can (or cannot) make, `sim-approach` as a pressure problem. DWSIM's
+as the liquid the columns can (or cannot) make, `sim-approach` as a pressure problem. `stages` is
+the total of equilibrium stages, in DWSIM and in the Aspen draft: a column with `condenser: none`
+has no condenser stage, and `top_residual_kW` is the duty DWSIM could not take off its top. DWSIM's
 column solver is sensitive: start with few stages (40 HP, about 60 LP) and the feeds placed as
 in the example, then add stages; a column that does not converge is reported, never estimated.
 
