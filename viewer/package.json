@@ -21,14 +21,14 @@
   "dependencies": {
     "jspdf": "4.2.1",
     "svg2pdf.js": "2.9.0",
-    "three": "0.187.0",
+    "three": "0.188.0",
     "vue": "3.5.48",
     "vue-router": "5.7.6"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
-    "@types/three": "0.187.0",
+    "@types/three": "0.188.0",
     "@vitejs/plugin-vue": "6.1.2",
     "@vue/tsconfig": "0.9.1",
     "jsdom": "31.3.0",
