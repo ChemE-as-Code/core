@@ -102,6 +102,8 @@ TOP_TOLERANCE = 1e-4
 TOP_SOLVES = 15
 TOP_STEP = 1.5
 TOP_RESOLUTION = 0.01
+#: Rounds through every top stage and every mass flow target before what still moves is reported.
+COLUMN_ROUNDS = 12
 #: Factors on the ratio where a column does not converge at it: more reflux moves it away from
 #: the breakthrough of light components into the sump, where DWSIM's solver fails.
 TOP_RAISES = (1.03, 1.1, 1.25)
@@ -400,20 +402,26 @@ def _next_ratio(points: list[tuple[float, float]], slope: float) -> float:
     return max(min(ratio - duty / slope, ratio * TOP_STEP), ratio / TOP_STEP, TOP_FLOOR)
 
 
+def _top_share(unit: Any) -> tuple[float, float]:
+    """The duty (kW) of a solved column's top stage, and the heat (kW) that evaporates the vapour
+    leaving it (:data:`TROUTON`), which :data:`TOP_TOLERANCE` is a fraction of."""
+    vapour, kelvin = _num(unit.Vf[0]) or 0.0, _num(unit.Stages[0].T) or 0.0
+    return _num(unit.CondenserDuty) or 0.0, TROUTON * kelvin * vapour / 1000.0
+
+
 def _adiabatic_top(solve: Any, unit: Any, state: dict[str, Any]) -> list[str]:
     """Bring the duty of a solved column's top stage to zero by its liquid-to-vapour ratio
     (``state["ratio"]``); the errors where the last ratio that converged fails again. What is
     left (at TOP_FLOOR, or short of a ratio at which DWSIM does not converge, ``state["bad"]``)
-    is the top residual."""
+    is the top residual, and ``state["limited"]`` says that it stays."""
+    state["limited"] = False
     points: list[tuple[float, float]] = []
     lost = False  # the last solve failed
     for _ in range(TOP_SOLVES):
         ratio = state["ratio"]
         if not lost:
-            duty = _num(unit.CondenserDuty) or 0.0
+            duty, heat = _top_share(unit)
             points.append((ratio, duty))
-            vapour, kelvin = _num(unit.Vf[0]) or 0.0, _num(unit.Stages[0].T) or 0.0
-            heat = TROUTON * kelvin * vapour / 1000.0  # kW, to evaporate the top vapour
             if heat <= 0 or abs(duty) <= TOP_TOLERANCE * heat:
                 return []
         # a mole condensed goes from the vapour to the liquid: d(L/V) = (1 + L/V) dL/V
@@ -421,8 +429,10 @@ def _adiabatic_top(solve: Any, unit: Any, state: dict[str, Any]) -> list[str]:
         if bad is not None and min(ratio, tried) <= bad <= max(ratio, tried):
             tried = (ratio + bad) / 2
             if abs(tried - ratio) < TOP_RESOLUTION * ratio:
+                state["limited"] = True
                 break
         if abs(tried - ratio) <= 1e-9:
+            state["limited"] = True
             break
         unit.SetCondenserSpec("Stream_Ratio", tried, "", "")
         lost = bool(solve())
@@ -431,6 +441,38 @@ def _adiabatic_top(solve: Any, unit: Any, state: dict[str, Any]) -> list[str]:
         return []
     unit.SetCondenserSpec("Stream_Ratio", state["ratio"], "", "")
     return solve()
+
+
+def _search_tops(solve: Any, objects: dict, tops: dict) -> tuple[bool, list[str]]:
+    """One round of :func:`_adiabatic_top` over the columns of *tops*: whether a ratio moved, so
+    that a column searched before it may have lost its zero (a recycle), and the errors."""
+    moved = False
+    for uid, state in tops.items():
+        before = state["ratio"]
+        errors = _adiabatic_top(solve, objects[uid], state)
+        if errors:
+            return moved, errors
+        moved = moved or state["ratio"] != before
+        if abs(state["ratio"] - before) > TOP_RESOLUTION * before:
+            # where the other columns did not converge was found at this one's old ratio
+            for other in tops:
+                if other != uid:
+                    tops[other].pop("bad", None)
+    return moved, []
+
+
+def _unsettled_tops(objects: dict, tops: dict) -> list[str]:
+    """The columns of *tops* whose top duty is neither zero (within ten tolerances) nor a
+    residual the search cannot take off."""
+    found = []
+    for uid, state in tops.items():
+        duty, heat = _top_share(objects[uid])
+        if not state.get("limited") and abs(duty) > 10 * TOP_TOLERANCE * heat:
+            found.append(
+                f"{uid}: the top without condenser did not settle at zero duty in "
+                f"{COLUMN_ROUNDS} rounds ({duty:.3g} kW left)"
+            )
+    return found
 
 
 def _raise_tops(solve: Any, objects: dict, tops: dict, errors: list[str]) -> list[str]:
@@ -475,19 +517,22 @@ def _columns(
                     moved = max(moved, _retarget(unit, objects[sid], draw, False, apply))
         return moved
 
-    for _ in range(8):
-        # each search and each target moves the others' (a recycle, a column fed by another)
-        for uid, state in tops.items():
-            errors = _adiabatic_top(solve, objects[uid], state)
-            if errors:
-                return errors
+    for _ in range(COLUMN_ROUNDS):
+        # each search and each target moves the others' (a recycle, a column fed by another):
+        # done when a round over all of them moves none
+        moved, errors = _search_tops(solve, objects, tops)
+        if errors:
+            return errors
         if targets(apply=True) < 1e-5:
-            return messages
+            if not moved:
+                return messages
+            continue
         errors = solve()
         if errors:
             errors = _raise_tops(solve, objects, tops, errors)
         if errors:
             return errors
+    messages += _unsettled_tops(objects, tops)
     if targets(apply=False) < 1e-4:
         return messages
     return messages + ["a column's mass flow targets did not converge"]
