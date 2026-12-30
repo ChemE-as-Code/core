@@ -23,7 +23,11 @@ and the differences come from three sources:
 - **Model choices.** A shortcut column against a rigorous one (hda-1's C-203 reboiler, +23 %;
   cumene-1's C-202), or reactions applied in parallel against in series.
 - **Conventions.** For example, the pressure Aspen gives a compressor's condensate drain
-  (asu-1's S1C). These are not physical.
+  (asu-1's S1C). These are not physical. Stage counts are not one of them: they are totals of
+  equilibrium stages as specified, and a condenser-less column has no condenser stage in either
+  route (core#576). DWSIM's column always has a condenser object; it occupies stage 1 of the
+  specified count, feeds and side draws are indexed against that count, and any residual top
+  duty is reported and warned on.
 
 DWSIM fills the values because anyone can rerun it: it is open source and runs in CI without a
 licence. The plants' specs and decisions were also written for it. That is a reason of
