@@ -293,6 +293,12 @@ Forms that differ from the obvious mapping, all observed on V14:
   V14's secant stopped with "manipulated parameter not changing" near full recovery.
 - A rigorous column is `RADFRAC` ([ADR 0112](../adr/0112-aspen-input-for-rigorous-columns-cooled-compressors-and-boundary-feeds.md)):
   - stage 1 is the condenser; feeds go `ON-STAGE`;
+  - `stages` is the total of equilibrium stages as specified, and a column with
+    `condenser: none` has no condenser stage in either route: `CONDENSER=NONE` here, and in
+    DWSIM the condenser object its column always has occupies stage 1 of the same total, at the
+    liquid-to-vapour ratio that brings its duty to zero. What DWSIM cannot bring to zero is
+    reported as the top residual (`cheme.process-sim-top-residual` beyond 3 % of the reboiler
+    duty; [ADR 0113](../adr/0113-the-primary-simulator-and-settling-cross-check-differences.md));
   - the pressure profile is linear from the condenser to the reboiler pressure;
   - side draws are `PRODUCTS` entries with their flow;
   - reflux ratio, product flow and duty specs become `COL-SPECS`;

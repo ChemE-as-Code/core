@@ -9,6 +9,7 @@
   <a href="https://atlas.cheme-as-code.org"><img src="https://img.shields.io/badge/Process_Atlas-atlas.cheme--as--code.org-2b8a3e" alt="Process Atlas"></a>
   <a href="https://docs.cheme-as-code.org"><img src="https://img.shields.io/badge/docs-docs.cheme--as--code.org-1c7ed6" alt="Documentation"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0--or--later-blue" alt="License: AGPL-3.0-or-later"></a>
+  <a href="https://doi.org/10.5281/zenodo.25868176"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25868176.svg" alt="DOI"></a>
   <img src="https://img.shields.io/badge/python-3.12%2B-3776ab" alt="Python 3.12+">
   <img src="https://img.shields.io/badge/status-research_preview-orange" alt="Status: research preview">
   <br>
@@ -94,6 +95,9 @@ the forwarded port 8765.
 
 The papers are in preparation (working titles). Please cite ChemE-as-Code as below, and the
 Process Atlas where you use its processes. See also [cheme-as-code.org/about/cite](https://cheme-as-code.org/about/cite/).
+
+The software is archived on Zenodo: [10.5281/zenodo.25868176](https://doi.org/10.5281/zenodo.25868176) always resolves to the
+latest version, and each release has its own DOI there.
 
 ```bibtex
 @misc{schweidtmann_cheme_as_code,

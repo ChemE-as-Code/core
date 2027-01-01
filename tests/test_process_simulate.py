@@ -1922,6 +1922,269 @@ def test_dwsim_solves_the_double_column(double):
     assert top - bottom > 1.0
 
 
+def _column_unit(**spec) -> dict:
+    base = {
+        "stages": 59,
+        "feed_stages": [1, 22],
+        "condenser": "none",
+        "reboiler": True,
+        "reboiler_spec": {"type": "Product_Molar_Flow_Rate", "value": 36.0, "unit": "kmol/h"},
+        "side_draws": [{"stage": 59, "phase": "vapor", "value": 72.0, "basis": "mole"}],
+        "mw_guess": 28.0,
+    }
+    return {
+        "id": "C2",
+        "type": "distillation_column",
+        "inlets": ["F1", "F2"],
+        "outlets": ["V", "B", "D"],
+        "roles": ["vapor", "bottoms"],
+        "spec": base | spec,
+    }
+
+
+@pytest.mark.parametrize("condenser", ["none", "total"])
+def test_worker_solves_the_specified_stage_count(monkeypatch, condenser):
+    """core#576: no stage beyond the specified ones, with or without a condenser; feeds and side
+    draws on the stages the plant names (DWSIM's index from 0)."""
+    from types import SimpleNamespace as NS
+    from unittest.mock import MagicMock
+
+    from chemeascode.integrations import dwsim_worker as worker
+
+    path = "DWSIM.UnitOperations.UnitOperations.Auxiliary.SepOps"
+    parts = path.split(".")
+    for k in range(1, len(parts) + 1):
+        monkeypatch.setitem(sys.modules, ".".join(parts[:k]), MagicMock())
+    made: dict = {"stages": [], "feeds": []}
+    drawn: dict = {}
+
+    class Unit:
+        MaterialStreams = NS(Add=lambda key, info: drawn.update({key: info.AssociatedStage}))
+        GraphicObject = None
+
+        def SetNumberOfStages(self, n):
+            made["count"] = n
+            self.Stages = [NS(Name=f"stage {k + 1}") for k in range(n)]
+
+        def ConnectFeed(self, stream, index):
+            made["feeds"].append((stream.Name, index))
+
+        def __getattr__(self, name):  # the products' connections
+            return lambda stream: None
+
+    objects = {s: NS(Name=s, GraphicObject=None) for s in ("F1", "F2", "V", "B", "D")}
+    unit = _column_unit(condenser=condenser)
+    worker._connect_column(NS(ConnectObjects=lambda *a: None), Unit(), unit, objects, {})
+    assert made["count"] == 59
+    assert made["feeds"] == [("F1", 0), ("F2", 21)]
+    assert drawn == {"D": "stage 59"}
+
+
+def test_top_ratio_starts_from_the_feed_on_stage_1():
+    from types import SimpleNamespace as NS
+
+    from chemeascode.integrations import dwsim_worker as worker
+
+    def stream(mol_s, mw=28.0):
+        compound = NS(ConstantProperties=NS(Molar_Weight=mw))
+        return NS(
+            GetOverallComposition=lambda: [1.0],
+            GetMassFlow=lambda: mol_s * mw / 1000.0,
+            Phases=[NS(Compounds=NS(Values=[compound]))],
+        )
+
+    inlets, known = [stream(40.0), stream(100.0)], [True, True]
+    # 140 mol/s fed, 10 leave at the bottom and 20 as the side draw: 110 as the top's vapour
+    assert worker._top_ratio(_column_unit(), inlets, known) == pytest.approx(40 / 110)
+    # an absorber: about what goes in as liquid leaves at the bottom
+    absorber = _column_unit(reboiler=False, reboiler_spec=None, side_draws=[])
+    assert worker._top_ratio(absorber, inlets, known) == pytest.approx(40 / 100)
+    dry, liquid = worker.TOP_START
+    assert worker._top_ratio(_column_unit(feed_stages=[2, 22]), inlets, known) == dry
+    assert worker._top_ratio(_column_unit(), inlets, [False, True]) == liquid
+
+
+class _TopColumn:
+    """A column whose top duty is 3500 (ratio - root) kW and that does not converge at the
+    ratios *lost* says."""
+
+    Vf = (600.0,)
+
+    def __init__(self, root, lost=lambda ratio: False):
+        from types import SimpleNamespace as NS
+
+        self.root, self.lost, self.Stages, self.CondenserDuty = root, lost, [NS(T=80.0)], None
+        self.tried: list[float] = []
+
+    def SetCondenserSpec(self, kind, ratio, unit, compound):
+        assert kind == "Stream_Ratio"
+        self.ratio = ratio
+
+    def solve(self):
+        self.tried.append(self.ratio)
+        if self.lost(self.ratio):
+            return ["C2: Solver reached the maximum number of iterations without converging."]
+        self.CondenserDuty = 3500.0 * (self.ratio - self.root)
+        return []
+
+    def search(self, start):
+        from chemeascode.integrations import dwsim_worker as worker
+
+        self.SetCondenserSpec("Stream_Ratio", start, "", "")
+        assert self.solve() == []
+        state = {"ratio": start}
+        assert worker._adiabatic_top(self.solve, self, state) == []
+        assert state["ratio"] == self.ratio  # what the column was last solved at
+        assert not self.lost(self.ratio)
+        return state
+
+
+def test_top_stage_is_brought_to_zero_duty():
+    from chemeascode.integrations import dwsim_worker as worker
+
+    for start in (0.05, 0.3, 2.0):
+        column = _TopColumn(root=0.31)
+        assert column.search(start)["ratio"] == pytest.approx(0.31, rel=1e-3)
+        assert len(column.tried) < 10
+    # without liquid on the top stage: the least ratio DWSIM solves, the rest is the residual
+    column = _TopColumn(root=0.0)
+    assert column.search(worker.TOP_START[0])["ratio"] == worker.TOP_FLOOR
+    assert column.CondenserDuty > 0
+
+
+def test_top_stage_stops_short_of_a_ratio_that_does_not_converge():
+    from chemeascode.integrations import dwsim_worker as worker
+
+    column = _TopColumn(root=0.31, lost=lambda ratio: ratio < 0.317)
+    state = column.search(0.36)
+    assert 0.317 <= state["ratio"] < 0.317 * (1 + 3 * worker.TOP_RESOLUTION)
+    # a changed flow loses the column at this ratio: more reflux, for the columns named only
+    column.lost = lambda ratio: ratio < 0.34
+    column.SetCondenserSpec("Stream_Ratio", state["ratio"], "", "")
+    errors = column.solve()
+    tops = {"C2": state}
+    assert worker._raise_tops(column.solve, {"C2": column}, tops, errors) == []
+    assert tops["C2"]["ratio"] == column.ratio >= 0.34
+    tried = len(column.tried)
+    other = ["R1: no convergence"]
+    assert worker._raise_tops(column.solve, {"C2": column}, tops, other) == other
+    assert len(column.tried) == tried
+
+
+class _CoupledColumns:
+    """Two condenser-less columns in one recycle: the zero of each top's duty moves with the
+    other's ratio, by *pull* of it. No mass flow targets."""
+
+    def __init__(self, roots, pull, lost=lambda a, b: False):
+        self.roots, self.pull, self.lost = roots, pull, lost
+        self.a, self.b = _TopColumn(roots[0]), _TopColumn(roots[1])
+        self.objects = {"A": self.a, "B": self.b}
+        self.solves = 0
+
+    def solve(self):
+        self.solves += 1
+        a, b = self.a, self.b
+        if self.lost(a.ratio, b.ratio):
+            return ["A: Solver reached the maximum number of iterations without converging."]
+        a.CondenserDuty = 3500.0 * (a.ratio - self.roots[0] - self.pull * b.ratio)
+        b.CondenserDuty = 3500.0 * (b.ratio - self.roots[1] - self.pull * a.ratio)
+        return []
+
+    def run(self, start=0.3):
+        from chemeascode.integrations import dwsim_worker as worker
+
+        units = [
+            _column_unit(side_draws=[], reboiler_spec=None) | {"id": uid} for uid in self.objects
+        ]
+        self.tops = {uid: {"ratio": start} for uid in self.objects}
+        for column in self.objects.values():
+            column.SetCondenserSpec("Stream_Ratio", start, "", "")
+        assert self.solve() == []
+        return worker._columns(self, self.objects, {"units": units}, self.tops)
+
+
+def test_coupled_top_stages_are_both_brought_to_zero_duty():
+    from chemeascode.integrations import dwsim_worker as worker
+
+    pair = _CoupledColumns(roots=(0.2, 0.3), pull=0.4)
+    assert pair.run() == []
+    # both zeros at once: a = 0.2 + 0.4 b, b = 0.3 + 0.4 a
+    assert pair.a.ratio == pytest.approx(0.32 / 0.84, rel=1e-3)
+    assert pair.b.ratio == pytest.approx(0.38 / 0.84, rel=1e-3)
+    for column in (pair.a, pair.b):
+        duty, heat = worker._top_share(column)
+        assert abs(duty) <= worker.TOP_TOLERANCE * heat
+    assert pair.solves < 40
+
+
+def test_coupled_top_stages_keep_an_unavoidable_residual():
+    from chemeascode.integrations import dwsim_worker as worker
+
+    # B's top is dry: it stays at the least ratio with its residual, A still reaches zero
+    pair = _CoupledColumns(roots=(0.3, -0.5), pull=0.4)
+    assert pair.run() == []
+    assert pair.b.ratio == worker.TOP_FLOOR and pair.b.CondenserDuty > 0
+    assert abs(pair.a.CondenserDuty) < 0.5
+    # A does not converge below 0.35, short of its zero at 0.31 or so
+    pair = _CoupledColumns(roots=(0.2, 0.2), pull=0.4, lost=lambda a, b: a < 0.35)
+    assert pair.run(start=0.5) == []
+    assert 0.35 <= pair.a.ratio < 0.35 * (1 + 3 * worker.TOP_RESOLUTION)
+    assert pair.a.CondenserDuty > 0 and abs(pair.b.CondenserDuty) < 0.5
+    assert pair.solves < 60
+
+
+def test_a_ratio_lost_at_the_other_columns_old_ratio_is_tried_again():
+    # A converges near its zero only once B's ratio has come down
+    pair = _CoupledColumns(roots=(0.2, 0.2), pull=0.4, lost=lambda a, b: a < 0.5 and b > 0.5)
+    assert pair.run(start=0.6) == []
+    assert pair.a.ratio == pytest.approx(0.2 / 0.6, rel=1e-3)
+    assert pair.b.ratio == pytest.approx(0.2 / 0.6, rel=1e-3)
+
+
+def test_coupled_top_stages_that_do_not_settle_are_reported():
+    from chemeascode.integrations import dwsim_worker as worker
+
+    # each column moves the other's zero as far as its own: the rounds are bounded
+    pair = _CoupledColumns(roots=(0.1, 0.1), pull=1.0)
+    messages = pair.run()
+    assert messages and all("did not settle at zero duty" in m for m in messages)
+    assert pair.solves <= 1 + worker.COLUMN_ROUNDS * 2 * (worker.TOP_SOLVES + 1)
+
+
+@dwsim_tests
+def test_dwsim_absorber_top_is_an_adiabatic_stage(double):
+    """Vapour washed with liquid nitrogen fed to stage 1, no condenser, no reboiler: the top
+    exchanges nothing and the streams alone close the energy balance (core#576)."""
+    model = _model(double).model
+    column = next(u for u in model["units"] if u["id"] == "C2")
+    column.update(inlets=["L", "G"], outlets=["V", "B"], energies={})
+
+    def feed(fraction, x):
+        state = {"pressure_Pa": 1.4e5, "mass_flow_kg_s": 5.0, "vapor_fraction": fraction}
+        return state | {"mole_fractions": x}
+
+    feeds = {
+        "L": feed(0.0, {"N2": 0.999, "O2": 0.001, "AR": 0.0}),
+        "G": feed(1.0, {"N2": 0.78, "O2": 0.21, "AR": 0.01}),
+        "V": None,
+        "B": None,
+    }
+    model["streams"] = [{"id": k, "kind": "material", "feed": v} for k, v in feeds.items()]
+    model["units"] = [column]
+    slip = []
+    for stages in (5, 6):
+        spec = {"stages": stages, "feed_stages": [1, stages], "side_draws": []}
+        column["spec"].update(spec, reboiler=False, reboiler_spec=None, heat_integration=None)
+        result = dwsim.solve(model)
+        assert result["converged"], result["messages"]
+        assert abs(result["units"]["C2"]["top_residual_kW"]) < 0.5  # about 1200 kW of vapour
+        s = result["streams"]
+        heat = {k: v["mass_flow_kg_s"] * v["mass_enthalpy_kJ_kg"] for k, v in s.items()}
+        assert heat["V"] + heat["B"] == pytest.approx(heat["L"] + heat["G"], abs=5.0)
+        slip.append(s["V"]["mole_fractions"]["O2"])
+    assert slip[1] < 0.8 * slip[0]  # one stage more is a different column
+
+
 @dwsim_tests
 def test_dwsim_double_column_inside_the_balance_check(double):
     # 9 % more air: DWSIM's default column tolerances failed the HP column on a component

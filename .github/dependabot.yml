@@ -8,6 +8,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     ignore:
       - dependency-name: pydexpi
     groups:
@@ -17,6 +19,8 @@ updates:
     directory: /viewer
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       dev-dependencies:
         dependency-type: development
@@ -28,6 +32,8 @@ updates:
     directory: /agent-cli
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       agent-cli:
         patterns: ["*"]
@@ -35,6 +41,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7
     groups:
       actions:
         patterns: ["*"]
