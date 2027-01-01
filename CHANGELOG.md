@@ -9,6 +9,8 @@
   `process/reaction-evidence.yaml` (network, extra `chemistry`, ADR 0127, core#647). It writes
   nothing, and its sources are `access: abstract`: read the publication a record names before its
   numbers support a model.
+- `cheme chemistry solubility` screens BigSolDB 2.0 measurements and exports crystalliser
+  inputs with one selected reference per solvent. Requires the `chemistry` extra.
 
 ### Changed
 
@@ -96,9 +98,6 @@ Minor release, and the first one archived on Zenodo with a DOI.
   for it (an import that fails is reported by those pages).
 
 ### Added
-
-- `cheme chemistry solubility` screens BigSolDB 2.0 measurements and exports crystalliser
-  inputs with one selected reference per solvent. Requires the `chemistry` extra.
 
 - `cheme process simulate --fill --refresh` rewrites the calculated values a successful solve
   returns even where their fingerprints match, e.g. after a DWSIM worker fix or a simulator
