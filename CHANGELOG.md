@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Added
+
+- `cheme chemistry ord-search -r ID=SMILES -p ID=SMILES` searches the Open Reaction Database and
+  prints the matching records as candidate `searches`, `sources` and `observations` entries of
+  `process/reaction-evidence.yaml` (network, extra `chemistry`, ADR 0127, core#647). It writes
+  nothing, and its sources are `access: abstract`: read the publication a record names before its
+  numbers support a model.
+
 ### Changed
 
 - The viewer uses three.js 0.188, whose ambient lights now also reflect on surfaces: the layout

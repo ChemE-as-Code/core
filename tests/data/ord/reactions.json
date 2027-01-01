@@ -1,0 +1,510 @@
+[
+  {
+    "reaction_id": "ord-00000001000000000000000000000000",
+    "setup": {
+      "vessel": {
+        "type": "PACKED_BED_REACTOR"
+      }
+    },
+    "inputs": {
+      "alcohol": {
+        "components": [
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "ethyl alcohol"
+              },
+              {
+                "type": "SMILES",
+                "value": "C(C)O"
+              }
+            ],
+            "amount": {
+              "moles": {
+                "value": 1.5,
+                "units": "MOLE"
+              }
+            },
+            "reaction_role": "REACTANT",
+            "is_limiting": true
+          }
+        ]
+      },
+      "acid": {
+        "components": [
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "acetate"
+              },
+              {
+                "type": "SMILES",
+                "value": "CC(=O)[O-]"
+              }
+            ],
+            "amount": {
+              "moles": {
+                "value": 3,
+                "units": "MOLE"
+              }
+            },
+            "reaction_role": "REACTANT"
+          },
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "toluene"
+              },
+              {
+                "type": "SMILES",
+                "value": "Cc1ccccc1"
+              }
+            ],
+            "amount": {
+              "volume": {
+                "value": 250,
+                "units": "MILLILITER"
+              }
+            },
+            "reaction_role": "SOLVENT"
+          }
+        ]
+      },
+      "solid": {
+        "components": [
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "invented acid resin"
+              }
+            ],
+            "amount": {
+              "mass": {
+                "value": 12.5,
+                "units": "GRAM",
+                "precision": 0.1
+              }
+            },
+            "reaction_role": "CATALYST"
+          }
+        ]
+      }
+    },
+    "conditions": {
+      "temperature": {
+        "control": {
+          "type": "OIL_BATH"
+        },
+        "setpoint": {
+          "value": 350.5,
+          "units": "KELVIN",
+          "precision": 1
+        }
+      },
+      "pressure": {
+        "control": {
+          "type": "PRESSURIZED"
+        },
+        "setpoint": {
+          "value": 10,
+          "units": "BAR"
+        },
+        "atmosphere": {
+          "type": "NITROGEN"
+        }
+      },
+      "flow": {
+        "type": "PACKED_BED_REACTOR"
+      }
+    },
+    "outcomes": [
+      {
+        "reaction_time": {
+          "value": 90,
+          "units": "MINUTE"
+        },
+        "conversion": {
+          "value": 80.5
+        },
+        "products": [
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "ethyl acetate"
+              },
+              {
+                "type": "SMILES",
+                "value": "O(CC)C(C)=O"
+              }
+            ],
+            "is_desired_product": true,
+            "reaction_role": "PRODUCT",
+            "measurements": [
+              {
+                "analysis_key": "gc",
+                "type": "SELECTIVITY",
+                "details": "of converted ethanol",
+                "percentage": {
+                  "value": 91.3
+                }
+              },
+              {
+                "analysis_key": "gc",
+                "type": "YIELD",
+                "percentage": {
+                  "value": 73.5,
+                  "precision": 0.5
+                },
+                "uses_internal_standard": true
+              }
+            ]
+          },
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "diethyl ether"
+              },
+              {
+                "type": "SMILES",
+                "value": "CCOCC"
+              }
+            ],
+            "reaction_role": "BYPRODUCT"
+          }
+        ],
+        "analyses": {
+          "gc": {
+            "type": "GC"
+          }
+        }
+      },
+      {
+        "reaction_time": {
+          "value": 2,
+          "units": "DAY"
+        },
+        "conversion": {
+          "value": 93.5
+        },
+        "products": [
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "ethyl acetate"
+              },
+              {
+                "type": "SMILES",
+                "value": "O(CC)C(C)=O"
+              }
+            ],
+            "is_desired_product": true,
+            "reaction_role": "PRODUCT",
+            "measurements": [
+              {
+                "analysis_key": "gc",
+                "type": "SELECTIVITY",
+                "details": "of converted ethanol",
+                "percentage": {
+                  "value": 88.1
+                }
+              },
+              {
+                "analysis_key": "gc",
+                "type": "YIELD",
+                "percentage": {
+                  "value": 82.4,
+                  "precision": 0.5
+                },
+                "uses_internal_standard": true
+              }
+            ]
+          },
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "diethyl ether"
+              },
+              {
+                "type": "SMILES",
+                "value": "CCOCC"
+              }
+            ],
+            "reaction_role": "BYPRODUCT"
+          }
+        ],
+        "analyses": {
+          "gc": {
+            "type": "GC"
+          }
+        }
+      }
+    ],
+    "provenance": {
+      "experimenter": {
+        "name": "Invented Person",
+        "email": "nobody@example.org"
+      },
+      "doi": "https://doi.org/10.5555/invented.1"
+    }
+  },
+  {
+    "reaction_id": "ord-00000002000000000000000000000000",
+    "inputs": {
+      "m1": {
+        "components": [
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "ethanol"
+              },
+              {
+                "type": "SMILES",
+                "value": "CCO"
+              }
+            ],
+            "amount": {
+              "moles": {
+                "value": 0.0,
+                "units": "MOLE",
+                "precision": 1
+              }
+            },
+            "reaction_role": "REACTANT"
+          },
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "invented salt"
+              }
+            ],
+            "amount": {
+              "mass": {
+                "value": 2,
+                "units": "KILOGRAM"
+              }
+            },
+            "reaction_role": "REAGENT"
+          }
+        ]
+      },
+      "m2": {
+        "components": [
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "invented salt"
+              }
+            ],
+            "amount": {
+              "mass": {
+                "value": 5,
+                "units": "GRAM"
+              }
+            },
+            "reaction_role": "REAGENT"
+          }
+        ]
+      }
+    },
+    "conditions": {
+      "temperature": {
+        "setpoint": {
+          "value": 212,
+          "units": "FAHRENHEIT"
+        }
+      },
+      "conditions_are_dynamic": true,
+      "reflux": true
+    },
+    "outcomes": [
+      {
+        "products": [
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "ethyl acetate"
+              },
+              {
+                "type": "SMILES",
+                "value": "CCOC(C)=O"
+              }
+            ],
+            "reaction_role": "PRODUCT",
+            "measurements": [
+              {
+                "type": "AMOUNT",
+                "details": "MASS",
+                "amount": {
+                  "mass": {
+                    "value": 84,
+                    "units": "MILLIGRAM"
+                  }
+                }
+              },
+              {
+                "type": "YIELD",
+                "details": "PERCENTYIELD",
+                "percentage": {
+                  "value": 21
+                }
+              },
+              {
+                "type": "YIELD",
+                "details": "CALCULATEDPERCENTYIELD",
+                "percentage": {
+                  "value": 20.5
+                }
+              },
+              {
+                "type": "YIELD",
+                "details": "CALCULATEDPERCENTYIELD",
+                "percentage": {
+                  "value": 204.2
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "provenance": {
+      "doi": "10.5555/invented.dataset",
+      "patent": "US 0000001 A1",
+      "is_mined": true
+    }
+  },
+  {
+    "reaction_id": "ord-00000003000000000000000000000000",
+    "inputs": {
+      "a": {
+        "components": [
+          {
+            "identifiers": [
+              {
+                "type": "NAME",
+                "value": "ethanol"
+              },
+              {
+                "type": "SMILES",
+                "value": "CCO"
+              }
+            ],
+            "amount": {
+              "volume": {
+                "value": 2.5,
+                "units": "LITER"
+              }
+            },
+            "reaction_role": "REACTANT"
+          }
+        ]
+      }
+    },
+    "conditions": {
+      "temperature": {
+        "control": {
+          "type": "AMBIENT"
+        }
+      }
+    }
+  },
+  {
+    "reaction_id": "ord-00000004000000000000000000000000",
+    "inputs": {
+      "a": {
+        "components": [
+          {
+            "identifiers": [
+              {
+                "type": "INCHI_KEY",
+                "value": "LFQSCWFLJHTTHZ-UHFFFAOYSA-N"
+              }
+            ],
+            "amount": {
+              "unmeasured": {
+                "type": "SATURATED"
+              }
+            },
+            "reaction_role": "REACTANT"
+          }
+        ]
+      }
+    },
+    "conditions": {
+      "temperature": {
+        "measurements": [
+          {
+            "temperature": {
+              "value": 25,
+              "units": "CELSIUS"
+            }
+          }
+        ]
+      }
+    },
+    "outcomes": [
+      {
+        "reaction_time": {
+          "value": 30,
+          "units": "SECOND"
+        },
+        "conversion": {
+          "value": 55
+        },
+        "products": [
+          {
+            "identifiers": [
+              {
+                "type": "SMILES",
+                "value": "C[C@H](O)CC"
+              }
+            ],
+            "measurements": [
+              {
+                "type": "SELECTIVITY",
+                "percentage": {
+                  "value": 92
+                },
+                "selectivity": {
+                  "type": "EE"
+                }
+              },
+              {
+                "analysis_key": "w",
+                "type": "YIELD",
+                "percentage": {
+                  "value": 40
+                }
+              },
+              {
+                "type": "YIELD",
+                "string_value": "trace"
+              }
+            ]
+          }
+        ],
+        "analyses": {
+          "w": {
+            "type": "WEIGHT",
+            "is_of_isolated_species": true
+          }
+        }
+      }
+    ],
+    "provenance": {
+      "publication_url": "https://example.org/invented"
+    }
+  }
+]
