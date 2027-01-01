@@ -92,16 +92,19 @@ the forwarded port 8765.
 
 ## Citation
 
-The papers are in preparation (working titles). Please cite ChemE-as-Code as below, and the
-Process Atlas where you use its processes. See also [cheme-as-code.org/about/cite](https://cheme-as-code.org/about/cite/).
+The ChemE-as-Code paper is a preprint on arXiv; the Process Atlas paper is in preparation (working
+title). Please cite ChemE-as-Code as below, and the Process Atlas where you use its processes. See
+also [cheme-as-code.org/about/cite](https://cheme-as-code.org/about/cite/).
 
 ```bibtex
 @misc{schweidtmann_cheme_as_code,
   author = {Schweidtmann, Artur M.},
-  title  = {{ChemE-as-Code}: An Open-Source Platform for {AI}-Accelerated Chemical Process Engineering},
-  url    = {https://cheme-as-code.org},
+  title  = {{ChemE-as-Code}: An Open-Source Platform for Agentic {AI} in Chemical Engineering},
   year   = {2026},
-  note   = {in preparation}
+  eprint = {2611.07947},
+  archivePrefix = {arXiv},
+  doi    = {10.48550/arXiv.2611.07947},
+  url    = {https://doi.org/10.48550/arXiv.2611.07947}
 }
 
 @misc{schweidtmann_process_atlas,
