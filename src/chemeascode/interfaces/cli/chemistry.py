@@ -638,3 +638,49 @@ def _basis_line(item) -> str:
     basis = item.model_basis
     kind = basis.kind + (f", {basis.provenance}" if basis.provenance else "")
     return f"model basis: {kind}" + (f" ({basis.note})" if basis.note else "")
+
+
+@chemistry_app.command("thermoml")
+def thermoml(
+    source: Annotated[str, typer.Argument(metavar="FILE|DOI")],
+    number: Annotated[int | None, typer.Option("--set", help="XML data set number.")] = None,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+    write_references: Path | None = None,
+) -> None:
+    """List measured ThermoML sets or export sourced measurements in SI."""
+    from xml.etree.ElementTree import ParseError
+
+    import yaml
+
+    from chemeascode.integrations.http import HttpError
+    from chemeascode.integrations.thermoml import binary_vle, read_thermoml, references, tie_lines
+
+    try:
+        report = read_thermoml(source)
+        if number is not None:
+            report["sets"] = [d for d in report["sets"] if d["number"] == number]
+            if not report["sets"]:
+                raise ValueError(f"no data set {number}")
+        if write_references:
+            with write_references.open("x", encoding="utf8", newline="\n") as file:
+                yaml.safe_dump(references(report), file, sort_keys=False)
+    except (OSError, ValueError, ParseError, HttpError) as error:
+        typer.echo(
+            f"{source} [thermoml.read] {error}. Check file, DOI, set and output path.",
+            err=True,
+        )
+        raise typer.Exit(1) from error
+    if as_json:
+        typer.echo(
+            json.dumps(dict(report, vle=list(binary_vle(report)), lle=list(tie_lines(report))))
+        )
+    else:
+        typer.echo(report["doi"] or source)
+        for d in report["sets"]:
+            names = ", ".join(
+                report["compounds"].get(k, {}).get("name", k) for k in d["components"]
+            )
+            columns = ", ".join(c["column"] for c in d["columns"])
+            typer.echo(
+                f"{d['number']}  {names}  {', '.join(d['phases'])}  {len(d['rows'])} rows {columns}"
+            )
