@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Changed
+
+- The viewer uses three.js 0.188, whose ambient lights now also reflect on surfaces: the layout
+  view's default look is slightly paler, and the realistic look brighter and less blue in the
+  shade. three removed the ambient occlusion pass of the studio and realistic looks; the viewer
+  keeps the last release of it in `viewer/src/vendor/three-gtao/`.
+
 ## 1.18.0 (2027-01-01)
 
 Minor release, and the first one archived on Zenodo with a DOI.
