@@ -174,5 +174,5 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0124](0124-a-units-electricity-stream-beside-its-duty-stays-in-the-hand-balance.md) | A unit's electricity stream beside its duty stays in the hand balance | Accepted | 2026-12-28 |
 | [0125](0125-simulation-fingerprint-rounds-floats-to-12-significant-digits.md) | The simulation fingerprint rounds floats to 12 significant digits | Accepted | 2026-12-28 |
 | [0126](0126-ipcc2021-is-ar6-as-published.md) | The `ipcc2021` method is AR6 WGI as published, without the 2025 errata | Accepted | 2026-12-28 |
-| [0127](0127-thermoml.md) | Read measured properties from ThermoML | Accepted | 2027-01-01 |
 | [0127](0127-open-reaction-database-through-its-web-api-as-candidate-evidence.md) | The Open Reaction Database through its web API, as candidate evidence only | Accepted | 2027-01-01 |
+| [0128](0128-thermoml.md) | Read measured properties from ThermoML | Accepted | 2027-01-01 |

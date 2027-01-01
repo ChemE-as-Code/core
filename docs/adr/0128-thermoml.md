@@ -1,4 +1,4 @@
-# 0127. Read measured properties from ThermoML
+# 0128. Read measured properties from ThermoML
 
 - **Status:** Accepted
 - **Date:** 2027-01-01
@@ -25,6 +25,8 @@ values retain their XML type and scale with the measurement. SI conversion cover
 benchmark units including kPa and kJ/mol. Unrecognised units remain as labelled.
 Split VLE sets require a unique match on the binary pair, component, liquid fraction and
 fixed pressure or temperature. Liquid compositions include only measured fractions.
+The reader does not join binary LLE measurements split across two data sets into tie lines.
+Sets 11 and 12 of `je900337a` are one such pair.
 
 ## Consequences
 
@@ -36,7 +38,9 @@ The [NIST data record](https://data.nist.gov/pdr/lps/ark%3A/88434/mds2-2422/pdr%
 describes the data as public. NIST/TRC extracted them from articles. The publishers,
 editors and NIST/TRC give no guarantee of accuracy or suitability and accept no liability
 for use or misuse. Users must independently verify each application with other sources.
-Cite the article and archive and check the paper before adopting a benchmark.
+See the [NIST licence](https://www.nist.gov/open/license). Cite the original article and the
+[ThermoML Archive](https://doi.org/10.18434/mds2-2422) (doi:10.18434/mds2-2422) as requested
+by NIST. Check the paper before adopting a benchmark.
 
 ## Evidence
 

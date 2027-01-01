@@ -1,4 +1,4 @@
-"""NIST ThermoML PureOrMixtureData, keyed by XML numbers (ADR 0127)."""
+"""NIST ThermoML PureOrMixtureData, keyed by XML numbers (ADR 0128)."""
 
 import math
 import re
@@ -11,10 +11,6 @@ from chemeascode.foundation.userdata import user_cache_dir
 from chemeascode.integrations.http import HttpClient
 
 ARCHIVE = "https://trc.nist.gov/ThermoML/"
-AGENT = (
-    "ChemE-as-Code-Atlas/1.0 (+https://github.com/ChemE-as-Code/process-library; "
-    "research crawler for an open process library; contact via repository issues)"
-)
 SCALES = {
     "mol/dm3": ("mol/m3", 1000),
     "J/g": ("J/kg", 1000),
@@ -192,7 +188,7 @@ def read_thermoml(source: str | Path, client: HttpClient | None = None) -> dict:
     xml = (
         path.read_text(encoding="utf8")
         if cached
-        else (client or HttpClient(attempts=1, user_agent=AGENT)).get(ARCHIVE + doi + ".xml").text
+        else (client or HttpClient(attempts=1)).get(ARCHIVE + doi + ".xml").text
     )
     report = parse_thermoml(xml)
     if report["doi"].lower() != doi.lower():
