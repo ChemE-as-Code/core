@@ -1,4 +1,5 @@
-"""HTTP for the web adapters (PubChem, CACTUS, NIST, OSHA, DDBST, GRAPPA, HANNA, RMG).
+"""HTTP for the web adapters (PubChem, CACTUS, NIST, OSHA, DDBST, GRAPPA, HANNA, RMG,
+ORD).
 
 The standard library only, so no adapter needs an extra for its transport. Every adapter takes an
 :class:`HttpClient`; tests pass one with a fake ``transport`` and never touch the network. No

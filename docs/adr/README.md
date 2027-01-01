@@ -175,3 +175,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0125](0125-simulation-fingerprint-rounds-floats-to-12-significant-digits.md) | The simulation fingerprint rounds floats to 12 significant digits | Accepted | 2026-12-28 |
 | [0126](0126-ipcc2021-is-ar6-as-published.md) | The `ipcc2021` method is AR6 WGI as published, without the 2025 errata | Accepted | 2026-12-28 |
 | [0127](0127-bigsol.md) | Retrieve measured solubilities from BigSolDB | Proposed | 2027-01-01 |
+| [0127](0127-open-reaction-database-through-its-web-api-as-candidate-evidence.md) | The Open Reaction Database through its web API, as candidate evidence only | Accepted | 2027-01-01 |
