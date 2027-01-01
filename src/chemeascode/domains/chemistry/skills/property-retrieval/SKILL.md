@@ -30,6 +30,12 @@ If the component is ambiguous (an isomer, a trade name), ask for the CAS number.
 
 ## Workflow and tools
 
+Screen measured solubilities with `cheme chemistry solubility SOLUTE --json` (BigSolDB,
+chemistry extra). Check the original references and temperature coverage. Use
+`--table --solvent S` for crystalliser points or add `--antisolvent A` for a table at
+shared temperatures. Only neat endpoints are measured. Verify mixture interpolation
+and replace the antisolvent name with the plant component id before use.
+
 CLI, one component:
 
 ```bash
