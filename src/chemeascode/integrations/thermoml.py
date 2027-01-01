@@ -16,6 +16,8 @@ AGENT = (
     "research crawler for an open process library; contact via repository issues)"
 )
 SCALES = {
+    "mol/dm3": ("mol/m3", 1000),
+    "J/g": ("J/kg", 1000),
     "kPa": ("Pa", 1000),
     "MPa": ("Pa", 1e6),
     "bar": ("Pa", 1e5),
@@ -55,7 +57,21 @@ def _measurement(node: ET.Element, field: str, column: dict) -> dict:
     for group in node.iter():
         assessment = next((e.text for e in group if e.tag.endswith("UncertAssessNum")), None)
         for e in group:
-            if "Uncert" in e.tag and e.tag.endswith("Value") and e.tag.startswith("n"):
+            if e.tag in {
+                "AsymStdUncert",
+                "AsymExpandUncert",
+                "AsymCombStdUncert",
+                "AsymCombExpandUncert",
+            }:
+                for side, sign in (("nPositiveValue", 1), ("nNegativeValue", -1)):
+                    uncertainties.append(
+                        dict(
+                            type=e.tag,
+                            value=sign * abs(number(_required(e, side))),
+                            assessment=assessment,
+                        )
+                    )
+            elif "Uncert" in e.tag and e.tag.endswith("Value") and e.tag.startswith("n"):
                 uncertainties.append(
                     dict(type=e.tag, value=number(_required(e, ".")), assessment=assessment)
                 )
@@ -150,10 +166,7 @@ def parse_thermoml(xml: str | bytes) -> dict:
         key = _required(c, "RegNum/nOrgNum")
         compounds[key] = dict(
             name=c.findtext("sCommonName") or c.findtext("sIUPACName") or key,
-            cas=c.findtext(".//sCASRegistryNumber")
-            or c.findtext(".//sCASRN")
-            or c.findtext(".//sCASRegNum")
-            or c.findtext(".//nCASRegistryNumber"),
+            cas=c.findtext("RegNum/nCASRNum"),
             inchi=c.findtext("sStandardInChI") or c.findtext("sInChI"),
         )
     names = {k: v["name"] for k, v in compounds.items()}

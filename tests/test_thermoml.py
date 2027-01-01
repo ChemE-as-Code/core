@@ -14,7 +14,7 @@ from chemeascode.integrations.thermoml import binary_vle, parse_thermoml, read_t
 from chemeascode.interfaces.cli import app
 
 XML = """<DataReport xmlns="urn:test"><Citation><sDOI>10.1234/example</sDOI></Citation>
-<Compound><RegNum><nOrgNum>1</nOrgNum></RegNum><sCommonName>A</sCommonName></Compound>
+<Compound><RegNum><nCASRNum>64175</nCASRNum><nOrgNum>1</nOrgNum></RegNum><sCommonName>A</sCommonName></Compound>
 <Compound><RegNum><nOrgNum>2</nOrgNum></RegNum><sCommonName>B</sCommonName></Compound>
 <PureOrMixtureData><nPureOrMixtureDataNumber>8</nPureOrMixtureDataNumber>
 <Component><RegNum><nOrgNum>1</nOrgNum></RegNum></Component>
@@ -36,6 +36,35 @@ XML = """<DataReport xmlns="urn:test"><Citation><sDOI>10.1234/example</sDOI></Ci
 <PropertyValue><nPropNumber>1</nPropNumber><nPropValue>12</nPropValue>
 <CombinedUncertainty><nCombExpandUncertValue>0.1</nCombExpandUncertValue></CombinedUncertainty>
 </PropertyValue></NumValues></PureOrMixtureData></DataReport>"""
+
+
+def test_cas():
+    compounds = parse_thermoml(XML)["compounds"]
+    assert compounds["1"]["cas"] == "64175"
+    assert compounds["2"]["cas"] is None
+
+
+@pytest.mark.parametrize("combined", [False, True])
+@pytest.mark.parametrize("kind", ["Std", "Expand"])
+@pytest.mark.parametrize(("unit", "si"), [("kPa", "Pa"), ("mol/dm3", "mol/m3"), ("J/g", "J/kg")])
+def test_asymmetric_uncertainty(combined, kind, unit, si):
+    group = "CombinedUncertainty" if combined else "PropUncertainty"
+    assessment = "nCombUncertAssessNum" if combined else "nUncertAssessNum"
+    tag = f"Asym{'Comb' if combined else ''}{kind}Uncert"
+    xml = XML.replace("kPa", unit).replace(
+        "<CombinedUncertainty>",
+        f"""<{group}><{assessment}>7</{assessment}>
+        <{tag}><nPositiveValue>0.2</nPositiveValue><nNegativeValue>0.3</nNegativeValue></{tag}>
+        </{group}><CombinedUncertainty>""",
+    )
+    row = parse_thermoml(xml)["sets"][0]["rows"][0]
+    value = next(v for v in row.values() if v["source"]["unit"] == si)
+    assert value["value"] == 12000
+    assert value["uncertainties"] == [
+        dict(type=tag, value=200, assessment="7"),
+        dict(type=tag, value=-300, assessment="7"),
+        dict(type="nCombExpandUncertValue", value=100, assessment=None),
+    ]
 
 
 def test_cli(tmp_path):

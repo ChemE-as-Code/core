@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- `cheme chemistry thermoml` reads measured properties from local XML or the NIST ThermoML
+  archive and exports YAML references with sources and uncertainties.
+
 ### Changed
 
 - The viewer uses three.js 0.188, whose ambient lights now also reflect on surfaces: the layout

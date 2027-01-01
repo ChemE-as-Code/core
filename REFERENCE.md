@@ -2081,6 +2081,12 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
 - **`cheme chemistry thermo NAME... [--fit LO,HI]`** (extra `props`) prints a component's
   `ideal_gas` entry from chemicals: ATcT formation enthalpy, entropy and Poling's Cp/R (to
   1000 K), or Cp/R fitted to thermo's ideal-gas heat capacity over LO to HI K.
+- **`cheme chemistry thermoml FILE|DOI`** lists data sets in a local ThermoML file or a NIST
+  archive record. `--set N` selects the XML data set number. `--json` includes the report, binary
+  vapor–liquid equilibrium points and liquid–liquid tie lines. `--write-references FILE` writes
+  YAML with sources per column and uncertainties per measurement. Supported units convert to SI.
+  Asymmetric uncertainties have separate positive and negative values with the same type and
+  assessment number.
 - **`cheme chemistry speciation -a REAGENT=M ... [--temperature T] [--salt SYSTEM:FORM |
   --target-ph PH] [--titrant HCl] [--json]`** (ADR 0084, skill `aqueous-speciation`) is a
   screening acid-base speciation: the charge balance of the reagents (mol per kg of water) with
