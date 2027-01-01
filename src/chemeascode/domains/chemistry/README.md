@@ -19,7 +19,8 @@ export. `anolyte.py`, `carbonate.py`: the interface and registry of anolyte (ele
 reservoir) models and the first one, `well-mixed-carbonate` (equilibrium carbonate speciation of
 a hydroxide anolyte), which `process` electrolysis duties integrate. `evidence.py`: the reaction evidence of a plant (`process/reaction-evidence.yaml`):
 sources, observations, candidate routes, conflicts and the model basis, its `cheme.evidence-*`
-rules and the route comparison (`cheme chemistry evidence`). Skills: `property-retrieval`,
+rules and the route comparison (`cheme chemistry evidence`). `ord_evidence.py`: records of
+the Open Reaction Database as candidate entries of that file (`cheme chemistry ord-search`). Skills: `property-retrieval`,
 `materials`, `reactions`, `reaction-evidence-search`, `route-selection`. Adapters live in `integrations/`. Moved from LLM4ChemE, see
 [the migration](../../../../docs/framework/llm4cheme-migration.md).
 
