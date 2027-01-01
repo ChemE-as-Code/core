@@ -1,7 +1,8 @@
 """``cheme chemistry``: pure-component and binary properties from PubChem, NIST, OSHA, thermo
 and the prediction services (domains/chemistry/properties.py), ideal-gas formation data
-(domains/chemistry/thermochemistry.py), reaction kinetics (domains/chemistry/kinetics/) and the
-reaction evidence of a plant (domains/chemistry/evidence.py)."""
+(domains/chemistry/thermochemistry.py), reaction kinetics (domains/chemistry/kinetics/), the
+reaction evidence of a plant (domains/chemistry/evidence.py) and candidate evidence from the Open
+Reaction Database (domains/chemistry/ord_evidence.py)."""
 
 from __future__ import annotations
 
@@ -329,6 +330,97 @@ def kinetics(
     typer.echo("rate:")
     for key, value in law.model_dump(mode="json", exclude_defaults=True).items():
         typer.echo(f"  {key}: {json.dumps(value)}")
+
+
+@chemistry_app.command("ord-search")
+def ord_search(
+    reactant: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--reactant",
+            "-r",
+            help="ID=SMILES, ID=INCHIKEY or ID=NAME, a reactant (repeat); ID is the component id "
+            "of process/materials.yaml. A formula that is also a SMILES (CO, NO) is refused: give "
+            "a name, [C-]#[O+], or smiles:CO.",
+        ),
+    ] = None,
+    product: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--product", "-p", help="ID=SMILES, ID=INCHIKEY or ID=NAME, a product (repeat)."
+        ),
+    ] = None,
+    route: Annotated[
+        str, typer.Option(help="The route id of reaction-evidence.yaml the observations are for.")
+    ] = "ROUTE",
+    limit: Annotated[int, typer.Option(min=1, max=100, help="Records to read at most.")] = 10,
+    as_json: Annotated[bool, typer.Option("--json", help="The same entries as JSON.")] = False,
+) -> None:
+    """Search the Open Reaction Database for records with every given reactant and product, and
+    print them as candidate entries of process/reaction-evidence.yaml (network, extra chemistry).
+
+    Writes nothing: read the publication or patent a record names before its numbers support a
+    model. An input recorded only as a solvent is no reactant. Exits 1 when no record matches, 2
+    when the database cannot be reached.
+    """
+    import yaml
+
+    from chemeascode.domains.chemistry import ord_evidence
+    from chemeascode.integrations.http import HttpError
+
+    def split(entries: list[str] | None) -> list[tuple[str, str]]:
+        pairs = []
+        for entry in entries or []:
+            cid, _, identifier = entry.partition("=")
+            if not cid.strip() or not identifier.strip():
+                typer.echo(f"{entry!r}: give ID=SMILES, ID=INCHIKEY or ID=NAME", err=True)
+                raise typer.Exit(2)
+            pairs.append((cid.strip(), identifier.strip()))
+        return pairs
+
+    reactants, products = split(reactant), split(product)
+    if not reactants and not products:
+        typer.echo("give at least one --reactant or --product", err=True)
+        raise typer.Exit(2)
+    try:
+        found_reactants = ord_evidence.resolve_species(reactants)
+        found_products = ord_evidence.resolve_species(products)
+        ord_evidence.known_components([*found_reactants, *found_products])
+    except ImportError as failure:
+        typer.echo(
+            f"{failure}; install the chemistry extra: pip install 'cheme-as-code[chemistry]'",
+            err=True,
+        )
+        raise typer.Exit(2) from failure
+    except ValueError as failure:
+        typer.echo(f"cannot resolve the species: {failure}", err=True)
+        raise typer.Exit(2) from failure
+    try:
+        result = ord_evidence.ord_search(found_reactants, found_products, route=route, limit=limit)
+    except (HttpError, ValueError) as failure:
+        typer.echo(
+            f"the Open Reaction Database could not be searched: {failure}\n"
+            "This command needs the network; nothing was found or ruled out. Record the search "
+            "with status: unavailable.",
+            err=True,
+        )
+        raise typer.Exit(2) from failure
+    fragment = result.fragment()
+    if as_json:
+        typer.echo(json.dumps({**fragment, "more": result.more}, indent=2, ensure_ascii=False))
+    else:
+        typer.echo(
+            f"# {len(result.sources)} Open Reaction Database record(s)"
+            + (", and more match: raise --limit or name more components" if result.more else "")
+            + ".\n# Candidates for process/reaction-evidence.yaml (CC BY-SA 4.0); nothing was "
+            "written. Evidence to check\n# against the publication, not a model basis."
+        )
+        typer.echo(
+            yaml.safe_dump(fragment, sort_keys=False, allow_unicode=True, width=96), nl=False
+        )
+    if not result.sources:
+        typer.echo("no record of the Open Reaction Database matches", err=True)
+        raise typer.Exit(1)
 
 
 @chemistry_app.command("microkinetics")

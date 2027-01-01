@@ -77,6 +77,26 @@ database, and it does not bundle source documents.
         notes: "service returned 503 twice"}
    ```
 
+   **Open Reaction Database.** For a reaction between defined molecules, above all liquid-phase
+   organic synthesis, also search ORD once the identities are resolved (extra `chemistry`,
+   network):
+
+   ```bash
+   cheme chemistry ord-search -r 'EtOH=CCO' -p 'EtOAc=CCOC(C)=O' --route ESTER --limit 10
+   ```
+
+   It prints candidate `searches`, `sources` and `observations` entries and writes nothing.
+   Copy only the records that are about the route: a product is also matched where it is a
+   by-product or a work-up residue. ORD is mostly laboratory scale and text-mined patents, so
+   expect little on continuous gas-phase or bulk processes; no match rules nothing out.
+   **Its yields are evidence, not the model basis.** The source is `access: abstract`, because
+   only the structured extract was read. Before a number supports `model_basis`, open the patent
+   or paper the record names (step 4) and record that as its own source with its own
+   observation. Then drop the ORD observation, so that one experiment does not count twice.
+   Read `notes` and `missing`: a pressure without (a)/(g), an ee or dr and an impossible
+   percentage are quoted there. If the command reports that the database could not be searched,
+   log the search with `status: unavailable`.
+
 4. **Read the source.** Open each source you will use (a full-text page, the patent's
    description, the article PDF). Record it once under `sources:`, with `doi` (the bare
    `10.xxxx/...`) or `patent` (the publication number with kind code: `US7652167B2`),
@@ -188,4 +208,5 @@ skill.
 
 - `route-selection` (route comparison and the model basis), `reactions` (the model),
   `materials` and `property-retrieval` (identities), `process-design`.
-- `cheme schema reaction-evidence`, `cheme chemistry evidence`, `cheme chemistry kinetics`.
+- `cheme schema reaction-evidence`, `cheme chemistry evidence`, `cheme chemistry kinetics`,
+  `cheme chemistry ord-search`.
