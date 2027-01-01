@@ -3,13 +3,13 @@
 import csv
 import hashlib
 import io
-import os
 import re
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from chemeascode.foundation.userdata import user_cache_dir
 from chemeascode.integrations.http import HttpClient
 
 FILE = "BigSolDBv2.0.csv"
@@ -17,12 +17,13 @@ URL = f"https://zenodo.org/records/15094979/files/{FILE}"
 SHA256 = "879f55f39db977e295c705e304d011d89d6e10da1daaa3f069181108c1de38b0"
 CREDIT = (
     "Krasnov et al., BigSolDB 2.0 https://doi.org/10.5281/zenodo.15094979 "
-    "(CC BY 4.0 https://creativecommons.org/licenses/by/4.0/), converted to kg/kg_solvent"
+    "(CC BY 4.0 https://creativecommons.org/licenses/by/4.0/), "
+    "converted to kg/kg_solvent when possible"
 )
 
 
 def dataset(client: HttpClient) -> str:
-    path = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "chemeascode" / FILE
+    path = user_cache_dir() / FILE
     cached = path.exists()
     data = path.read_bytes() if cached else client.get(URL, timeout_s=90).text.encode()
     if hashlib.sha256(data).hexdigest() != SHA256:
@@ -43,8 +44,9 @@ class Point:
     temperature_K: float
     mole_fraction: float
     mol_L: float | None
-    kg_kg_solvent: float
+    kg_kg_solvent: float | None
     source: str
+    solid_form_label: str | None = None
 
 
 def lookup(data: str, solute: str, solvent: str | None = None) -> dict[str, list[Point]]:
@@ -85,7 +87,9 @@ def lookup(data: str, solute: str, solvent: str | None = None) -> dict[str, list
         x = float(row["Solubility(mole_fraction)"])
         if not 0 < x < 1:
             raise ValueError(f"check mole fraction for {name} in {medium} in {row['Source']}")
-        ratio = x / (1 - x) * MolWt(molecule(smiles)) / MolWt(molecule(row["SMILES_Solvent"]))
+        ratio = None
+        if row["SMILES_Solvent"] != "-":
+            ratio = x / (1 - x) * MolWt(molecule(smiles)) / MolWt(molecule(row["SMILES_Solvent"]))
         groups.setdefault(medium, []).append(
             Point(
                 name,
@@ -96,6 +100,7 @@ def lookup(data: str, solute: str, solvent: str | None = None) -> dict[str, list
                 float(row["Solubility(mol/L)"]) if row["Solubility(mol/L)"] else None,
                 ratio,
                 row["Source"],
+                row.get("solid_form_label") or None,
             )
         )
     if not identities:

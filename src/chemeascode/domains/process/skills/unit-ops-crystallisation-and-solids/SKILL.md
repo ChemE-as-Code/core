@@ -26,11 +26,7 @@ concentration) or that it is unknown. Ask for what is missing; never invent a so
 
 ## Workflow and tools
 
-Screen measured solubilities with `cheme chemistry solubility SOLUTE --json` (BigSolDB,
-chemistry extra). Check the original references and temperature coverage. Use
-`--table --solvent S` for crystalliser points or add `--antisolvent A` for a table at
-shared temperatures. Only neat endpoints are measured. Verify mixture interpolation
-and replace the antisolvent name with the plant component id before use.
+For solvent screening and crystalliser inputs, follow the BigSolDB workflow in `property-retrieval`.
 
 Mostly engineering guidance; crystalliser kinetics, filter and centrifuge rating, dryer sizing and
 mill sizing are not calculated beyond what is listed here. Core's calculations for a solids train

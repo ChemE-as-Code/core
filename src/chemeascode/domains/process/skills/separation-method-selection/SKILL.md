@@ -26,11 +26,7 @@ retrieve the numeric ones (step 2b).
 
 ## Workflow and tools
 
-Screen measured solubilities with `cheme chemistry solubility SOLUTE --json` (BigSolDB,
-chemistry extra). Check the original references and temperature coverage. Use
-`--table --solvent S` for crystalliser points or add `--antisolvent A` for a table at
-shared temperatures. Only neat endpoints are measured. Verify mixture interpolation
-and replace the antisolvent name with the plant component id before use.
+For solvent screening and crystalliser inputs, follow the BigSolDB workflow in `property-retrieval`.
 
 1. Answer Q1-Q7, each with a flag and a one-sentence justification backed by numbers:
    - Q1 solidification: `has_solidification_risk`;

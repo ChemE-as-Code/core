@@ -810,6 +810,7 @@
   },
   "property-retrieval": {
    "SKILL.md": [
+    "48f61d152df97f439eabb9eb0a9db0730a5f78712afc6bc1384ce8093e766127",
     "33f10320913d8ed2b6fbf0f3515f9ef70ebedccc57220c291fe361e7f2118371",
     "188181c13ced5abd866e97bc2e00296839289b7f6e3e267a2382912f1f2716d2",
     "9f6610266f4a7367380e1f8ed2e232f37ade7cee0d5a8b226f1d73de2492492d",
@@ -954,6 +955,7 @@
   },
   "separation-method-selection": {
    "SKILL.md": [
+    "29d2fa3cd66e044fc551bf4478caac67a2ac7e10a8becb61148426629d178e11",
     "79cd1a7baeaa05e2f1a9d9e3c4adec5ebd93126c52b38348f6090db7a9aa289e",
     "5e3621de18ea20842ce11f2d4b64e17612b5df5b24b52819eea82b272ae7ffa7",
     "a0c42b1b924ac3b524e1db22e62e46deb4107f9d0a5bd206c96a3ceeb43dcd65",
@@ -1250,6 +1252,7 @@
   },
   "unit-ops-crystallisation-and-solids": {
    "SKILL.md": [
+    "dd87c02e596f9dfb5a06912d328c5033b4d840ceae1e47c74e8e63ce7deab572",
     "3085b9a20566c342870bf184f9db12a6006394b97734253e5ce80b9e747a188b",
     "fd22523022fb491a1334fd5ddab9f94e53bc375c4f05071af3c8c77a9ee5ff4c",
     "4af4b581f5a44b6d94d61dc73b0c3f5f9add5a6df98588f5e8ce61340f4ea933",

@@ -89,6 +89,9 @@ Minor release, and the first one archived on Zenodo with a DOI.
 
 ### Added
 
+- `cheme chemistry solubility` screens BigSolDB 2.0 measurements and exports crystalliser
+  inputs with one selected reference per solvent. Requires the `chemistry` extra.
+
 - `cheme process simulate --fill --refresh` rewrites the calculated values a successful solve
   returns even where their fingerprints match, e.g. after a DWSIM worker fix or a simulator
   upgrade (ADR 0123, core#601). Given and assumed values stay protected; a plain `--fill` still

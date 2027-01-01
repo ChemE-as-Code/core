@@ -3,16 +3,34 @@
 from chemeascode.integrations.bigsol import CREDIT, Point
 
 
-def fragment(groups: dict[str, list[Point]], solvent: str, antisolvent: str | None) -> dict:
+def fragment(
+    groups: dict[str, list[Point]],
+    solvent: str,
+    antisolvent: str | None,
+    source: str | None = None,
+    antisolvent_source: str | None = None,
+) -> dict:
     columns = []
     names = []
-    for requested in [solvent] + ([antisolvent] if antisolvent is not None else []):
+    requests = [(solvent, source, "--source")]
+    if antisolvent is not None:
+        requests.append((antisolvent, antisolvent_source, "--antisolvent-source"))
+    for requested, selected, option in requests:
         name = next((s for s in groups if s.casefold() == requested.strip().casefold()), None)
         if name is None or name in names:
             raise ValueError(f"choose distinct measured solvents from {', '.join(groups)}")
         names.append(name)
+        candidates = sorted({point.source for point in groups[name]})
+        if selected is None and len(candidates) == 1:
+            selected = candidates[0]
+        if selected not in candidates:
+            raise ValueError(f"for {name} choose {option} from {', '.join(candidates)}")
         column = {}
         for point in groups[name]:
+            if point.source != selected:
+                continue
+            if point.kg_kg_solvent is None:
+                raise ValueError(f"kg/kg_solvent unavailable for {name}, choose another solvent")
             column.setdefault(point.temperature_K, []).append(point)
         columns.append(column)
     temps = sorted(set(columns[0]).intersection(columns[-1]))

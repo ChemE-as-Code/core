@@ -645,6 +645,8 @@ def solubility(
     solute: str,
     solvent: str | None = None,
     antisolvent: str | None = None,
+    source: str | None = None,
+    antisolvent_source: str | None = None,
     table: bool = False,
     as_json: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
@@ -663,15 +665,14 @@ def solubility(
     try:
         if table and not solvent or antisolvent is not None and not table:
             raise ValueError("use --table --solvent S [--antisolvent A]")
-        client = HttpClient(
-            attempts=1,
-            user_agent="ChemE-as-Code-Atlas/1.0 (+https://github.com/ChemE-as-Code/"
-            "process-library; research crawler for an open process library; "
-            "contact via repository issues)",
-        )
+        if source and not table or antisolvent_source and not antisolvent:
+            raise ValueError(
+                "use --source with --table and --antisolvent-source with --antisolvent"
+            )
+        client = HttpClient()
         groups = bigsol.lookup(bigsol.dataset(client), solute, None if antisolvent else solvent)
         if table and solvent:
-            output = fragment(groups, solvent, antisolvent)
+            output = fragment(groups, solvent, antisolvent, source, antisolvent_source)
             typer.echo(json.dumps(output) if as_json else yaml.safe_dump(output, sort_keys=False))
         elif as_json:
             typer.echo(
@@ -693,10 +694,12 @@ def solubility(
             for s, ps in groups.items():
                 typer.echo(f"{ps[0].name} in {s} ({ps[0].temperature_K}–{ps[-1].temperature_K} K)")
                 for p in ps:
+                    ratio = "unavailable" if p.kg_kg_solvent is None else f"{p.kg_kg_solvent:.8g}"
                     typer.echo(
                         f"  {p.temperature_K} K  x={p.mole_fraction}  "
-                        f"{p.mol_L if p.mol_L is not None else 'unavailable'} mol/L  "
-                        f"{p.kg_kg_solvent:.8g} kg/kg_solvent  {p.source}"
+                        f"{p.mol_L if p.mol_L is not None else 'unavailable'} mol/L of solvent  "
+                        f"{ratio} kg/kg_solvent  {p.source}  "
+                        f"solid form={p.solid_form_label or 'unknown'}"
                     )
     except (ValueError, OSError, HttpError) as exc:
         typer.echo(

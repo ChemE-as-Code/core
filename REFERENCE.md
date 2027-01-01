@@ -2078,6 +2078,19 @@ included, with `cheme.version-required` and an upgrade hint before any schema er
   prints it as a `rate:` entry (network). An entry that is a formula and also another
   compound's SMILES (`CO`, `NO`, `O`, `C`) is refused as ambiguous: give a name (`carbon
   monoxide`), an explicit SMILES (`[C-]#[O+]`) or `smiles:CO` for the SMILES reading.
+- **`cheme chemistry solubility SOLUTE [--solvent S] [--json]`** (extra `chemistry`) lists
+  measurements by name, CAS, release SMILES or InChIKey. The first call downloads
+  [Krasnov et al., BigSolDB 2.0](https://doi.org/10.5281/zenodo.15094979)
+  ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) into the user cache.
+  Keep this attribution when reusing results. The command reports mole fraction and
+  mol/L of solvent and converts mole fraction to kg/kg solvent using molecular weights.
+  Missing solvent structures leave kg/kg unavailable (`null` in JSON). Version 2.0 lacks
+  solid form labels. Check the original paper before using a curve.
+  Use `--table --solvent S` for crystalliser YAML or add `--json` for JSON.
+  Add `--antisolvent A` for neat endpoints at two or more shared temperatures.
+  Each column requires kg/kg and one reference. Choose from the listed candidates with
+  `--source DOI` for S and `--antisolvent-source DOI` for A. Replace A with the plant
+  component id and verify mixture interpolation before use.
 - **`cheme chemistry thermo NAME... [--fit LO,HI]`** (extra `props`) prints a component's
   `ideal_gas` entry from chemicals: ATcT formation enthalpy, entropy and Poling's Cp/R (to
   1000 K), or Cp/R fitted to thermo's ideal-gas heat capacity over LO to HI K.
