@@ -9,6 +9,8 @@
   `process/reaction-evidence.yaml` (network, extra `chemistry`, ADR 0127, core#647). It writes
   nothing, and its sources are `access: abstract`: read the publication a record names before its
   numbers support a model.
+- `cheme chemistry solubility` screens BigSolDB 2.0 measurements and exports crystalliser
+  inputs with one selected reference per solvent. Requires the `chemistry` extra.
 
 ### Changed
 

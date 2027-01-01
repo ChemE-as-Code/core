@@ -26,6 +26,8 @@ concentration) or that it is unknown. Ask for what is missing; never invent a so
 
 ## Workflow and tools
 
+For solvent screening and crystalliser inputs, follow the BigSolDB workflow in `property-retrieval`.
+
 Mostly engineering guidance; crystalliser kinetics, filter and centrifuge rating, dryer sizing and
 mill sizing are not calculated beyond what is listed here. Core's calculations for a solids train
 (details in `separation-method-selection`, "specified, solids", and `process-design`):

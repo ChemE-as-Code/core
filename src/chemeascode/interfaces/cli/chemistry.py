@@ -730,3 +730,72 @@ def _basis_line(item) -> str:
     basis = item.model_basis
     kind = basis.kind + (f", {basis.provenance}" if basis.provenance else "")
     return f"model basis: {kind}" + (f" ({basis.note})" if basis.note else "")
+
+
+@chemistry_app.command("solubility")
+def solubility(
+    solute: str,
+    solvent: str | None = None,
+    antisolvent: str | None = None,
+    source: str | None = None,
+    antisolvent_source: str | None = None,
+    table: bool = False,
+    as_json: Annotated[bool, typer.Option("--json")] = False,
+) -> None:
+    """List BigSolDB measurements by name, CAS, release SMILES or InChIKey.
+
+    --table --solvent S emits crystallizer points. Add --antisolvent A for a two-column grid.
+    """
+    from dataclasses import asdict
+
+    import yaml
+
+    from chemeascode.domains.chemistry.solubility import fragment
+    from chemeascode.integrations import bigsol
+    from chemeascode.integrations.http import HttpClient, HttpError
+
+    try:
+        if table and not solvent or antisolvent is not None and not table:
+            raise ValueError("use --table --solvent S [--antisolvent A]")
+        if source and not table or antisolvent_source and not antisolvent:
+            raise ValueError(
+                "use --source with --table and --antisolvent-source with --antisolvent"
+            )
+        client = HttpClient()
+        groups = bigsol.lookup(bigsol.dataset(client), solute, None if antisolvent else solvent)
+        if table and solvent:
+            output = fragment(groups, solvent, antisolvent, source, antisolvent_source)
+            typer.echo(json.dumps(output) if as_json else yaml.safe_dump(output, sort_keys=False))
+        elif as_json:
+            typer.echo(
+                json.dumps(
+                    {
+                        "attribution": bigsol.CREDIT,
+                        "solvents": {
+                            s: {
+                                "range_K": [ps[0].temperature_K, ps[-1].temperature_K],
+                                "points": [asdict(p) for p in ps],
+                            }
+                            for s, ps in groups.items()
+                        },
+                    }
+                )
+            )
+        else:
+            typer.echo(bigsol.CREDIT)
+            for s, ps in groups.items():
+                typer.echo(f"{ps[0].name} in {s} ({ps[0].temperature_K}–{ps[-1].temperature_K} K)")
+                for p in ps:
+                    ratio = "unavailable" if p.kg_kg_solvent is None else f"{p.kg_kg_solvent:.8g}"
+                    typer.echo(
+                        f"  {p.temperature_K} K  x={p.mole_fraction}  "
+                        f"{p.mol_L if p.mol_L is not None else 'unavailable'} mol/L of solvent  "
+                        f"{ratio} kg/kg_solvent  {p.source}  "
+                        f"solid form={p.solid_form_label or 'unknown'}"
+                    )
+    except (ValueError, OSError, HttpError) as exc:
+        typer.echo(
+            f"{bigsol.FILE} cheme.chemistry-solubility {exc}. Check inputs and cache access.",
+            err=True,
+        )
+        raise typer.Exit(1) from exc
