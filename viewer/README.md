@@ -79,15 +79,17 @@ tests, see [REFERENCE.md](REFERENCE.md#static-snapshot-no-server).
 
 ## Citation
 
-The paper is in preparation (working title). Until it appears, please cite:
+The paper is a preprint on arXiv. Please cite:
 
 ```bibtex
 @misc{schweidtmann_cheme_as_code,
   author = {Schweidtmann, Artur M.},
-  title  = {{ChemE-as-Code}: An Open-Source Platform for {AI}-Accelerated Chemical Process Engineering},
-  url    = {https://cheme-as-code.org},
+  title  = {{ChemE-as-Code}: An Open-Source Platform for Agentic {AI} in Chemical Engineering},
   year   = {2026},
-  note   = {in preparation}
+  eprint = {2611.07947},
+  archivePrefix = {arXiv},
+  doi    = {10.48550/arXiv.2611.07947},
+  url    = {https://doi.org/10.48550/arXiv.2611.07947}
 }
 ```
 
