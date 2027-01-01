@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 1.18.0 (2027-01-01)
+
+Minor release, and the first one archived on Zenodo with a DOI.
+
 ### Changed
 
 - The DWSIM worker solves a `distillation_column` with `condenser: none` at the stage count the
