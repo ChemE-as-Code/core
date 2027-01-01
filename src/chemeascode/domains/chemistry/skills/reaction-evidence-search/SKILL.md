@@ -82,7 +82,7 @@ database, and it does not bundle source documents.
    network):
 
    ```bash
-   cheme chemistry ord-search -r EtOH=CCO -p EtOAc=CCOC(C)=O --route ESTER --limit 10
+   cheme chemistry ord-search -r 'EtOH=CCO' -p 'EtOAc=CCOC(C)=O' --route ESTER --limit 10
    ```
 
    It prints candidate `searches`, `sources` and `observations` entries and writes nothing.

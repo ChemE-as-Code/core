@@ -385,6 +385,7 @@ def ord_search(
     try:
         found_reactants = ord_evidence.resolve_species(reactants)
         found_products = ord_evidence.resolve_species(products)
+        ord_evidence.known_components([*found_reactants, *found_products])
     except ImportError as failure:
         typer.echo(
             f"{failure}; install the chemistry extra: pip install 'cheme-as-code[chemistry]'",

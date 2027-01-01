@@ -155,6 +155,7 @@ def ord_search(
     """At most *limit* ORD records with every one of *reactants* and *products*, mapped to
     evidence for the candidate route *route*. Raises
     :class:`~chemeascode.integrations.http.HttpError` when ORD cannot be reached."""
+    known = known_components([*reactants, *products])
     today = today or dt.date.today()
     client = client or HttpClient()
     matches = ord_db.search(
@@ -170,7 +171,6 @@ def ord_search(
         Search(query=query, tool=TOOL, date=today, status="done" if records else "no-results"),
         more=matches.more,
     )
-    known = {_structure(s.smiles): s.id for s in (*reactants, *products)}
     for record in records:
         source, observations = map_record(record, known, route=route, today=today)
         result.sources.append(source)
@@ -183,19 +183,20 @@ def map_record(
     record: ord_db.OrdRecord, known: dict[str, str], *, route: str, today: dt.date
 ) -> tuple[Source, list[Observation]]:
     """The source and the observations (one per outcome; one without values for a record that
-    has no outcome) of *record*. *known*: :func:`_structure` of a component -> its id; any
-    other component goes by the name the record gives it."""
+    has no outcome) of *record*. *known*: :func:`known_components` of the search; any other
+    component goes by the name the record gives it."""
     source = _source(record, today)
     reaction = record.reaction
-    inputs = _Inputs(reaction, known)
+    components = _Components(reaction, known)
+    inputs = _Inputs(reaction, components)
     from_patent = bool(source.patent)
     outcomes = reaction.get("outcomes") or [{}]
     observations = []
     for number, outcome in enumerate(outcomes, 1):
         missing: list[str] = []
-        notes: list[str] = []
+        notes = list(components.notes)
         conditions = _conditions(reaction.get("conditions", {}), inputs, outcome, missing)
-        results = _results(outcome, inputs, known, missing, notes)
+        results = _results(outcome, inputs, components, missing, notes)
         observations.append(
             Observation(
                 id=f"{source.id}-{number}",
@@ -251,28 +252,89 @@ def _source(record: ord_db.OrdRecord, today: dt.date) -> Source:
 # -- components ---------------------------------------------------------------------------------
 
 
-def _structure(smiles: str) -> str:
-    """The InChIKey without its protonation letter: one key for an acid and its anion, as in
-    ORD's own ``same_compound``."""
-    return smiles_identity(smiles)[0][:25]
+def known_components(species: Sequence[Species]) -> dict[str, str]:
+    """The component id of each searched structure, by its InChIKey. ``ValueError`` when two ids
+    share one structure or one id names two: the evidence could not tell them apart."""
+    known: dict[str, str] = {}
+    smiles: dict[str, str] = {}
+    for item in species:
+        key = smiles_identity(item.smiles)[0]
+        if known.setdefault(key, item.id) != item.id:
+            raise ValueError(f"{known[key]} and {item.id} are the same compound ({item.smiles})")
+        if item.id in smiles and smiles_identity(smiles[item.id])[0] != key:
+            raise ValueError(f"{item.id} names two compounds: {smiles[item.id]} and {item.smiles}")
+        smiles[item.id] = item.smiles
+    return known
 
 
-def _component(compound: dict[str, Any], known: dict[str, str]) -> str:
-    """The id of *compound* where the search named it, else its name in the record."""
-    names: dict[str, str] = {}
+def _skeleton(key: str) -> str:
+    """An InChIKey without its protonation letter: one for an acid and its anion."""
+    return key[:25]
+
+
+def _identifiers(compound: dict[str, Any]) -> dict[str, str]:
+    """The first identifier of each type."""
+    found: dict[str, str] = {}
     for identifier in compound.get("identifiers", []):
-        if identifier.get("value"):
-            names.setdefault(identifier.get("type", ""), identifier["value"].strip())
-    keys = [names["INCHI_KEY"][:25]] if "INCHI_KEY" in names else []
+        if identifier.get("value", "").strip():
+            found.setdefault(identifier.get("type", ""), identifier["value"].strip())
+    return found
+
+
+def _inchikey(names: dict[str, str]) -> str:
+    """The InChIKey of a compound's SMILES, else the one recorded; empty without a structure."""
     if "SMILES" in names:
-        # a SMILES RDKit refuses leaves the name
-        with contextlib.suppress(ValueError):
-            keys.append(_structure(names["SMILES"]))
-    for key in keys:
-        if key in known:
-            return known[key]
+        with contextlib.suppress(ValueError):  # a SMILES RDKit refuses
+            return smiles_identity(names["SMILES"])[0]
+    key = names.get("INCHI_KEY", "")
+    return key if INCHIKEY_RE.match(key) else ""
+
+
+class _Components:
+    """The component id of each compound of one record.
+
+    A compound has the id of the searched structure it equals. ORD's ``same_compound`` also
+    matches another protonation state (acetate for acetic acid); that one takes the id only when
+    nothing else could claim it: one searched structure of this skeleton, and one form of it in
+    the record. It is then named in ``notes``. Every other compound goes by its own name."""
+
+    def __init__(self, reaction: dict[str, Any], known: dict[str, str]) -> None:
+        self.known = known
+        self.notes: list[str] = []
+        compounds = [
+            c for item in reaction.get("inputs", {}).values() for c in item.get("components", [])
+        ]
+        compounds += [p for o in reaction.get("outcomes", []) for p in o.get("products", [])]
+        names = [_identifiers(compound) for compound in compounds]
+        structures = {key: n for n in names if (key := _inchikey(n))}
+        self.other_forms: dict[str, str] = {}
+        for key, identifiers in structures.items():
+            if key in known:
+                continue
+            searched = [k for k in known if _skeleton(k) == _skeleton(key)]
+            recorded = [k for k in structures if _skeleton(k) == _skeleton(key)]
+            if len(searched) == len(recorded) == 1:
+                cid = self.other_forms[key] = known[searched[0]]
+                self.notes.append(
+                    f"{cid} is recorded in another protonation state: {_own_name(identifiers)}"
+                )
+
+    def id(self, compound: dict[str, Any]) -> str:
+        names = _identifiers(compound)
+        key = _inchikey(names)
+        found = self.known.get(key) or self.other_forms.get(key)
+        if found:
+            return found
+        name = _own_name(names)
+        if name in self.known.values():
+            # a compound not identified as the searched one must not pass for it by its name
+            return f"{name} [{names.get('SMILES') or key or 'structure not recorded'}]"
+        return name
+
+
+def _own_name(names: dict[str, str]) -> str:
     for kind in ("NAME", "IUPAC_NAME", "SMILES", "CAS_NUMBER", "INCHI_KEY", "INCHI"):
-        if names.get(kind):
+        if kind in names:
             return names[kind]
     return "unnamed"
 
@@ -300,7 +362,7 @@ def _text(value: Value) -> str:
 class _Inputs:
     """The inputs of a record by what they are in the observation's conditions."""
 
-    def __init__(self, reaction: dict[str, Any], known: dict[str, str]) -> None:
+    def __init__(self, reaction: dict[str, Any], components: _Components) -> None:
         self.feed: dict[str, Value] = {}
         self.no_amount: list[str] = []
         self.solvents: list[str] = []
@@ -310,7 +372,7 @@ class _Inputs:
         for item in reaction.get("inputs", {}).values():
             for compound in item.get("components", []):
                 role = compound.get("reaction_role", "UNSPECIFIED")
-                name = _component(compound, known)
+                name = components.id(compound)
                 amount = _amount(compound.get("amount", {}))
                 if compound.get("is_limiting"):
                     limiting.append(name)
@@ -471,7 +533,7 @@ def _time(quantity: dict[str, Any]) -> Value | None:
 def _results(
     outcome: dict[str, Any],
     inputs: _Inputs,
-    known: dict[str, str],
+    components: _Components,
     missing: list[str],
     notes: list[str],
 ) -> dict[str, Any]:
@@ -489,7 +551,7 @@ def _results(
         else:
             notes.append(f"conversion {percent['value']:g} % of a limiting reactant not named")
     for product in outcome.get("products", []):
-        name = _component(product, known)
+        name = components.id(product)
         if product.get("reaction_role") in ("BYPRODUCT", "SIDE_PRODUCT"):
             byproducts.append(name)
         for item in product.get("measurements", []):

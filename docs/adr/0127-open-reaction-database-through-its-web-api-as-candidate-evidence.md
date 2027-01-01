@@ -41,6 +41,10 @@ pandas, pyarrow, protobuf, openpyxl and a recent RDKit.
   in `notes` and named in `missing`: a pressure (ORD does not say absolute or gauge), a
   stereoselectivity (ee, dr), a percentage outside 0 to 100, a conversion without a flagged
   limiting reactant. Fahrenheit, days and yields calculated by text mining are `derived`.
+- **One component id, one compound.** ORD also matches another protonation state (acetate for
+  acetic acid). Such a compound takes the searched id only if no other searched or recorded form
+  could claim it, and `notes` says so; otherwise it keeps the name the record gives it. Two ids
+  for one structure, or one id for two, are refused.
 - **A record is evidence, not a model basis.** Its source is `kind: database` with
   `access: abstract`: the structured extract was read, not the publication. `cheme maturity`
   counts only `full-text` sources, so a number found this way supports a model only after someone

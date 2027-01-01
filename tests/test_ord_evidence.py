@@ -173,6 +173,61 @@ def test_record_maps_to_an_observation_per_outcome(found):
     assert (c.catalyst_loading.value, c.catalyst_loading.uncertainty) == (12.5, 0.1)
 
 
+def _map(inputs, known):
+    """The one observation of a record with *inputs* (name, SMILES, moles), searched by *known*."""
+    components = [
+        {
+            "identifiers": [{"type": "NAME", "value": name}, {"type": "SMILES", "value": smiles}],
+            "amount": {"moles": {"value": moles, "units": "MOLE"}},
+            "reaction_role": "REACTANT",
+        }
+        for name, smiles, moles in inputs
+    ]
+    record = ord_db.OrdRecord("ord-5", "", {"inputs": {"m": {"components": components}}})
+    ids = ord_evidence.known_components([Species(*pair) for pair in known])
+    return ord_evidence.map_record(record, ids, route="EST", today=TODAY)[1][0]
+
+
+ACID, ACETATE = ("acetic acid", "CC(=O)O", 1), ("acetate", "CC(=O)[O-]", 2)
+
+
+@pytest.mark.parametrize(
+    ("inputs", "known", "feed"),
+    [
+        # both forms searched: each keeps its own id, in either order
+        ([ACID, ACETATE], [("HA", "CC(=O)O"), ("A", "CC(=O)[O-]")], {"HA": 1, "A": 2}),
+        ([ACID, ACETATE], [("A", "CC(=O)[O-]"), ("HA", "CC(=O)O")], {"HA": 1, "A": 2}),
+        # one searched, both recorded: only the same structure has the id
+        ([ACETATE, ACID], [("HA", "CC(=O)O")], {"acetate": 2, "HA": 1}),
+        # the other form's own name is the searched id
+        ([ACETATE, ACID], [("acetate", "CC(=O)O")], {"acetate [CC(=O)[O-]]": 2, "acetate": 1}),
+        # two other forms recorded, or two searched: no form can claim the id
+        (
+            [("dihydrogen", "OP(=O)(O)[O-]", 1), ("hydrogen", "OP(=O)([O-])[O-]", 2)],
+            [("PA", "OP(=O)(O)O")],
+            {"dihydrogen": 1, "hydrogen": 2},
+        ),
+        (
+            [("dihydrogen", "OP(=O)(O)[O-]", 1)],
+            [("PA", "OP(=O)(O)O"), ("P", "[O-]P(=O)([O-])[O-]")],
+            {"dihydrogen": 1},
+        ),
+    ],
+)
+def test_protonation_states_do_not_share_an_id(inputs, known, feed):
+    obs = _map(inputs, known)
+    assert {name: value.value for name, value in obs.conditions.feed.items()} == feed
+    assert all(value.note == "" for value in obs.conditions.feed.values())
+    assert "protonation" not in obs.notes
+
+
+def test_a_lone_other_protonation_state_takes_the_id_and_is_noted(found):
+    obs = _map([ACETATE], [("HA", "CC(=O)O")])
+    assert obs.conditions.feed["HA"].value == 2
+    assert obs.notes == "HA is recorded in another protonation state: acetate"
+    assert "HOAc is recorded in another protonation state: acetate" in _observation(found, 1).notes
+
+
 def test_units(found):
     first, second = _observation(found, 1).conditions, _observation(found, 1, 2).conditions
     assert (first.temperature.value, first.temperature.unit) == (350.5, "K")
@@ -312,11 +367,21 @@ def test_command_offline_says_so(transport):
     assert "needs the network" in result.stderr and "status: unavailable" in result.stderr
 
 
-@pytest.mark.parametrize("args", [[], ["-r", "ethanol"], ["-r", "CO=CO"]])
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],
+        ["-r", "ethanol"],
+        ["-r", "CO=CO"],
+        ["-r", "A=CCO", "-r", "B=OCC"],
+        ["-r", "A=CCO", "-p", "A=CCOC(C)=O"],
+    ],
+)
 def test_command_refuses_a_query_it_cannot_read(transport, args):
     transport(_offline)
     result = CliRunner().invoke(app, ["chemistry", "ord-search", *args])
     assert result.exit_code == 2 and result.stderr.strip()
+    assert "could not be searched" not in result.stderr  # refused before any request
 
 
 @pytest.mark.skipif(
