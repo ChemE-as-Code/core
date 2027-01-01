@@ -1,10 +1,11 @@
 name: merge dependabot updates
 
 # Once a day, merges the open Dependabot pull requests that
-#   - hold only minor and patch updates (read from Dependabot's commit metadata),
+#   - hold only minor and patch updates, or major updates of development dependencies (read
+#     from Dependabot's commit metadata),
 #   - have only commits signed and written by Dependabot,
 #   - have every check finished and green, with at least one test job among them.
-# Everything else stays open for a person: major updates, red pull requests, and updates of
+# Everything else stays open for a person: other major updates, red pull requests, and updates of
 # .github/workflows, which the workflow token may not merge.
 #
 # A daily job rather than GitHub's auto-merge: that one waits only for *required* checks, and
@@ -32,7 +33,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - name: Merge green minor and patch updates
+      - name: Merge green updates
         shell: bash
         run: |
           set -euo pipefail
@@ -43,10 +44,15 @@ jobs:
               skip "a commit is not Dependabot's"; continue
             fi
             messages=$(jq -r '.[].commit.message' <<<"$commits")
-            deps=$(grep -c '^- dependency-name:' <<<"$messages" || true)
-            small=$(grep -cE '^ +update-type: version-update:semver-(minor|patch)$' <<<"$messages" || true)
-            if [ "$deps" -eq 0 ] || [ "$deps" -ne "$small" ]; then
-              skip "not only minor and patch updates"; continue
+            # One block per dependency; each must be a minor or patch update, or a development dependency
+            if ! awk '
+              function check() { if (name && !(small || (major && dev))) bad = 1 }
+              /^- dependency-name:/ { check(); name = 1; n++; small = major = dev = 0 }
+              /^ +dependency-type: direct:development$/ { dev = 1 }
+              /^ +update-type: version-update:semver-(minor|patch)$/ { small = 1 }
+              /^ +update-type: version-update:semver-major$/ { major = 1 }
+              END { check(); exit (bad || !n) }' <<<"$messages"; then
+              skip "a major update of a package that users depend on"; continue
             fi
             if gh api --paginate "repos/$GH_REPO/pulls/$pr/files?per_page=100" --jq '.[].filename' | grep '^\.github/workflows/' >/dev/null; then
               skip "changes a workflow"; continue
