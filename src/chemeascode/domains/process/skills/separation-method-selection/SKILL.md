@@ -26,6 +26,8 @@ retrieve the numeric ones (step 2b).
 
 ## Workflow and tools
 
+For solvent screening and crystalliser inputs, follow the BigSolDB workflow in `property-retrieval`.
+
 1. Answer Q1-Q7, each with a flag and a one-sentence justification backed by numbers:
    - Q1 solidification: `has_solidification_risk`;
    - Q2 non-condensables: `has_non_condensable`;
