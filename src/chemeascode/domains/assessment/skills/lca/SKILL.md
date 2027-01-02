@@ -46,9 +46,11 @@ gate `lca` fails.
     the utility kinds electricity and steam (both proxies). USLCI is no open database: its
     records carry the NREL Data Use Disclaimer, so never copy them or inventories derived from
     them into the repository or a CC BY download. Results on it may be published only with
-    the citation and a person's `publication:` decision; the bw2io import of release
-    1.2025-06.0 does not work yet (docs/framework/lca.md of cheme-as-code, "USLCI"). Tell the
-    user so; do not patch the data to force an import.
+    the citation and a person's `publication:` decision. `cheme assess lca-import uslci
+    --download` (or `--files DIR` with the two zips) brings release 1.2025-06.0 with its
+    electricity library into the Brightway project (docs/framework/lca.md of cheme-as-code,
+    "USLCI"). It imports no characterisation method. When it refuses the files, report its
+    findings; do not patch the data to force an import.
 - Construction: `estimate/mto.csv` (skill `mto-estimate`) and `dimensions.weight` of the
   equipment, plus `operation: {hours_per_year, life_years}` from the design basis.
 

@@ -1248,8 +1248,8 @@ bd.projects.set_current("asu-1")
 bi.import_ecoinvent_release("3.10", "cutoff", "<user>", "<password>")  # ecoinvent licence
 ```
 
-bw2io is not part of the extra: install it next to it (`pip install bw2io`). For USLCI, see
-[USLCI](#uslci) below.
+bw2io is not part of the extra: install it next to it (`pip install bw2io`). USLCI needs no
+bw2io: `cheme assess lca-import uslci` imports it ([USLCI](#uslci) below).
 
 `cheme assess lca-search "electricity medium voltage" --database ecoinvent-3.10-cutoff`
 prints `activity:` mappings ready to paste into `lca/lca.yaml`.
@@ -1363,63 +1363,75 @@ exchange, amount, factor or result.
   terms: the 4 thinkstep GaBi LCI results ("remains property of thinkstep AG"), the 6 under
   the Open Government Licence Canada and the 31 marked `isCopyrightProtected` (38 processes).
   `tests/test_uslci_profile.py` checks the names against the release.
-- The location is the location's name, as bw2io's JSON-LD importer writes it. It also tells
-  the process from the product node of the same name, which has none. Such names are no
+- The location is the location's name, as `cheme assess lca-import` writes it. Such names are no
   location codes, so a study with `location: US` gets the warning `cheme.lca-geography` for
   them.
 - A plant created before the profile existed copies it from the project template (the
   `lca/mapping-profiles/` folder of ChemE-as-Code/project-template), or from a `cheme init` of
   an empty folder.
 
-**Getting USLCI.** Each user downloads the release from the Federal LCA Commons (the USLCI
-repository, or `downloads/` of FLCAC-admin/uslci-content on GitHub). Release 1.2025-06.0 is
-the newest one published as openLCA JSON-LD (`uslci_fy25_q2_01_olca2_4_1_elci_lib_json_ld.zip`).
-All later releases are published as `.zolca` only, an openLCA database. The release depends
-on the openLCA library `U.S._electricity_baseline_v1.2025-06.0`
-(`U.S._electricity_baseline_v1.2025-06.0.zip`, a separate download, in openLCA's library
-format: matrices and metadata). The library holds the grid electricity processes, among them
-the one the profile names, and unit groups that USLCI's exchanges use. The JSON-LD zip
-holds neither.
+**Importing USLCI.** Each user imports the release into the Brightway project their study uses
+(extra `lca`; ADR 0133):
 
-- **openLCA.** Import the release into openLCA 2 (it was exported with openLCA 2.4.1) with
-  its library; openLCA links the two. cheme-as-code does not read an openLCA database.
-- **Brightway, through bw2io.** This route is not working yet; core#658 tracks a working
-  import. Checked on 2027-01-02 with bw2io 0.9.17 (the newest release) and bw2data 4.8; the
-  failure is in bw2io and does not depend on the bw2calc version:
+```
+cheme assess lca-import uslci --download                # or: --files <folder with the two zips>
+cheme assess lca-search "Steam, purchased by containerboard mills" --database uslci-1.2025-06.0
+```
 
-  ```python
-  import bw2data as bd
-  from bw2io.importers.json_ld import JSONLDImporter  # bw2io does not export it at the top
+- The project is `brightway.project` of `lca/lca.yaml`, or `--project`; it is created when there
+  is none. `--download` fetches two files of FLCAC-admin/uslci-content on GitHub to the user
+  cache directory: the release, `uslci_fy25_q2_01_olca2_4_1_elci_lib_json_ld.zip`, and the openLCA
+  library it links to, `U.S._electricity_baseline_v1.2025-06.0.zip`, which holds the grid
+  electricity. Either way their size and SHA-256 must be those of the pinned release. Release
+  1.2025-06.0 is the newest one published as openLCA JSON-LD; later ones are `.zolca` only, which
+  cheme-as-code does not read.
+- The import writes the database `uslci-1.2025-06.0` with the processes of both files, and
+  `uslci-1.2025-06.0-biosphere` with their elementary flows (FEDEFL) by UUID. It records
+  `provider: USLCI` and `version: 1.2025-06.0`, which `brightway.expect` checks. Databases that
+  are there already are refused without `--replace`. Replacing them gives their nodes new ids, so
+  write the characterisation methods that refer to them again.
+- **No characterisation method is imported.** An ecoinvent or EF method of the project
+  characterises none of these flows. Write one on the flows of `uslci-1.2025-06.0-biosphere`
+  (`bd.Method(...).write([(("uslci-1.2025-06.0-biosphere", "<flow UUID>"), factor), ...])`) from
+  a method published for FEDEFL flows, and name it in `brightway.categories`.
+- **No value is changed.** The import converts units, signs and the format, and applies the
+  allocation the data specify. Whatever does not resolve (a provider, flow, unit, location,
+  allocation factor) stops it with a list, and nothing is written. Do not edit the data to get
+  past that: a changed inventory is a modified USLCI, which the Data Use Disclaimer asks you to
+  identify and document.
 
-  bd.projects.set_current("<project>")
-  importer = JSONLDImporter("<the unzipped folder>", "uslci-1.2025-06.0")  # a folder, not a zip
-  importer.apply_strategies()
-  ```
+How the data are converted:
 
-  On release 1.2025-06.0, `apply_strategies()` stops in its first strategy,
-  `json_ld_allocate_datasets`, with `KeyError: 'input'`. bw2io reads the exchange fields of
-  olca-schema 1, and the release is olca-schema 2. Giving the exchanges their old field names
-  does not get past it either. One process's default allocation is `NO_ALLOCATION` although
-  it has allocation factors. Exchanges use units whose unit groups only the library holds.
-  Then `json_ld_add_activity_unit` fails on a process without exactly one product output.
-  And the exchanges that take electricity from the library stay unlinked in any case.
-  `drop_unlinked()` would take the grid electricity out of every USLCI process that uses it,
-  without a word. Do not edit the data to force an import. A changed inventory is a modified
-  USLCI, which the Data Use Disclaimer asks you to identify and document, and it is no longer
-  the release the profile names.
+| in the release | in Brightway |
+|---|---|
+| a process | an activity per unit of its reference flow, in the flow's reference unit; code: the process UUID |
+| several products | one activity per product, by the process's default allocation method and its factors; code: `<process UUID>_<flow UUID>`. Without usable factors: an error |
+| several products, default `NO_ALLOCATION` | not split; the other product is a cut-off (one process, named in a warning) |
+| a waste treatment | the activity produces -1 of the waste; the process that makes the waste has a negative technosphere exchange (as ecoinvent 3) |
+| an avoided product | a negative technosphere exchange, marked `avoided product` |
+| a product or waste exchange without a provider | a cut-off: a biosphere exchange with a node of type `inventory indicator`, categories `cut-off`, in the biosphere database. It has no upstream burden, and an inventory lists it |
+| an elementary flow | positive in its own direction (a resource taken, an emission released). Categories `air`, `water`, `soil` ("ground" in FEDEFL) or `natural resource`; `olca category` keeps the original |
+| an exchange's location | kept as `location` of the exchange. **Characterisation is not regionalised**: the same factor applies everywhere |
+| an LCI result | imported as it is |
+| a library process | its inputs and flows from the library's matrices `A.npz` and `B.npz`: its JSON-LD holds the reference flow only |
+| lognormal, normal, triangular, uniform uncertainty | Brightway's fields. A distribution of no width or with contradictory bounds is not set; `olca uncertainty` keeps it |
 
-  Once an import succeeds (a bw2io that reads olca-schema 2 and its library, or a conversion
-  through openLCA; neither is verified yet), write the database as `uslci-1.2025-06.0`, with
-  the library's processes in it. Record its identity, then look up the profile's names:
+The import prints what a user should know of this release:
 
-  ```python
-  bd.databases["uslci-1.2025-06.0"].update({"provider": "USLCI", "version": "1.2025-06.0"})
-  bd.databases.flush()
-  ```
+- One exchange (steel scrap of "Galvanized steel coil, coated, at plant") names a provider that
+  does not make the flow. It is kept as a cut-off.
+- The causal factors of one ethanol process give its wastewater treatment to none of its
+  products. They are applied as published.
+- Four library processes have no input and no flow, so they carry no burden.
+- The library's 45,101 lognormal parameters do not fit its amounts: for 98.5% of them the mean of
+  the distribution is 3600 times the amount per MJ, as if they were per MWh. They are kept in
+  `olca uncertainty` and not set as distributions.
 
-  Then run `cheme assess lca-search "Steam, purchased by containerboard mills" --database
-  uslci-1.2025-06.0`. An activity the project lacks is the error
-  `cheme.lca-activity-missing` on its flow, never a zero.
+An activity the project lacks is the error `cheme.lca-activity-missing` on its flow, never a zero.
+openLCA 2 reads the two files as well, but cheme-as-code does not read an openLCA database.
+bw2data 4.8 cannot process a database again that has a location with a parenthesis, such as
+"United States of America (the)" (it evaluates the name as Python). So do not edit
+`uslci-1.2025-06.0` in place: import it again with `--replace`.
 
 **Selecting the profile.** With `backend: brightway`:
 

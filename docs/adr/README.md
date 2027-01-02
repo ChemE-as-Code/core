@@ -181,3 +181,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0131](0131-uslci-as-a-names-only-profile-in-the-project-template.md) | USLCI as a names-only provider profile in the project template | Accepted | 2027-01-02 |
 | [0132](0132-a-stable-python-api-for-init-and-validate.md) | A stable Python API for init and validate, `chemeascode.api` | Proposed | 2027-01-02 |
 | [0133](0133-allow-a-pydexpi-range-lock-one-version.md) | Allow a range of pyDEXPI versions, lock and test one | Accepted | 2027-01-02 |
+| [0133](0133-uslci-imported-from-olca-schema-2-by-core-itself.md) | USLCI imported from olca-schema 2 by core itself | Accepted | 2027-01-02 |
