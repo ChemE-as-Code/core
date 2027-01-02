@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- `cheme process simulate --fill` no longer writes a composition of all zeros on an outlet
+  without flow (cumene-1's S28 and S29), which `cheme validate` rejected as
+  `cheme.process-composition-sum`. A stream whose simulated flow is 0 (at most 1e-12 kg/s), or
+  whose fractions are not finite or sum to 0, gets its zero flow but no composition, and a
+  composition already in the flowsheet stays (core#654).
+
 ### Added
 
 - `cheme chemistry thermoml` reads measured properties from local XML or the NIST ThermoML
@@ -24,6 +32,10 @@
 
 ### Changed
 
+- The simulation fingerprint of user-defined compounds no longer depends on the platform: the
+  fitted ideal-gas Cp coefficients are quantised to 1e-12 of their largest term and the fit's
+  deviation is stated as "below 1e-9" when it is noise (ADR 0130, core#653). Plants with
+  user-defined compounds get a new fingerprint and are re-recorded at the next library pin bump.
 - The viewer uses three.js 0.188, whose ambient lights now also reflect on surfaces: the layout
   view's default look is slightly paler, and the realistic look brighter and less blue in the
   shade. three removed the ambient occlusion pass of the studio and realistic looks; the viewer

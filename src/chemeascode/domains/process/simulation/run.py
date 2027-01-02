@@ -32,6 +32,7 @@ temperatures and pressures written here.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
@@ -633,7 +634,10 @@ def _values(
                 "specs without re-closing the rest): review the unit's specs; the BFD/PFD "
                 "export checks fractions to 1e-6",
             )
-        if fractions and names:
+        # a composition of nothing is undefined (core#654): an outlet without flow, or fractions
+        # that are not finite or sum to 0, gets none, and one already in the flowsheet stays
+        empty = not math.isfinite(total) or total <= 0.0
+        if fractions and names and not idle and not empty:
             values[(sid, "composition")] = CompositionValue(
                 basis="mole_fraction",
                 values=_fractions({n: fractions.get(n, 0.0) for n in names}),

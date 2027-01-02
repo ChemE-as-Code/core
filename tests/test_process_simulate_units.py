@@ -850,3 +850,34 @@ def test_a_flash_is_declared_adiabatic_without_a_temperature_or_pressure(tmp_pat
         assert "temperature_K" not in _unit(t.model, "V1")["spec"]
     else:
         assert any(error in m for m in _errors(t)), _errors(t)
+
+
+def test_quantised_polynomial_drops_fit_noise_and_is_stable():
+    """ADR 0130: a term below 1e-12 of the largest term is exactly 0.0, and a relative
+    perturbation of 1e-15 or a quartic of noise changes nothing."""
+    from chemeascode.integrations.thermo import quantised_polynomial
+
+    joback = [-61680.0094853712, 757.8000777148031, -0.42700003654879337, 8.080003086635018e-05]
+    clean = quantised_polynomial([*joback, 0.0], 1000.0)
+    assert clean[4] == 0.0
+    for noise in (1.9e-20, -9.5e-21, 6.4e-21):
+        assert quantised_polynomial([*joback, noise], 1000.0) == clean
+    for factor in (1 + 1e-15, 1 - 1e-15):
+        assert quantised_polynomial([a * factor for a in joback] + [1e-20], 1000.0) == clean
+    real = [31676.35653743022, 92.65138273742119, 0.2753475641815206, -3.886578921858864e-4, 1.5e-7]
+    assert all(q != 0.0 for q in quantised_polynomial(real, 1000.0))  # real terms are kept
+    assert quantised_polynomial([0.0] * 5, 1000.0) == [0.0] * 5
+
+
+def test_joback_compound_cp_is_platform_stable():
+    pytest.importorskip("chemicals")
+    pytest.importorskip("thermo")
+    from chemeascode.integrations.thermo import _stated_deviation, simulation_compound
+
+    cp = simulation_compound("108-91-8")["ideal_gas_cp"]  # cyclohexylamine, Joback
+    assert cp["coefficients"][4] == 0.0
+    assert cp["source"].endswith("(largest deviation below 1e-9)")
+    assert _stated_deviation(2.6e-15) == _stated_deviation(4.1e-15)
+    assert _stated_deviation(0.0057) == "0.0057"
+    trc = simulation_compound("67-64-1")["ideal_gas_cp"]  # acetone, TRC: a real quartic
+    assert trc["coefficients"][4] != 0.0 and trc["source"].endswith("(largest deviation 0.0057)")

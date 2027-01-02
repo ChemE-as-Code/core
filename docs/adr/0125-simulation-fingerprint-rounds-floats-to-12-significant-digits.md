@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-28
+- **Amended by:** [0130](0130-polynomial-fits-are-quantised-before-fingerprinting.md) (fitted Cp coefficients are quantised before the fingerprint)
 
 ## Context
 
