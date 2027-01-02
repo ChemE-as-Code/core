@@ -171,6 +171,31 @@ def critical_constants(identifier: str) -> dict[str, Any]:
 _ANTOINE_METHODS = ("ANTOINE_POLING", "ANTOINE_WEBBOOK", "LANDOLT")
 
 
+#: Resolution of a fitted polynomial's terms, relative to its largest term (ADR 0130).
+POLYNOMIAL_RESOLUTION = 1e-12
+
+
+def quantised_polynomial(coefficients: list[float], t_max: float) -> list[float]:
+    """*coefficients* (``sum a_k T^k``, up to *t_max* K) with each term ``a_k T_max^k`` kept to
+    :data:`POLYNOMIAL_RESOLUTION` times the largest term: a coefficient below that resolution
+    becomes exactly 0.0 (a quartic term of a fit to Joback's cubic is fit noise, different per
+    platform), the others are multiples of their step, written with 12 significant digits."""
+    scale = max(abs(a) * t_max**k for k, a in enumerate(coefficients))
+    if not scale > 0.0:
+        return [float(a) for a in coefficients]
+    result = []
+    for k, a in enumerate(coefficients):
+        step = POLYNOMIAL_RESOLUTION * scale / t_max**k
+        result.append(float(f"{round(a / step) * step:.12g}") + 0.0)
+    return result
+
+
+def _stated_deviation(deviation: float) -> str:
+    """The fit's largest relative deviation as the source text states it: below 1e-9 it is
+    rounding noise of the least-squares solve (it differs between platforms), so not a number."""
+    return "below 1e-9" if deviation < 1e-9 else f"{deviation:.2g}"
+
+
 @functools.cache
 def simulation_compound(cas: str) -> dict[str, Any]:
     """The pure-component constants a simulator needs to register *cas* as a user-defined
@@ -245,10 +270,12 @@ def simulation_compound(cas: str) -> dict[str, Any]:
         cp = None
     if cp is not None:
         found["ideal_gas_cp"] = {
-            "coefficients": [8314.462618 * a for a in cp["cp_R"]],
+            "coefficients": quantised_polynomial(
+                [8314.462618 * a for a in cp["cp_R"]], cp["range"][1]
+            ),
             "range": list(cp["range"]),
             "source": f"thermo: ideal-gas Cp {cp['method']}, fitted as a quartic in T "
-            f"(largest deviation {cp['max_deviation']:.2g})",
+            f"(largest deviation {_stated_deviation(cp['max_deviation'])})",
         }
     if cas in psat.Psat_data_Perrys2_8.index:
         row = psat.Psat_data_Perrys2_8.loc[cas]
