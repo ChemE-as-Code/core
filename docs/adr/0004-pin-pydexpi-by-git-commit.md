@@ -1,6 +1,7 @@
 # 0004. Pin pyDEXPI as a git dependency by commit
 
-- **Status:** Accepted; amended 2026-11-02 (pyDEXPI 2.1.0 is public, pinned exactly from PyPI)
+- **Status:** Superseded by [0133](0133-allow-a-pydexpi-range-lock-one-version.md); amended
+  2026-11-02 (pyDEXPI 2.1.0 is public, pinned exactly from PyPI)
 - **Date:** 2026-10-22
 
 ## Context

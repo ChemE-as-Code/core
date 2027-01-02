@@ -38,6 +38,21 @@ jobs:
           uv build --out-dir /tmp/dist
           ! unzip -l /tmp/dist/*.whl | grep -E ' (viewer|agent-cli)/'
           ! tar -tzf /tmp/dist/*.tar.gz | grep -E '^[^/]+/(viewer|agent-cli)/'
+  pydexpi-oldest:
+    # The suite on the oldest pyDEXPI pyproject.toml allows (ADR 0133); `test` runs it on the
+    # locked one. Raise this version together with the lower bound in pyproject.toml.
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.12"
+      - run: uv sync --locked --all-extras
+      - run: uv pip install 'pydexpi[yaml]==2.3.0'
+      # --no-sync: `uv run` would otherwise put the locked pyDEXPI back
+      - run: uv run --no-sync python -c "import importlib.metadata as m; assert m.version('pydexpi') == '2.3.0'"
+      - run: uv run --no-sync pytest -n auto
   docs:
     # Builds the documentation site (mkdocs.yml) and keeps it as an artifact. No deployment.
     runs-on: ubuntu-latest
