@@ -338,6 +338,60 @@ def test_a_simulated_composition_that_does_not_close_is_reported(plant):
     ]
 
 
+def test_an_outlet_without_flow_gets_no_composition(plant):
+    """core#654: cumene-1's vapour outlets S28/S29 carry no flow at design, DWSIM returns
+    all-zero (or no) fractions, and --fill wrote a composition of zeros that validate rejects
+    (cheme.process-composition-sum). A composition of nothing is undefined: none is written, the
+    flow 0 still is, an existing composition stays, and check is then clean."""
+
+    def drained(model, save=None, **kw):
+        out = fake(model, save, **kw)
+        out["streams"]["S5"]["mass_flow_kg_s"] = 0.0
+        out["streams"]["S5"]["mole_fractions"] = dict.fromkeys(AIR, 0.0)
+        return out
+
+    process, _ = load_process(plant.root)
+    result = run(plant, process, "design", write=True, solver=drained)
+    assert not [f for f in result.findings if f.level in ("error", "warning")]
+    s5 = _state(plant, "S5")
+    assert s5["flow"]["value"] == 0.0 and "composition" not in s5
+    assert "composition" in _state(plant, "S4")
+    record = json.loads((plant.root / "process/simulation-run.json").read_text(encoding="utf-8"))
+    shown = next(s for s in record["cases"]["design"]["streams"] if s["id"] == "S5")
+    assert shown["values"]["flow"]["value"] == 0.0 and "composition" not in shown["values"]
+    process, _ = load_process(plant.root)
+    check = run(plant, process, "design", write=False, solver=drained)
+    assert not [f for f in check.findings if f.level != "info" or "not-filled" in f.rule]
+
+    # fractions that sum to 0 without a zero flow are not written either
+    def nothing(model, save=None, **kw):
+        out = fake(model, save, **kw)
+        out["streams"]["S5"]["mole_fractions"] = dict.fromkeys(AIR, 0.0)
+        return out
+
+    process, _ = load_process(plant.root)
+    run(plant, process, "design", write=True, refresh=True, solver=nothing)
+    assert "composition" not in _state(plant, "S5")
+
+
+def test_an_outlet_without_flow_keeps_its_composition(plant):
+    process, _ = load_process(plant.root)
+    run(plant, process, "design", write=True, solver=fake)
+    kept = _state(plant, "S5")["composition"]
+    assert kept["values"] == AIR
+
+    def drained(model, save=None, **kw):
+        out = fake(model, save, **kw)
+        out["streams"]["S5"]["mass_flow_kg_s"] = 0.0
+        out["streams"]["S5"]["mole_fractions"] = dict.fromkeys(AIR, 0.0)
+        return out
+
+    process, _ = load_process(plant.root)
+    run(plant, process, "design", write=True, refresh=True, solver=drained)
+    assert _state(plant, "S5")["composition"] == kept
+    assert _state(plant, "S5")["flow"]["value"] == 0.0
+
+
 @pytest.mark.parametrize("entering", [True, False])
 def test_duty_is_written_only_in_its_streams_direction(plant, entering):
     """E1 as a heater (either direction) with an energy stream W2: the stand-in solver gives it

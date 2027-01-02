@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Fixed
+
+- `cheme process simulate --fill` no longer writes a composition of all zeros on an outlet
+  without flow (cumene-1's S28 and S29), which `cheme validate` rejected as
+  `cheme.process-composition-sum`. A stream whose simulated flow is 0 (at most 1e-12 kg/s), or
+  whose fractions are not finite or sum to 0, gets its zero flow but no composition, and a
+  composition already in the flowsheet stays (core#654).
+
 ### Added
 
 - `cheme chemistry thermoml` reads measured properties from local XML or the NIST ThermoML
