@@ -2,9 +2,10 @@
 
 The profile names USLCI activities only. ``tests/data/uslci-1.2025-06.0-names.yaml`` holds what
 was read from the release for them (names, UUIDs, locations, units, terms), and the processes
-no profile may name for their terms. The last test checks that file against the release itself
-when ``CHEME_USLCI_JSONLD`` names its JSON-LD zip and ``CHEME_USLCI_LIBRARY`` the zip of its
-electricity library; it is skipped otherwise. Neither download is committed.
+no profile may name for their terms. The last two tests check that file against the release
+itself, and import the release into a temporary Brightway project (ADR 0133), when
+``CHEME_USLCI_JSONLD`` names its JSON-LD zip and ``CHEME_USLCI_LIBRARY`` the zip of its
+electricity library; they are skipped otherwise. Neither download is committed.
 """
 
 from __future__ import annotations
@@ -13,6 +14,8 @@ import io
 import json
 import os
 import re
+import subprocess
+import sys
 import typing
 import zipfile
 from pathlib import Path
@@ -63,8 +66,7 @@ def test_each_entry_names_a_process_of_the_release_by_its_uuid() -> None:
         assert len(found) == 1 and f"USLCI {RELEASE}" in entry.source, entry.source
         record = NAMES["processes"][found[0]]
         assert entry.activity.name == record["name"]
-        # bw2io's JSON-LD importer writes the location's name; it tells the process from the
-        # product node of the same name, which has none
+        # cheme assess lca-import writes the location's name
         assert entry.activity.location == record["location"]
         assert entry.activity.reference_product is None
         # a utility feed is counted in kWh: its activity must be per a unit of energy
@@ -174,3 +176,89 @@ def test_the_names_agree_with_the_release() -> None:
             "restrictions": doc.get("restrictionsDescription"),
             "copyright": bool(doc.get("isCopyrightProtected")),
         } == record
+
+
+#: Scores the profile's entries and compares the inventory of its electricity with the one the
+#: library publishes for it (a column of M, by row of B).
+CHECK = """
+import io, json, sys, zipfile
+import numpy as np
+import bw2calc as bc
+import bw2data as bd
+from chemeascode.integrations import brightway as bw
+from chemeascode.integrations.olca import Archive, _index
+
+name, process, library = sys.argv[1], sys.argv[2], sys.argv[3]
+with zipfile.ZipFile(library) as held:
+    m = np.load(io.BytesIO(held.read("M.npy")), allow_pickle=False)
+with open(library, "rb") as file, Archive(file.read(), "library") as held:
+    products, flows = (_index(held, f"index_{x}.bin", x == "A") for x in "AB")
+bd.projects.set_current("uslci")
+flow = {n["code"]: n for n in bd.Database(f"{name}-biosphere")}
+lca = bc.LCA({bd.get_node(database=name, code=process).id: 1})
+lca.lci()
+amounts = np.asarray(lca.inventory.sum(axis=1)).ravel()
+rows = lca.dicts.biosphere
+column = [e.process for e in products].index(process)
+want = {}
+for entry, value in zip(flows, m[:, column], strict=True):
+    node = flow[entry.flow]
+    inward = node["type"] == "natural resource" or tuple(node["categories"]) == (
+        "cut-off", "product")
+    want[entry.flow] = want.get(entry.flow, 0.0) + (-value if inward else value)
+got = np.array([amounts[rows[flow[c].id]] if flow[c].id in rows else 0.0 for c in want])
+want = np.array(list(want.values()))
+entries = {i: bw.ActivityRef(name, *e) for i, e in enumerate(json.loads(sys.argv[4]))}
+method = bd.Method(("carbon dioxide",))
+method.register(unit="kg")
+method.write([
+    (n.key, 1.0) for n in flow.values()
+    if n["name"] == "Carbon dioxide" and n["type"] == "emission"
+])
+scores = bw.unit_scores("uslci", [("carbon dioxide",)], entries, {})
+print("RESULT" + json.dumps({
+    "problems": scores.problems,
+    "scores": [[unit, *values.values()] for unit, values in scores.found.values()],
+    "flows": int((want != 0).sum()),
+    "agree": bool(np.allclose(got, want, rtol=1e-6, atol=1e-11)),
+}))
+"""
+
+
+@pytest.mark.skipif(
+    not (JSONLD and LIBRARY), reason="CHEME_USLCI_JSONLD and CHEME_USLCI_LIBRARY name no zips"
+)
+def test_the_import_of_the_release_holds_both_entries(tmp_path: Path) -> None:
+    from chemeascode.integrations import brightway, uslci
+
+    if not brightway.available():
+        pytest.skip("extra lca (bw2data, bw2calc) not installed")
+    release = uslci.RELEASES[RELEASE]
+    for given, file in zip((JSONLD, LIBRARY), release.files, strict=True):
+        (tmp_path / file.name).write_bytes(Path(given).read_bytes())
+    (tmp_path / "bw").mkdir()
+
+    def python(*args: str) -> str:
+        done = subprocess.run(
+            [sys.executable, *args],
+            env={**os.environ, "BRIGHTWAY2_DIR": str(tmp_path / "bw")},
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert done.returncode == 0, done.stderr
+        return done.stdout
+
+    command = ["assess", "lca-import", "uslci", "--project", "uslci", "--files", str(tmp_path)]
+    output = python("-m", "chemeascode", *command)
+    print(output)
+    assert "1733 processes, 1854 activities, 4854 biosphere flows" in output
+    entries = [(e.activity.name, None, e.activity.location) for e in _profile().entries]
+    (electricity,) = [u for u, r in NAMES["processes"].items() if r["in"] == "library"]
+    checked = python("-c", CHECK, release.database, electricity, LIBRARY, json.dumps(entries))
+    result = json.loads(checked.rpartition("RESULT")[2])
+    assert result["problems"] == {}
+    assert [unit for unit, _ in result["scores"]] == ["megajoule", "megajoule"]
+    # electricity without its library's matrices would be free of any burden
+    assert all(score > 0.01 for _, score in result["scores"])
+    assert result["flows"] > 1000 and result["agree"]

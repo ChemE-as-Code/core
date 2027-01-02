@@ -75,6 +75,24 @@ def urllib_transport(
         raise HttpError(f"{request.method} {request.url}: {failure}", url=request.url) from failure
 
 
+def fetch_bytes(url: str, *, max_bytes: int, timeout_s: float = 120.0) -> bytes:
+    """GET *url* as it is, a binary file of at most *max_bytes* (no retries, no decoding)."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_s) as reply:
+            data = reply.read(max_bytes + 1)
+    except urllib.error.HTTPError as failure:
+        with failure:
+            raise HttpError(f"GET {url}: HTTP {failure.code}", url=url, status=failure.code) from (
+                failure
+            )
+    except (urllib.error.URLError, TimeoutError, OSError) as failure:
+        raise HttpError(f"GET {url}: {failure}", url=url) from failure
+    if len(data) > max_bytes:
+        raise HttpError(f"GET {url}: more than {max_bytes} bytes", url=url)
+    return data
+
+
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args: Any, **kwargs: Any) -> None:
         return None  # the 3xx comes back as the response

@@ -3,7 +3,7 @@
 #
 # NAMES ONLY. The file holds activity names, process UUIDs, locations and units of USLCI, never
 # an exchange, amount, factor or result of it. The inventory stays in each user's own Brightway
-# project: import USLCI yourself from the Federal LCA Commons (docs/framework/lca.md of
+# project: `cheme assess lca-import uslci` imports the release there (docs/framework/lca.md of
 # cheme-as-code, "USLCI"). Unused until a study selects it (backend: brightway):
 #
 #   brightway:
@@ -17,10 +17,9 @@
 # from them, carry the NREL Data Use Disclaimer and are never redistributed under CC BY.
 #
 # Each entry names the Brightway database `uslci-1.2025-06.0`, the process name as the release
-# spells it and its location as bw2io's JSON-LD importer writes it (the location's name, which
-# also tells the process from the product of the same name). `source` gives the process UUID
-# and its reference unit; both activities are per MJ, which cheme-as-code converts from the
-# feed's kWh. None of them is one of the processes left out for their terms (the 4 thinkstep
+# spells it and its location's name, as `cheme assess lca-import` writes them. `source` gives
+# the process UUID and its reference unit; both activities are per MJ, which cheme-as-code
+# converts from the feed's kWh. None of them is one of the processes left out for their terms (the 4 thinkstep
 # GaBi LCI results, the 6 under the Open Government Licence Canada, the 31 marked
 # isCopyrightProtected).
 #

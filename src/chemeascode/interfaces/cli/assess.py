@@ -893,6 +893,108 @@ def _compare_tea(workspace: Workspace, report, rev: str) -> None:
     typer.echo(comparison_markdown(found, "working tree", rev), nl=False)
 
 
+def _brightway_project() -> str:
+    """``brightway.project`` of the plant's lca/lca.yaml."""
+    import yaml
+
+    from chemeascode.domains.assessment.lca.inventory import LCA_FILE
+
+    path = _workspace().root / LCA_FILE
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else None
+    project = ((data or {}).get("brightway") or {}).get("project")
+    if not project:
+        typer.echo(f"no brightway.project in {LCA_FILE}; give --project", err=True)
+        raise typer.Exit(2)
+    return project
+
+
+@assess_app.command("lca-import")
+def lca_import(
+    source: Annotated[str, typer.Argument(help="What to import: uslci.")],
+    release: Annotated[
+        str, typer.Option("--release", help="The release; only the pinned one is read.")
+    ] = "1.2025-06.0",
+    files: Annotated[
+        Path | None,
+        typer.Option("--files", help="Folder with the release's two zips, as downloaded."),
+    ] = None,
+    download: Annotated[
+        bool,
+        typer.Option("--download", help="Fetch the two zips (42 MB) to the user cache directory."),
+    ] = False,
+    replace: Annotated[
+        bool, typer.Option("--replace", help="Replace the databases when the project has them.")
+    ] = False,
+    project: Annotated[
+        str | None,
+        typer.Option("--project", help="Brightway project; default brightway.project of lca.yaml."),
+    ] = None,
+) -> None:
+    """Import the U.S. Life Cycle Inventory Database (USLCI) with its electricity library into
+    the Brightway project (extra lca): one database of activities, one of flows. The data stay
+    on this machine; its Data Use Disclaimer does not allow them into a repository."""
+    from chemeascode.integrations import brightway as bw
+    from chemeascode.integrations import uslci
+    from chemeascode.integrations.http import HttpError
+    from chemeascode.integrations.olca import ImportRefused
+
+    pinned = uslci.RELEASES.get(release)
+    if source != "uslci" or pinned is None:
+        known = ", ".join(uslci.RELEASES)
+        typer.echo(f"no import of {source} {release}; there is uslci, release {known}", err=True)
+        raise typer.Exit(2)
+    if (files is None) != download:
+        names = " and ".join(file.name for file in pinned.files)
+        typer.echo(f"give --download, or --files DIR with {names}", err=True)
+        raise typer.Exit(2)
+    project = project or _brightway_project()
+    databases = [pinned.biosphere, pinned.database]
+
+    def refuse_existing(names: str) -> None:
+        typer.echo(
+            f"Brightway project {project}: error cheme.lca-import-exists: it has {names} -- "
+            "--replace writes them again",
+            err=True,
+        )
+        raise typer.Exit(1)
+
+    try:
+        there = bw.existing(project, databases)
+        if there and not replace:
+            refuse_existing(", ".join(there))
+        found = uslci.read(pinned, uslci.download(pinned) if files is None else files)
+        for finding in found.findings:
+            typer.echo(finding.format(), err=True)
+        bw.write_databases(
+            project,
+            {pinned.biosphere: found.flows, pinned.database: found.activities},
+            uslci.metadata(pinned),
+            replace=replace,
+        )
+    except bw.BrightwayUnavailable as failure:
+        typer.echo(str(failure), err=True)
+        raise typer.Exit(2) from failure
+    except ImportRefused as refused:
+        for finding in refused.findings:
+            typer.echo(finding.format(), err=True)
+        typer.echo("nothing was imported", err=True)
+        raise typer.Exit(1) from refused
+    except HttpError as failure:
+        typer.echo(f"{failure} -- download the files yourself and give --files", err=True)
+        raise typer.Exit(1) from failure
+    except FileExistsError as failure:  # written by another process meanwhile
+        refuse_existing(str(failure))
+    if there:
+        typer.echo(
+            f"Brightway project {project}: warning cheme.lca-import-replaced: the nodes of "
+            f"{', '.join(there)} have new ids -- write the characterisation methods and process "
+            "the databases that refer to them again",
+            err=True,
+        )
+    typer.echo(f"wrote {pinned.database} and {pinned.biosphere} to Brightway project {project}")
+    typer.echo(", ".join(f"{number} {what}" for what, number in found.counts.items()))
+
+
 @assess_app.command("lca-search")
 def lca_search(
     text: Annotated[str, typer.Argument(help="Words of the activity's name or product.")],
@@ -911,16 +1013,7 @@ def lca_search(
 
     from chemeascode.integrations import brightway as bw
 
-    if project is None:
-        from chemeascode.domains.assessment.lca.inventory import LCA_FILE
-
-        workspace = _workspace()
-        path = workspace.root / LCA_FILE
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else None
-        project = ((data or {}).get("brightway") or {}).get("project")
-        if not project:
-            typer.echo(f"no brightway.project in {LCA_FILE}; give --project", err=True)
-            raise typer.Exit(2)
+    project = project or _brightway_project()
     try:
         found = bw.search(project, text, database, limit)
     except bw.BrightwayUnavailable as failure:

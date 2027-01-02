@@ -2,7 +2,8 @@
 
 :func:`unit_scores` gives, for each requested activity of a Brightway project, its cradle-to-
 gate impact per unit of its reference product in each method, and for each requested
-biosphere flow its characterisation factor. It reads the project, it writes nothing into it:
+biosphere flow its characterisation factor. It reads the project, it writes nothing into it
+(only :func:`write_databases`, behind ``cheme assess lca-import``, does):
 no foreground database is created, so a user's project (ecoinvent, premise scenario databases)
 stays as it was. The project directory is Brightway's own (``BRIGHTWAY2_DIR`` or the platform
 default).
@@ -363,6 +364,69 @@ def databases(project: str, names: list[str]) -> dict[str, dict[str, Any] | None
                 "nodes": len(bd.Database(name)),
             }
     return found
+
+
+def existing(project: str, names: list[str]) -> list[str]:
+    """Those of *names* that *project* has as databases; none without the project."""
+    with _session() as (bd, _):
+        if project not in bd.projects:
+            return []
+        bd.projects.set_current(project)
+        return [name for name in names if name in bd.databases]
+
+
+@contextlib.contextmanager
+def _locations_as_text():
+    """bw2data 4.8 calls ``eval`` on every location with a parenthesis when it processes a
+    database, to turn a stored tuple back into one. That fails on a name such as "United States
+    of America (the)", and it would execute text of a downloaded file. The locations written
+    here are all plain text, so they are passed on as they are."""
+    from bw2data.backends import base
+
+    original = getattr(base, "retupleize_geo_strings", None)
+    if original is None:  # a bw2data that no longer does it
+        yield
+        return
+    base.retupleize_geo_strings = lambda value: value
+    try:
+        yield
+    finally:
+        base.retupleize_geo_strings = original
+
+
+def write_databases(
+    project: str,
+    databases: dict[str, dict[str, dict[str, Any]]],
+    metadata: dict[str, str],
+    *,
+    replace: bool = False,
+) -> None:
+    """Write *databases* (name -> code -> dataset, a database after those it links to) into
+    *project*, which is created when there is none, and record *metadata* for each. A database
+    that is there already raises :class:`FileExistsError` unless *replace*. When writing fails,
+    none of them is left half written."""
+    with _session() as (bd, _):
+        if project in bd.projects:
+            bd.projects.set_current(project)
+            there = [name for name in databases if name in bd.databases]
+            if there and not replace:
+                raise FileExistsError(", ".join(there))
+        else:
+            bd.projects.set_current(project)
+        try:
+            for name, datasets in databases.items():
+                database = bd.Database(name)
+                database.register(write_empty=False, **metadata)
+                with _locations_as_text():
+                    database.write(
+                        {(name, code): dataset for code, dataset in datasets.items()},
+                        check_typos=False,  # the keys of their own the datasets carry
+                    )
+        except BaseException:
+            for name in databases:
+                if name in bd.databases:
+                    del bd.databases[name]
+            raise
 
 
 def _amount(value: Any) -> float:

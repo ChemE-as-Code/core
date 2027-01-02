@@ -12,6 +12,12 @@
 
 ### Added
 
+- `cheme assess lca-import uslci --download` (or `--files DIR`) imports USLCI 1.2025-06.0 with its
+  electricity library into the Brightway project of the study, where the profile
+  `uslci-1.2025-06.0` finds its activities (core#660, ADR 0133). core reads the olca-schema 2
+  JSON-LD and the library's matrices itself, without bw2io. It converts units and signs and
+  applies the allocation the data specify, and it stops with a list when something does not
+  resolve. The data stay on the user's machine.
 - `chemeascode.api`, a stable Python API for applications that create and check plant
   repositories without the CLI (core#664, ADR 0132). `init_plant(path, name)` does what
   `cheme init` does, and `validate_plant(path)` returns the `Report` of `cheme validate` with
@@ -34,9 +40,8 @@
   mix) and steam, both as proxies (core#649, ADR 0131). It holds names only, no USLCI data, and
   does nothing until a study selects it in `brightway.mapping_profiles`. docs/framework/lca.md
   ("USLCI") says how to get USLCI and what may be published on it: results with the citation
-  and a person's `publication:` decision, never USLCI records. The bw2io import of this
-  release does not work yet (bw2io 0.9.17, core#658). An existing plant copies the file from
-  the project template.
+  and a person's `publication:` decision, never USLCI records. An existing plant copies the
+  file from the project template.
 
 ### Changed
 
