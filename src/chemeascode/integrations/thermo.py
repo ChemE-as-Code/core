@@ -177,9 +177,10 @@ POLYNOMIAL_RESOLUTION = 1e-12
 
 def quantised_polynomial(coefficients: list[float], t_max: float) -> list[float]:
     """*coefficients* (``sum a_k T^k``, up to *t_max* K) with each term ``a_k T_max^k`` kept to
-    :data:`POLYNOMIAL_RESOLUTION` times the largest term: a coefficient below that resolution
-    becomes exactly 0.0 (a quartic term of a fit to Joback's cubic is fit noise, different per
-    platform), the others are multiples of their step, written with 12 significant digits."""
+    :data:`POLYNOMIAL_RESOLUTION` times the largest term, rounded to the nearest multiple: a term
+    below half that step becomes exactly 0.0 (a quartic term of a fit to Joback's cubic is fit
+    noise, different per platform), the others are multiples of their step, written with 12
+    significant digits."""
     scale = max(abs(a) * t_max**k for k, a in enumerate(coefficients))
     if not scale > 0.0:
         return [float(a) for a in coefficients]

@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2027-01-02
+- **Amends:** [0125](0125-simulation-fingerprint-rounds-floats-to-12-significant-digits.md)
 
 ## Context
 
@@ -17,8 +18,8 @@ deviation (2.6e-15 on one platform, 4.1e-15 on the other).
 
 - `simulation_compound` passes the Cp coefficients through `quantised_polynomial`: each term
   `a_k * T_max^k` is kept to 1e-12 of the largest term over the range (`a_k` is rounded to a
-  multiple of `1e-12 * scale / T_max^k`, then written with 12 significant digits). A term below
-  that resolution is exactly 0.0. The simulator input and the fingerprint therefore agree.
+  multiple of `1e-12 * scale / T_max^k` by rounding to the nearest multiple, then written with 12
+  significant digits). A term below half that step is exactly 0.0. The simulator input and the fingerprint therefore agree.
 - The source text states a largest deviation below 1e-9 as "below 1e-9" (it is rounding noise
   of the least-squares solve); larger deviations (TRC, Poling fits, about 1e-3) keep two
   significant digits.

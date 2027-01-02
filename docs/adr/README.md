@@ -177,3 +177,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0127](0127-open-reaction-database-through-its-web-api-as-candidate-evidence.md) | The Open Reaction Database through its web API, as candidate evidence only | Accepted | 2027-01-01 |
 | [0128](0128-bigsol.md) | Retrieve measured solubilities from BigSolDB | Proposed | 2027-01-01 |
 | [0129](0129-thermoml.md) | Read measured properties from ThermoML | Accepted | 2027-01-01 |
+| [0130](0130-polynomial-fits-are-quantised-before-fingerprinting.md) | Fitted polynomials are quantised before the simulation fingerprint | Accepted | 2027-01-02 |
