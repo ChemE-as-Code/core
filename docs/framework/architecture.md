@@ -43,6 +43,7 @@ src/chemeascode/
   templates/       `cheme init`: installing the project template and the bundled skills
     project/       the project template (data)
   schemas/         the schema catalogue (`cheme schema NAME`): re-exports each owner's schemas
+  api.py           the stable Python API (`init_plant`, `validate_plant`, ADR 0132)
 ```
 
 Each schema of a plant-repository file lives with its owner: `foundation/schemas/` (`plant.yaml`,
@@ -84,6 +85,7 @@ can live neither in `foundation` (which imports no domain) nor in an interface (
 | `interfaces/api` | read-only endpoints. Paths go through `clean_path`/`Snapshot` and revisions through `Repo.resolve` | writes to the plant repository, engineering logic |
 | `integrations` | wrappers over external programs and libraries (git config and hooks, thermo, resvg, DWSIM; CAD later) | domain rules |
 | `templates` | copying the template, `dot-` renaming, placeholder substitution, skill installation and its manifest | anything a running plant check needs |
+| `api` (`chemeascode.api`) | the stable Python API: `init_plant` and `validate_plant` over `templates` and `project`, and the re-exported `Report`, `Finding`, `Level` (ADR 0132) | logic of its own; anything the CLI does differently without saying so |
 
 ## Dependency directions
 
@@ -92,6 +94,7 @@ interfaces  ->  project  ->  domains  ->  foundation
      |             |            |
      +-------------+------------+-->  integrations  ->  foundation
 templates  ->  foundation (and reads skill files from domains/*/skills as package data)
+api        ->  project, templates, foundation
 ```
 
 - `foundation` imports only the standard library, pydantic, PyYAML and lxml. It never imports a
@@ -102,6 +105,8 @@ templates  ->  foundation (and reads skill files from domains/*/skills as packag
 - `project` may import any domain. `interfaces` may import anything except each other: `cli` does
   not import `api`. The one exception is `cheme serve`, which imports `interfaces.api` lazily
   inside the command.
+- `chemeascode.api` (the Python API, not `interfaces.api`) imports `foundation`, `project` and
+  `templates` only; no domain, `foundation` or `project` imports it.
 
 Allowed domain-to-domain imports. They follow the direction in which information flows.
 Feedback, for example a safety finding that sends the team back to chemistry, travels through
@@ -224,6 +229,12 @@ engine. The drift of `generator:` P&IDs is not part of it, because detecting it 
 generator script; `cheme validate` reports that as `generated-sheet-drift`.
 
 ## Use from downstream applications
+
+The stable entry point is `chemeascode.api`: `init_plant(path, name)` creates a plant
+repository as `cheme init` does, and `validate_plant(path)` returns the `Report` of
+`cheme validate`. Only these names, and the fields of `Report` and `Finding` that
+[the Python API reference](../reference/python-api.md) lists, are stable across minor versions
+(ADR 0132). The calls below are not covered by that contract.
 
 1. **Direct import.** Call domain functions with explicit inputs, for example
    `domains.process.streams.stream_report(root, case)` → `StreamReport` (streams with units

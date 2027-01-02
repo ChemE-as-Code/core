@@ -141,7 +141,8 @@ def _imports(path: Path) -> list[tuple[str, bool]]:
 
 def _layer(module: str) -> str:
     """``foundation``, ``domains.<d>``, ``project``, ``interfaces.cli``, ``interfaces.api``,
-    ``integrations``, ``templates``, ``schemas`` or ``root``."""
+    ``integrations``, ``templates``, ``schemas``, ``api`` (the Python API, ``chemeascode.api``)
+    or ``root``."""
     parts = module.split(".")[1:]
     if not parts or parts[0] in {"__main__"}:
         return "root"
@@ -175,6 +176,9 @@ def _allowed(source: str, target: str) -> bool:
         return not target.startswith("interfaces.") and target != "root"
     if source == "schemas":
         return target == "foundation" or target.startswith("domains.")
+    if source == "api":
+        # a thin layer over the functions the CLI calls (ADR 0132)
+        return target in {"foundation", "project", "templates"}
     raise AssertionError(f"no rule for layer {source}")
 
 
@@ -235,6 +239,12 @@ def test_every_exception_is_still_needed():
         ("interfaces.cli", "schemas", True),
         ("domains.spatial", "schemas", False),
         ("foundation", "schemas", False),
+        ("api", "project", True),
+        ("api", "templates", True),
+        ("api", "domains.process", False),
+        ("api", "interfaces.cli", False),
+        ("project", "api", False),
+        ("domains.piping", "api", False),
     ],
 )
 def test_layer_rules(source, target, allowed):
@@ -243,13 +253,13 @@ def test_layer_rules(source, target, allowed):
 
 def _imports_upward(source: str, target: str) -> bool:
     """Whether module *source*, in foundation or a domain, imports *target* from interfaces,
-    project or templates. Independent of ``_allowed`` and ``EXCEPTIONS``."""
+    project, templates or the Python API. Independent of ``_allowed`` and ``EXCEPTIONS``."""
     if not source.startswith(("chemeascode.foundation", "chemeascode.domains")):
         return False
     if target != "chemeascode" and not target.startswith("chemeascode."):
         return False
     layer = _layer(target)
-    return layer.startswith("interfaces") or layer in {"project", "templates"}
+    return layer.startswith("interfaces") or layer in {"project", "templates", "api"}
 
 
 @pytest.mark.parametrize(
@@ -262,6 +272,7 @@ def _imports_upward(source: str, target: str) -> bool:
         ("chemeascode.domains.process.model", "chemeascode.foundation.units", False),
         ("chemeascode.project.validate", "chemeascode.interfaces.cli", False),
         ("chemeascode.domains.process.model", "project", False),
+        ("chemeascode.foundation.workspace", "chemeascode.api", True),
     ],
 )
 def test_imports_upward_detects_a_synthetic_violation(source, target, upward):
@@ -353,6 +364,7 @@ BASIC_IMPORTS = [
     "chemeascode.project.validate",
     "chemeascode.project.impact",
     "chemeascode.templates.install",
+    "chemeascode.api",
 ]
 #: Optional extras (props, serve, png, chemistry, ...), the CLI library and the base dependencies
 #: loaded only when needed (Pint, plant_formats).

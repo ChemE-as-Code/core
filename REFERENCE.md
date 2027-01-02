@@ -2967,6 +2967,28 @@ repository reads its history from that repository, a plant repository its own. T
 `/` (its index of the plants) and at every `/p/<id>/` page. The same guards apply to the library
 and to each plant (the `Host` check, the cross-site refusal, a session token per plant).
 
+### Python API (`chemeascode.api`)
+
+An application that calls cheme-as-code from Python imports `chemeascode.api` (ADR 0132):
+
+```python
+from chemeascode.api import init_plant, validate_plant
+
+init_plant("plants/asu-1", "ASU-1")  # as cheme init plants/asu-1 --name ASU-1
+report = validate_plant("plants/asu-1")  # as cheme validate, returned as a Report
+report.failed("error")  # cheme validate's exit status 1
+```
+
+`init_plant(path, name=None, *, force=False)` returns the files written and the
+`cheme.skill-modified` findings, and runs no `git init`.
+`validate_plant(path, files=None, *, generators=True, ignore=(), only=())` returns the findings
+of `cheme validate --json` for the same arguments (`generators=False` is `--skip-generators`).
+It takes the plant's root and does not search upwards, and where the CLI exits it raises or
+returns a finding. Its names and the fields `Report.findings`, `Report.files`,
+`Report.failed(level)` and `Finding.id`, `file`, `line`, `level`, `rule`, `message`, `hint`,
+`ids`, `accepted` and `format()` are stable across minor versions
+(docs/reference/python-api.md). The modules behind them are internal.
+
 ## The plant repository
 
 `cheme init` creates the layout from `src/chemeascode/templates/project/` and the bundled skills

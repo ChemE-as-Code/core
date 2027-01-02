@@ -179,3 +179,4 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0129](0129-thermoml.md) | Read measured properties from ThermoML | Accepted | 2027-01-01 |
 | [0130](0130-polynomial-fits-are-quantised-before-fingerprinting.md) | Fitted polynomials are quantised before the simulation fingerprint | Accepted | 2027-01-02 |
 | [0131](0131-uslci-as-a-names-only-profile-in-the-project-template.md) | USLCI as a names-only provider profile in the project template | Accepted | 2027-01-02 |
+| [0132](0132-a-stable-python-api-for-init-and-validate.md) | A stable Python API for init and validate, `chemeascode.api` | Proposed | 2027-01-02 |

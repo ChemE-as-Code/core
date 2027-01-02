@@ -12,6 +12,14 @@
 
 ### Added
 
+- `chemeascode.api`, a stable Python API for applications that create and check plant
+  repositories without the CLI (core#664, ADR 0132). `init_plant(path, name)` does what
+  `cheme init` does, and `validate_plant(path)` returns the `Report` of `cheme validate` with
+  the same findings, options and defaults (`generators=False` is `--skip-generators`). Where
+  the CLI exits, it raises or returns a finding. The names, the two signatures and the fields
+  `Report.findings`, `files`, `failed(level)` and `Finding.id`, `file`, `line`, `level`,
+  `rule`, `message`, `hint`, `ids`, `accepted` and `format()` stay stable across minor
+  versions, and `tests/test_api.py` pins them (docs/reference/python-api.md).
 - `cheme chemistry thermoml` reads measured properties from local XML or the NIST ThermoML
   archive and exports YAML references with sources and uncertainties.
 - `cheme chemistry ord-search -r ID=SMILES -p ID=SMILES` searches the Open Reaction Database and
