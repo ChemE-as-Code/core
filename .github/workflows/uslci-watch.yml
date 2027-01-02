@@ -1,0 +1,35 @@
+# Weekly: watch the Federal LCA Commons for a new USLCI release in JSON-LD and for an answer
+# to our terms question (FLCAC-admin/uslci-content discussion 74). It opens `needs:human` issues
+# (#661 has the rules).
+#
+# The script is #661's. agent-runner writes it, but its token cannot push workflow files, so
+# this file was added by hand first. Until the script is on main, the job says so and succeeds.
+name: uslci-watch
+on:
+  schedule:
+    - cron: '41 6 * * 3'   # Wednesdays 06:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uslci-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Check FLCAC
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f scripts/uslci_watch.py ]; then
+            echo "::notice::scripts/uslci_watch.py is not on main yet (#661): nothing to do"
+            exit 0
+          fi
+          python3 scripts/uslci_watch.py --create
