@@ -11,6 +11,7 @@ The life cycle assessment of the plant's operation (ISO 14040/44), per functiona
 | `gaps.csv` | every exchange and category without a burden (unmapped, a factor without the category, an emission the method does not characterise, an unlinked exchange of a referenced dataset): excluded from the totals, never 0 | `cheme assess lca --write` |
 | `manifest.json` | what the results rest on (inputs, mappings, background versions, methods, settings, software), their class and publication policy | `cheme assess lca --write` |
 | `dataset.yaml` | the plant's unallocated LCI dataset (`kind: lci_dataset`, per hour of operation): what other studies and a process library reference (`dataset: {path, product, allocation}`) | `cheme assess lca --write` |
+| `mapping-profiles/*.yaml` | provider profiles (`cheme schema lca_mapping_profile`): a background provider's activity names for the flowsheet's feeds, by key or utility kind, selected with `brightway.mapping_profiles`; names only, never a factor or result | people; `cheme init` writes `uslci-1.2025-06.0.yaml` (USLCI electricity and steam, proxies), unused until a study selects it |
 | `datasets/*.yaml` | LCI datasets of other processes, written by hand, copied from a library or estimated, used as backgrounds; and the datasets of this plant's other design cases (`<dataset id>-<case>.yaml`, never edit them: `cheme assess lca --check --case <case>` finds them stale) | people; `cheme assess lci-estimate`; `cheme assess lca --write --case <case>` |
 
 A minimal `lca.yaml`:

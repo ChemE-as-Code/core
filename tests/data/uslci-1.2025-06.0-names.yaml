@@ -1,0 +1,65 @@
+# Names only, read on 2027-01-02 from USLCI release 1.2025-06.0 as openLCA JSON-LD
+# (FLCAC-admin/uslci-content, downloads/uslci_fy25_q2_01_olca2_4_1_elci_lib_json_ld.zip) and
+# from the meta.zip of its electricity library
+# (downloads/U.S._electricity_baseline_v1.2025-06.0.zip). No exchange, amount or result.
+# tests/test_uslci_profile.py checks the packaged profile against this file, and this file
+# against the downloads when CHEME_USLCI_JSONLD and CHEME_USLCI_LIBRARY name them.
+#
+# processes: the ones the profile names; in: uslci (the JSON-LD) or library (the library).
+processes:
+  7068192a-999c-39b6-bf66-234a294bdf92:
+    name: "Electricity; at user; consumption mix - US - US"
+    location: "United States of America (the)"
+    unit: MJ
+    in: library
+    restrictions: "No Restrictions"
+    copyright: false
+  1e4fd434-9cd2-402a-8ebf-43891d0dd591:
+    name: "Steam, purchased by containerboard mills"
+    location: "Northern America"
+    unit: MJ
+    in: uslci
+    restrictions: "All information can be accessed by everybody."
+    copyright: false
+# excluded: the processes of the JSON-LD a profile must never name, by reason: thinkstep (the
+# GaBi LCI results that "remain property of thinkstep AG"), ogl-canada (Open Government
+# Licence Canada), copyright (isCopyrightProtected: true). 38 processes: 4, 6 and 31.
+excluded:
+  09f2356f-629a-3305-8411-99967cf4a9b3: copyright
+  0b5a14e7-bf8f-380e-87de-af92dd61e21b: copyright
+  0bb53c29-31b1-3e8c-87ac-a2ef6793f8f2: copyright
+  12ba204b-7438-49df-abbb-b8cbe817927e: copyright
+  18cca684-0f1f-490c-bc61-78eb6f2b3aeb: ogl-canada
+  2250f2f2-7faa-3307-9534-ca78b371b4dd: copyright
+  226ed3c2-e020-4c95-b1fc-4559fc2d18ac: copyright
+  28d7d56e-a751-492c-9bb1-08f19ea4ac37: thinkstep
+  2b196386-eb1a-352a-aeda-4d003144f6df: copyright
+  2c79b9d3-e5f9-34a8-990e-b7d6f9e4dd08: copyright
+  353b477b-8319-3538-b2a4-c771e17424de: copyright
+  381d3e3d-29ae-3101-a95b-56a4cec08486: copyright
+  3a287ab1-de41-3e89-bf5a-be7f3b97281b: copyright
+  401862df-2017-386b-807e-5892047e02be: copyright
+  57686507-ed6b-3e06-906e-c28a7c6fb8bc: copyright
+  5abfba66-c3cb-38f2-8b01-9f566c5ab656: copyright
+  6ce2af92-11dd-3e96-8f77-4d215ac13b96: copyright
+  72d5a381-8cae-4e1d-b0a3-26cc43b69867: thinkstep+copyright
+  77fe2197-8861-3569-8d85-07151789b1e7: copyright
+  906cf3a2-6299-3d9c-8a4b-1fe4240b71da: copyright
+  91663389-8cd1-3272-9f06-cdc87c8ce7d9: copyright
+  99963138-ddf9-3b32-9e93-69593d76cb08: copyright
+  9af61f60-4a39-4c41-9ca1-eb3d79017aec: ogl-canada
+  9c10be0f-e38e-4551-b8b5-eef65fa27dcc: copyright
+  bada054f-b912-3251-96c1-19e64cde8930: copyright
+  bbf3dc45-a370-405e-8996-7358b7f1841c: thinkstep+copyright
+  bcc68f88-debb-3fc3-93ee-5ceadcef0b14: copyright
+  c11f6f12-269d-3c4c-9ab0-6995cd5d8af2: copyright
+  c245a252-0860-41d2-9789-802bab7984ab: copyright
+  c39dbfd7-d8de-3df9-8e9b-d2bdc3037cf4: copyright
+  ca166ebc-78c6-4397-a212-764db5f3d0e7: ogl-canada
+  cd04cced-a75c-30c6-b05f-1fe6fbefb934: copyright
+  d42c11eb-98d2-3cf5-add5-d7c65431bfa3: copyright
+  dbff9ee8-0cf1-4ce9-9109-f0feb23903d0: ogl-canada
+  dc9186ba-2029-45db-ae3a-5d1a7ac269d7: ogl-canada
+  de5a0b9b-af46-3476-84e0-f0464d984b7f: copyright
+  ecc24da4-f7ac-4c6c-93c6-ddae7a7653b3: ogl-canada
+  f8ce5199-1666-452b-a267-8797c94d0560: thinkstep+copyright

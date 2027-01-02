@@ -274,4 +274,5 @@ nav:
       - "0127 The Open Reaction Database through its web API, as candidate evidence only": adr/0127-open-reaction-database-through-its-web-api-as-candidate-evidence.md
       - "0128 Retrieve measured solubilities from BigSolDB": adr/0128-bigsol.md
       - "0129 Read measured properties from ThermoML": adr/0129-thermoml.md
+      - "0131 USLCI as a names-only provider profile in the project template": adr/0131-uslci-as-a-names-only-profile-in-the-project-template.md
       - Template: adr/template.md
