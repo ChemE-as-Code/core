@@ -107,9 +107,10 @@ def test_metadata_change_highlights_the_title_block(plant):
 
 
 def _undrawable(content: bytes) -> bytes:
-    """*content* with one drawing's Represents reference pointing nowhere: it loads, but
-    pyDEXPI's SVG export raises AttributeError on it. A Shape reference pointing nowhere drew
-    nothing until pyDEXPI 2.2.0, which leaves that one symbol out (its #64)."""
+    """*content* with one drawing's Represents reference pointing nowhere: it loads, with that
+    group's ``represents`` None. pyDEXPI 2.2.0's SVG export raised AttributeError on it; 2.3.0
+    draws the group without an id. A Shape reference pointing nowhere drew nothing until
+    pyDEXPI 2.2.0, which leaves that one symbol out (its #64)."""
     import re
 
     return re.sub(
@@ -118,6 +119,31 @@ def _undrawable(content: bytes) -> bytes:
         content,
         count=1,
     )
+
+
+def _export_fails_on_a_dangling_represents(monkeypatch) -> None:
+    """Make pyDEXPI's SVG export raise on a group whose Represents did not load, as 2.2.0 did.
+
+    A sheet that loads but does not draw, on every pyDEXPI version: what the tests of one check
+    is what cheme-as-code does when the export fails, not which drawings a version can follow.
+    """
+    from pydexpi.exports.svg_export import DrawDiagram
+    from pydexpi.pydexpi_classes import RepresentationGroup
+
+    def groups(parent):
+        for group in getattr(parent, "groups", None) or []:
+            yield group
+            yield from groups(group)
+
+    draw = DrawDiagram.draw_svg
+
+    def draw_svg(self, *args, **kwargs):
+        for group in groups(self.diagram):
+            if isinstance(group, RepresentationGroup) and group.represents is None:
+                raise AttributeError("'NoneType' object has no attribute 'id'")
+        return draw(self, *args, **kwargs)
+
+    monkeypatch.setattr(DrawDiagram, "draw_svg", draw_svg)
 
 
 def test_a_side_that_does_not_load_is_reported_not_raised(plant):
@@ -132,10 +158,25 @@ def test_a_side_that_does_not_load_is_reported_not_raised(plant):
     assert added.status == "added" and added.error and not added.changes
 
 
-def test_a_side_that_does_not_draw_still_lists_the_changes(plant):
-    """A dangling Represents reference loads but breaks the SVG export: the diff is still made."""
+def test_a_side_that_does_not_draw_still_lists_the_changes(plant, monkeypatch):
+    """A side that loads but breaks the SVG export: the diff is still made."""
+    _export_fails_on_a_dangling_represents(monkeypatch)
     content = (plant / "pid" / "P-01.xml").read_bytes()
     result = diff_sheet(content, _undrawable(content), "pid/P-01.xml", "HEAD", "b")
     assert result.error.startswith("cannot draw b: AttributeError")
     assert "<svg" in result.old_svg and result.new_svg == ""
     assert result.changes and result.projection_diff
+
+
+def test_a_dangling_represents_is_drawn_or_reported(plant):
+    """pyDEXPI's own export of a dangling Represents: drawn (2.3.0 on) or a reported failure
+    (2.2.0), never raised, and the changes are listed either way."""
+    content = (plant / "pid" / "P-01.xml").read_bytes()
+    result = diff_sheet(content, _undrawable(content), "pid/P-01.xml", "HEAD", "b")
+    assert result.changes and result.projection_diff
+    assert "<svg" in result.old_svg
+    if result.error:
+        assert result.error.startswith("cannot draw b: AttributeError")
+        assert result.new_svg == ""
+    else:
+        assert "<svg" in result.new_svg

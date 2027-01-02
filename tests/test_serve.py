@@ -245,9 +245,10 @@ def test_diff_added_sheet_and_missing(committed: Path):
     assert api.get("/api/diff", params={"path": "pid/P-99.xml"}).status_code == 404
 
 
-def test_diff_of_a_sheet_that_does_not_load_or_draw_stays_422(committed: Path):
-    from tests.test_diffview import _undrawable
+def test_diff_of_a_sheet_that_does_not_load_or_draw_stays_422(committed: Path, monkeypatch):
+    from tests.test_diffview import _export_fails_on_a_dangling_represents, _undrawable
 
+    _export_fails_on_a_dangling_represents(monkeypatch)
     content = (committed / SHEET).read_bytes()
     api = client(committed)
     for name, broken in (("P-02.xml", content[:5000]), ("P-03.xml", _undrawable(content))):

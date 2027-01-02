@@ -40,6 +40,16 @@
 
 ### Changed
 
+- pyDEXPI may be any 2.x release from 2.3.0 on (`pydexpi[yaml]>=2.3,<3`, was `==2.2.0`), so a
+  project that pins pyDEXPI 2.3.0 or later installs core without overriding its pin (ADR 0133,
+  core#663). `uv.lock` has 2.4.0; CI runs the suite on it and, in the new job `pydexpi-oldest`,
+  on 2.3.0. 2.2.0, 2.3.0 and 2.4.0 format the reference and example sheets alike but for the
+  version in pyDEXPI's `Generated with pyDEXPI` comment, which `cheme fmt` ignores: no sheet is
+  reformatted. 2.4.0 draws some symbols with other stroke widths (a ball valve's 0.625,
+  was 0.25): renders change, the sheets do not. The snippet golden test compares without that version, the tests
+  of a sheet that does not draw (diff, render, `cheme serve`) make the SVG export fail
+  themselves, since 2.3.0 draws a group whose `Represents` points nowhere, and the emphasised
+  stroke width is checked against pyDEXPI's own.
 - The simulation fingerprint of user-defined compounds no longer depends on the platform: the
   fitted ideal-gas Cp coefficients are quantised to 1e-12 of their largest term and the fit's
   deviation is stated as "below 1e-9" when it is noise (ADR 0130, core#653). Plants with

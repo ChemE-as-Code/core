@@ -270,9 +270,10 @@ def test_diff_reports_a_broken_sheet_and_compares_the_others(plant: Path, monkey
 
 
 def test_diff_and_render_survive_a_sheet_that_does_not_draw(plant: Path, monkeypatch):
-    """A dangling Represents reference: diff lists the changes, render goes on to the next."""
-    from tests.test_diffview import _undrawable
+    """A sheet that does not draw: diff lists the changes, render goes on to the next."""
+    from tests.test_diffview import _export_fails_on_a_dangling_represents, _undrawable
 
+    _export_fails_on_a_dangling_represents(monkeypatch)
     monkeypatch.chdir(plant)
     sheet = _commit_formatted(plant)
     broken = plant / "pid" / "P-02.xml"

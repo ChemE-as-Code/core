@@ -8,7 +8,7 @@ import pytest
 import yaml
 from lxml import etree
 
-from chemeascode.domains.piping.fmt import format_bytes
+from chemeascode.domains.piping.fmt import format_bytes, same_document
 
 from .conftest import REFERENCE
 
@@ -70,7 +70,10 @@ def test_snippets_are_reproducible(tmp_path: Path):
         written, key=lambda p: (p.name == "shapes.md", str(p))
     )
     for relative in written:
-        assert (tmp_path / relative).read_bytes() == (SKILL / relative).read_bytes(), relative
+        # empty-sheet.xml carries pyDEXPI's `Generated with pyDEXPI <version>` comment: the
+        # version that wrote it is no part of the sheet (as for `cheme fmt --check`).
+        built, committed = (tmp_path / relative).read_bytes(), (SKILL / relative).read_bytes()
+        assert same_document(built, committed), relative
 
 
 @pytest.mark.parametrize("path", SNIPPETS, ids=lambda p: p.name)
