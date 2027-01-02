@@ -1,4 +1,4 @@
-"""NIST ThermoML PureOrMixtureData, keyed by XML numbers (ADR 0128)."""
+"""NIST ThermoML PureOrMixtureData, keyed by XML numbers (ADR 0129)."""
 
 import math
 import re
