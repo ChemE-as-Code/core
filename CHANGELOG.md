@@ -4,6 +4,8 @@
 
 ### Added
 
+- `cheme chemistry thermoml` reads measured properties from local XML or the NIST ThermoML
+  archive and exports YAML references with sources and uncertainties.
 - `cheme chemistry ord-search -r ID=SMILES -p ID=SMILES` searches the Open Reaction Database and
   prints the matching records as candidate `searches`, `sources` and `observations` entries of
   `process/reaction-evidence.yaml` (network, extra `chemistry`, ADR 0127, core#647). It writes

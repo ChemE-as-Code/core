@@ -7,6 +7,11 @@ description: Look up pure-component properties (identifiers, thermochemistry, va
 
 ## Purpose and when to use
 
+For measured property-package checks or evidence for fitting missing binary parameters, run
+`cheme chemistry thermoml FILE|DOI` and inspect `--json` for binary VLE and liquid tie lines.
+Use `--set N --write-references measurements.yaml` with the XML set number. Check phases,
+units and uncertainties against the paper before fitting. Measurements are not parameters.
+
 Gets property values from public databases and correlations through one function, with the
 source of each value. Use it to fill a component's identifiers in `process/materials.yaml`,
 to find the boiling points and volatilities a separation screening asks for, or to collect
