@@ -278,5 +278,6 @@ nav:
       - "0130 Fitted polynomials are quantised before the simulation fingerprint": adr/0130-polynomial-fits-are-quantised-before-fingerprinting.md
       - "0131 USLCI as a names-only provider profile in the project template": adr/0131-uslci-as-a-names-only-profile-in-the-project-template.md
       - "0132 A stable Python API for init and validate": adr/0132-a-stable-python-api-for-init-and-validate.md
+      - "0133 Allow a range of pyDEXPI versions, lock and test one": adr/0133-allow-a-pydexpi-range-lock-one-version.md
       - "0133 USLCI imported from olca-schema 2 by core itself": adr/0133-uslci-imported-from-olca-schema-2-by-core-itself.md
       - Template: adr/template.md

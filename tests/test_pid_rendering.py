@@ -203,11 +203,15 @@ def test_emphasise_inline_scales_valves_and_thickens_their_lines():
     model = load_model(REFERENCE)
     svg = svg_element(model)
     plain = etree.tostring(_group(svg, "Pipe3"))
-    emphasise_inline(svg, model)
     valve = next(g for g in _group(svg, "BallValve1").iter("{*}g") if g.get("transform"))
+    # pyDEXPI's own stroke width (0.25 to 2.3.0, 0.625 from 2.4.0), doubled (INLINE_STROKE)
+    widths = [float(e.get("stroke-width")) for e in valve if e.get("stroke-width")]
+    emphasise_inline(svg, model)
     assert _SCALE.search(valve.get("transform")).groups() == ("0.6", "0.6")
     assert valve.get("transform").startswith("translate(231.00,154.00)")
-    assert {e.get("stroke-width") for e in valve if e.get("stroke-width")} == {"0.5"}
+    assert widths and [float(e.get("stroke-width")) for e in valve if e.get("stroke-width")] == [
+        2 * width for width in widths
+    ]
     actuator = next(
         g for g in _group(svg, "ControlledActuator1").iter("{*}g") if g.get("transform")
     )

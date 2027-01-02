@@ -11,10 +11,10 @@ classifiers = [
     "License :: OSI Approved :: GNU Affero General Public License v3 or later (AGPLv3+)",
 ]
 dependencies = [
-    # pyDEXPI is pinned exactly; bump deliberately (ADR 0004). 2.2.0 is the first release with
-    # the YAML notation (`pydexpi.loaders.yaml_notation`, the `yaml` extra) that P&IDs are read
-    # and written in (ADR 0080).
-    "pydexpi[yaml]==2.2.0",
+    # pyDEXPI: any 2.x release from the oldest core is tested on (ADR 0133). uv.lock holds the
+    # newest one the suite passes on; CI also runs it on the lower bound (job pydexpi-oldest).
+    # The `yaml` extra is the YAML notation P&IDs are read and written in (ADR 0080).
+    "pydexpi[yaml]>=2.3,<3",
     # The shared plant formats (pac/<name>/<x.y>) that `cheme validate` checks first, the
     # shared lists are read in and `cheme migrate --to plant-formats` writes (ADR 0080, 0095).
     # Pinned exactly, like pyDEXPI; 0.3.0 has the lists 0.2, special items and x-<tool> keys.

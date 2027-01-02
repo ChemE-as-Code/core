@@ -51,7 +51,7 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted | 2026-10-25 |
 | [0002](0002-plant-data-as-plain-files-in-git.md) | Plant data as plain files in git, the single source of truth | Accepted | 2026-10-17 |
 | [0003](0003-dexpi-xml-via-pydexpi-as-the-pid-format.md) | DEXPI 2.0.1 XML through pyDEXPI as the P&ID format, kept canonical for small diffs | Accepted | 2026-10-17 |
-| [0004](0004-pin-pydexpi-by-git-commit.md) | Pin pyDEXPI as a git dependency by commit | Accepted | 2026-10-22 |
+| [0004](0004-pin-pydexpi-by-git-commit.md) | Pin pyDEXPI as a git dependency by commit | Superseded by [0133](0133-allow-a-pydexpi-range-lock-one-version.md) | 2026-10-22 |
 | [0005](0005-versioned-yaml-schemas-and-cheme-migrate.md) | Engineering YAML with versioned schemas, additive changes and `cheme migrate` | Accepted | 2026-10-19 |
 | [0006](0006-findings-with-stable-ids-as-the-agent-interface.md) | Findings with `file:line`, rule id, hint and a stable id as the agent interface | Accepted | 2026-10-17 |
 | [0007](0007-agents-edit-files-directly-no-mcp-server.md) | Agents edit files directly; the CLI, not an MCP server, is the tool interface | Accepted | 2026-10-17 |
@@ -180,4 +180,5 @@ ADRs 0002 to 0018 were written retroactively on 2026-10-25 from the repository's
 | [0130](0130-polynomial-fits-are-quantised-before-fingerprinting.md) | Fitted polynomials are quantised before the simulation fingerprint | Accepted | 2027-01-02 |
 | [0131](0131-uslci-as-a-names-only-profile-in-the-project-template.md) | USLCI as a names-only provider profile in the project template | Accepted | 2027-01-02 |
 | [0132](0132-a-stable-python-api-for-init-and-validate.md) | A stable Python API for init and validate, `chemeascode.api` | Proposed | 2027-01-02 |
+| [0133](0133-allow-a-pydexpi-range-lock-one-version.md) | Allow a range of pyDEXPI versions, lock and test one | Accepted | 2027-01-02 |
 | [0133](0133-uslci-imported-from-olca-schema-2-by-core-itself.md) | USLCI imported from olca-schema 2 by core itself | Accepted | 2027-01-02 |

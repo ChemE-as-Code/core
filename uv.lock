@@ -731,7 +731,7 @@ requires-dist = [
     { name = "pint", marker = "extra == 'units'", specifier = ">=0.24.4" },
     { name = "plant-formats", specifier = "==0.4.0" },
     { name = "pydantic", specifier = ">=2.13.4" },
-    { name = "pydexpi", extras = ["yaml"], specifier = "==2.2.0" },
+    { name = "pydexpi", extras = ["yaml"], specifier = ">=2.3,<3" },
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "rdkit", marker = "extra == 'chemistry'", specifier = ">=2024.3.5" },
     { name = "resvg-py", marker = "extra == 'png'", specifier = ">=0.5.0" },
@@ -2297,7 +2297,7 @@ wheels = [
 
 [[package]]
 name = "pydexpi"
-version = "2.2.0"
+version = "2.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "lxml" },
@@ -2306,9 +2306,9 @@ dependencies = [
     { name = "pandas" },
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/43/54/7fc539ddfc062c1259c302571c991f1f105dce36ed150705086aa05f4eeb/pydexpi-2.2.0.tar.gz", hash = "sha256:1a8fb41fbe8fac358cadcfe29150c8bba1111948f6dd6b3fdabdb542d72af7aa", size = 8621609, upload-time = "2026-12-09T14:05:02.872Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/de/e2/1321c8a70b93f8730371642a723ee1dff68390f7b608182f953132d8fdda/pydexpi-2.4.0.tar.gz", hash = "sha256:5fed70db884c64cf5958d79f4bef64e1fdd74dfa614a2ce2f4347dbce8170c25", size = 8840238, upload-time = "2027-01-01T13:19:09.655Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/dd/0c/e562ca8c46aa9b9219522738b48406564a10db5d325c18f1f4464de60cf9/pydexpi-2.2.0-py3-none-any.whl", hash = "sha256:098a137c87588029ba6a53a35c2090ae5e6acb50578ecc2240fb256a6d67c8e8", size = 877330, upload-time = "2026-12-09T14:05:01.201Z" },
+    { url = "https://files.pythonhosted.org/packages/28/d6/8669498b78b5a9048380c8af387f2d9c30bde1cffda798e1e65c38aa9673/pydexpi-2.4.0-py3-none-any.whl", hash = "sha256:01ae0103804abd5fb12012f3276850c6273fb5f76be1c3db2ae5651d51553928", size = 885318, upload-time = "2027-01-01T13:19:07.697Z" },
 ]
 
 [package.optional-dependencies]

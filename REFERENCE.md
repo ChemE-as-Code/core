@@ -64,7 +64,8 @@ example while GitHub Actions is unavailable, the template falls behind until the
 uv tool install git+https://github.com/ChemE-as-Code/core.git
 ```
 
-Needs Python 3.12+. pyDEXPI comes from PyPI, pinned to one version in `pyproject.toml`.
+Needs Python 3.12+. pyDEXPI comes from PyPI: any 2.x release from 2.3.0 on (`pyproject.toml`);
+`uv.lock` and CI use one of them.
 `cheme --version` prints the pyDEXPI that was installed. For PNG output
 (`cheme render --png`) install the `png` extra, which adds resvg:
 `uv tool install 'cheme-as-code[png] @ git+https://github.com/ChemE-as-Code/core.git'`.

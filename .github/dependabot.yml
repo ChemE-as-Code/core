@@ -1,7 +1,7 @@
 # Weekly update pull requests, one per ecosystem and folder: the Python dependencies of uv.lock
 # (the package), viewer/package-lock.json, agent-cli/uv.lock and the commit-pinned GitHub Actions
-# of .github/workflows. pyDEXPI is pinned exactly in pyproject.toml and bumped deliberately
-# (ADR 0004), so it is left out.
+# of .github/workflows. pyDEXPI's lock is moved deliberately, with the suite on the new release
+# (ADR 0133), so it is left out.
 version: 2
 updates:
   - package-ecosystem: uv
