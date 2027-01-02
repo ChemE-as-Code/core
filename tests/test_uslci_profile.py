@@ -119,7 +119,9 @@ def test_the_profile_maps_utility_feeds_of_a_study(tmp_path: Path) -> None:
     by_key = {f.key: f for f in added}
     # fuel and cooling water are left out; an exported product is matched by key only
     assert sorted(by_key) == ["feed:LPS", "feed:POWER"]
-    assert by_key["feed:POWER"].activity.name.startswith("Electricity; at user")
+    # an industrial plant takes medium voltage: the at-grid mix, not the 120 V one at the user
+    assert by_key["feed:POWER"].activity.name.startswith("Electricity; at grid")
+    assert "2300-7650 V" in by_key["feed:POWER"].source
     assert by_key["feed:POWER"].proxy and by_key["feed:LPS"].proxy
     assert files == [PROFILE]
     # the identity the profile carries agrees with the study's brightway.expect

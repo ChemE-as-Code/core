@@ -44,16 +44,20 @@ entries:
   - match: {utility: electricity}
     activity:
       database: uslci-1.2025-06.0
-      name: "Electricity; at user; consumption mix - US - US"
+      name: "Electricity; at grid; consumption mix - US - US"
       location: "United States of America (the)"
     source: >-
-      USLCI 1.2025-06.0, process 7068192a-999c-39b6-bf66-234a294bdf92 (per MJ), of the release's
+      USLCI 1.2025-06.0, process 9679bdee-45fe-3d5d-8d45-f69cdefbc5cc (per MJ), of the release's
       electricity library U.S._electricity_baseline_v1.2025-06.0 (ElectricityLCI 2.0.0,
-      configuration ELCI_2022, valid 2016 to 2022; terms "No Restrictions"); the process USLCI's
-      own processes take their grid electricity from
+      configuration ELCI_2022, valid 2016 to 2022; terms "No Restrictions"): the US average
+      consumption mix at medium voltage (reference flow "Electricity, AC, 2300-7650 V"), what an
+      industrial plant takes from the grid. USLCI's own processes link the at-user mix (120 V)
+      instead, which adds the losses of distribution down to low voltage
     proxy: >-
-      the US average consumption mix at the user stands in for the grid of the site's balancing
-      authority or region, and for any site outside the US
+      the US average medium-voltage consumption mix, which counts no transmission or
+      distribution losses (its input is the balancing authorities' generation, one MJ per MJ),
+      stands in for the grid of the site's balancing authority or region at the site's own
+      voltage, and for any site outside the US
   - match: {utility: steam}
     activity:
       database: uslci-1.2025-06.0

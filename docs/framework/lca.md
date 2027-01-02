@@ -1342,10 +1342,17 @@ exchange, amount, factor or result.
 
 | `utility.kind` | activity (location) | process | per | proxy |
 |---|---|---|---|---|
-| `electricity` | Electricity; at user; consumption mix - US - US (United States of America (the)) | `7068192a-999c-39b6-bf66-234a294bdf92`, in the electricity library | MJ | the US average at the user for the grid of the site's region, and for any site outside the US |
+| `electricity` | Electricity; at grid; consumption mix - US - US (United States of America (the)) | `9679bdee-45fe-3d5d-8d45-f69cdefbc5cc`, in the electricity library | MJ | the US average medium-voltage mix (2300-7650 V), without transmission or distribution losses, for the grid of the site's region at its own voltage, and for any site outside the US |
 | `steam` | Steam, purchased by containerboard mills (Northern America) | `1e4fd434-9cd2-402a-8ebf-43891d0dd591` | MJ | the steam US containerboard mills bought in 2009 (coal, gas, lignite, fuel oil, wood waste boilers) for the site's steam |
 
 - Both are proxies, so their contributions are marked PROXY and the result is screening.
+- The electricity is the at-grid mix at medium voltage (reference flow "Electricity, AC,
+  2300-7650 V"), which an industrial plant takes from the grid. Its input is the balancing
+  authorities' generation, one MJ per MJ, so it counts no transmission or distribution losses:
+  a plant fed at a lower voltage, or one that wants the losses to its own voltage counted,
+  maps its power feed by key. USLCI's own processes link the at-user mix ("Electricity; at
+  user; consumption mix - US - US", 120 V), which adds the distribution losses down to low
+  voltage; a low-voltage consumer maps that one by key.
 - Left out, because release 1.2025-06.0 has no activity that fits the kind: `fuel` (the kind
   does not say which fuel, and USLCI's fuel supplies are per kg, l or m3, where a fuel feed
   is counted in kWh), `fired_heat` and `hot_oil` (no heat from a fired or hot-oil heater; the
@@ -1361,14 +1368,14 @@ exchange, amount, factor or result.
   location codes, so a study with `location: US` gets the warning `cheme.lca-geography` for
   them.
 - A plant created before the profile existed copies it from the project template (the
-  `lca/mapping-profiles/` folder of ChemE-as-Code/ChemE-as-Code), or from a `cheme init` of
+  `lca/mapping-profiles/` folder of ChemE-as-Code/project-template), or from a `cheme init` of
   an empty folder.
 
 **Getting USLCI.** Each user downloads the release from the Federal LCA Commons (the USLCI
 repository, or `downloads/` of FLCAC-admin/uslci-content on GitHub). Release 1.2025-06.0 is
 the newest one published as openLCA JSON-LD (`uslci_fy25_q2_01_olca2_4_1_elci_lib_json_ld.zip`).
-The later ones (1.2025-12.0 to 1.2026-09.0) are published as `.zolca` only, an openLCA
-database. The release depends on the openLCA library `U.S._electricity_baseline_v1.2025-06.0`
+All later releases are published as `.zolca` only, an openLCA database. The release depends
+on the openLCA library `U.S._electricity_baseline_v1.2025-06.0`
 (`U.S._electricity_baseline_v1.2025-06.0.zip`, a separate download, in openLCA's library
 format: matrices and metadata). The library holds the grid electricity processes, among them
 the one the profile names, and unit groups that USLCI's exchanges use. The JSON-LD zip
@@ -1376,8 +1383,9 @@ holds neither.
 
 - **openLCA.** Import the release into openLCA 2 (it was exported with openLCA 2.4.1) with
   its library; openLCA links the two. cheme-as-code does not read an openLCA database.
-- **Brightway, through bw2io.** This route is not working yet. Checked on 2027-01-02 with
-  bw2io 0.9.17 (the newest release), bw2data 4.8 and bw2calc 4.2:
+- **Brightway, through bw2io.** This route is not working yet; core#658 tracks a working
+  import. Checked on 2027-01-02 with bw2io 0.9.17 (the newest release) and bw2data 4.8; the
+  failure is in bw2io and does not depend on the bw2calc version:
 
   ```python
   import bw2data as bd

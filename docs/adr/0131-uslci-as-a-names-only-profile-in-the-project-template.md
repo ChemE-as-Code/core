@@ -1,6 +1,6 @@
 # 0131. USLCI as a names-only provider profile in the project template
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2027-01-02
 
 ## Context
@@ -40,15 +40,28 @@ which is a separate download. bw2io 0.9.17, the newest release, does not import 
   release is a new file beside it, so a study that selected this one keeps its results until
   it selects the next. The issue's `uslci.yaml` would claim a generality its entries lack.
 - The profile maps utility kinds only, and only where a USLCI activity per unit of energy fits:
-  `electricity`, to the library's "Electricity; at user; consumption mix - US - US", and `steam`,
+  `electricity`, to the library's "Electricity; at grid; consumption mix - US - US", and `steam`,
   to "Steam, purchased by containerboard mills". Both are proxies. A comment gives each kind it
   leaves out and the reason.
+- The electricity is the US average consumption mix at medium voltage ("Electricity, AC,
+  2300-7650 V"), which an industrial plant takes from the grid. It counts no transmission or
+  distribution losses: its input is the balancing authorities' generation, one MJ per MJ. We
+  did not take the at-user mix ("Electricity; at user; consumption mix - US - US", 120 V),
+  although USLCI's own processes link it, because it adds the distribution losses down to low
+  voltage on every kWh. That would overstate a medium- or high-voltage consumer's electricity
+  without showing it. The `proxy:` text states the voltage level and the missing losses. A
+  plant fed at another voltage maps its power feed by key.
 - Names only: activity name, location (as bw2io's JSON-LD importer writes it) and, in `source`,
   the release, the process UUID and its reference unit. It never names one of the 38 processes
-  with third-party or restrictive terms. `tests/data/uslci-1.2025-06.0-names.yaml` records
-  what was read from the release for the entries and the excluded UUIDs. The tests check the
-  profile against it, and it against the downloads when `CHEME_USLCI_JSONLD` and
-  `CHEME_USLCI_LIBRARY` name them. Neither download is committed.
+  with third-party or restrictive terms. What is checked is each record's own terms
+  (`restrictionsDescription` and `isCopyrightProtected`), not its provenance. The steam record
+  comes from the same NCASI study commissioned by the Corrugated Packaging Alliance as the
+  copyright-flagged containerboard process `12ba204b-7438-49df-abbb-b8cbe817927e`. Its own
+  terms are openLCA's default text and it is not flagged, so it is named.
+  `tests/data/uslci-1.2025-06.0-names.yaml` records what was read from the release for the
+  entries and the excluded UUIDs. The tests check the profile against it, and it against the
+  downloads when `CHEME_USLCI_JSONLD` and `CHEME_USLCI_LIBRARY` name them.
+  Neither download is committed.
 - A study on USLCI identifies the database in `brightway.expect` (provider and version, no
   system model). It keeps the database `restricted`, and publishes only under a person's
   `publication:` decision whose `source` records the citation and the credit to
@@ -67,7 +80,8 @@ which is a separate download. bw2io 0.9.17, the newest release, does not import 
 - Known limitation: no verified route brings release 1.2025-06.0 into a Brightway project yet.
   bw2io 0.9.17 stops on olca-schema 2 and the library, and the library is published in openLCA's
   library format only. Until that changes, the profile's activities are reported
-  `cheme.lca-activity-missing`, never silently zero. Counting the current release and the
+  `cheme.lca-activity-missing`, never silently zero. A working import is core#658. Counting
+  the current release and the
   written answer of the FLCAC maintainers are core#655.
 
 ## Evidence
