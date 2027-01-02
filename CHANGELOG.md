@@ -46,7 +46,10 @@
   on 2.3.0. 2.2.0, 2.3.0 and 2.4.0 format the reference and example sheets alike but for the
   version in pyDEXPI's `Generated with pyDEXPI` comment, which `cheme fmt` ignores: no sheet is
   reformatted. 2.4.0 draws some symbols with other stroke widths (a ball valve's 0.625,
-  was 0.25): renders change, the sheets do not. The snippet golden test compares without that version, the tests
+  was 0.25), and its SVG strokes no longer carry `vector-effect="non-scaling-stroke"`: a
+  line now scales with the drawing when a reader zooms, as on paper and in the PNG export,
+  instead of staying a fraction of a pixel wide (a fix in pyDEXPI 2.4.0). Renders change, the
+  sheets do not; the viewer's API fixture `diff-bfd.json` is regenerated. The snippet golden test compares without that version, the tests
   of a sheet that does not draw (diff, render, `cheme serve`) make the SVG export fail
   themselves, since 2.3.0 draws a group whose `Represents` points nowhere, and the emphasised
   stroke width is checked against pyDEXPI's own.
