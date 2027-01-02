@@ -126,6 +126,7 @@ nav:
       - CLI: reference/cli.md
       - Schemas: reference/schemas.md
       - Serve API: reference/serve-api.md
+      - Python API: reference/python-api.md
   - Framework:
       - Architecture: framework/architecture.md
       - Project-worker adapters: framework/project-workers.md
@@ -276,4 +277,5 @@ nav:
       - "0129 Read measured properties from ThermoML": adr/0129-thermoml.md
       - "0130 Fitted polynomials are quantised before the simulation fingerprint": adr/0130-polynomial-fits-are-quantised-before-fingerprinting.md
       - "0131 USLCI as a names-only provider profile in the project template": adr/0131-uslci-as-a-names-only-profile-in-the-project-template.md
+      - "0132 A stable Python API for init and validate": adr/0132-a-stable-python-api-for-init-and-validate.md
       - Template: adr/template.md

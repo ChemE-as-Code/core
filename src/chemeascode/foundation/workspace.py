@@ -10,11 +10,14 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
 from chemeascode.foundation.schemas.plant import PlantConfig
+
+if TYPE_CHECKING:
+    from chemeascode.foundation.findings import Finding
 
 PLANT_FILE = "plant.yaml"
 
@@ -124,14 +127,12 @@ def requirement_problem(root: Path) -> str | None:
     )
 
 
-def check_requirement(root: Path) -> None:
-    """Print ``cheme.version-required`` and exit 2 when the running cheme-as-code cannot work
-    with the repository at *root* (see :func:`requirement_problem`)."""
+def requirement_finding(root: Path) -> Finding | None:
+    """``cheme.version-required`` (error) when the running cheme-as-code cannot work with the
+    repository at *root* (see :func:`requirement_problem`), else None."""
     problem = requirement_problem(root)
     if problem is None:
-        return
-    import typer
-
+        return None
     from chemeascode.foundation.findings import Finding
 
     text = (root / PLANT_FILE).read_text(encoding="utf-8")
@@ -139,7 +140,7 @@ def check_requirement(root: Path) -> None:
         (i for i, row in enumerate(text.splitlines(), 1) if row.startswith("requires:")), None
     )
     renamed = "old name" in problem
-    finding = Finding(
+    return Finding(
         PLANT_FILE,
         "error",
         "cheme.version-required",
@@ -151,6 +152,16 @@ def check_requirement(root: Path) -> None:
             else "the repository's files follow a newer schema; nothing was checked"
         ),
     )
+
+
+def check_requirement(root: Path) -> None:
+    """Print ``cheme.version-required`` and exit 2 when the running cheme-as-code cannot work
+    with the repository at *root* (see :func:`requirement_finding`)."""
+    finding = requirement_finding(root)
+    if finding is None:
+        return
+    import typer
+
     typer.echo(finding.format(), err=True)
     raise typer.Exit(2)
 
