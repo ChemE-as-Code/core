@@ -13,6 +13,14 @@
   numbers support a model.
 - `cheme chemistry solubility` screens BigSolDB 2.0 measurements and exports crystalliser
   inputs with one selected reference per solvent. Requires the `chemistry` extra.
+- `cheme init` writes `lca/mapping-profiles/uslci-1.2025-06.0.yaml`, a provider profile that
+  names USLCI 1.2025-06.0 activities for the utility kinds electricity (the US medium-voltage
+  mix) and steam, both as proxies (core#649, ADR 0131). It holds names only, no USLCI data, and
+  does nothing until a study selects it in `brightway.mapping_profiles`. docs/framework/lca.md
+  ("USLCI") says how to get USLCI and what may be published on it: results with the citation
+  and a person's `publication:` decision, never USLCI records. The bw2io import of this
+  release does not work yet (bw2io 0.9.17, core#658). An existing plant copies the file from
+  the project template.
 
 ### Changed
 
