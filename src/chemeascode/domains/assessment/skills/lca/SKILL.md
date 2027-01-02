@@ -35,13 +35,20 @@ gate `lca` fails.
     peer-reviewed dataset), each with status, source, year, `location` and a `sources:`
     registry entry (provider, exact version, licence, attribution, `publication`). Free
     access is not permission: record the terms, and ask the user when they are unclear.
-  - With a Brightway project (ecoinvent licence, or an open database such as USLCI): `backend:
+  - With a Brightway project (an ecoinvent licence, or USLCI imported by the user): `backend:
     brightway`, with `activity:` and `biosphere:` mappings that `cheme assess lca-search`
     finds; `cheme assess lca-map` lists candidates for every open exchange, and `--apply
     KEY=N --source S` writes only the candidates you chose (check each before applying); a
     provider profile (`brightway.mapping_profiles`, kind `lca_mapping_profile`) maps the feeds
     and products `flows:` leaves without an entry. The project is the user's; licensed data
     never goes into the repository.
+  - USLCI: `cheme init` writes `lca/mapping-profiles/uslci-1.2025-06.0.yaml`, names only, for
+    the utility kinds electricity and steam (both proxies). USLCI is no open database: its
+    records carry the NREL Data Use Disclaimer, so never copy them or inventories derived from
+    them into the repository or a CC BY download. Results on it may be published only with
+    the citation and a person's `publication:` decision; the bw2io import of release
+    1.2025-06.0 does not work yet (docs/framework/lca.md of cheme-as-code, "USLCI"). Tell the
+    user so; do not patch the data to force an import.
 - Construction: `estimate/mto.csv` (skill `mto-estimate`) and `dimensions.weight` of the
   equipment, plus `operation: {hours_per_year, life_years}` from the design basis.
 

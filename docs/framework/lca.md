@@ -1246,9 +1246,10 @@ import bw2data as bd, bw2io as bi
 
 bd.projects.set_current("asu-1")
 bi.import_ecoinvent_release("3.10", "cutoff", "<user>", "<password>")  # ecoinvent licence
-# or an open database, e.g. one exported as JSON-LD from the Federal LCA Commons:
-# bi.JSONLDImporter(...) and then .apply_strategies(), .write_database()
 ```
+
+bw2io is not part of the extra: install it next to it (`pip install bw2io`). For USLCI, see
+[USLCI](#uslci) below.
 
 `cheme assess lca-search "electricity medium voltage" --database ecoinvent-3.10-cutoff`
 prints `activity:` mappings ready to paste into `lca/lca.yaml`.
@@ -1271,7 +1272,8 @@ exchange contract. A provider profile (`kind: lca_mapping_profile`, e.g.
 activity for them: `provider`, `version`, `system_model`, and `entries` of
 `{match: {key: feed:POWER} | {utility: electricity}, activity, source, proxy}`. A study selects
 profiles with `brightway.mapping_profiles: [paths]` (backend brightway; under backend factors
-they are unused, the info `cheme.lca-mapping-profile-unused`).
+they are unused, the info `cheme.lca-mapping-profile-unused`). `cheme init` writes one, for
+USLCI ([USLCI](#uslci)).
 
 - A profile maps only the feeds and products that `flows:` leaves without an entry: the
   study's own entry, `missing:` included, always wins. The first matching entry of the first
@@ -1328,3 +1330,138 @@ scenarios:
 
 Without a database licence, the same scenario mechanism works on factors, e.g.
 `factors: {electricity: electricity-2050}` with a published grid projection as the source.
+
+### USLCI
+
+The U.S. Life Cycle Inventory Database (USLCI, National Renewable Energy Laboratory, on the
+Federal LCA Commons) is a background a study links to; cheme-as-code ships none of its data
+(ADR 0131). `cheme init` writes the provider profile
+`lca/mapping-profiles/uslci-1.2025-06.0.yaml`, which names USLCI activities for two utility
+kinds and holds nothing else: activity names, process UUIDs, locations and units, never an
+exchange, amount, factor or result.
+
+| `utility.kind` | activity (location) | process | per | proxy |
+|---|---|---|---|---|
+| `electricity` | Electricity; at grid; consumption mix - US - US (United States of America (the)) | `9679bdee-45fe-3d5d-8d45-f69cdefbc5cc`, in the electricity library | MJ | the US average medium-voltage mix (2300-7650 V), without transmission or distribution losses, for the grid of the site's region at its own voltage, and for any site outside the US |
+| `steam` | Steam, purchased by containerboard mills (Northern America) | `1e4fd434-9cd2-402a-8ebf-43891d0dd591` | MJ | the steam US containerboard mills bought in 2009 (coal, gas, lignite, fuel oil, wood waste boilers) for the site's steam |
+
+- Both are proxies, so their contributions are marked PROXY and the result is screening.
+- The electricity is the at-grid mix at medium voltage (reference flow "Electricity, AC,
+  2300-7650 V"), which an industrial plant takes from the grid. Its input is the balancing
+  authorities' generation, one MJ per MJ, so it counts no transmission or distribution losses:
+  a plant fed at a lower voltage, or one that wants the losses to its own voltage counted,
+  maps its power feed by key. USLCI's own processes link the at-user mix ("Electricity; at
+  user; consumption mix - US - US", 120 V), which adds the distribution losses down to low
+  voltage; a low-voltage consumer maps that one by key.
+- Left out, because release 1.2025-06.0 has no activity that fits the kind: `fuel` (the kind
+  does not say which fuel, and USLCI's fuel supplies are per kg, l or m3, where a fuel feed
+  is counted in kWh), `fired_heat` and `hot_oil` (no heat from a fired or hot-oil heater; the
+  processes per MJ of heat are those of wood-product and paper mills), `cooling_water`,
+  `air_cooling` and `refrigerant` (no cooling service), and `other`. Map such a feed by its
+  key in `flows:`.
+- The profile names none of the processes whose records carry third-party or restrictive
+  terms: the 4 thinkstep GaBi LCI results ("remains property of thinkstep AG"), the 6 under
+  the Open Government Licence Canada and the 31 marked `isCopyrightProtected` (38 processes).
+  `tests/test_uslci_profile.py` checks the names against the release.
+- The location is the location's name, as bw2io's JSON-LD importer writes it. It also tells
+  the process from the product node of the same name, which has none. Such names are no
+  location codes, so a study with `location: US` gets the warning `cheme.lca-geography` for
+  them.
+- A plant created before the profile existed copies it from the project template (the
+  `lca/mapping-profiles/` folder of ChemE-as-Code/project-template), or from a `cheme init` of
+  an empty folder.
+
+**Getting USLCI.** Each user downloads the release from the Federal LCA Commons (the USLCI
+repository, or `downloads/` of FLCAC-admin/uslci-content on GitHub). Release 1.2025-06.0 is
+the newest one published as openLCA JSON-LD (`uslci_fy25_q2_01_olca2_4_1_elci_lib_json_ld.zip`).
+All later releases are published as `.zolca` only, an openLCA database. The release depends
+on the openLCA library `U.S._electricity_baseline_v1.2025-06.0`
+(`U.S._electricity_baseline_v1.2025-06.0.zip`, a separate download, in openLCA's library
+format: matrices and metadata). The library holds the grid electricity processes, among them
+the one the profile names, and unit groups that USLCI's exchanges use. The JSON-LD zip
+holds neither.
+
+- **openLCA.** Import the release into openLCA 2 (it was exported with openLCA 2.4.1) with
+  its library; openLCA links the two. cheme-as-code does not read an openLCA database.
+- **Brightway, through bw2io.** This route is not working yet; core#658 tracks a working
+  import. Checked on 2027-01-02 with bw2io 0.9.17 (the newest release) and bw2data 4.8; the
+  failure is in bw2io and does not depend on the bw2calc version:
+
+  ```python
+  import bw2data as bd
+  from bw2io.importers.json_ld import JSONLDImporter  # bw2io does not export it at the top
+
+  bd.projects.set_current("<project>")
+  importer = JSONLDImporter("<the unzipped folder>", "uslci-1.2025-06.0")  # a folder, not a zip
+  importer.apply_strategies()
+  ```
+
+  On release 1.2025-06.0, `apply_strategies()` stops in its first strategy,
+  `json_ld_allocate_datasets`, with `KeyError: 'input'`. bw2io reads the exchange fields of
+  olca-schema 1, and the release is olca-schema 2. Giving the exchanges their old field names
+  does not get past it either. One process's default allocation is `NO_ALLOCATION` although
+  it has allocation factors. Exchanges use units whose unit groups only the library holds.
+  Then `json_ld_add_activity_unit` fails on a process without exactly one product output.
+  And the exchanges that take electricity from the library stay unlinked in any case.
+  `drop_unlinked()` would take the grid electricity out of every USLCI process that uses it,
+  without a word. Do not edit the data to force an import. A changed inventory is a modified
+  USLCI, which the Data Use Disclaimer asks you to identify and document, and it is no longer
+  the release the profile names.
+
+  Once an import succeeds (a bw2io that reads olca-schema 2 and its library, or a conversion
+  through openLCA; neither is verified yet), write the database as `uslci-1.2025-06.0`, with
+  the library's processes in it. Record its identity, then look up the profile's names:
+
+  ```python
+  bd.databases["uslci-1.2025-06.0"].update({"provider": "USLCI", "version": "1.2025-06.0"})
+  bd.databases.flush()
+  ```
+
+  Then run `cheme assess lca-search "Steam, purchased by containerboard mills" --database
+  uslci-1.2025-06.0`. An activity the project lacks is the error
+  `cheme.lca-activity-missing` on its flow, never a zero.
+
+**Selecting the profile.** With `backend: brightway`:
+
+```yaml
+brightway:
+  project: <project>
+  categories: [...]
+  mapping_profiles: [lca/mapping-profiles/uslci-1.2025-06.0.yaml]
+  expect:
+    uslci-1.2025-06.0: {provider: USLCI, version: 1.2025-06.0}
+```
+
+The profile maps the feeds whose `utility.kind` is electricity or steam and that `flows:`
+leaves without an entry. `expect` identifies the database, so it is not matched by its name
+only. It is also what `cheme.lca-mapping-profile-fit` compares the profile's provider and
+version with. The profile has no system model, because USLCI is not published per system
+model, so give `expect` none either.
+
+**What may be published.** Results computed on USLCI may be published with the citation
+"U.S. Life Cycle Inventory Database." (year), National Renewable Energy Laboratory, release.
+For this release that is "U.S. Life Cycle Inventory Database." (2025), National Renewable
+Energy Laboratory, 1.2025-06.0. The publication credits DOE/NREL/Alliance, as the NREL Data
+Use Disclaimer asks, and implies no endorsement by them: the disclaimer forbids using their
+names to endorse or promote a product or company without their written permission. The
+database's policy stays `restricted` (the default), because the citation is not carried by
+the Brightway project. A person records the decision, with the citation, in `lca/lca.yaml`:
+
+```yaml
+publication:
+  allow_restricted: true
+  review: reviews/<record>.md
+  approved_by: <a person>
+  source: >-
+    USLCI, NREL Data Use Disclaimer: results may be published crediting DOE/NREL/Alliance,
+    citing "U.S. Life Cycle Inventory Database." (2025), National Renewable Energy
+    Laboratory, 1.2025-06.0; no endorsement implied
+```
+
+**What is not redistributed.** USLCI records, and inventories derived from them (the
+database or parts of it, an export of the Brightway project, the unit scores of its
+activities), carry the NREL Data Use Disclaimer. It lets them be copied only with its entire
+notice in every copy, so they are not put into a CC BY 4.0 download. The plant's own
+foreground (`lca/dataset.yaml`, `lca/inventory.csv`: its amounts, with the USLCI names as
+links) and the results under the decision above are what a plant publishes. An open
+background stays free of USLCI data.

@@ -1,0 +1,72 @@
+# Provider profile: the activities of the U.S. Life Cycle Inventory Database (USLCI), release
+# 1.2025-06.0, for the flowsheet's utility kinds. Schema: `cheme schema lca_mapping_profile`.
+#
+# NAMES ONLY. The file holds activity names, process UUIDs, locations and units of USLCI, never
+# an exchange, amount, factor or result of it. The inventory stays in each user's own Brightway
+# project: import USLCI yourself from the Federal LCA Commons (docs/framework/lca.md of
+# cheme-as-code, "USLCI"). Unused until a study selects it (backend: brightway):
+#
+#   brightway:
+#     mapping_profiles: [lca/mapping-profiles/uslci-1.2025-06.0.yaml]
+#     expect: {uslci-1.2025-06.0: {provider: USLCI, version: 1.2025-06.0}}
+#
+# Results computed on USLCI may be published with the citation "U.S. Life Cycle Inventory
+# Database." (year), National Renewable Energy Laboratory, release, and credit to
+# DOE/NREL/Alliance, implying no endorsement by them. They stay `restricted` until a person
+# records that decision in lca/lca.yaml `publication:`. USLCI records, and inventories derived
+# from them, carry the NREL Data Use Disclaimer and are never redistributed under CC BY.
+#
+# Each entry names the Brightway database `uslci-1.2025-06.0`, the process name as the release
+# spells it and its location as bw2io's JSON-LD importer writes it (the location's name, which
+# also tells the process from the product of the same name). `source` gives the process UUID
+# and its reference unit; both activities are per MJ, which cheme-as-code converts from the
+# feed's kWh. None of them is one of the processes left out for their terms (the 4 thinkstep
+# GaBi LCI results, the 6 under the Open Government Licence Canada, the 31 marked
+# isCopyrightProtected).
+#
+# Left out, because USLCI 1.2025-06.0 has no activity that fits the kind:
+# - fuel: the kind does not say which fuel, and USLCI's fuel supplies are per kg, l or m3 where
+#   a fuel feed is counted in kWh. Map a fuel feed by its key in lca/lca.yaml.
+# - fired_heat, hot_oil: no heat from a fired heater or a hot-oil heater. "Natural gas,
+#   combusted in industrial boiler" is per m3 of gas, not per unit of heat, and the processes
+#   per MJ of heat or fuel burned are those of wood-product and paper mills.
+# - cooling_water, air_cooling, refrigerant: no cooling or refrigeration service per unit of
+#   heat removed.
+# - other: no single activity serves an unspecified utility.
+schema: cheme/lca/v1
+kind: lca_mapping_profile
+id: uslci-1.2025-06.0
+provider: USLCI
+version: "1.2025-06.0"
+# system_model stays empty: USLCI publishes unit processes, linked and allocated by the tool
+# that imports them, not a release per system model.
+entries:
+  - match: {utility: electricity}
+    activity:
+      database: uslci-1.2025-06.0
+      name: "Electricity; at grid; consumption mix - US - US"
+      location: "United States of America (the)"
+    source: >-
+      USLCI 1.2025-06.0, process 9679bdee-45fe-3d5d-8d45-f69cdefbc5cc (per MJ), of the release's
+      electricity library U.S._electricity_baseline_v1.2025-06.0 (ElectricityLCI 2.0.0,
+      configuration ELCI_2022, valid 2016 to 2022; terms "No Restrictions"): the US average
+      consumption mix at medium voltage (reference flow "Electricity, AC, 2300-7650 V"), what an
+      industrial plant takes from the grid. USLCI's own processes link the at-user mix (120 V)
+      instead, which adds the losses of distribution down to low voltage
+    proxy: >-
+      the US average medium-voltage consumption mix, which counts no transmission or
+      distribution losses (its input is the balancing authorities' generation, one MJ per MJ),
+      stands in for the grid of the site's balancing authority or region at the site's own
+      voltage, and for any site outside the US
+  - match: {utility: steam}
+    activity:
+      database: uslci-1.2025-06.0
+      name: "Steam, purchased by containerboard mills"
+      location: "Northern America"
+    source: >-
+      USLCI 1.2025-06.0, process 1e4fd434-9cd2-402a-8ebf-43891d0dd591 (per MJ): steam from
+      coal, natural gas, lignite, residual fuel oil and wood waste boilers (NCASI 2017, valid
+      2009)
+    proxy: >-
+      the steam US containerboard mills bought in 2009, with their boilers' fuel mix, stands in
+      for the site's steam at any pressure and level

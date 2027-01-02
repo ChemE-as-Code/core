@@ -275,4 +275,5 @@ nav:
       - "0128 Retrieve measured solubilities from BigSolDB": adr/0128-bigsol.md
       - "0129 Read measured properties from ThermoML": adr/0129-thermoml.md
       - "0130 Fitted polynomials are quantised before the simulation fingerprint": adr/0130-polynomial-fits-are-quantised-before-fingerprinting.md
+      - "0131 USLCI as a names-only provider profile in the project template": adr/0131-uslci-as-a-names-only-profile-in-the-project-template.md
       - Template: adr/template.md
