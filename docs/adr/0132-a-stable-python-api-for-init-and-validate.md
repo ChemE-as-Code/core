@@ -32,7 +32,9 @@ the `requires:` check of the CLI exits the process.
   and `validate_plant(path, files=None, *, generators=True, ignore=(), only=()) -> Report` what
   `cheme validate` does, with the CLI's defaults. Where a CLI prints and exits, the API raises
   (`FileExistsError`, `NotAPlantRepository`, `FileNotFoundError`, `ValueError`, `TypeError`) or
-  returns a finding (`cheme.version-required` as the report's only finding). `validate_plant`
+  returns a finding (`cheme.version-required` as the report's only finding). One deliberate
+  difference: `init_plant` refuses a directory that already holds a `plant.yaml` unless
+  `force`, where `cheme init` fills in the missing template files. `validate_plant`
   takes the plant's root and does not search upwards, and relative `files` are taken from
   that root, not from the working directory.
 - The stable contract is the names, the two signatures, `InitResult.files` and `.findings`,

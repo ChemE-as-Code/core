@@ -34,7 +34,9 @@ modified skill file is reported (`cheme.skill-modified`) either way. Like the CL
 not run `git init` or `cheme git-setup`: the caller sets up git.
 
 Returns an `InitResult`. Raises `FileExistsError` when `path` already holds a `plant.yaml`
-and `force` is false, `NotADirectoryError` when `path` is a file, and `TypeError` for a `path`
+and `force` is false. This differs from `cheme init`, which then fills in the template files
+the repository lacks and keeps the rest; the API treats an existing plant as a mistake,
+since it is for creating new repositories. It raises `NotADirectoryError` when `path` is a file, and `TypeError` for a `path`
 or `name` of another type.
 
 ### `validate_plant`
